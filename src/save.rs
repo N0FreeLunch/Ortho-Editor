@@ -340,7 +340,7 @@ pub fn rebuild_status_and_player_items(
     rebuild_item_section(&result, items, huffman, is_alpha)
 }
 
-fn read_mutation_player_items(
+pub(crate) fn read_mutation_player_items(
     bytes: &[u8],
     huffman: &HuffmanTree,
     is_alpha: bool,

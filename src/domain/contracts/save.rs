@@ -23,10 +23,9 @@ use super::skill::{
 use super::validation::{FieldViolation, ValidationErrorResponse};
 use schemars::JsonSchema;
 use crate::domain::character::skills::parse_skill_section;
-use crate::domain::item::Item;
 use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
-use crate::save::{map_core_sections, CHAR_CLASS_OFFSET};
+use crate::save::{map_core_sections, read_mutation_player_items, CHAR_CLASS_OFFSET};
 
 /// Root wire DTO representing an integrated save mutation request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
@@ -183,19 +182,14 @@ impl SaveMutationValidator {
         };
 
         // 4. Item Mutations Validation
-        let (items, slot_lookup): (Vec<Item>, Box<dyn Fn(usize) -> Option<&'static str>>) =
-            if let Ok(stream) = crate::domain::item::stream::PlayerItemStream::read(save_bytes, huffman) {
-                let slots: Vec<Option<&'static str>> = stream
-                    .items
-                    .iter()
-                    .map(|it| stream.placement(it).equipment_slot)
-                    .collect();
-                (stream.items, Box::new(move |idx| slots.get(idx).copied().flatten()))
-            } else if let Ok(fallback) = Item::read_player_items(save_bytes, huffman, is_alpha) {
-                (fallback, Box::new(|_| None))
-            } else {
-                (Vec::new(), Box::new(|_| None))
-            };
+        let (items, dialect) =
+            read_mutation_player_items(save_bytes, huffman, is_alpha).unwrap_or_default();
+        let slots = dialect.map(|dialect| {
+            items
+                .iter()
+                .map(|item| dialect.placement(item).equipment_slot)
+                .collect::<Vec<_>>()
+        });
 
         let mut validated_items = Vec::new();
         for (item_idx, item_dto) in dto.items.iter().enumerate() {
@@ -204,7 +198,11 @@ impl SaveMutationValidator {
             // Find matching item
             let mut matched = None;
             for (idx, it) in items.iter().enumerate() {
-                let slot = slot_lookup(idx);
+                let slot = slots
+                    .as_deref()
+                    .and_then(|slots| slots.get(idx))
+                    .copied()
+                    .flatten();
                 if item_dto.target.matches(idx, it, slot) {
                     matched = Some(it);
                     break;
