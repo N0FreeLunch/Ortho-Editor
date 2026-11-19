@@ -678,21 +678,15 @@ pub fn try_apply_batch_item_mutation(
         }
 
         // Socket All
-        if let Some(target_sockets) = contract.socket_all {
-            if editor.item().sockets.unwrap_or(0) == 0 {
-                let types = crate::engine::validation::get_all_item_types(&editor.item().code);
-                let ilvl = editor.item().header.level.unwrap_or(99);
-                let mut max_sock = 0;
-                for type_code in types {
-                    if let Some(rule) = crate::data::legitimacy::SOCKET_RULES.iter().find(|r| r.item_type == type_code) {
-                        max_sock = if ilvl >= 41 { rule.max_sock_high } else if ilvl >= 26 { rule.max_sock_mid } else { rule.max_sock_low };
-                        break;
-                    }
-                }
-                if max_sock > 0 {
-                    let count = target_sockets.min(max_sock);
-                    editor.set_sockets(count);
-                }
+        if let Some(target_sockets) = contract.socket_all
+            && editor.item().sockets.unwrap_or(0) == 0
+        {
+            let item = editor.item();
+            let types = crate::domain::item::type_hierarchy::get_all_item_types(&item.code);
+            let ilvl = item.header.level.unwrap_or(99);
+            let limit = crate::domain::item::socket_policy::source_socket_limit(types, ilvl);
+            if let Some(max_sockets) = limit.filter(|&limit| limit > 0) {
+                editor.set_sockets(target_sockets.min(max_sockets));
             }
         }
     }
