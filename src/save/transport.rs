@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 use thiserror::Error;
 
+use crate::domain::forensic::v105::V105JmMarkerAxiom;
+use crate::domain::header::axiom::FILE_SIZE_OFFSET;
+
 /// Oracle entry parameters required for validating and performing transport section injection.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct TransportOracleEntry {
@@ -86,6 +89,10 @@ pub fn inject_section1(
         });
     }
 
+    let jm_axiom = V105JmMarkerAxiom;
+    let jm_marker = jm_axiom.jm_marker().to_le_bytes();
+    let jm_header_bits = jm_axiom.header_len() * 8;
+
     // 1. Map base save sections
     let base_map = crate::save::map_core_sections(base_bytes)
         .map_err(|e| TransportInjectError::MappingFailed(e.to_string()))?;
@@ -97,7 +104,7 @@ pub fn inject_section1(
 
     let base_jm1_byte = base_map.jm_positions[0];
     let base_jm1_bit = base_jm1_byte * 8;
-    let base_payload_start_bit = base_jm1_bit + 32;
+    let base_payload_start_bit = base_jm1_bit + jm_header_bits;
     let base_payload_end_bit = oracle_entry.base_next_jm_bit_offset;
 
     if base_payload_end_bit < base_payload_start_bit {
@@ -125,12 +132,13 @@ pub fn inject_section1(
     }
 
     let target_jm1_byte = target_map.jm_positions[0];
+    let count_offset = target_jm1_byte + jm_marker.len();
     let target_item_count = u16::from_le_bytes([
-        target_bytes[target_jm1_byte + 2],
-        target_bytes[target_jm1_byte + 3],
+        target_bytes[count_offset],
+        target_bytes[count_offset + 1],
     ]);
 
-    let target_payload_start_bit = target_jm1_byte * 8 + 32;
+    let target_payload_start_bit = target_jm1_byte * 8 + jm_header_bits;
     let target_payload_end_bit = target_map.jm_positions[1] * 8;
     let actual_target_payload_bits =
         target_payload_end_bit.saturating_sub(target_payload_start_bit);
@@ -164,12 +172,11 @@ pub fn inject_section1(
             .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
     }
 
-    writer
-        .write::<8, u8>(b'J')
-        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-    writer
-        .write::<8, u8>(b'M')
-        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
+    for byte in jm_marker {
+        writer
+            .write::<8, u8>(byte)
+            .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
+    }
     writer
         .write::<16, u16>(target_item_count)
         .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
@@ -206,9 +213,9 @@ pub fn inject_section1(
 
     let mut result_bytes = writer.into_writer();
 
-    // Fix file size in header (offset 8..12)
     let file_size = result_bytes.len() as u32;
-    result_bytes[8..12].copy_from_slice(&file_size.to_le_bytes());
+    result_bytes[FILE_SIZE_OFFSET..FILE_SIZE_OFFSET + size_of::<u32>()]
+        .copy_from_slice(&file_size.to_le_bytes());
 
     // Fix checksum
     crate::engine::checksum::Checksum::fix(&mut result_bytes);
