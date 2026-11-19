@@ -273,8 +273,9 @@ pub fn rebuild_status_and_player_items(
     let version = read_save_version(&header_bytes);
 
     let section_axiom = V105SectionMarkerAxiom::default();
+    let is_alpha = version == 105;
 
-    if version == 105 {
+    if is_alpha {
         let attr_level = attributes.and_then(|a| a.actual_value(12, true)).map(|v| v as u8);
         let plan = section_axiom.plan_rebuild(
             map.woo_pos,
@@ -300,7 +301,6 @@ pub fn rebuild_status_and_player_items(
     
     result.extend_from_slice(&header_bytes);
 
-    let is_alpha = version == 105;
     // 2. GF Section
     if let Some(attr) = attributes {
         result.extend_from_slice(&attr.to_bytes(is_alpha)?);
@@ -319,16 +319,9 @@ pub fn rebuild_status_and_player_items(
     }
 
     // 4. Quest/Progression Section (Gap between IF end and first JM)
-
-    if let Some(q) = quests {
-        if version != 105 {
-            result.extend_from_slice(q.as_slice());
-        } else {
-            // For Alpha v105, quests are in header, but we still respect the gap if it exists.
-            if jm0 > skill_end_original {
-                result.extend_from_slice(&bytes[skill_end_original..jm0]);
-            }
-        }
+    // Alpha quest updates are included in the header plan.
+    if let Some(quest) = quests.filter(|_| !is_alpha) {
+        result.extend_from_slice(quest.as_slice());
     } else if jm0 > skill_end_original {
         result.extend_from_slice(&bytes[skill_end_original..jm0]);
     }
@@ -336,7 +329,6 @@ pub fn rebuild_status_and_player_items(
     // 5. Item Sections (Player, Corpse, etc.)
     result.extend_from_slice(&bytes[jm0..]);
 
-    let is_alpha = version == 105;
     rebuild_item_section(&result, items, huffman, is_alpha)
 }
 
