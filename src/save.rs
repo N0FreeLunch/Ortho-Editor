@@ -4,7 +4,7 @@
 pub mod transport;
 
 use crate::item::{HuffmanTree, Item};
-use crate::domain::header::axiom::{read_save_version, try_read_save_version};
+use crate::domain::header::axiom::{read_header_u32, read_save_version, try_read_save_version};
 pub use crate::domain::progression::axiom::PROG_START_FILE;
 pub use crate::domain::header::axiom::{
     ACTIVE_ACT_OFFSET, ACTIVE_WEAPON_OFFSET, CHAR_CLASS_OFFSET, CHAR_LEVEL_OFFSET,
@@ -978,7 +978,7 @@ impl Save {
             ));
         }
 
-        let magic = u32::from_le_bytes(bytes[0..4].try_into().unwrap());
+        let magic = read_header_u32(bytes, MAGIC_OFFSET);
         if magic != D2S_MAGIC {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -990,22 +990,14 @@ impl Save {
         }
 
         let version = read_save_version(bytes);
-        let file_size = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
-        let checksum = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
-        let active_weapon = u32::from_le_bytes(
-            bytes[ACTIVE_WEAPON_OFFSET..ACTIVE_WEAPON_OFFSET + 4]
-                .try_into()
-                .unwrap(),
-        );
+        let file_size = read_header_u32(bytes, FILE_SIZE_OFFSET);
+        let checksum = read_header_u32(bytes, CHECKSUM_OFFSET);
+        let active_weapon = read_header_u32(bytes, ACTIVE_WEAPON_OFFSET);
         let char_class = bytes[CHAR_CLASS_OFFSET];
         let char_level = bytes[CHAR_LEVEL_OFFSET];
         let active_act = bytes[ACTIVE_ACT_OFFSET];
         let progress_flag = bytes[PROGRESS_FLAG_OFFSET];
-        let last_played = u32::from_le_bytes(
-            bytes[LAST_PLAYED_OFFSET..LAST_PLAYED_OFFSET + 4]
-                .try_into()
-                .unwrap(),
-        );
+        let last_played = read_header_u32(bytes, LAST_PLAYED_OFFSET);
         let char_name = parse_ascii_field(bytes, CHAR_NAME_OFFSET, CHAR_NAME_LEN)?;
 
         let is_expansion = if version == 105 {

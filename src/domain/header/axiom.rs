@@ -16,8 +16,14 @@ pub const VERSION_OFFSET: usize = 4;
 const VERSION_END: usize = VERSION_OFFSET + size_of::<u32>();
 
 #[track_caller]
+pub(crate) fn read_header_u32(bytes: &[u8], offset: usize) -> u32 {
+    let end = offset + size_of::<u32>();
+    u32::from_le_bytes(bytes[offset..end].try_into().unwrap())
+}
+
+#[track_caller]
 pub(crate) fn read_save_version(bytes: &[u8]) -> u32 {
-    u32::from_le_bytes(bytes[VERSION_OFFSET..VERSION_END].try_into().unwrap())
+    read_header_u32(bytes, VERSION_OFFSET)
 }
 
 pub(crate) fn try_read_save_version(bytes: &[u8]) -> Option<u32> {
