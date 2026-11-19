@@ -430,6 +430,12 @@ impl V105RebuildPlan {
     }
 }
 
+pub(crate) struct V105ProgressionRanges {
+    pub(crate) quests: std::ops::Range<usize>,
+    pub(crate) waypoints: std::ops::Range<usize>,
+    pub(crate) npc: std::ops::Range<usize>,
+}
+
 /// Section marker scanning axiom for Alpha v105.
 #[derive(Debug, Clone, Default)]
 pub struct V105SectionMarkerAxiom;
@@ -560,6 +566,21 @@ impl V105SectionMarkerAxiom {
         Self::MARKER_LF.len()
     }
 
+    pub(crate) fn progression_ranges(
+        woo_pos: Option<usize>,
+        ws_pos: Option<usize>,
+        w4_pos: Option<usize>,
+    ) -> V105ProgressionRanges {
+        let quests = woo_pos.unwrap_or(Self::V105_QUEST_OFFSET);
+        let waypoints = ws_pos.unwrap_or(Self::V105_WAYPOINT_OFFSET);
+        let npc = w4_pos.unwrap_or(Self::V105_NPC_OFFSET);
+        V105ProgressionRanges {
+            quests: quests..waypoints,
+            waypoints: waypoints..npc,
+            npc: npc..Self::V105_HEADER_LEN,
+        }
+    }
+
     /// Creates a rebuild plan for Alpha v105 header synchronization.
     pub fn plan_rebuild(
         &self,
@@ -573,10 +594,11 @@ impl V105SectionMarkerAxiom {
         char_level_offset: usize,
     ) -> V105RebuildPlan {
         let mut plan = V105RebuildPlan::default();
+        let ranges = Self::progression_ranges(woo_pos, ws_pos, w4_pos);
 
         if let Some(data) = quests {
-            let start = woo_pos.unwrap_or(Self::V105_QUEST_OFFSET);
-            let end = ws_pos.unwrap_or(Self::V105_WAYPOINT_OFFSET);
+            let start = ranges.quests.start;
+            let end = ranges.quests.end;
             let max_len = end.saturating_sub(start);
             let len = data.len().min(max_len);
             plan.mutations.push(V105Mutation::Write {
@@ -587,8 +609,8 @@ impl V105SectionMarkerAxiom {
         }
 
         if let Some(data) = waypoints {
-            let start = ws_pos.unwrap_or(Self::V105_WAYPOINT_OFFSET);
-            let end = w4_pos.unwrap_or(Self::V105_NPC_OFFSET);
+            let start = ranges.waypoints.start;
+            let end = ranges.waypoints.end;
             let max_len = end.saturating_sub(start);
             let len = data.len().min(max_len);
             plan.mutations.push(V105Mutation::Write {
@@ -599,8 +621,8 @@ impl V105SectionMarkerAxiom {
         }
 
         if let Some(data) = npc {
-            let start = w4_pos.unwrap_or(Self::V105_NPC_OFFSET);
-            let end = Self::V105_HEADER_LEN;
+            let start = ranges.npc.start;
+            let end = ranges.npc.end;
             let max_len = end.saturating_sub(start);
             let len = data.len().min(max_len);
             plan.mutations.push(V105Mutation::Write {
