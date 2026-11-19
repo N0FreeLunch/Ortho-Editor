@@ -1,7 +1,9 @@
 //! Shared source-bound mercenary list collection and slot evidence.
 //! JSON consumers retain their own payload format and report exported counts explicitly.
 
+use crate::domain::forensic::v105::axioms::V105SectionMarkerAxiom;
 use crate::domain::forensic::v105::{MercenaryEquipmentItem, MercenaryFooter};
+use crate::domain::header::axiom::try_read_save_version;
 use crate::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use crate::item::{HuffmanTree, Item};
 
@@ -66,7 +68,8 @@ pub fn collect_mercenary_items(
         source_range: None,
         diagnostics: Vec::new(),
     };
-    let Some(jf) = map.jf_pos.or_else(|| find_marker(bytes, b"jf")) else {
+    let section_markers = V105SectionMarkerAxiom;
+    let Some(jf) = map.jf_pos.or_else(|| section_markers.find_jf(bytes)) else {
         return MercenaryItemStream {
             items: Vec::new(),
             evidence,
@@ -88,7 +91,7 @@ pub fn collect_mercenary_items(
         }
         let owned = jf.saturating_add(2);
         // An unhired character has jf immediately followed by the standard footer.
-        if bytes.get(owned..owned.saturating_add(2)) == Some(b"kf".as_slice())
+        if bytes.get(owned..owned.saturating_add(2)) == Some(V105SectionMarkerAxiom::MARKER_KF.as_slice())
             && MercenaryFooter::from_bytes(&bytes[owned..]).is_standard()
         {
             return MercenaryItemStream {
@@ -118,8 +121,8 @@ pub fn collect_mercenary_items(
     let item_count = u16::from_le_bytes([header[2], header[3]]);
     evidence.declared_count = Some(item_count);
     let (Some(kf), Some(lf)) = (
-        map.kf_pos.or_else(|| find_marker(bytes, b"kf")),
-        map.lf_pos.or_else(|| find_marker(bytes, b"lf")),
+        map.kf_pos.or_else(|| section_markers.find_kf(bytes)),
+        map.lf_pos.or_else(|| section_markers.find_lf(bytes)),
     ) else {
         return mercenary_stream_failure(evidence, "Mercenary footer markers are missing");
     };
@@ -145,17 +148,14 @@ pub fn collect_mercenary_items(
     }
     evidence.source_range = Some((jm_pos as u64 + 4) * 8..items_end as u64 * 8);
     let items = if dialect == ItemStreamDialect::D2rV3 {
-        let Some(raw_version) = bytes
-            .get(4..8)
-            .and_then(|raw| <[u8; 4]>::try_from(raw).ok())
-        else {
+        let Some(version) = try_read_save_version(bytes) else {
             return mercenary_stream_failure(evidence, "Save version is truncated");
         };
         match crate::domain::item::serialization::read_counted_list_d2r_v3(
             &bytes[..items_end],
             jm_pos,
             huffman,
-            u32::from_le_bytes(raw_version),
+            version,
         ) {
             Ok(items) => items,
             Err(error) => return mercenary_stream_failure(evidence, error.to_string()),
@@ -289,10 +289,6 @@ pub fn alpha_mercenary_slot_semantics(
     }
 }
 
-fn find_marker(bytes: &[u8], marker: &[u8; 2]) -> Option<usize> {
-    bytes.windows(2).position(|window| window == marker)
-}
-
 // Helper: get standard quality string representation
 
 #[cfg(test)]
@@ -307,6 +303,10 @@ mod mercenary_items_tests {
     const UNHIRED: &[u8] = include_bytes!(
         "../../tests/fixtures/savegames/gameplay/normal/act1/TESTASSASSIN_Act1_FreshStart.d2s"
     );
+
+    fn find_marker(bytes: &[u8], marker: &[u8; 2]) -> Option<usize> {
+        bytes.windows(2).position(|window| window == marker)
+    }
 
     fn frame(bytes: &[u8]) -> (crate::save::SaveSectionMap, PlayerItemStream) {
         let map = map_core_sections(bytes).unwrap();
