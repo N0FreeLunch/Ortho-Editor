@@ -1,22 +1,31 @@
 use serde::{Serialize, Deserialize};
+use std::ops::Range;
 
 use crate::data::mercenary::{
     mercenary_class_name, mercenary_identity_label, mercenary_subtype_name,
 };
+use crate::domain::forensic::v105::axioms::V105SectionMarkerAxiom;
+use crate::domain::header::axiom::read_header_u32;
+
+const HEADER_PRESENCE_RANGE: Range<usize> = 164..168;
+const HEADER_HIRED_DEFAULT: [u8; 4] = [0x09, 0x19, 0x01, 0x04];
+const HEADER_SUBTYPE_OFFSET: usize = 169;
+const HEADER_EXPERIENCE_OFFSET: usize = 171;
+const HEADER_EXPERIENCE_END: usize = HEADER_EXPERIENCE_OFFSET + size_of::<u32>();
+const W4_NAME_PAYLOAD_OFFSET: usize = 3;
+const W4_CLASS_PAYLOAD_OFFSET: usize = 4;
 
 /// Alpha v105 Mercenary State (Hybrid priority decoding).
 ///
-/// Forensic evidence (Axiom 0328, 0366) shows that mercenary data is dual-localized:
-/// - Experience: Always at Header Offset 171 (4B LE).
-/// - Hireling ID: Priority to 'w4' NPC section (Offset 782+4), fallback to Header Offset 169.
-/// - Act 3 Divergence: w4[4] contains Class ID (9), Header[169] contains Subtype (15, 16, 17).
+/// Experience and subtype come from the fixed header. The hireling ID uses the
+/// class from the w4 payload when present and falls back to the header subtype.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MercenaryState {
-    /// Generic Hireling ID. 
+    /// Generic Hireling ID.
     /// Legacy: Equal to subtype_id or w4_id.
     pub hireling_id: u8,
 
-    /// Hireling Class ID from w4[4].
+    /// Hireling Class ID four bytes into the w4 payload.
     /// Iron Wolf: 9.
     pub class_id: u8,
 
@@ -68,51 +77,27 @@ impl MercenaryEquipmentItem {
 }
 
 impl MercenaryState {
-    /// Creates a new state using a hybrid priority localization logic (Axiom 0328, 0366).
-    ///
-    /// Mode A (Header): Experience is at [171..175]. Subtype is at [169].
-    /// Mode B (w4): If w4 exists and Hireling ID (w4[4]) is non-zero, it defines the class.
+    /// Creates a new state from the fixed header and optional marked or unmarked w4 bytes.
     pub fn from_hybrid(header: &[u8], w4: Option<&[u8]>) -> Self {
-        // 1. Experience: Always from fixed header Offset 171 (4B LE)
-        let experience = if header.len() >= 175 {
-            u32::from_le_bytes(header[171..175].try_into().unwrap_or([0; 4]))
+        let experience = if header.len() >= HEADER_EXPERIENCE_END {
+            read_header_u32(header, HEADER_EXPERIENCE_OFFSET)
         } else {
             0
         };
+        let subtype_id = header.get(HEADER_SUBTYPE_OFFSET).copied().unwrap_or(0);
 
-        // 2. Subtype: Always from fixed header Offset 169
-        let subtype_id = if header.len() >= 170 {
-            header[169]
-        } else {
-            0
-        };
+        let w4_payload = w4
+            .map(|bytes| {
+                bytes
+                    .strip_prefix(V105SectionMarkerAxiom::MARKER_W4.as_slice())
+                    .unwrap_or(bytes)
+            })
+            .unwrap_or_default();
+        let class_id = w4_payload.get(W4_CLASS_PAYLOAD_OFFSET).copied().unwrap_or(0);
+        let name_id = u16::from(w4_payload.get(W4_NAME_PAYLOAD_OFFSET).copied().unwrap_or(0));
 
-        // 3. Hireling IDs: Priority to w4 section
-        let mut class_id = 0;
-        let mut raw_w4 = Vec::new();
-        let mut name_id = 0;
-
-        if let Some(w4_bytes) = w4 {
-            raw_w4 = w4_bytes.to_vec();
-            
-            // Detect if marker 'w4' is included to handle both raw sections and stripped payloads.
-            let has_marker = w4_bytes.starts_with(b"w4");
-            let c_off = if has_marker { 6 } else { 4 }; // Class ID is 4 bytes after marker
-            let n_id_off = if has_marker { 5 } else { 3 }; // Name ID is 3 bytes after marker
-
-            // Axiom 0380: The Offset 6 Anchor (Physical Class ID)
-            class_id = w4_bytes.get(c_off).copied().unwrap_or(0);
-            
-            // Name ID: Usually a single byte at Offset 5
-            name_id = w4_bytes.get(n_id_off).copied().map(|v| v as u16).unwrap_or(0);
-        }
-
-        // Alpha v105 mercenary class 0 is the only ambiguous slot; use header subtype as the tie-breaker.
-        let hireling_id = if class_id == 0 {
-            subtype_id // Return Header ID (1=Rogue, 8=Desert etc)
-        } else {
-            class_id // Return w4 Class ID (1=Iron Wolf, 9=Barbarian)
-        };
+        // Alpha v105 mercenary class 0 falls back to the fixed-header subtype.
+        let hireling_id = if class_id == 0 { subtype_id } else { class_id };
 
         Self {
             hireling_id,
@@ -120,9 +105,43 @@ impl MercenaryState {
             subtype_id,
             experience,
             name_id,
-            raw_w4,
+            raw_w4: w4.unwrap_or_default().to_vec(),
             equipment: MercenaryEquipment::default(),
         }
+    }
+
+    pub(crate) fn write_header_identity(&self, header: &mut [u8], hired: bool) {
+        if header.len() < HEADER_EXPERIENCE_END {
+            return;
+        }
+        if hired {
+            if header[HEADER_PRESENCE_RANGE] == [0; 4] {
+                header[HEADER_PRESENCE_RANGE].copy_from_slice(&HEADER_HIRED_DEFAULT);
+            }
+            header[HEADER_SUBTYPE_OFFSET] = self.subtype_id;
+            header[HEADER_EXPERIENCE_OFFSET..HEADER_EXPERIENCE_END]
+                .copy_from_slice(&self.experience.to_le_bytes());
+        } else {
+            header[HEADER_PRESENCE_RANGE.start..HEADER_EXPERIENCE_END].fill(0);
+        }
+    }
+
+    pub(crate) fn write_marked_w4_identity(&self, w4: &mut [u8], hired: bool) {
+        let marker = V105SectionMarkerAxiom::MARKER_W4;
+        if !w4.starts_with(&marker) {
+            return;
+        }
+        let payload = &mut w4[marker.len()..];
+        if payload.len() <= W4_CLASS_PAYLOAD_OFFSET {
+            return;
+        }
+        let (name_id, class_id) = if hired {
+            (self.name_id as u8, self.class_id)
+        } else {
+            (0, 0)
+        };
+        payload[W4_NAME_PAYLOAD_OFFSET] = name_id;
+        payload[W4_CLASS_PAYLOAD_OFFSET] = class_id;
     }
 
     /// Returns the localized class name from the mercenary bridge.
