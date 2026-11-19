@@ -6,6 +6,10 @@ use crate::domain::header::checksum::{ChecksumStrategy, StandardRollingSum};
 
 pub const D2S_MAGIC: u32 = 0xaa55aa55;
 
+pub(crate) fn has_save_magic(bytes: &[u8]) -> bool {
+    bytes.starts_with(&D2S_MAGIC.to_le_bytes())
+}
+
 pub const MAGIC_OFFSET: usize = 0;
 pub const VERSION_OFFSET: usize = 4;
 

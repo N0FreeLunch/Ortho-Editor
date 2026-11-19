@@ -33,13 +33,7 @@ where
             "Only the fixture-verified version 0x69 prefix is supported",
         ));
     }
-    if bytes.get(..4)
-        != Some(
-            crate::domain::header::axiom::D2S_MAGIC
-                .to_le_bytes()
-                .as_slice(),
-        )
-    {
+    if !crate::domain::header::axiom::has_save_magic(bytes) {
         return Err(failure(
             "D2R v3 save magic",
             0,
@@ -81,7 +75,8 @@ where
     }
     cursor.byte_align()?;
     let if_pos = (cursor.pos() / 8) as usize;
-    if bytes.get(if_pos..if_pos + 2) != Some(b"if".as_slice()) {
+    let if_marker = crate::domain::forensic::v105::V105SectionMarkerAxiom::MARKER_IF;
+    if bytes.get(if_pos..if_pos + if_marker.len()) != Some(if_marker.as_slice()) {
         return Err(failure(
             "D2R v3 skill marker",
             cursor.pos(),

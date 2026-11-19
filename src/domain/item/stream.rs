@@ -49,7 +49,7 @@ impl PlayerItemStream {
     pub fn read(bytes: &[u8], huffman: &HuffmanTree) -> Result<Self, String> {
         let version = crate::domain::header::axiom::try_read_save_version(bytes)
             .ok_or_else(|| "Truncated save version".to_string())?;
-        if bytes.get(..4) != Some(crate::save::D2S_MAGIC.to_le_bytes().as_slice()) {
+        if !crate::domain::header::axiom::has_save_magic(bytes) {
             return Err("Player item streams require a full save header".to_string());
         }
         let mut diagnostics = Vec::new();
