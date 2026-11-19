@@ -1162,8 +1162,8 @@ pub fn rebuild_item_section(
     huffman: &HuffmanTree,
     alpha_mode: bool,
 ) -> io::Result<Vec<u8>> {
-    let axiom = V105JmMarkerAxiom::default();
-    let jm_positions = axiom.scan(bytes);
+    let jm_axiom = V105JmMarkerAxiom;
+    let jm_positions = jm_axiom.scan(bytes);
     if jm_positions.len() < 2 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -1183,16 +1183,9 @@ pub fn rebuild_item_section(
             }
         }
     }
-    let jm_axiom = V105JmMarkerAxiom::default();
 
     // Find the end of the item section based on the next marker to preserve boundary integrity
-    let section_end = if jm_positions.len() > 1 {
-        jm_positions[1]
-    } else if let Some(last_item) = items.last() {
-        jm1 + jm_axiom.header_len() + (last_item.range.end as usize + 7) / 8
-    } else {
-        jm1 + jm_axiom.header_len()
-    };
+    let section_end = jm_positions[1];
 
     let serialized_section = Item::serialize_section(items, huffman, alpha_mode)?;
 
@@ -1214,8 +1207,7 @@ pub fn rebuild_item_section(
     
     let mut item_header_emitter = crate::domain::item::serialization::BitEmitter::new();
     // Write "JM" marker (16 bits)
-    let axiom = V105JmMarkerAxiom::default();
-    item_header_emitter.write_bits(axiom.jm_marker() as u32, 16).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+    item_header_emitter.write_bits(jm_axiom.jm_marker() as u32, 16).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
     
     // Both Alpha v105 and Retail use 16-bit item count in these fixtures.
     item_header_emitter.write_bits(count_u16 as u32, 16).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
