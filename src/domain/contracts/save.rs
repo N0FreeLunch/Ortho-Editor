@@ -61,6 +61,15 @@ pub struct SaveMutationContract {
     pub batch_items: Option<BatchItemContract>,
 }
 
+fn append_field_violations(
+    errors: &mut HashMap<String, Vec<FieldViolation>>,
+    incoming: impl IntoIterator<Item = (String, Vec<FieldViolation>)>,
+) {
+    for (field, violations) in incoming {
+        errors.entry(field).or_default().extend(violations);
+    }
+}
+
 /// Unified multi-domain boundary validator.
 pub struct SaveMutationValidator;
 
@@ -119,18 +128,14 @@ impl SaveMutationValidator {
                         Ok(_) => Some(char_contract),
                         Err(err) => {
                             let resp = ValidationErrorResponse::from(err);
-                            for (k, v) in resp.errors {
-                                errors.entry(k).or_default().extend(v);
-                            }
+                            append_field_violations(&mut errors, resp.errors);
                             None
                         }
                     }
                 }
                 Err(err) => {
                     let resp = ValidationErrorResponse::from(err);
-                    for (k, v) in resp.errors {
-                        errors.entry(k).or_default().extend(v);
-                    }
+                    append_field_violations(&mut errors, resp.errors);
                     None
                 }
             }
@@ -144,9 +149,7 @@ impl SaveMutationValidator {
                 Ok(contract) => Some(contract),
                 Err(err) => {
                     let resp = ValidationErrorResponse::from(err);
-                    for (k, v) in resp.errors {
-                        errors.entry(k).or_default().extend(v);
-                    }
+                    append_field_violations(&mut errors, resp.errors);
                     None
                 }
             }
@@ -164,16 +167,12 @@ impl SaveMutationValidator {
             ) {
                 Ok(contract) => Some(contract),
                 Err(SkillContractError::FieldViolations(errs)) => {
-                    for (k, v) in errs {
-                        errors.entry(k).or_default().extend(v);
-                    }
+                    append_field_violations(&mut errors, errs);
                     None
                 }
                 Err(err) => {
                     let resp = ValidationErrorResponse::from(err);
-                    for (k, v) in resp.errors {
-                        errors.entry(k).or_default().extend(v);
-                    }
+                    append_field_violations(&mut errors, resp.errors);
                     None
                 }
             }
@@ -226,22 +225,21 @@ impl SaveMutationValidator {
                 }
             };
 
-            match ItemBoundaryValidator::validate(item_dto, Some(target_item)) {
-                Ok(contract) => validated_items.push(contract),
-                Err(ItemContractError::FieldViolations(errs)) => {
-                    for (k, v) in errs {
-                        let prefixed = k.replace("item.", &format!("{}.", field_prefix));
-                        errors.entry(prefixed).or_default().extend(v);
-                    }
+            let item_errors = match ItemBoundaryValidator::validate(item_dto, Some(target_item)) {
+                Ok(contract) => {
+                    validated_items.push(contract);
+                    continue;
                 }
-                Err(err) => {
-                    let resp = ValidationErrorResponse::from(err);
-                    for (k, v) in resp.errors {
-                        let prefixed = k.replace("item.", &format!("{}.", field_prefix));
-                        errors.entry(prefixed).or_default().extend(v);
-                    }
-                }
-            }
+                Err(ItemContractError::FieldViolations(errors)) => errors,
+                Err(error) => ValidationErrorResponse::from(error).errors,
+            };
+            let prefix = format!("{field_prefix}.");
+            append_field_violations(
+                &mut errors,
+                item_errors
+                    .into_iter()
+                    .map(|(field, violations)| (field.replace("item.", &prefix), violations)),
+            );
         }
 
         // 5. Batch Items Validation
