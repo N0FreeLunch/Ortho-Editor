@@ -87,7 +87,7 @@ impl SaveMutationValidator {
             )
         })?;
 
-        let version = u32::from_le_bytes(save_bytes[4..8].try_into().unwrap_or([0; 4]));
+        let version = crate::domain::header::axiom::read_save_version(save_bytes);
         let is_alpha = version == 105;
         let char_class = if CHAR_CLASS_OFFSET < save_bytes.len() {
             save_bytes[CHAR_CLASS_OFFSET]
