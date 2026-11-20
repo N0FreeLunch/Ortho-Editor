@@ -16,7 +16,7 @@
 //! assert_eq!((FILE_SIZE_OFFSET, CHECKSUM_OFFSET), (8, 12));
 //! ```
 
-use crate::domain::header::axiom::HeaderAxiom;
+use crate::domain::header::axiom::{CHECKSUM_RANGE, FILE_SIZE_RANGE, HeaderAxiom};
 pub use crate::domain::header::axiom::{CHECKSUM_OFFSET, FILE_SIZE_OFFSET};
 pub use crate::domain::header::checksum::{ChecksumStrategy, StandardRollingSum};
 use std::io;
@@ -39,11 +39,11 @@ impl Checksum {
     /// Fixes the checksum in-place for a mutable byte slice using the provided strategy.
     /// Automatically zeroes the checksum field before calculation.
     pub fn fix_with_strategy(bytes: &mut [u8], strategy: &dyn ChecksumStrategy) {
-        if bytes.len() < CHECKSUM_OFFSET + 4 {
+        if bytes.len() < CHECKSUM_RANGE.end {
             return;
         }
-        // Zero out the checksum field
-        bytes[CHECKSUM_OFFSET..CHECKSUM_OFFSET + 4].fill(0);
+        // Zero the checksum field before calculation.
+        bytes[CHECKSUM_RANGE].fill(0);
         let cs = strategy.calculate(bytes);
 
         if crate::item::item_trace_enabled() {
@@ -54,7 +54,7 @@ impl Checksum {
             );
         }
 
-        bytes[CHECKSUM_OFFSET..CHECKSUM_OFFSET + 4].copy_from_slice(&cs.to_le_bytes());
+        bytes[CHECKSUM_RANGE].copy_from_slice(&cs.to_le_bytes());
     }
 
     /// Fixes the checksum in-place for a mutable byte slice using the standard strategy.
@@ -66,7 +66,7 @@ impl Checksum {
 
 /// Recalculates the checksum for a save buffer without modifying it.
 pub fn recalculate_checksum(bytes: &[u8]) -> io::Result<u32> {
-    if bytes.len() < CHECKSUM_OFFSET + 4 {
+    if bytes.len() < CHECKSUM_RANGE.end {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "Save file is too small for checksum recalculation.",
@@ -80,7 +80,7 @@ pub fn recalculate_checksum(bytes: &[u8]) -> io::Result<u32> {
 /// Finalizes the save bytes by updating the file size and fixing the checksum.
 /// It determines the appropriate checksum strategy based on the version via HeaderAxiom.
 pub fn finalize_save_bytes(bytes: &mut Vec<u8>, _force_fix: bool) -> io::Result<()> {
-    if bytes.len() < 16 {
+    if bytes.len() < CHECKSUM_RANGE.end {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "Save bytes must be at least 16 bytes to finalize.",
@@ -95,8 +95,8 @@ pub fn finalize_save_bytes(bytes: &mut Vec<u8>, _force_fix: bool) -> io::Result<
         ));
     }
 
-    // Update file size field (offset 8)
-    bytes[FILE_SIZE_OFFSET..FILE_SIZE_OFFSET + 4].copy_from_slice(&(len as u32).to_le_bytes());
+    // Update the file size field before fixing the checksum.
+    bytes[FILE_SIZE_RANGE].copy_from_slice(&(len as u32).to_le_bytes());
 
     Checksum::fix(bytes);
     Ok(())

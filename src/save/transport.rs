@@ -7,7 +7,7 @@ use std::io::Cursor;
 use thiserror::Error;
 
 use crate::domain::forensic::v105::V105JmMarkerAxiom;
-use crate::domain::header::axiom::FILE_SIZE_OFFSET;
+use crate::domain::header::axiom::FILE_SIZE_RANGE;
 
 /// Oracle entry parameters required for validating and performing transport section injection.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -204,8 +204,7 @@ pub fn inject_section1(
     let mut result_bytes = writer.into_writer();
 
     let file_size = result_bytes.len() as u32;
-    result_bytes[FILE_SIZE_OFFSET..FILE_SIZE_OFFSET + size_of::<u32>()]
-        .copy_from_slice(&file_size.to_le_bytes());
+    result_bytes[FILE_SIZE_RANGE].copy_from_slice(&file_size.to_le_bytes());
 
     // Fix checksum
     crate::engine::checksum::Checksum::fix(&mut result_bytes);

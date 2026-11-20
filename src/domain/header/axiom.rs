@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::domain::header::checksum::{ChecksumStrategy, StandardRollingSum};
 
 /// Stable D2S Header Constants
@@ -31,6 +33,10 @@ pub(crate) fn try_read_save_version(bytes: &[u8]) -> Option<u32> {
 }
 pub const FILE_SIZE_OFFSET: usize = 8;
 pub const CHECKSUM_OFFSET: usize = 12;
+pub(crate) const FILE_SIZE_RANGE: Range<usize> =
+    FILE_SIZE_OFFSET..FILE_SIZE_OFFSET + size_of::<u32>();
+pub(crate) const CHECKSUM_RANGE: Range<usize> =
+    CHECKSUM_OFFSET..CHECKSUM_OFFSET + size_of::<u32>();
 pub const ACTIVE_WEAPON_OFFSET: usize = 16;
 pub const CHAR_CLASS_OFFSET: usize = 24;
 pub const CHAR_LEVEL_OFFSET: usize = 27;
