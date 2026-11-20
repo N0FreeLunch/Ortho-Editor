@@ -157,37 +157,27 @@ pub fn inject_section1(
 
     // Both marker-derived payload offsets are byte-aligned.
     let payload_len = oracle_entry.target_payload_bits / 8;
-    let mut target_payload = Vec::with_capacity(payload_len);
-    for _ in 0..payload_len {
-        let byte = target_reader
-            .read::<8, u8>()
-            .map_err(|e| TransportInjectError::BitReadFailed(e.to_string()))?;
-        target_payload.push(byte);
-    }
+    let mut target_payload = vec![0; payload_len];
+    target_reader
+        .read_bytes(&mut target_payload)
+        .map_err(|e| TransportInjectError::BitReadFailed(e.to_string()))?;
 
     // 3. Assemble bitstream
     let mut writer = BitWriter::endian(Vec::new(), LittleEndian);
 
-    for &b in &base_bytes[..base_jm1_byte] {
-        writer
-            .write::<8, u8>(b)
-            .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-    }
-
-    for byte in jm_marker {
-        writer
-            .write::<8, u8>(byte)
-            .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-    }
+    writer
+        .write_bytes(&base_bytes[..base_jm1_byte])
+        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
+    writer
+        .write_bytes(&jm_marker)
+        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
     writer
         .write::<16, u16>(target_item_count)
         .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
 
-    for byte in target_payload {
-        writer
-            .write::<8, u8>(byte)
-            .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-    }
+    writer
+        .write_bytes(&target_payload)
+        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
 
     writer
         .byte_align()
@@ -207,11 +197,9 @@ pub fn inject_section1(
     }
 
     let base_jm2_byte = base_map.jm_positions[1];
-    for &b in &base_bytes[base_jm2_byte..] {
-        writer
-            .write::<8, u8>(b)
-            .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-    }
+    writer
+        .write_bytes(&base_bytes[base_jm2_byte..])
+        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
 
     let mut result_bytes = writer.into_writer();
 
