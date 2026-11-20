@@ -18,8 +18,24 @@ impl ChecksumStrategy for StandardRollingSum {
     }
 
     fn calculate(&self, data: &[u8]) -> u32 {
+        Self::calculate_bytes(data.iter().copied())
+    }
+}
+
+impl StandardRollingSum {
+    pub(crate) fn calculate_with_zeroed_word(&self, data: &[u8], offset: usize) -> u32 {
+        let end = offset + size_of::<u32>();
+        let bytes = data[..offset]
+            .iter()
+            .copied()
+            .chain([0; size_of::<u32>()])
+            .chain(data[end..].iter().copied());
+        Self::calculate_bytes(bytes)
+    }
+
+    fn calculate_bytes(bytes: impl IntoIterator<Item = u8>) -> u32 {
         let mut checksum: i32 = 0;
-        for &byte in data {
+        for byte in bytes {
             let carry = if checksum < 0 { 1 } else { 0 };
             checksum = (byte as i32)
                 .wrapping_add(checksum.wrapping_mul(2))

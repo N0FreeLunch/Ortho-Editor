@@ -21,9 +21,9 @@ pub use crate::domain::header::axiom::{CHECKSUM_OFFSET, FILE_SIZE_OFFSET};
 pub use crate::domain::header::checksum::{ChecksumStrategy, StandardRollingSum};
 use std::io;
 
-fn strategy_for_save(bytes: &[u8]) -> Box<dyn ChecksumStrategy> {
+fn strategy_for_save(bytes: &[u8]) -> StandardRollingSum {
     let version = crate::domain::header::axiom::try_read_save_version(bytes).unwrap_or(0);
-    HeaderAxiom::new(version).checksum_strategy()
+    HeaderAxiom::new(version).rolling_checksum()
 }
 
 pub struct Checksum;
@@ -33,7 +33,7 @@ impl Checksum {
     /// Note: The checksum field itself (bytes 12-15) must be zeroed before calculation.
     pub fn calculate(bytes: &[u8]) -> i32 {
         let axiom = HeaderAxiom::new(0); // Default version for legacy calculate
-        axiom.checksum_strategy().calculate(bytes) as i32
+        axiom.rolling_checksum().calculate(bytes) as i32
     }
 
     /// Fixes the checksum in-place for a mutable byte slice using the provided strategy.
@@ -59,7 +59,8 @@ impl Checksum {
 
     /// Fixes the checksum in-place for a mutable byte slice using the standard strategy.
     pub fn fix(bytes: &mut [u8]) {
-        Self::fix_with_strategy(bytes, strategy_for_save(bytes).as_ref());
+        let strategy = strategy_for_save(bytes);
+        Self::fix_with_strategy(bytes, &strategy);
     }
 }
 
@@ -73,9 +74,7 @@ pub fn recalculate_checksum(bytes: &[u8]) -> io::Result<u32> {
     }
 
     let strategy = strategy_for_save(bytes);
-    let mut calc_bytes = bytes.to_vec();
-    calc_bytes[CHECKSUM_OFFSET..CHECKSUM_OFFSET + 4].fill(0);
-    Ok(strategy.calculate(&calc_bytes))
+    Ok(strategy.calculate_with_zeroed_word(bytes, CHECKSUM_OFFSET))
 }
 
 /// Finalizes the save bytes by updating the file size and fixing the checksum.

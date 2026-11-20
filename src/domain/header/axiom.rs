@@ -57,10 +57,11 @@ impl HeaderAxiom {
 
     /// Returns the appropriate checksum strategy for this version.
     pub fn checksum_strategy(&self) -> Box<dyn ChecksumStrategy> {
-        match self.version {
-            // Alpha v105 and Retail (v1.10+) currently use the same rolling sum.
-            105 => Box::new(StandardRollingSum),
-            _ => Box::new(StandardRollingSum),
-        }
+        Box::new(self.rolling_checksum())
+    }
+
+    pub(crate) fn rolling_checksum(&self) -> StandardRollingSum {
+        // Alpha v105 and Retail (v1.10+) currently use the same rolling sum.
+        StandardRollingSum
     }
 }
