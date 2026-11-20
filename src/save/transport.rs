@@ -1,9 +1,7 @@
 // This software is licensed under the PolyForm Noncommercial License 1.0.0.
 // Required Notice: Copyright 2026 N0FreeLunch (https://github.com/N0FreeLunch/d2r-core)
 
-use bitstream_io::{BitRead, BitReader, BitWrite, BitWriter, LittleEndian};
 use serde::{Deserialize, Serialize};
-use std::io::Cursor;
 use thiserror::Error;
 
 use crate::domain::forensic::v105::V105JmMarkerAxiom;
@@ -150,44 +148,18 @@ pub fn inject_section1(
         });
     }
 
-    let mut target_reader = BitReader::endian(Cursor::new(target_bytes), LittleEndian);
-    target_reader
-        .skip(target_payload_start_bit as u32)
-        .map_err(|e| TransportInjectError::BitReadFailed(e.to_string()))?;
-
-    // Both marker-derived payload offsets are byte-aligned.
+    // Preserve the bit reader's u32 offset narrowing before converting to bytes.
+    let target_payload_start = (target_payload_start_bit as u32 / 8) as usize;
     let payload_len = oracle_entry.target_payload_bits / 8;
-    let mut target_payload = vec![0; payload_len];
-    target_reader
-        .read_bytes(&mut target_payload)
-        .map_err(|e| TransportInjectError::BitReadFailed(e.to_string()))?;
+    let target_payload = &target_bytes[target_payload_start..target_payload_start + payload_len];
 
-    // 3. Assemble bitstream
-    let mut writer = BitWriter::endian(Vec::new(), LittleEndian);
+    // 3. Assemble the byte-aligned section.
+    let mut result_bytes = base_bytes[..base_jm1_byte].to_vec();
+    result_bytes.extend_from_slice(&jm_marker);
+    result_bytes.extend_from_slice(&target_item_count.to_le_bytes());
+    result_bytes.extend_from_slice(target_payload);
 
-    writer
-        .write_bytes(&base_bytes[..base_jm1_byte])
-        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-    writer
-        .write_bytes(&jm_marker)
-        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-    writer
-        .write::<16, u16>(target_item_count)
-        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-
-    writer
-        .write_bytes(&target_payload)
-        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-
-    writer
-        .byte_align()
-        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-
-    let current_bit_offset = writer
-        .writer()
-        .ok_or_else(|| TransportInjectError::BitWriteFailed("BitWriter buffer lost".to_string()))?
-        .len()
-        * 8;
+    let current_bit_offset = result_bytes.len() * 8;
 
     if current_bit_offset != oracle_entry.projected_next_jm_bit_offset {
         return Err(TransportInjectError::ProjectedOffsetMismatch {
@@ -197,11 +169,7 @@ pub fn inject_section1(
     }
 
     let base_jm2_byte = base_map.jm_positions[1];
-    writer
-        .write_bytes(&base_bytes[base_jm2_byte..])
-        .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
-
-    let mut result_bytes = writer.into_writer();
+    result_bytes.extend_from_slice(&base_bytes[base_jm2_byte..]);
 
     let file_size = result_bytes.len() as u32;
     result_bytes[FILE_SIZE_RANGE].copy_from_slice(&file_size.to_le_bytes());
