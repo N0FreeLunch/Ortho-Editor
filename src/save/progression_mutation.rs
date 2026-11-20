@@ -1,0 +1,170 @@
+// This software is licensed under the PolyForm Noncommercial License 1.0.0.
+// Required Notice: Copyright 2026 N0FreeLunch (https://github.com/N0FreeLunch/d2r-core)
+
+use std::io;
+
+use crate::domain::character::skills::SKILL_SECTION_LEN;
+use crate::domain::header::axiom::{CHAR_CLASS_OFFSET, read_save_version};
+use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
+use crate::item::HuffmanTree;
+
+use super::{
+    finalize_save_bytes, map_core_sections, read_mutation_player_items,
+    rebuild_status_and_player_items,
+};
+
+/// Result of attempting to apply a waypoint mutation.
+/// Either the modified save bytes or a structured domain ProgressionContractError.
+pub fn try_apply_waypoint_mutation(
+    bytes: &[u8],
+    contract: &crate::domain::contracts::WaypointMutationContract,
+) -> Result<Vec<u8>, crate::domain::contracts::ProgressionContractError> {
+    let map = map_core_sections(bytes).map_err(|e| {
+        crate::domain::contracts::ProgressionContractError::ValidationFailed(format!("Failed to map sections: {}", e))
+    })?;
+    let ws_pos = map.ws_pos.ok_or_else(|| {
+        crate::domain::contracts::ProgressionContractError::ValidationFailed("WS (Waypoint Section) marker not found".to_string())
+    })?;
+
+    let w4_pos = map.w4_pos.ok_or_else(|| {
+        crate::domain::contracts::ProgressionContractError::ValidationFailed("w4 marker not found after WS section".to_string())
+    })?;
+
+    if w4_pos <= ws_pos || w4_pos > bytes.len() {
+        return Err(crate::domain::contracts::ProgressionContractError::ValidationFailed(
+            "Invalid waypoint section boundaries".to_string(),
+        ));
+    }
+
+    let mut working = bytes.to_vec();
+    let is_expansion = true; // LOD default for modern/alpha v105 saves
+
+    let difficulties: Vec<u8> = match contract.target_difficulty {
+        Some(diff) => vec![diff.to_u8()],
+        None => vec![0, 1, 2], // Normal, Nightmare, Hell
+    };
+
+    let wp_anchor = ws_pos;
+
+    for &diff in &difficulties {
+        let mut wp_set = crate::domain::progression::WaypointSet::from_bytes(
+            &working[ws_pos..w4_pos],
+            diff,
+            wp_anchor,
+            is_expansion,
+        );
+
+        if contract.unlock_all {
+            for wp in wp_set.waypoints_mut() {
+                wp.set_active(true);
+            }
+        }
+
+        for target_name in &contract.activate_waypoints {
+            if let Some(wp) = wp_set.waypoints_mut().iter_mut().find(|w| w.name() == target_name) {
+                wp.set_active(true);
+            }
+        }
+
+        wp_set.sync_to_bytes(&mut working[ws_pos..w4_pos], wp_anchor);
+    }
+
+    finalize_save_bytes(&mut working, false).map_err(|e| {
+        crate::domain::contracts::ProgressionContractError::ValidationFailed(format!("Failed to finalize checksum: {}", e))
+    })?;
+    Ok(working)
+}
+
+/// Applies waypoint mutations to a character save file based on a verified contract.
+pub fn apply_waypoint_mutation(
+    bytes: &[u8],
+    contract: &crate::domain::contracts::WaypointMutationContract,
+) -> io::Result<Vec<u8>> {
+    try_apply_waypoint_mutation(bytes, contract)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e.to_string()))
+}
+
+/// Result of attempting to apply a skill mutation.
+/// Either the modified save bytes or a structured domain SkillContractError.
+pub fn try_apply_skill_mutation(
+    bytes: &[u8],
+    contract: &crate::domain::contracts::SkillMutationContract,
+    huffman: &HuffmanTree,
+) -> Result<Vec<u8>, crate::domain::contracts::SkillContractError> {
+    let map = map_core_sections(bytes).map_err(|e| {
+        crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to map sections: {}", e))
+    })?;
+    let version = read_save_version(bytes);
+    let is_alpha = version == 105;
+    let char_class = if CHAR_CLASS_OFFSET < bytes.len() {
+        bytes[CHAR_CLASS_OFFSET]
+    } else {
+        0
+    };
+    let base_skill_id = crate::domain::contracts::class_base_skill_id(char_class).unwrap_or(0);
+
+    let mut attrs = AttributeSection::parse(bytes, map.gf_pos, map.if_pos).map_err(|e| {
+        crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to parse attributes: {}", e))
+    })?;
+
+    let mut skills_section = crate::domain::character::skills::parse_skill_section(
+        bytes,
+        map.if_pos,
+        map.jm_positions.first().copied(),
+    )
+    .map_err(|e| {
+        crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to parse skills: {}", e))
+    })?;
+
+    if contract.respec {
+        // Sum all allocated hard points across 30 class skills
+        let total_spent: u32 = skills_section
+            .iter_skills(base_skill_id)
+            .map(|sl| sl.level as u32)
+            .sum();
+
+        // Zero out 30 skills in SkillSection
+        for idx in 0..SKILL_SECTION_LEN {
+            skills_section.0[idx] = 0;
+        }
+
+        // Refund points to stat 5 (newskills)
+        let current_unspent = attrs.actual_value(5, is_alpha).unwrap_or(0).max(0) as u32;
+        let save_add = char_stat_save_add(5, is_alpha);
+        attrs.set_value(5, (current_unspent + total_spent) as i32, save_add);
+    }
+
+    // Apply explicit skill level assignments
+    for &(skill_id, level) in &contract.skills {
+        skills_section.set_level(base_skill_id, skill_id, level);
+    }
+
+    // Apply explicit skill points
+    if let Some(pts) = contract.skill_points {
+        let save_add = char_stat_save_add(5, is_alpha);
+        attrs.set_value(5, pts as i32, save_add);
+    }
+
+    let (items, _) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
+        crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to read player items: {}", e))
+    })?;
+
+    let mut rebuilt = rebuild_status_and_player_items(
+        bytes,
+        Some(&attrs),
+        Some(&skills_section),
+        None,
+        None,
+        None,
+        &items,
+        huffman,
+    ).map_err(|e| {
+        crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to rebuild save: {}", e))
+    })?;
+
+    finalize_save_bytes(&mut rebuilt, false).map_err(|e| {
+        crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to finalize checksum: {}", e))
+    })?;
+
+    Ok(rebuilt)
+}
