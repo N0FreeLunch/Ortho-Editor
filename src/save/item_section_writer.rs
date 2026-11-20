@@ -1,13 +1,17 @@
 // This software is licensed under the PolyForm Noncommercial License 1.0.0.
 // Required Notice: Copyright 2026 N0FreeLunch (https://github.com/N0FreeLunch/d2r-core)
 
-use bitstream_io::BitRead;
 use std::io;
 
 use crate::domain::forensic::v105::V105JmMarkerAxiom;
 use crate::item::{HuffmanTree, Item};
 
 use super::{finalize_save_bytes, map_core_sections};
+
+fn append_jm_header(bytes: &mut Vec<u8>, count: u16) {
+    bytes.extend_from_slice(&V105JmMarkerAxiom::MARKER.to_le_bytes());
+    bytes.extend_from_slice(&count.to_le_bytes());
+}
 
 pub fn rebuild_item_section(
     bytes: &[u8],
@@ -58,40 +62,8 @@ pub fn rebuild_item_section(
         Vec::with_capacity(bytes.len() - original_section_len + final_section_len);
     rebuilt.extend_from_slice(&bytes[..jm1]);
 
-    let mut item_header_emitter = crate::domain::item::serialization::BitEmitter::new();
-    // Write "JM" marker (16 bits)
-    item_header_emitter.write_bits(jm_axiom.jm_marker() as u32, 16).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-
-    // Both Alpha v105 and Retail use 16-bit item count in these fixtures.
-    item_header_emitter.write_bits(count_u16 as u32, 16).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-
-    if alpha_mode {
-        let version = items.iter().find(|it| !it.is_residue()).map(|it| it.version).unwrap_or(0);
-        let header_bits = jm_axiom.header_bits(version);
-        if header_bits > 32 {
-            let residue_bits = header_bits - 32;
-            let mut r_reader = bitstream_io::BitReader::endian(std::io::Cursor::new(bytes), bitstream_io::LittleEndian);
-            if r_reader.skip(jm1 as u32 * 8 + 32).is_ok() {
-                let mut bits: u32 = 0;
-                for i in 0..residue_bits {
-                    if let Ok(b) = r_reader.read_bit() {
-                        if b {
-                            bits |= 1 << i;
-                        }
-                    }
-                }
-                item_header_emitter.write_bits(bits as u32, residue_bits).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-            }
-        }
-    }
-
-    // Write serialized items. Since Item::serialize_section now returns bit-perfect data,
-    // we just need to append it bit-by-bit or byte-by-byte if it's already aligned.
-    for byte in serialized_section {
-        item_header_emitter.write_bits(byte as u32, 8).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-    }
-
-    rebuilt.extend_from_slice(&item_header_emitter.into_bytes());
+    append_jm_header(&mut rebuilt, count_u16);
+    rebuilt.extend_from_slice(&serialized_section);
     rebuilt.extend_from_slice(&bytes[section_end..]);
 
     finalize_save_bytes(&mut rebuilt, false)?;
@@ -133,8 +105,7 @@ pub fn rebuild_mercenary_section(
     if hired || !merc_items.is_empty() {
         let serialized = Item::serialize_section(merc_items, huffman, alpha_mode)?;
         let count = merc_items.iter().filter(|it| !it.is_residue()).count() as u16;
-        rebuilt.extend_from_slice(b"JM");
-        rebuilt.extend_from_slice(&count.to_le_bytes());
+        append_jm_header(&mut rebuilt, count);
         rebuilt.extend_from_slice(&serialized);
     }
     rebuilt.extend_from_slice(&working[kf..]);
