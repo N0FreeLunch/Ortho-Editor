@@ -34,13 +34,10 @@ impl StandardRollingSum {
     }
 
     fn calculate_bytes(bytes: impl IntoIterator<Item = u8>) -> u32 {
-        let mut checksum: i32 = 0;
+        let mut checksum = 0_u32;
         for byte in bytes {
-            let carry = if checksum < 0 { 1 } else { 0 };
-            checksum = (byte as i32)
-                .wrapping_add(checksum.wrapping_mul(2))
-                .wrapping_add(carry);
+            checksum = checksum.rotate_left(1).wrapping_add(u32::from(byte));
         }
-        checksum as u32
+        checksum
     }
 }
