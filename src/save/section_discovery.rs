@@ -9,22 +9,20 @@ use crate::domain::header::axiom::try_read_save_version;
 use super::SaveSectionMap;
 
 pub fn find_jm_markers(bytes: &[u8]) -> Vec<usize> {
-    let axiom = V105JmMarkerAxiom::default();
-    axiom.scan(bytes)
+    V105JmMarkerAxiom.scan(bytes)
 }
 
 pub fn map_core_sections(bytes: &[u8]) -> io::Result<SaveSectionMap> {
     let version = try_read_save_version(bytes).unwrap_or(0);
 
-    let section_axiom = V105SectionMarkerAxiom::default();
+    let section_axiom = V105SectionMarkerAxiom;
     let gf_pos = section_axiom.find_gf(bytes).ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidData, "gf marker not found in save file")
     })?;
     let if_pos = section_axiom.find_if(bytes).ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidData, "if marker not found in save file")
     })?;
-    let jm_axiom = V105JmMarkerAxiom::default();
-    let jm_positions = jm_axiom.scan(bytes);
+    let jm_positions = find_jm_markers(bytes);
     if jm_positions.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -65,7 +63,7 @@ pub fn map_core_sections(bytes: &[u8]) -> io::Result<SaveSectionMap> {
 }
 
 pub fn gf_payload_range(map: &SaveSectionMap) -> std::ops::Range<usize> {
-    let section_axiom = V105SectionMarkerAxiom::default();
+    let section_axiom = V105SectionMarkerAxiom;
     let start = map.gf_pos + section_axiom.gf_len();
     start..map.if_pos
 }
