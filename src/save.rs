@@ -8,8 +8,9 @@ mod header_writer;
 mod item_mutation;
 mod item_section_writer;
 mod progression_mutation;
+mod status_assembler;
 use crate::item::{HuffmanTree, Item};
-use crate::domain::header::axiom::{read_save_version, try_read_save_version};
+use crate::domain::header::axiom::try_read_save_version;
 pub use crate::domain::progression::axiom::PROG_START_FILE;
 pub use crate::domain::header::axiom::{
     ACTIVE_ACT_OFFSET, ACTIVE_WEAPON_OFFSET, CHAR_CLASS_OFFSET, CHAR_LEVEL_OFFSET,
@@ -256,85 +257,6 @@ fn push_with_children(
     }
 }
 
-pub fn rebuild_status_and_player_items(
-    bytes: &[u8],
-    attributes: Option<&AttributeSection>,
-    skills: Option<&SkillSection>,
-    quests: Option<&QuestSection>,
-    waypoints: Option<&WaypointSection>,
-    expansion: Option<&ExpansionSection>,
-    items: &[Item],
-    huffman: &HuffmanTree,
-) -> io::Result<Vec<u8>> {
-    let map = map_core_sections(bytes)?;
-    let mut result = Vec::with_capacity(bytes.len() + 64);
-
-    // 1. Prefix: Header up to 'gf' marker
-    let mut header_bytes = bytes[..map.gf_pos].to_vec();
-    
-    // Detect version from header_bytes
-    let version = read_save_version(&header_bytes);
-
-    let section_axiom = V105SectionMarkerAxiom::default();
-    let is_alpha = version == 105;
-
-    if is_alpha {
-        let attr_level = attributes.and_then(|a| a.actual_value(12, true)).map(|v| v as u8);
-        let plan = section_axiom.plan_rebuild(
-            map.woo_pos,
-            map.ws_pos,
-            map.w4_pos,
-            quests.map(|q| q.as_slice()),
-            waypoints.map(|w| w.as_slice()),
-            expansion.map(|e| e.as_slice()),
-            attr_level,
-            CHAR_LEVEL_OFFSET,
-        );
-        plan.execute(&mut header_bytes).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-    } else {
-        // Synchronize Header Level with Stat Section (id 12) for Retail
-        if let Some(attr) = attributes {
-            if let Some(lv) = attr.actual_value(12, false) {
-                if header_bytes.len() > CHAR_LEVEL_OFFSET {
-                    header_bytes[CHAR_LEVEL_OFFSET] = lv as u8;
-                }
-            }
-        }
-    }
-    
-    result.extend_from_slice(&header_bytes);
-
-    // 2. GF Section
-    if let Some(attr) = attributes {
-        result.extend_from_slice(&attr.to_bytes(is_alpha)?);
-    } else {
-        result.extend_from_slice(&bytes[map.gf_pos..map.if_pos]);
-    }
-
-    // 3. IF Section (Marker + skills)
-    let jm0 = map.jm_positions[0];
-    let skill_end_original = skill_payload_range(map.if_pos, is_alpha.then_some(jm0)).end;
-    if let Some(skills) = skills {
-        result.extend_from_slice(section_axiom.if_bytes());
-        result.extend_from_slice(skills.as_slice());
-    } else {
-        result.extend_from_slice(&bytes[map.if_pos..skill_end_original]);
-    }
-
-    // 4. Quest/Progression Section (Gap between IF end and first JM)
-    // Alpha quest updates are included in the header plan.
-    if let Some(quest) = quests.filter(|_| !is_alpha) {
-        result.extend_from_slice(quest.as_slice());
-    } else if jm0 > skill_end_original {
-        result.extend_from_slice(&bytes[skill_end_original..jm0]);
-    }
-
-    // 5. Item Sections (Player, Corpse, etc.)
-    result.extend_from_slice(&bytes[jm0..]);
-
-    rebuild_item_section(&result, items, huffman, is_alpha)
-}
-
 pub(crate) fn read_mutation_player_items(
     bytes: &[u8],
     huffman: &HuffmanTree,
@@ -436,6 +358,7 @@ pub use item_mutation::{apply_item_mutation, try_apply_batch_item_mutation, try_
 pub use progression_mutation::{apply_waypoint_mutation, try_apply_skill_mutation, try_apply_waypoint_mutation};
 pub use character_mutation::{apply_character_mutation, patch_level, try_apply_character_mutation};
 pub use item_section_writer::{rebuild_item_section, rebuild_mercenary_section};
+pub use status_assembler::rebuild_status_and_player_items;
 
 impl Save {
     pub fn apply_header_to_bytes(&self, bytes: &mut Vec<u8>) -> io::Result<()> {
