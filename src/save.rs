@@ -8,9 +8,9 @@ mod header_writer;
 mod item_mutation;
 mod item_section_writer;
 mod progression_mutation;
+mod section_discovery;
 mod status_assembler;
 use crate::item::{HuffmanTree, Item};
-use crate::domain::header::axiom::try_read_save_version;
 pub use crate::domain::progression::axiom::PROG_START_FILE;
 pub use crate::domain::header::axiom::{
     ACTIVE_ACT_OFFSET, ACTIVE_WEAPON_OFFSET, CHAR_CLASS_OFFSET, CHAR_LEVEL_OFFSET,
@@ -28,7 +28,6 @@ use crate::domain::gateway::ItemGateway;
 use crate::domain::vo::InventoryPlacement;
 use std::io;
 use std::mem;
-use crate::domain::forensic::v105::{V105JmMarkerAxiom, V105SectionMarkerAxiom};
 
 #[derive(Debug, Clone)]
 pub struct Header {
@@ -74,11 +73,6 @@ pub fn get_skill_level_by_class(skills: &SkillSection, class_id: u8, skill_id: u
     }
 }
 
-pub fn find_jm_markers(bytes: &[u8]) -> Vec<usize> {
-    let axiom = V105JmMarkerAxiom::default();
-    axiom.scan(bytes)
-}
-
 #[derive(Debug, Clone)]
 pub struct SaveSectionMap {
     pub gf_pos: usize,
@@ -98,63 +92,6 @@ impl SaveSectionMap {
     pub fn first_jm(&self) -> usize {
         *self.jm_positions.first().expect("jm_positions is non-empty")
     }
-}
-
-pub fn map_core_sections(bytes: &[u8]) -> io::Result<SaveSectionMap> {
-    let version = try_read_save_version(bytes).unwrap_or(0);
-
-    let section_axiom = V105SectionMarkerAxiom::default();
-    let gf_pos = section_axiom.find_gf(bytes).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidData, "gf marker not found in save file")
-    })?;
-    let if_pos = section_axiom.find_if(bytes).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidData, "if marker not found in save file")
-    })?;
-    let jm_axiom = V105JmMarkerAxiom::default();
-    let jm_positions = jm_axiom.scan(bytes);
-    if jm_positions.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "No JM markers found in save file",
-        ));
-    }
-    if !(gf_pos < if_pos && if_pos < jm_positions[0]) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Save markers are out of order",
-        ));
-    }
-
-    let (woo_pos, ws_pos, w4_pos, jf_pos, kf_pos, lf_pos) = if version == 105 {
-        (
-            section_axiom.find_woo(bytes), // 'Woo!'
-            section_axiom.find_ws(bytes),  // 'WS'
-            section_axiom.find_w4(bytes),  // 'w4'
-            section_axiom.find_jf(bytes),  // Mercenary marker
-            section_axiom.find_kf(bytes),  // Mercenary data marker 1
-            section_axiom.find_lf(bytes),  // Mercenary data marker 2
-        )
-    } else {
-        (None, None, None, None, None, None)
-    };
-
-    Ok(SaveSectionMap {
-        gf_pos,
-        if_pos,
-        jm_positions,
-        woo_pos,
-        ws_pos,
-        w4_pos,
-        jf_pos,
-        kf_pos,
-        lf_pos,
-    })
-}
-
-pub fn gf_payload_range(map: &SaveSectionMap) -> std::ops::Range<usize> {
-    let section_axiom = V105SectionMarkerAxiom::default();
-    let start = map.gf_pos + section_axiom.gf_len();
-    start..map.if_pos
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -358,6 +295,7 @@ pub use item_mutation::{apply_item_mutation, try_apply_batch_item_mutation, try_
 pub use progression_mutation::{apply_waypoint_mutation, try_apply_skill_mutation, try_apply_waypoint_mutation};
 pub use character_mutation::{apply_character_mutation, patch_level, try_apply_character_mutation};
 pub use item_section_writer::{rebuild_item_section, rebuild_mercenary_section};
+pub use section_discovery::{find_jm_markers, gf_payload_range, map_core_sections};
 pub use status_assembler::rebuild_status_and_player_items;
 
 impl Save {
