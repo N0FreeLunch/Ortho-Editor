@@ -155,12 +155,14 @@ pub fn inject_section1(
         .skip(target_payload_start_bit as u32)
         .map_err(|e| TransportInjectError::BitReadFailed(e.to_string()))?;
 
-    let mut target_payload_bits = Vec::with_capacity(oracle_entry.target_payload_bits);
-    for _ in 0..oracle_entry.target_payload_bits {
-        let bit = target_reader
-            .read_bit()
+    // Both marker-derived payload offsets are byte-aligned.
+    let payload_len = oracle_entry.target_payload_bits / 8;
+    let mut target_payload = Vec::with_capacity(payload_len);
+    for _ in 0..payload_len {
+        let byte = target_reader
+            .read::<8, u8>()
             .map_err(|e| TransportInjectError::BitReadFailed(e.to_string()))?;
-        target_payload_bits.push(bit);
+        target_payload.push(byte);
     }
 
     // 3. Assemble bitstream
@@ -181,9 +183,9 @@ pub fn inject_section1(
         .write::<16, u16>(target_item_count)
         .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
 
-    for &bit in &target_payload_bits {
+    for byte in target_payload {
         writer
-            .write_bit(bit)
+            .write::<8, u8>(byte)
             .map_err(|e| TransportInjectError::BitWriteFailed(e.to_string()))?;
     }
 
