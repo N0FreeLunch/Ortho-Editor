@@ -120,17 +120,16 @@ impl FromStr for ItemStatOpWireDto {
 
     /// Parses string formatted as "stat_id:op" (e.g. "9:+20", "127:=2", "31:-5").
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let parts: Vec<&str> = s.splitn(2, ':').collect();
-        if parts.len() != 2 {
-            return Err(format!("Expected 'stat_id:op' format, found: {}", s));
-        }
+        let (id_field, op_field) = s
+            .split_once(':')
+            .ok_or_else(|| format!("Expected 'stat_id:op' format, found: {}", s))?;
 
-        let stat_id = parts[0]
+        let stat_id = id_field
             .trim()
             .parse::<u32>()
-            .map_err(|_| format!("Invalid stat_id: {}", parts[0]))?;
+            .map_err(|_| format!("Invalid stat_id: {}", id_field))?;
 
-        let op_str = parts[1].trim();
+        let op_str = op_field.trim();
         let op = if let Some(stripped) = op_str.strip_prefix('=') {
             let val = stripped.parse::<i32>().map_err(|_| format!("Invalid number: {}", stripped))?;
             NumericOp::Set(val)

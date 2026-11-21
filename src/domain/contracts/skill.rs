@@ -50,17 +50,16 @@ impl FromStr for SkillOpWireDto {
 
     /// Parses string formatted as "skill_id:op" (e.g. "54:=20", "64:+1", "36:=0").
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let parts: Vec<&str> = s.splitn(2, ':').collect();
-        if parts.len() != 2 {
-            return Err(format!("Expected 'skill_id:op' format, found: {}", s));
-        }
+        let (id_field, op_field) = s
+            .split_once(':')
+            .ok_or_else(|| format!("Expected 'skill_id:op' format, found: {}", s))?;
 
-        let skill_id = parts[0]
+        let skill_id = id_field
             .trim()
             .parse::<u32>()
-            .map_err(|_| format!("Invalid skill_id '{}'. Must be an integer ID.", parts[0]))?;
+            .map_err(|_| format!("Invalid skill_id '{}'. Must be an integer ID.", id_field))?;
 
-        let op_str = parts[1].trim();
+        let op_str = op_field.trim();
         let op = if let Some(stripped) = op_str.strip_prefix('=') {
             let val = stripped
                 .parse::<u8>()
