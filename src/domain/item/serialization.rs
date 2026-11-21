@@ -3172,16 +3172,18 @@ impl Item {
             auxiliary,
             difficulty_field,
         )?;
-        let padding = auxiliary
-            .alignment_padding
-            .as_ref()
-            .ok_or_else(|| invalid("Missing independently captured compact quest padding"))?;
-        if padding.len() != ((8 - emitter.written_bits() % 8) % 8) as usize {
-            return Err(invalid(
-                "Compact quest padding does not match the rebuilt grammar",
-            ));
+        let required_padding = ((8 - emitter.written_bits() % 8) % 8) as usize;
+        if let Some(padding) = auxiliary.alignment_padding.as_ref() {
+            if padding.len() != required_padding {
+                return Err(invalid(
+                    "Compact quest padding does not match the rebuilt grammar",
+                ));
+            }
+            emitter.extend_bits(padding.iter().copied())?;
+        } else {
+            // Without a capture, author canonical alignment from the rebuilt grammar.
+            emitter.extend_bits(std::iter::repeat_n(false, required_padding))?;
         }
-        emitter.extend_bits(padding.iter().copied())?;
         Ok(emitter.into_bits())
     }
 
@@ -4376,6 +4378,10 @@ mod tests {
 }
 
 #[cfg(test)]
+#[path = "serialization/compact_construction_tests.rs"]
+mod compact_construction_tests;
+
+#[cfg(test)]
 mod compact_quest_codec_tests {
     use super::*;
     use d2r_macros::{invariant_test, settled_contract_test};
@@ -4650,6 +4656,18 @@ mod compact_quest_codec_tests {
                 27 => item.defense = Some(1),
                 28 => item.header.quality = Some(ItemQuality::Normal),
                 _ => unreachable!(),
+            }
+            if case == 25 {
+                let mut canonical = original.clone();
+                let auxiliary = canonical.body.d2r_v3_auxiliary.as_mut().unwrap();
+                let width = auxiliary.alignment_padding.as_ref().unwrap().len();
+                auxiliary.alignment_padding = Some(vec![false; width]);
+                assert_eq!(
+                    item.to_bits_d2r_v3_compact_quest(&huffman).unwrap(),
+                    canonical.to_bits_d2r_v3_compact_quest(&huffman).unwrap(),
+                    "Absent capture requests canonical generation in case25"
+                );
+                continue;
             }
             assert_eq!(
                 item.to_bits_d2r_v3_compact_quest(&huffman)
