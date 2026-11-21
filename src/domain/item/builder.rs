@@ -1,4 +1,4 @@
-use crate::domain::item::{Item, ItemHeader, ItemQuality};
+use crate::domain::item::{Item, ItemHeader, ItemQuality, entity::D2rV3AuxiliaryData};
 use crate::domain::stats::ItemProperty;
 
 #[derive(Debug, Clone)]
@@ -67,6 +67,30 @@ impl ItemBuilder {
         self
     }
 
+    /// Sets both placement representations and discards stale placement/replay state.
+    pub fn placement(mut self, mode: u8, location: u8, x: u8, y: u8, page: u8) -> Self {
+        self.item.header.mode = mode;
+        self.item.header.location = location;
+        self.item.header.x = x;
+        self.item.header.y = y;
+        self.item.header.page = page;
+        self.item.body.mode = mode;
+        self.item.body.location = location;
+        self.item.body.x = x;
+        self.item.body.y = y;
+        self.item.body.page = page;
+        self.item.placement_status = None;
+        self.item.bits.clear();
+        self
+    }
+
+    /// Sets typed V3 layout inputs; an absent alignment field uses writer-generated padding.
+    pub fn d2r_v3_auxiliary(mut self, auxiliary: D2rV3AuxiliaryData) -> Self {
+        self.item.body.d2r_v3_auxiliary = Some(auxiliary);
+        self.item.bits.clear();
+        self
+    }
+
     pub fn build(self) -> Item {
         self.item
     }
@@ -81,7 +105,15 @@ impl Default for ItemBuilder {
 #[cfg(test)]
 mod tests {
     use super::ItemBuilder;
-    use crate::domain::item::{HuffmanTree, Item, ItemHeader, ItemQuality};
+    use crate::domain::item::{
+        HuffmanTree, Item, ItemHeader, ItemQuality, RecordedBit,
+        editor::ItemEditor,
+        entity::D2rV3AuxiliaryData,
+        stream::{ItemStreamDialect, PlayerItemStream},
+    };
+    use crate::domain::stats::ItemProperty;
+    use d2r_macros::{invariant_test, settled_contract_test};
+    use serde_json::json;
 
     fn make_serializable_header() -> ItemHeader {
         let mut header = ItemHeader::default();
@@ -131,5 +163,301 @@ mod tests {
         );
         assert_eq!(parsed.magic_prefix, Some(12));
         assert_eq!(parsed.magic_suffix, Some(34));
+    }
+
+    fn manufactured_cap() -> Item {
+        let property_bits =
+            crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits;
+        let terminator = ItemProperty::new(
+            (1u32 << property_bits) - 1,
+            "terminator".to_string(),
+            0,
+            0,
+            0,
+            Default::default(),
+        );
+        let mut item = ItemBuilder::new()
+            .header(ItemHeader {
+                flags: 0x0080_2000,
+                version: 101,
+                ..Default::default()
+            })
+            .code("cap ")
+            .quality(ItemQuality::Normal)
+            .placement(0, 0, 0, 0, 4)
+            .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+                save_version: 105,
+                stored_in: Some(5),
+                ..Default::default()
+            })
+            .properties(vec![terminator])
+            .properties_complete(true)
+            .build();
+        item.set_id(Some(751_292_568));
+        item.set_level(Some(6));
+        ItemEditor::new(&mut item)
+            .set_identified(true)
+            .set_defense(5)
+            .set_durability(11, 12)
+            .set_sockets(2);
+        item
+    }
+
+    fn fixture_bytes(name: &str) -> Vec<u8> {
+        let _ = dotenvy::dotenv();
+        let root = std::env::var_os("D2R_CORE_PATH")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+        std::fs::read(
+            root.join("tests/fixtures/savegames/gameplay/normal/act1")
+                .join(name),
+        )
+        .expect("manufacturing witness fixture must exist")
+    }
+
+    fn range_bits(bytes: &[u8], range: crate::domain::item::ItemBitRange) -> Vec<bool> {
+        assert!(range.start < range.end && range.end <= bytes.len() as u64 * 8);
+        (range.start..range.end)
+            .map(|offset| bytes[offset as usize / 8] & (1 << (offset % 8)) != 0)
+            .collect()
+    }
+
+    fn bit_comparison(expected: &[bool], actual: &[bool]) -> serde_json::Value {
+        let changed = expected.iter().zip(actual).filter(|(a, b)| a != b).count();
+        json!({
+            "expected_bits": expected.len(), "actual_bits": actual.len(),
+            "hamming_distance_in_overlap": changed,
+            "length_delta_bits": actual.len() as i64 - expected.len() as i64,
+            "exact_match": expected == actual,
+            "first_difference": expected.iter().zip(actual).position(|(a,b)| a != b)
+                .or_else(|| (expected.len() != actual.len()).then_some(expected.len().min(actual.len())))
+        })
+    }
+
+    #[settled_contract_test]
+    fn manufacture_builder_inputs_and_comparator_controls() {
+        let mut cached = Item::default();
+        cached.bits.push(RecordedBit {
+            bit: true,
+            offset: 123,
+        });
+        cached.placement_status = Some(crate::domain::item::LevelResult::Resolved(
+            crate::domain::item::ItemPlacement {
+                container: 7,
+                page: Some(1),
+                x: 9,
+                y: 9,
+            },
+        ));
+        let item = ItemBuilder::with_item(cached)
+            .placement(1, 3, 4, 2, 0)
+            .build();
+        assert_eq!(
+            (
+                item.header.mode,
+                item.header.location,
+                item.header.x,
+                item.header.y,
+                item.header.page
+            ),
+            (1, 3, 4, 2, 0)
+        );
+        assert_eq!(
+            (
+                item.body.mode,
+                item.body.location,
+                item.body.x,
+                item.body.y,
+                item.body.page
+            ),
+            (1, 3, 4, 2, 0)
+        );
+        assert!(item.bits.is_empty());
+        assert!(item.placement_status.is_none());
+        let mut cached = item;
+        cached.bits.push(RecordedBit {
+            bit: false,
+            offset: 456,
+        });
+        let item = ItemBuilder::with_item(cached)
+            .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+                save_version: 105,
+                stored_in: Some(5),
+                ..Default::default()
+            })
+            .build();
+        assert!(item.bits.is_empty());
+        assert_eq!(
+            item.body.d2r_v3_auxiliary.as_ref().unwrap().stored_in,
+            Some(5)
+        );
+        assert_eq!(
+            bit_comparison(&[true, false], &[true, false])["exact_match"],
+            true
+        );
+        assert_eq!(
+            bit_comparison(&[true, false], &[false, false])["hamming_distance_in_overlap"],
+            1
+        );
+        assert_eq!(
+            bit_comparison(&[true, false], &[true])["exact_match"],
+            false
+        );
+    }
+
+    #[invariant_test]
+    fn manufacture_cap_matches_reference_and_preserves_insertion_boundaries() {
+        let huffman = HuffmanTree::new();
+        let item = manufactured_cap();
+        assert!(item.bits.is_empty() && item.segments.is_empty() && item.gap_bits.is_empty());
+        assert!(item.body.alpha_code_bits.is_empty() && item.modules.is_empty());
+        assert_eq!((item.range.start, item.range.end), (0, 0));
+        assert!(item.parser_consumption.bits().is_none());
+        assert!(
+            item.body
+                .d2r_v3_auxiliary
+                .as_ref()
+                .unwrap()
+                .alignment_padding
+                .is_none()
+        );
+        let generated = item
+            .to_bits_d2r_v3(&huffman)
+            .expect("manufactured item must encode");
+
+        let reference = fixture_bytes("TESTASSASSIN_Act1_BloodRavenKilled_PreKashya.d2s");
+        let reference_stream = PlayerItemStream::read(&reference, &huffman).unwrap();
+        assert_eq!(reference_stream.dialect, ItemStreamDialect::D2rV3);
+        let target = &reference_stream.items[11];
+        assert_eq!(target.code.trim(), "cap");
+        assert_eq!(target.id, Some(751_292_568));
+        assert_eq!((target.range.start, target.range.end), (8592, 8760));
+        let original = range_bits(
+            &reference,
+            crate::domain::item::ItemBitRange {
+                start: 8592,
+                end: 8760,
+            },
+        );
+        assert_eq!(generated.len(), 168);
+        assert_eq!(bit_comparison(&original, &generated)["exact_match"], true);
+        let mut wrong = manufactured_cap();
+        ItemEditor::new(&mut wrong).set_defense(6);
+        let wrong_bits = wrong.to_bits_d2r_v3(&huffman).unwrap();
+        assert_eq!(wrong_bits.len(), original.len());
+        let negative = bit_comparison(&original, &wrong_bits);
+        assert_eq!(negative["exact_match"], false);
+        assert!(negative["hamming_distance_in_overlap"].as_u64().unwrap() > 0);
+
+        let base = fixture_bytes("TESTASSASSIN_Act1_FreshStart.d2s");
+        let base_stream = PlayerItemStream::read(&base, &huffman).unwrap();
+        assert_eq!(base_stream.dialect, ItemStreamDialect::D2rV3);
+        let count = base_stream.items.len();
+        assert_eq!(count, 8);
+        assert!(
+            base_stream
+                .items
+                .iter()
+                .all(|item| item.id != Some(751_292_568))
+        );
+        let before_map = crate::save::map_core_sections(&base).unwrap();
+        let mut items = base_stream.items.clone();
+        items.push(item);
+        let output = crate::save::rebuild_item_section(&base, &items, &huffman, false)
+            .expect("public insertion assembly must accept the manufactured item");
+        let after = PlayerItemStream::read(&output, &huffman).unwrap();
+        assert_eq!(after.items.len(), count + 1);
+        let inserted = &after.items[count];
+        let inserted_bits = range_bits(&output, inserted.range);
+        assert_eq!(
+            bit_comparison(&original, &inserted_bits)["exact_match"],
+            true
+        );
+        assert_eq!(inserted.id, Some(751_292_568));
+        assert_eq!(inserted.quality, Some(ItemQuality::Normal));
+        assert_eq!(
+            (
+                inserted.defense,
+                inserted.current_durability,
+                inserted.max_durability,
+                inserted.sockets
+            ),
+            (Some(5), Some(11), Some(12), Some(2))
+        );
+        assert!(inserted.socketed_items.is_empty());
+        let mut collateral = Vec::new();
+        for (index, (before, item)) in base_stream.items.iter().zip(&after.items).enumerate() {
+            let comparison = bit_comparison(
+                &range_bits(&base, before.range),
+                &range_bits(&output, item.range),
+            );
+            assert_eq!(comparison["exact_match"], true, "collateral item {index}");
+            collateral.push(json!({"index": index, "code": before.code, "comparison": comparison}));
+        }
+        let after_map = crate::save::map_core_sections(&output).unwrap();
+        let first_jm = before_map.first_jm();
+        assert_eq!(after_map.first_jm(), first_jm);
+        let before_count = u16::from_le_bytes(base[first_jm + 2..first_jm + 4].try_into().unwrap());
+        let after_count =
+            u16::from_le_bytes(output[first_jm + 2..first_jm + 4].try_into().unwrap());
+        assert_eq!(before_count as usize, count);
+        assert_eq!(after_count, before_count + 1);
+        let prefix_differences: Vec<_> = (0..first_jm)
+            .filter(|&offset| {
+                use crate::domain::header::axiom::{CHECKSUM_OFFSET, FILE_SIZE_OFFSET};
+                !(FILE_SIZE_OFFSET..FILE_SIZE_OFFSET + std::mem::size_of::<u32>()).contains(&offset)
+                    && !(CHECKSUM_OFFSET..CHECKSUM_OFFSET + std::mem::size_of::<u32>())
+                        .contains(&offset)
+                    && base[offset] != output[offset]
+            })
+            .collect();
+        assert!(prefix_differences.is_empty());
+        let suffix_before = before_map.jm_positions[1];
+        let suffix_after = after_map.jm_positions[1];
+        assert_eq!(&base[suffix_before..], &output[suffix_after..]);
+        assert_eq!(suffix_after - suffix_before, generated.len() / 8);
+        let saved = crate::save::Save::from_bytes(&output).unwrap();
+        assert_eq!(saved.header.file_size as usize, output.len());
+        assert_eq!(
+            saved.header.checksum,
+            crate::save::recalculate_checksum(&output).unwrap()
+        );
+        let report = json!({
+            "schema_version": 1, "recipe_source_independent": true, "source_cache_bits_used": 0,
+            "recipe": {"code":"cap", "id":751_292_568u32,"level":6,"defense":5,
+                "current_durability":11,"maximum_durability":12,"sockets":2,"filled_sockets":0,
+                "item_version":101,"save_version":105,"stored_in":5,"mode":0,"location":0,"x":0,"y":0,"page":4},
+            "target_source_range":[8592,8760],"target_before_insertion":bit_comparison(&original,&generated),
+            "target_after_insertion":bit_comparison(&original,&inserted_bits),
+            "inserted_range":[inserted.range.start,inserted.range.end],"negative_defense_control":negative,
+            "collateral_items":collateral,"declared_count_before":before_count,"declared_count_after":after_count,
+            "parsed_count_before":count,"parsed_count_after":after.items.len(),
+            "prefix_preserved_except_integrity_words":true,"suffix_preserved":true,
+            "before_bytes":base.len(),"after_bytes":output.len(),"checksum_valid":true,
+            "game_load":"unobserved","game_resave":"unobserved"
+        });
+        if let Some(directory) = std::env::var_os("ORTHO_MANUFACTURE_PROOF_DIR") {
+            let directory = std::path::PathBuf::from(directory);
+            assert!(directory.is_absolute() && directory.is_dir());
+            let mut save_file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(directory.join("manufactured-cap.d2s"))
+                .unwrap();
+            std::io::Write::write_all(&mut save_file, &output).unwrap();
+            let report_file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(directory.join("manufacture-proof.json"))
+                .unwrap();
+            serde_json::to_writer_pretty(report_file, &report).unwrap();
+        }
+        println!(
+            "manufacture witness: target={}bits0diff, collateral={}items0diff, count={}->{}, checksum valid",
+            generated.len(),
+            count,
+            before_count,
+            after_count
+        );
     }
 }
