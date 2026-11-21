@@ -93,6 +93,10 @@ pub fn parse_skill_section(bytes: &[u8], if_pos: usize, jm0: Option<usize>) -> i
 
 pub(crate) use crate::data::char_base_stats::class_code;
 
+pub(crate) fn base_skill_id_for_class(class_id: u8) -> Option<u32> {
+    class_code(class_id).and_then(find_base_skill_id)
+}
+
 /// Finds the base skill ID for a given character class.
 pub fn find_base_skill_id(class_code: &str) -> Option<u32> {
     crate::data::skills::SKILLS

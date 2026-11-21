@@ -24,8 +24,7 @@ pub fn class_id_to_code(class_id: u8) -> &'static str {
 /// Base skill ID for a character class (each class has 30 sequential skills).
 pub fn class_base_skill_id(class_id: u8) -> Option<u32> {
     match class_id {
-        0..=6 => crate::domain::character::skills::class_code(class_id)
-            .and_then(crate::domain::character::skills::find_base_skill_id),
+        0..=6 => crate::domain::character::skills::base_skill_id_for_class(class_id),
         _ => None,
     }
 }
