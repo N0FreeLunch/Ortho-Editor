@@ -29,26 +29,19 @@ impl SkillSection {
         &self.0
     }
 
+    fn skill_index(base_id: u32, skill_id: u32) -> Option<usize> {
+        let index = skill_id.checked_sub(base_id)? as usize;
+        (index < SKILL_SECTION_LEN).then_some(index)
+    }
+
     /// Gets the skill level for a specific skill ID, using the class base ID.
     pub fn get_level(&self, base_id: u32, skill_id: u32) -> u8 {
-        if skill_id < base_id {
-            return 0;
-        }
-        let index = (skill_id - base_id) as usize;
-        if index < SKILL_SECTION_LEN {
-            self.0[index]
-        } else {
-            0
-        }
+        Self::skill_index(base_id, skill_id).map_or(0, |index| self.0[index])
     }
 
     /// Sets the skill level for a specific skill ID, using the class base ID.
     pub fn set_level(&mut self, base_id: u32, skill_id: u32, level: u8) {
-        if skill_id < base_id {
-            return;
-        }
-        let index = (skill_id - base_id) as usize;
-        if index < SKILL_SECTION_LEN {
+        if let Some(index) = Self::skill_index(base_id, skill_id) {
             self.0[index] = level;
         }
     }
