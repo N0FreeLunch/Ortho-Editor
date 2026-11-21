@@ -201,65 +201,59 @@ impl SkillBoundaryValidator {
                 .map(|s| s.get_level(base_id, op_dto.skill_id))
                 .unwrap_or(0);
 
-            match op_dto.op {
+            let evaluated_level = match op_dto.op {
                 NumericOp::Set(target) => {
                     if target > Self::MAX_SKILL_LEVEL {
-                        errors.entry(field_name).or_default().push(
-                            FieldViolation::new(
-                                "invalid_range",
-                                format!(
-                                    "Skill level {} exceeds maximum allowable hard points of {}.",
-                                    target, Self::MAX_SKILL_LEVEL
-                                ),
-                                format!(
-                                    "Skill hard points must be an integer between {} and {}.",
-                                    Self::MIN_SKILL_LEVEL, Self::MAX_SKILL_LEVEL
-                                ),
-                            )
-                            .with_rejected_value(target)
-                            .with_constraint(Self::MIN_SKILL_LEVEL as u64, Self::MAX_SKILL_LEVEL as u64),
-                        );
+                        Err(FieldViolation::new(
+                            "invalid_range",
+                            format!(
+                                "Skill level {} exceeds maximum allowable hard points of {}.",
+                                target, Self::MAX_SKILL_LEVEL
+                            ),
+                            format!(
+                                "Skill hard points must be an integer between {} and {}.",
+                                Self::MIN_SKILL_LEVEL, Self::MAX_SKILL_LEVEL
+                            ),
+                        ).with_rejected_value(target))
                     } else {
-                        evaluated_skills.push((op_dto.skill_id, target));
+                        Ok(target)
                     }
                 }
                 NumericOp::Add(delta) => {
                     let resulting = current_lvl.saturating_add(delta);
                     if resulting > Self::MAX_SKILL_LEVEL {
-                        errors.entry(field_name).or_default().push(
-                            FieldViolation::new(
-                                "overflow",
-                                format!(
-                                    "Skill level {} (current {} + delta {}) exceeds maximum allowable of {}.",
-                                    resulting, current_lvl, delta, Self::MAX_SKILL_LEVEL
-                                ),
-                                format!("Max allowable increment is {}.", Self::MAX_SKILL_LEVEL.saturating_sub(current_lvl)),
-                            )
-                            .with_rejected_value(delta)
-                            .with_constraint(Self::MIN_SKILL_LEVEL as u64, Self::MAX_SKILL_LEVEL as u64),
-                        );
+                        Err(FieldViolation::new(
+                            "overflow",
+                            format!(
+                                "Skill level {} (current {} + delta {}) exceeds maximum allowable of {}.",
+                                resulting, current_lvl, delta, Self::MAX_SKILL_LEVEL
+                            ),
+                            format!("Max allowable increment is {}.", Self::MAX_SKILL_LEVEL.saturating_sub(current_lvl)),
+                        ).with_rejected_value(delta))
                     } else {
-                        evaluated_skills.push((op_dto.skill_id, resulting));
+                        Ok(resulting)
                     }
                 }
                 NumericOp::Sub(delta) => {
                     if delta > current_lvl {
-                        errors.entry(field_name).or_default().push(
-                            FieldViolation::new(
-                                "underflow",
-                                format!(
-                                    "Skill level decrement {} exceeds current level {}.",
-                                    delta, current_lvl
-                                ),
-                                format!("Max allowable decrement is {}.", current_lvl),
-                            )
-                            .with_rejected_value(delta)
-                            .with_constraint(Self::MIN_SKILL_LEVEL as u64, Self::MAX_SKILL_LEVEL as u64),
-                        );
+                        Err(FieldViolation::new(
+                            "underflow",
+                            format!(
+                                "Skill level decrement {} exceeds current level {}.",
+                                delta, current_lvl
+                            ),
+                            format!("Max allowable decrement is {}.", current_lvl),
+                        ).with_rejected_value(delta))
                     } else {
-                        evaluated_skills.push((op_dto.skill_id, current_lvl - delta));
+                        Ok(current_lvl - delta)
                     }
                 }
+            };
+            match evaluated_level {
+                Ok(level) => evaluated_skills.push((op_dto.skill_id, level)),
+                Err(violation) => errors.entry(field_name).or_default().push(
+                    violation.with_constraint(Self::MIN_SKILL_LEVEL as u64, Self::MAX_SKILL_LEVEL as u64),
+                ),
             }
         }
 
