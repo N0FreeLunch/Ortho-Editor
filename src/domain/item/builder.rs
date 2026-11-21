@@ -20,27 +20,43 @@ impl ItemBuilder {
 
     pub fn code(mut self, code: impl Into<String>) -> Self {
         let code = code.into();
+        if self.item.body.code != code || self.item.code != code {
+            self.item.bits.clear();
+            self.item.body.alpha_code_bits.clear();
+        }
         self.item.body.code = code.clone();
         self.item.code = code;
         self
     }
 
     pub fn version(mut self, version: u8) -> Self {
+        if self.item.header.version != version {
+            self.item.bits.clear();
+        }
         self.item.header.version = version;
         self
     }
 
     pub fn is_compact(mut self, is_compact: bool) -> Self {
+        if self.item.header.is_compact != is_compact {
+            self.item.bits.clear();
+        }
         self.item.header.is_compact = is_compact;
         self
     }
 
     pub fn quality(mut self, quality: ItemQuality) -> Self {
+        if self.item.header.quality != Some(quality) {
+            self.item.bits.clear();
+        }
         self.item.header.quality = Some(quality);
         self
     }
 
     pub fn magic_affixes(mut self, prefix: Option<u16>, suffix: Option<u16>) -> Self {
+        if self.item.magic_prefix != prefix || self.item.magic_suffix != suffix {
+            self.item.bits.clear();
+        }
         self.item.magic_prefix = prefix;
         self.item.magic_suffix = suffix;
         self
@@ -48,25 +64,35 @@ impl ItemBuilder {
 
     /// Sets the optional item graphic and invalidates cached serialization.
     pub fn graphics(mut self, index: Option<u8>) -> Self {
+        if self.item.has_multiple_graphics != index.is_some()
+            || self.item.multi_graphics_bits != index
+        {
+            self.item.bits.clear();
+        }
         self.item.has_multiple_graphics = index.is_some();
         self.item.multi_graphics_bits = index;
-        self.item.bits.clear();
         self
     }
 
     /// Sets the low/high quality subtype; the selected quality owns its validity.
     pub fn quality_subtype(mut self, subtype: Option<u8>) -> Self {
+        if self.item.low_high_graphic_bits != subtype {
+            self.item.bits.clear();
+        }
         self.item.low_high_graphic_bits = subtype;
-        self.item.bits.clear();
         self
     }
 
     /// Sets rare names and affix slots from their typed wire segment.
     pub fn rare_affixes(mut self, affixes: RareAffixSegment) -> Self {
+        if [self.item.rare_name_1, self.item.rare_name_2] != affixes.names
+            || self.item.rare_affixes != affixes.affixes
+        {
+            self.item.bits.clear();
+        }
         self.item.rare_name_1 = affixes.names[0];
         self.item.rare_name_2 = affixes.names[1];
         self.item.rare_affixes = affixes.affixes;
-        self.item.bits.clear();
         self
     }
 
@@ -77,41 +103,77 @@ impl ItemBuilder {
         level: Option<u8>,
         properties: Vec<ItemProperty>,
     ) -> Self {
+        use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags as F;
+        if !self.item.header.is_runeword
+            || self.item.header.flags & F::RUNEWORD == 0
+            || self.item.runeword_id != Some(id)
+            || self.item.runeword_level != level
+            || self.item.runeword_attributes != properties
+            || self.item.stats.runeword_attributes != properties
+        {
+            self.item.bits.clear();
+        }
         self.item.header.is_runeword = true;
-        self.item.header.flags |=
-            crate::data::generated::layout_policy::D2rV3ItemHeaderFlags::RUNEWORD;
+        self.item.header.flags |= F::RUNEWORD;
         self.item.runeword_id = Some(id);
         self.item.runeword_level = level;
         self.item.stats.runeword_attributes = properties.clone();
         self.item.runeword_attributes = properties;
-        self.item.bits.clear();
         self
     }
 
     pub fn property(mut self, property: ItemProperty) -> Self {
+        self.item.bits.clear();
         self.item.properties.push(property.clone());
         self.item.stats.properties.push(property);
         self
     }
 
     pub fn properties(mut self, properties: Vec<ItemProperty>) -> Self {
+        if self.item.properties != properties || self.item.stats.properties != properties {
+            self.item.bits.clear();
+        }
         self.item.stats.properties = properties.clone();
         self.item.properties = properties;
         self
     }
 
     pub fn properties_complete(mut self, complete: bool) -> Self {
+        if self.item.properties_complete != complete {
+            self.item.bits.clear();
+        }
         self.item.properties_complete = complete;
         self
     }
 
     pub fn header(mut self, header: ItemHeader) -> Self {
+        if self.item.header != header {
+            self.item.bits.clear();
+        }
         self.item.header = header;
         self
     }
 
     /// Sets both placement representations and discards stale placement/replay state.
     pub fn placement(mut self, mode: u8, location: u8, x: u8, y: u8, page: u8) -> Self {
+        let placement = (mode, location, x, y, page);
+        if (
+            self.item.header.mode,
+            self.item.header.location,
+            self.item.header.x,
+            self.item.header.y,
+            self.item.header.page,
+        ) != placement
+            || (
+                self.item.body.mode,
+                self.item.body.location,
+                self.item.body.x,
+                self.item.body.y,
+                self.item.body.page,
+            ) != placement
+        {
+            self.item.bits.clear();
+        }
         self.item.header.mode = mode;
         self.item.header.location = location;
         self.item.header.x = x;
@@ -123,14 +185,15 @@ impl ItemBuilder {
         self.item.body.y = y;
         self.item.body.page = page;
         self.item.placement_status = None;
-        self.item.bits.clear();
         self
     }
 
     /// Sets typed V3 layout inputs; an absent alignment field uses writer-generated padding.
     pub fn d2r_v3_auxiliary(mut self, auxiliary: D2rV3AuxiliaryData) -> Self {
+        if self.item.body.d2r_v3_auxiliary.as_ref() != Some(&auxiliary) {
+            self.item.bits.clear();
+        }
         self.item.body.d2r_v3_auxiliary = Some(auxiliary);
-        self.item.bits.clear();
         self
     }
 
@@ -144,6 +207,10 @@ impl Default for ItemBuilder {
         Self::new()
     }
 }
+
+#[cfg(test)]
+#[path = "builder/cache_edit_tests.rs"]
+mod cache_edit_tests;
 
 #[cfg(test)]
 #[path = "builder/manufacture_matrix_tests.rs"]
