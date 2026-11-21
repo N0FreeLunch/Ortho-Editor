@@ -4,12 +4,26 @@
 use std::io;
 
 use crate::domain::header::axiom::read_save_version;
-use crate::item::HuffmanTree;
+use crate::item::{HuffmanTree, Item};
 
 use super::{
-    finalize_save_bytes, read_mutation_player_items,
-    rebuild_status_and_player_items,
+    finalize_save_bytes, rebuild_status_and_player_items,
 };
+
+pub(crate) fn read_mutation_player_items(
+    bytes: &[u8],
+    huffman: &HuffmanTree,
+    is_alpha: bool,
+) -> io::Result<(Vec<Item>, Option<crate::domain::item::stream::ItemStreamDialect>)> {
+    use crate::domain::item::stream::PlayerItemStream;
+
+    if let Ok(stream) = PlayerItemStream::read(bytes, huffman) {
+        return Ok((stream.items, Some(stream.dialect)));
+    }
+    Item::read_player_items(bytes, huffman, is_alpha)
+        .map(|items| (items, None))
+        .map_err(Into::into)
+}
 
 /// Result of attempting to apply a batch item operation.
 /// Either the modified save bytes or a structured domain ItemContractError.

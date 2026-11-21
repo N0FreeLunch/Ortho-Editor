@@ -11,7 +11,6 @@ mod player_placement;
 mod progression_mutation;
 mod section_discovery;
 mod status_assembler;
-use crate::item::{HuffmanTree, Item};
 pub use crate::domain::progression::axiom::PROG_START_FILE;
 pub use crate::domain::header::axiom::{
     ACTIVE_ACT_OFFSET, ACTIVE_WEAPON_OFFSET, CHAR_CLASS_OFFSET, CHAR_LEVEL_OFFSET,
@@ -101,21 +100,6 @@ pub enum ItemSlotClass {
     Unknown,
 }
 
-pub(crate) fn read_mutation_player_items(
-    bytes: &[u8],
-    huffman: &HuffmanTree,
-    is_alpha: bool,
-) -> io::Result<(Vec<Item>, Option<crate::domain::item::stream::ItemStreamDialect>)> {
-    use crate::domain::item::stream::PlayerItemStream;
-
-    if let Ok(stream) = PlayerItemStream::read(bytes, huffman) {
-        return Ok((stream.items, Some(stream.dialect)));
-    }
-    Item::read_player_items(bytes, huffman, is_alpha)
-        .map(|items| (items, None))
-        .map_err(Into::into)
-}
-
 pub fn parse_skill_section(bytes: &[u8], map: &SaveSectionMap) -> io::Result<SkillSection> {
     crate::domain::character::skills::parse_skill_section(bytes, map.if_pos, map.jm_positions.first().cloned())
 }
@@ -199,6 +183,7 @@ pub fn parse_quest_section(bytes: &[u8], map: &SaveSectionMap) -> io::Result<Que
 
 pub use crate::engine::checksum::{finalize_save_bytes, recalculate_checksum};
 pub use item_mutation::{apply_item_mutation, try_apply_batch_item_mutation, try_apply_item_mutation};
+pub(crate) use item_mutation::read_mutation_player_items;
 pub use progression_mutation::{apply_waypoint_mutation, try_apply_skill_mutation, try_apply_waypoint_mutation};
 pub use character_mutation::{apply_character_mutation, patch_level, try_apply_character_mutation};
 pub use item_section_writer::{rebuild_item_section, rebuild_mercenary_section};
