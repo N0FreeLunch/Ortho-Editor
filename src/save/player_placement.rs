@@ -64,7 +64,8 @@ pub fn try_apply_save_side_coordinated_relocation(
     location: u8,
     mode: u8,
 ) -> Result<(), &'static str> {
-    let placement = ItemGateway::verify_placement_with_current_items(item, x, y, current_items)?;
+    let placement =
+        ItemGateway::verify_relocation_target(item, x, y, current_items, (page, location, mode))?;
     apply_save_side_coordinated_relocation(item, placement, page, location, mode);
     Ok(())
 }
