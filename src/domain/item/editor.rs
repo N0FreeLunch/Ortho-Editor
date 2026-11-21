@@ -261,6 +261,10 @@ impl ItemEditorExt for Item {
 mod identification_symmetry_tests;
 
 #[cfg(test)]
+#[path = "editor/numeric_symmetry_tests.rs"]
+mod numeric_symmetry_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::item::{Item, ItemQuality};
