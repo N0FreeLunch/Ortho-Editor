@@ -953,6 +953,19 @@ impl Item {
         let has_sockets = self.sockets.unwrap_or(0) > 0;
         self.header.is_socketed = has_sockets;
 
+        if let Some(auxiliary) = self.body.d2r_v3_auxiliary.as_mut() {
+            // V3 children follow the host; they are not recursive stat entries.
+            auxiliary.filled_sockets = self.num_socketed_items;
+            if has_sockets {
+                self.header.flags |= 1 << 11;
+            } else {
+                self.header.flags &= !(1 << 11);
+            }
+            self.stats.properties = self.properties.clone();
+            self.bits.clear();
+            return;
+        }
+
         // Alpha-aware flag synchronization
         let is_alpha =
             self.header.version == 5 || self.header.version == 6 || self.header.version == 1;
@@ -3417,6 +3430,10 @@ fn is_potion_code(code: &str) -> bool {
         || trimmed == "wwsw"
         || trimmed.starts_with('7')
 }
+
+#[cfg(test)]
+#[path = "entity/socket_symmetry_tests.rs"]
+mod socket_symmetry_tests;
 
 #[cfg(test)]
 mod tests {
