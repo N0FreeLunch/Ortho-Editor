@@ -752,6 +752,19 @@ impl Item {
     }
 
     fn sync_owner_bucket_fields(&mut self, page: u8, location: u8, mode: u8) {
+        let owner_changed = (self.header.page, self.header.location, self.header.mode)
+            != (page, location, mode)
+            || (self.body.page, self.body.location, self.body.mode) != (page, location, mode);
+        if owner_changed && let Some(auxiliary) = self.body.d2r_v3_auxiliary.as_mut() {
+            use crate::data::generated::layout_policy::D2rV3ItemHeaderLayout as W;
+            auxiliary.stored_in = if W::GROUND_MODES.contains(&mode) {
+                None
+            } else if mode == 0 {
+                page.checked_add(1)
+            } else {
+                Some(0)
+            };
+        }
         self.header.page = page;
         self.header.location = location;
         self.header.mode = mode;
@@ -761,7 +774,7 @@ impl Item {
         self.bits.clear();
     }
 
-    /// Synchronizes the item's owner-bucket state across header and body.
+    /// Synchronizes owner-bucket state across header, body and typed V3 storage.
     /// Use this when the item must move between inventory, equipment, or stash buckets.
     pub fn set_owner_bucket(&mut self, page: u8, location: u8, mode: u8) {
         self.sync_owner_bucket_fields(page, location, mode);
@@ -3430,6 +3443,10 @@ fn is_potion_code(code: &str) -> bool {
         || trimmed == "wwsw"
         || trimmed.starts_with('7')
 }
+
+#[cfg(test)]
+#[path = "entity/bucket_symmetry_tests.rs"]
+mod bucket_symmetry_tests;
 
 #[cfg(test)]
 #[path = "entity/socket_symmetry_tests.rs"]
