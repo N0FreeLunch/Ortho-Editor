@@ -2,6 +2,10 @@ use crate::domain::item::subdomains::affix::RareAffixSegment;
 use crate::domain::item::{Item, ItemHeader, ItemQuality, entity::D2rV3AuxiliaryData};
 use crate::domain::stats::ItemProperty;
 
+#[cfg(test)]
+#[path = "builder/unique_set_manufacture_tests.rs"]
+mod unique_set_manufacture_tests;
+
 #[derive(Debug, Clone)]
 pub struct ItemBuilder {
     item: Item,
@@ -51,6 +55,56 @@ impl ItemBuilder {
         }
         self.item.header.quality = Some(quality);
         self
+    }
+
+    /// Supplies the archetype ID shared by Unique and Set item qualities.
+    /// Quality and encoded-width validation remain the serializer's contract.
+    pub fn unique_or_set_id(mut self, id: Option<u16>) -> Self {
+        if self.item.unique_id != id {
+            self.item.bits.clear();
+        }
+        self.item.unique_id = id;
+        self
+    }
+
+    /// Supplies ordered public Set lists after explicit V3 layout metadata.
+    /// Flag positions are retained; list order is never inferred or repaired.
+    pub fn d2r_v3_set_data(
+        mut self,
+        flags: [bool; 5],
+        groups: Vec<Vec<ItemProperty>>,
+    ) -> Result<Self, &'static str> {
+        if self.item.header.quality != Some(ItemQuality::Set)
+            || !self.item.header.is_identified
+            || self.item.header.save_is_alpha
+        {
+            return Err("Set data requires identified public V3 Set ownership");
+        }
+        let auxiliary = self
+            .item
+            .body
+            .d2r_v3_auxiliary
+            .as_mut()
+            .ok_or("Set data requires explicit V3 layout metadata first")?;
+        if auxiliary.concealed_stats.is_some() {
+            return Err("Public Set data cannot replace a concealed owner");
+        }
+        let count = flags.iter().filter(|&&present| present).count();
+        if groups.len() != count {
+            return Err("Set presence flags and property list count disagree");
+        }
+        if self.item.set_list_count as usize != count
+            || self.item.set_attributes != groups
+            || self.item.stats.set_attributes != groups
+            || auxiliary.set_property_flags != Some(flags)
+        {
+            self.item.bits.clear();
+        }
+        self.item.set_list_count = count as u8;
+        self.item.set_attributes = groups.clone();
+        self.item.stats.set_attributes = groups;
+        auxiliary.set_property_flags = Some(flags);
+        Ok(self)
     }
 
     pub fn magic_affixes(mut self, prefix: Option<u16>, suffix: Option<u16>) -> Self {
