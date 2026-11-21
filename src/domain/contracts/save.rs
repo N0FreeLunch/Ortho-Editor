@@ -195,21 +195,16 @@ impl SaveMutationValidator {
             let field_prefix = format!("items[{}]", item_idx);
 
             // Find matching item
-            let mut matched = None;
-            for (idx, it) in items.iter().enumerate() {
-                let slot = slots
+            let matched = item_dto.target.find_matching_index(&items, |idx, _| {
+                slots
                     .as_deref()
                     .and_then(|slots| slots.get(idx))
                     .copied()
-                    .flatten();
-                if item_dto.target.matches(idx, it, slot) {
-                    matched = Some(it);
-                    break;
-                }
-            }
+                    .flatten()
+            });
 
             let target_item = match matched {
-                Some(it) => it,
+                Some(idx) => &items[idx],
                 None => {
                     errors.entry(format!("{}.target", field_prefix)).or_default().push(
                         FieldViolation::new(

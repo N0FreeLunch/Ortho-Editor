@@ -54,6 +54,17 @@ impl ItemTarget {
         }
     }
 
+    pub(crate) fn find_matching_index(
+        &self,
+        items: &[Item],
+        mut equipment_slot: impl FnMut(usize, &Item) -> Option<&'static str>,
+    ) -> Option<usize> {
+        items.iter().enumerate().find_map(|(index, item)| {
+            self.matches(index, item, equipment_slot(index, item))
+                .then_some(index)
+        })
+    }
+
     /// Evaluates whether an item matches this target filter.
     pub fn matches(&self, idx: usize, item: &Item, equipment_slot: Option<&str>) -> bool {
         if let Some(target_idx) = self.index {

@@ -100,15 +100,9 @@ pub fn try_apply_item_mutation(
     let (mut items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)
         .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to read player items: {}", e)))?;
 
-    let mut matched_idx = None;
-    for (idx, item) in items.iter().enumerate() {
-        let equipment_slot = dialect.and_then(|dialect| dialect.placement(item).equipment_slot);
-
-        if contract.target.matches(idx, item, equipment_slot) {
-            matched_idx = Some(idx);
-            break;
-        }
-    }
+    let matched_idx = contract.target.find_matching_index(&items, |_, item| {
+        dialect.and_then(|dialect| dialect.placement(item).equipment_slot)
+    });
 
     let target_idx = matched_idx.ok_or_else(|| {
         crate::domain::contracts::ItemContractError::ItemNotFound(format!(
