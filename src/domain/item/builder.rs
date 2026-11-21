@@ -1,3 +1,4 @@
+use crate::domain::item::subdomains::affix::RareAffixSegment;
 use crate::domain::item::{Item, ItemHeader, ItemQuality, entity::D2rV3AuxiliaryData};
 use crate::domain::stats::ItemProperty;
 
@@ -42,6 +43,48 @@ impl ItemBuilder {
     pub fn magic_affixes(mut self, prefix: Option<u16>, suffix: Option<u16>) -> Self {
         self.item.magic_prefix = prefix;
         self.item.magic_suffix = suffix;
+        self
+    }
+
+    /// Sets the optional item graphic and invalidates cached serialization.
+    pub fn graphics(mut self, index: Option<u8>) -> Self {
+        self.item.has_multiple_graphics = index.is_some();
+        self.item.multi_graphics_bits = index;
+        self.item.bits.clear();
+        self
+    }
+
+    /// Sets the low/high quality subtype; the selected quality owns its validity.
+    pub fn quality_subtype(mut self, subtype: Option<u8>) -> Self {
+        self.item.low_high_graphic_bits = subtype;
+        self.item.bits.clear();
+        self
+    }
+
+    /// Sets rare names and affix slots from their typed wire segment.
+    pub fn rare_affixes(mut self, affixes: RareAffixSegment) -> Self {
+        self.item.rare_name_1 = affixes.names[0];
+        self.item.rare_name_2 = affixes.names[1];
+        self.item.rare_affixes = affixes.affixes;
+        self.item.bits.clear();
+        self
+    }
+
+    /// Supplies explicit V3 runeword metadata and an already resolved property list.
+    pub fn d2r_v3_runeword_data(
+        mut self,
+        id: u16,
+        level: Option<u8>,
+        properties: Vec<ItemProperty>,
+    ) -> Self {
+        self.item.header.is_runeword = true;
+        self.item.header.flags |=
+            crate::data::generated::layout_policy::D2rV3ItemHeaderFlags::RUNEWORD;
+        self.item.runeword_id = Some(id);
+        self.item.runeword_level = level;
+        self.item.stats.runeword_attributes = properties.clone();
+        self.item.runeword_attributes = properties;
+        self.item.bits.clear();
         self
     }
 
@@ -101,6 +144,10 @@ impl Default for ItemBuilder {
         Self::new()
     }
 }
+
+#[cfg(test)]
+#[path = "builder/manufacture_matrix_tests.rs"]
+mod manufacture_matrix_tests;
 
 #[cfg(test)]
 mod tests {
