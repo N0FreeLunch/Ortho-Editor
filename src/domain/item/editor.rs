@@ -125,6 +125,39 @@ impl<'a> ItemEditor<'a> {
 
     /// Sets the identification status of the item.
     pub fn set_identified(&mut self, is_identified: bool) -> &mut Self {
+        if self.item.header.is_identified != is_identified && !self.item.header.is_compact {
+            let item = &mut *self.item;
+            if let Some(auxiliary) = item
+                .body
+                .d2r_v3_auxiliary
+                .as_mut()
+                .filter(|auxiliary| auxiliary.save_version == 0x69)
+            {
+                if is_identified {
+                    let public_slots_empty = item.properties.is_empty()
+                        && item.set_attributes.iter().all(Vec::is_empty)
+                        && item.runeword_attributes.is_empty()
+                        && item.stats.properties.is_empty()
+                        && item.stats.set_attributes.iter().all(Vec::is_empty)
+                        && item.stats.runeword_attributes.is_empty();
+                    if public_slots_empty && let Some(hidden) = auxiliary.concealed_stats.take() {
+                        item.properties = hidden.properties;
+                        item.set_attributes = hidden.set_attributes;
+                        item.runeword_attributes = hidden.runeword_attributes;
+                        item.stats.properties = item.properties.clone();
+                        item.stats.set_attributes = item.set_attributes.clone();
+                        item.stats.runeword_attributes = item.runeword_attributes.clone();
+                    }
+                } else if auxiliary.concealed_stats.is_none() {
+                    auxiliary.concealed_stats = Some(Box::new(crate::domain::stats::ItemStats {
+                        properties: std::mem::take(&mut item.properties),
+                        set_attributes: std::mem::take(&mut item.set_attributes),
+                        runeword_attributes: std::mem::take(&mut item.runeword_attributes),
+                    }));
+                    item.stats = Default::default();
+                }
+            }
+        }
         self.item.is_identified = is_identified;
         self.item.header.is_identified = is_identified;
         let mask = 1 << 4;
@@ -152,8 +185,12 @@ impl<'a> ItemEditor<'a> {
     pub fn add_property(&mut self, stat_id: u32, value: i32) -> &mut Self {
         self.ensure_extended();
         let cost = crate::domain::stats::stat_cost(stat_id);
-        let name = cost.map(|c| c.name.to_string()).unwrap_or_else(|| format!("stat_{}", stat_id));
-        let raw_value = cost.map(|c| value.wrapping_add(c.save_add)).unwrap_or(value);
+        let name = cost
+            .map(|c| c.name.to_string())
+            .unwrap_or_else(|| format!("stat_{}", stat_id));
+        let raw_value = cost
+            .map(|c| value.wrapping_add(c.save_add))
+            .unwrap_or(value);
         let prop = crate::domain::stats::ItemProperty {
             stat_id,
             raw_value,
@@ -184,7 +221,13 @@ impl<'a> ItemEditor<'a> {
             self.item.properties.push(term.clone());
         }
 
-        if let Some(pos) = self.item.stats.properties.iter().position(|p| p.stat_id == 511) {
+        if let Some(pos) = self
+            .item
+            .stats
+            .properties
+            .iter()
+            .position(|p| p.stat_id == 511)
+        {
             self.item.stats.properties.insert(pos, prop);
         } else {
             self.item.stats.properties.push(prop);
@@ -212,6 +255,10 @@ impl ItemEditorExt for Item {
         ItemEditor::new(self)
     }
 }
+
+#[cfg(test)]
+#[path = "editor/identification_symmetry_tests.rs"]
+mod identification_symmetry_tests;
 
 #[cfg(test)]
 mod tests {
@@ -247,7 +294,8 @@ mod tests {
         let mut rune2 = Item::empty_for_tests();
         rune2.code = "r02 ".to_string(); // Eld Rune
 
-        parent.edit()
+        parent
+            .edit()
             .add_socketed_item(rune1)
             .add_socketed_item(rune2)
             .commit();
