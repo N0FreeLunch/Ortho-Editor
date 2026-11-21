@@ -25,7 +25,8 @@ use schemars::JsonSchema;
 use crate::domain::character::skills::parse_skill_section;
 use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
-use crate::save::{map_core_sections, read_mutation_player_items, CHAR_CLASS_OFFSET};
+use crate::domain::header::axiom::try_read_save_class;
+use crate::save::{map_core_sections, read_mutation_player_items};
 
 /// Root wire DTO representing an integrated save mutation request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
@@ -98,11 +99,7 @@ impl SaveMutationValidator {
 
         let version = crate::domain::header::axiom::read_save_version(save_bytes);
         let is_alpha = version == 105;
-        let char_class = if CHAR_CLASS_OFFSET < save_bytes.len() {
-            save_bytes[CHAR_CLASS_OFFSET]
-        } else {
-            0
-        };
+        let char_class = try_read_save_class(save_bytes).unwrap_or_default();
 
         let attrs = AttributeSection::parse(save_bytes, map.gf_pos, map.if_pos).ok();
         let current_skill_points = attrs

@@ -31,6 +31,11 @@ pub(crate) fn read_save_version(bytes: &[u8]) -> u32 {
 pub(crate) fn try_read_save_version(bytes: &[u8]) -> Option<u32> {
     (bytes.len() >= VERSION_END).then(|| read_save_version(bytes))
 }
+
+pub(crate) fn try_read_save_class(bytes: &[u8]) -> Option<u8> {
+    bytes.get(CHAR_CLASS_OFFSET).copied()
+}
+
 pub const FILE_SIZE_OFFSET: usize = 8;
 pub const CHECKSUM_OFFSET: usize = 12;
 pub(crate) const FILE_SIZE_RANGE: Range<usize> =

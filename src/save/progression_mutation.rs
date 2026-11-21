@@ -4,7 +4,7 @@
 use std::io;
 
 use crate::domain::character::skills::SKILL_SECTION_LEN;
-use crate::domain::header::axiom::{CHAR_CLASS_OFFSET, read_save_version};
+use crate::domain::header::axiom::{read_save_version, try_read_save_class};
 use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
 use crate::item::HuffmanTree;
 
@@ -96,11 +96,7 @@ pub fn try_apply_skill_mutation(
     })?;
     let version = read_save_version(bytes);
     let is_alpha = version == 105;
-    let char_class = if CHAR_CLASS_OFFSET < bytes.len() {
-        bytes[CHAR_CLASS_OFFSET]
-    } else {
-        0
-    };
+    let char_class = try_read_save_class(bytes).unwrap_or_default();
     let base_skill_id = crate::domain::contracts::class_base_skill_id(char_class).unwrap_or(0);
 
     let mut attrs = AttributeSection::parse(bytes, map.gf_pos, map.if_pos).map_err(|e| {
