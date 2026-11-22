@@ -149,9 +149,15 @@ impl<'a> ItemEditor<'a> {
                         item.stats.runeword_attributes = item.runeword_attributes.clone();
                     }
                 } else if auxiliary.concealed_stats.is_none() {
+                    let set_attributes = std::mem::take(&mut item.set_attributes);
+                    if item.header.quality == Some(crate::domain::item::ItemQuality::Set) {
+                        // Conceal values while retaining the declared public slot skeleton.
+                        item.set_attributes
+                            .resize_with(item.set_list_count as usize, Vec::new);
+                    }
                     auxiliary.concealed_stats = Some(Box::new(crate::domain::stats::ItemStats {
                         properties: std::mem::take(&mut item.properties),
-                        set_attributes: std::mem::take(&mut item.set_attributes),
+                        set_attributes,
                         runeword_attributes: std::mem::take(&mut item.runeword_attributes),
                     }));
                     item.stats = Default::default();
@@ -263,6 +269,10 @@ mod identification_symmetry_tests;
 #[cfg(test)]
 #[path = "editor/numeric_symmetry_tests.rs"]
 mod numeric_symmetry_tests;
+
+#[cfg(test)]
+#[path = "editor/set_identification_symmetry_tests.rs"]
+mod set_identification_symmetry_tests;
 
 #[cfg(test)]
 mod tests {
