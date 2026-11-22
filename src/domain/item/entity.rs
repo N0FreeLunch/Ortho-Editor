@@ -26,6 +26,10 @@ use serde::{Deserialize, Serialize};
 use std::io;
 use std::ops::{Deref, DerefMut};
 
+#[cfg(test)]
+#[path = "entity/identified_manufacture_symmetry_tests.rs"]
+mod identified_manufacture_symmetry_tests;
+
 /// Category B: Alpha v105 bitstream symmetry point for ear name alignment.
 #[serialization_symmetry(align = true)]
 pub struct AlphaV105EarAlignment;
@@ -857,6 +861,22 @@ impl Item {
         let mut found = false;
         // Alpha-aware stat mapping
         let is_alpha = self.header.save_is_alpha;
+        let identified_v3 = self.header.is_identified
+            && !self.header.is_compact
+            && !is_alpha
+            && self
+                .body
+                .d2r_v3_auxiliary
+                .as_ref()
+                .is_some_and(|auxiliary| {
+                    auxiliary.save_version == 0x69 && auxiliary.concealed_stats.is_none()
+                });
+        let coherent_set_mirror = identified_v3
+            && !self.stats.set_attributes.is_empty()
+            && self.stats.set_attributes == self.set_attributes;
+        let coherent_runeword_mirror = identified_v3
+            && !self.stats.runeword_attributes.is_empty()
+            && self.stats.runeword_attributes == self.runeword_attributes;
         let axiom = crate::domain::stats::axiom::StatsAxiom::new(
             self.header.version,
             self.header
@@ -893,9 +913,13 @@ impl Item {
                             prop.raw_value = raw_value;
                             found = true;
 
-                            if effective_id == 16 && (self.code.trim() == "xrs" || self.body.code.trim() == "xrs") {
+                            if effective_id == 16
+                                && (self.code.trim() == "xrs" || self.body.code.trim() == "xrs")
+                            {
                                 let base = 203.0f32;
-                                let new_def = ((base * (1.0 + logical_value as f32 / 100.0)).round() as u32).max(1);
+                                let new_def =
+                                    ((base * (1.0 + logical_value as f32 / 100.0)).round() as u32)
+                                        .max(1);
                                 self.defense = Some(new_def);
                                 self.body.defense = Some(new_def);
                             }
@@ -905,6 +929,13 @@ impl Item {
             }
         }
         if found {
+            // Keep existing public bonus aliases coherent without filling or healing them.
+            if coherent_set_mirror {
+                self.stats.set_attributes = self.set_attributes.clone();
+            }
+            if coherent_runeword_mirror {
+                self.stats.runeword_attributes = self.runeword_attributes.clone();
+            }
             self.bits.clear();
         }
         found
