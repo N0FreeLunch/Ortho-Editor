@@ -22,6 +22,31 @@ pub fn rebuild_status_and_player_items(
     items: &[Item],
     huffman: &HuffmanTree,
 ) -> io::Result<Vec<u8>> {
+    let item_alpha_mode = read_save_version(bytes) == 105;
+    rebuild_status_and_player_items_with_item_mode(
+        bytes,
+        attributes,
+        skills,
+        quests,
+        waypoints,
+        expansion,
+        items,
+        huffman,
+        item_alpha_mode,
+    )
+}
+
+pub(crate) fn rebuild_status_and_player_items_with_item_mode(
+    bytes: &[u8],
+    attributes: Option<&AttributeSection>,
+    skills: Option<&SkillSection>,
+    quests: Option<&QuestSection>,
+    waypoints: Option<&WaypointSection>,
+    expansion: Option<&ExpansionSection>,
+    items: &[Item],
+    huffman: &HuffmanTree,
+    item_alpha_mode: bool,
+) -> io::Result<Vec<u8>> {
     let map = map_core_sections(bytes)?;
     let mut result = Vec::with_capacity(bytes.len() + 64);
 
@@ -88,5 +113,5 @@ pub fn rebuild_status_and_player_items(
     // 5. Item Sections (Player, Corpse, etc.)
     result.extend_from_slice(&bytes[jm0..]);
 
-    rebuild_item_section(&result, items, huffman, is_alpha)
+    rebuild_item_section(&result, items, huffman, item_alpha_mode)
 }

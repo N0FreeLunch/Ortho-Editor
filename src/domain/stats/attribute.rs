@@ -161,17 +161,9 @@ impl AttributeSection {
             )?;
             written_bits += u64::from(CHARACTER_ATTRIBUTE_WIRE.stat_id_bits);
 
-            // Apply forensic alignment padding for Alpha v105
+            // Apply byte-alignment padding (75/75 7-bit-aligned fixtures end with 0x00 padding).
             let bits_to_align = (8 - (written_bits % 8)) % 8;
-
-            if bits_to_align == 7 {
-                // Heuristic verified in Discussion 0231: 
-                // Level 1 characters (missing stat 13) use zero padding.
-                // Level 2+ characters (has stat 13) use 0x01 padding.
-                let has_exp = self.entries.iter().any(|e| e.stat_id == 13);
-                let padding_val = if has_exp { 0x01 } else { 0x00 };
-                write_bits_dynamic(&mut writer, 7, padding_val)?;
-            } else if bits_to_align > 0 {
+            if bits_to_align > 0 {
                 write_bits_dynamic(&mut writer, bits_to_align as u32, 0)?;
             }
         } else {

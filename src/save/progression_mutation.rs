@@ -8,10 +8,8 @@ use crate::domain::header::axiom::{read_save_version, try_read_save_class};
 use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
 use crate::item::HuffmanTree;
 
-use super::{
-    finalize_save_bytes, map_core_sections, read_mutation_player_items,
-    rebuild_status_and_player_items,
-};
+use super::status_assembler::rebuild_status_and_player_items_with_item_mode;
+use super::{finalize_save_bytes, map_core_sections, read_mutation_player_items};
 
 /// Result of attempting to apply a waypoint mutation.
 /// Either the modified save bytes or a structured domain ProgressionContractError.
@@ -37,20 +35,21 @@ pub fn try_apply_waypoint_mutation(
     }
 
     let mut working = bytes.to_vec();
-    let is_expansion = true; // LOD default for modern/alpha v105 saves
+    let version = read_save_version(bytes);
+    let is_expansion = version == 105
+        || bytes
+            .get(crate::domain::header::axiom::EXPANSION_FLAG_OFFSET)
+            .is_some_and(|byte| (byte & 0x20) != 0);
 
     let difficulties: Vec<u8> = match contract.target_difficulty {
         Some(diff) => vec![diff.to_u8()],
         None => vec![0, 1, 2], // Normal, Nightmare, Hell
     };
 
-    let wp_anchor = ws_pos;
-
     for &diff in &difficulties {
-        let mut wp_set = crate::domain::progression::WaypointSet::from_bytes(
+        let mut wp_set = crate::domain::progression::WaypointSet::from_section_bytes(
             &working[ws_pos..w4_pos],
             diff,
-            wp_anchor,
             is_expansion,
         );
 
@@ -66,7 +65,7 @@ pub fn try_apply_waypoint_mutation(
             }
         }
 
-        wp_set.sync_to_bytes(&mut working[ws_pos..w4_pos], wp_anchor);
+        wp_set.sync_to_section_bytes(&mut working[ws_pos..w4_pos]);
     }
 
     finalize_save_bytes(&mut working, false).map_err(|e| {
@@ -141,11 +140,12 @@ pub fn try_apply_skill_mutation(
         attrs.set_value(5, pts as i32, save_add);
     }
 
-    let (items, _) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
+    let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
         crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to read player items: {}", e))
     })?;
+    let item_alpha_mode = super::character_mutation::resolve_item_alpha_mode(dialect, is_alpha);
 
-    let mut rebuilt = rebuild_status_and_player_items(
+    rebuild_status_and_player_items_with_item_mode(
         bytes,
         Some(&attrs),
         Some(&skills_section),
@@ -154,13 +154,8 @@ pub fn try_apply_skill_mutation(
         None,
         &items,
         huffman,
+        item_alpha_mode,
     ).map_err(|e| {
         crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to rebuild save: {}", e))
-    })?;
-
-    finalize_save_bytes(&mut rebuilt, false).map_err(|e| {
-        crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to finalize checksum: {}", e))
-    })?;
-
-    Ok(rebuilt)
+    })
 }

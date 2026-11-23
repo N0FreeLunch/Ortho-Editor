@@ -7,10 +7,16 @@ use crate::domain::header::axiom::{CHAR_LEVEL_OFFSET, CHAR_NAME_LEN, CHAR_NAME_O
 use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
 use crate::item::HuffmanTree;
 
-use super::{
-    finalize_save_bytes, map_core_sections, read_mutation_player_items,
-    rebuild_status_and_player_items,
-};
+use super::status_assembler::rebuild_status_and_player_items_with_item_mode;
+use super::{finalize_save_bytes, map_core_sections, read_mutation_player_items};
+
+pub(super) fn resolve_item_alpha_mode(
+    dialect: Option<crate::domain::item::stream::ItemStreamDialect>,
+    is_alpha: bool,
+) -> bool {
+    matches!(dialect, Some(crate::domain::item::stream::ItemStreamDialect::Alpha))
+        || (dialect.is_none() && is_alpha)
+}
 
 pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Result<Vec<u8>> {
     let map = map_core_sections(bytes)?;
@@ -20,9 +26,11 @@ pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Re
     attrs.set_raw(12, new_level as u32);
 
     let version = read_save_version(bytes);
+    let is_alpha = version == 105;
     // Synchronize header CHAR_LEVEL_OFFSET (byte 27)
-    let (items, _) = read_mutation_player_items(bytes, huffman, version == 105)?;
-    let mut working = rebuild_status_and_player_items(
+    let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)?;
+    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
+    let mut working = rebuild_status_and_player_items_with_item_mode(
         bytes,
         Some(&attrs),
         None,
@@ -31,6 +39,7 @@ pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Re
         None,
         &items,
         huffman,
+        item_alpha_mode,
     )?;
     working[CHAR_LEVEL_OFFSET] = new_level;
     finalize_save_bytes(&mut working, false)?;
@@ -101,10 +110,11 @@ pub fn try_apply_character_mutation(
     }
 
     // Rebuild sections
-    let (player_items, _) = read_mutation_player_items(bytes, huffman, is_alpha)
+    let (player_items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)
         .map_err(|e| crate::domain::contracts::ContractError::ValidationFailed(format!("Failed to read player items: {}", e)))?;
+    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
 
-    let mut working = rebuild_status_and_player_items(
+    let mut working = rebuild_status_and_player_items_with_item_mode(
         bytes,
         Some(&attrs),
         None,
@@ -113,6 +123,7 @@ pub fn try_apply_character_mutation(
         None,
         &player_items,
         huffman,
+        item_alpha_mode,
     ).map_err(|e| crate::domain::contracts::ContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))?;
 
     // Synchronize header level

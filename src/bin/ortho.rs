@@ -49,6 +49,7 @@ Payload Option:
 Character Options:
     --name <string>        Set character name (2-15 chars)
     --level <1-99>         Set character level
+    --experience <op>      Set or shift character experience (e.g. 5000000, +1000)
     --strength <1-1023>    Set base strength
     --dexterity <1-1023>   Set base dexterity
     --vitality <1-1023>    Set base vitality
@@ -160,10 +161,7 @@ fn main() {
             "--json" => json_mode = true,
             "--force-overwrite" => force_overwrite = true,
             "--payload" => {
-                i += 1;
-                if i < args.len() {
-                    payload_arg = Some(args[i].clone());
-                }
+                payload_arg = Some(take_flag_value(&args, &mut i, "--payload").to_string());
             }
             // Waypoints
             "--unlock-all-wps" => {
@@ -171,41 +169,30 @@ fn main() {
                 mutate_waypoints = true;
             }
             "--difficulty" => {
-                i += 1;
-                if i < args.len() {
-                    wp_dto.difficulty = args[i].parse::<u8>().ok();
-                    mutate_waypoints = true;
-                }
+                wp_dto.difficulty = Some(parse_flag_value::<u8>(&args, &mut i, "--difficulty"));
+                mutate_waypoints = true;
             }
             "--activate-wp" => {
-                i += 1;
-                if i < args.len() {
-                    wp_dto.activate_waypoints.push(args[i].clone());
-                    mutate_waypoints = true;
-                }
+                wp_dto.activate_waypoints.push(take_flag_value(&args, &mut i, "--activate-wp").to_string());
+                mutate_waypoints = true;
             }
             // Skills & Respec
             "--skill" => {
-                i += 1;
-                if i < args.len() {
-                    match args[i].parse::<SkillOpWireDto>() {
-                        Ok(op_dto) => {
-                            skill_dto.skills.push(op_dto);
-                            mutate_skills = true;
-                        }
-                        Err(err) => {
-                            eprintln!("Invalid --skill parameter: {}", err);
-                            exit(1);
-                        }
+                let raw = take_flag_value(&args, &mut i, "--skill");
+                match raw.parse::<SkillOpWireDto>() {
+                    Ok(op_dto) => {
+                        skill_dto.skills.push(op_dto);
+                        mutate_skills = true;
+                    }
+                    Err(err) => {
+                        eprintln!("Invalid --skill parameter: {}", err);
+                        exit(1);
                     }
                 }
             }
             "--skill-points" => {
-                i += 1;
-                if i < args.len() {
-                    skill_dto.skill_points = args[i].parse::<NumericOp<u8>>().ok();
-                    mutate_skills = true;
-                }
+                skill_dto.skill_points = Some(parse_flag_value::<NumericOp<u8>>(&args, &mut i, "--skill-points"));
+                mutate_skills = true;
             }
             "--respec" => {
                 skill_dto.respec = Some(true);
@@ -303,73 +290,47 @@ fn main() {
                 }
             }
             "--out" => {
-                i += 1;
-                if i < args.len() {
-                    out_file = Some(PathBuf::from(&args[i]));
-                }
+                out_file = Some(PathBuf::from(take_flag_value(&args, &mut i, "--out")));
             }
             "--name" => {
-                i += 1;
-                if i < args.len() {
-                    wire_dto.name = Some(args[i].clone());
-                    mutate_character = true;
-                }
+                wire_dto.name = Some(take_flag_value(&args, &mut i, "--name").to_string());
+                mutate_character = true;
             }
             "--level" => {
-                i += 1;
-                if i < args.len() {
-                    wire_dto.level = args[i].parse::<NumericOp<u8>>().ok();
-                    mutate_character = true;
-                }
+                wire_dto.level = Some(parse_flag_value::<NumericOp<u8>>(&args, &mut i, "--level"));
+                mutate_character = true;
+            }
+            "--experience" => {
+                wire_dto.experience = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--experience"));
+                mutate_character = true;
             }
             "--strength" => {
-                i += 1;
-                if i < args.len() {
-                    wire_dto.strength = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_character = true;
-                }
+                wire_dto.strength = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--strength"));
+                mutate_character = true;
             }
             "--dexterity" => {
-                i += 1;
-                if i < args.len() {
-                    wire_dto.dexterity = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_character = true;
-                }
+                wire_dto.dexterity = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--dexterity"));
+                mutate_character = true;
             }
             "--vitality" => {
-                i += 1;
-                if i < args.len() {
-                    wire_dto.vitality = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_character = true;
-                }
+                wire_dto.vitality = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--vitality"));
+                mutate_character = true;
             }
             "--energy" => {
-                i += 1;
-                if i < args.len() {
-                    wire_dto.energy = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_character = true;
-                }
+                wire_dto.energy = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--energy"));
+                mutate_character = true;
             }
             "--stat-points" => {
-                i += 1;
-                if i < args.len() {
-                    wire_dto.stat_points = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_character = true;
-                }
+                wire_dto.stat_points = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--stat-points"));
+                mutate_character = true;
             }
             "--gold-stash" => {
-                i += 1;
-                if i < args.len() {
-                    wire_dto.gold_stash = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_character = true;
-                }
+                wire_dto.gold_stash = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--gold-stash"));
+                mutate_character = true;
             }
             "--gold-char" => {
-                i += 1;
-                if i < args.len() {
-                    wire_dto.gold_character = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_character = true;
-                }
+                wire_dto.gold_character = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--gold-char"));
+                mutate_character = true;
             }
             arg if !arg.starts_with("--") && input_file.is_none() => {
                 input_file = Some(PathBuf::from(arg));
@@ -429,18 +390,71 @@ fn main() {
         SaveMutationDto::default()
     };
 
-    // Merge CLI flags into root_dto (flags augment/override payload)
+    // Merge CLI flags field-by-field into root_dto (CLI overrides augment payload sections).
     if mutate_character {
-        root_dto.character = Some(wire_dto);
+        let target = root_dto.character.get_or_insert_with(CharacterWireDto::default);
+        if wire_dto.name.is_some() {
+            target.name = wire_dto.name;
+        }
+        if wire_dto.level.is_some() {
+            target.level = wire_dto.level;
+        }
+        if wire_dto.experience.is_some() {
+            target.experience = wire_dto.experience;
+        }
+        if wire_dto.strength.is_some() {
+            target.strength = wire_dto.strength;
+        }
+        if wire_dto.dexterity.is_some() {
+            target.dexterity = wire_dto.dexterity;
+        }
+        if wire_dto.vitality.is_some() {
+            target.vitality = wire_dto.vitality;
+        }
+        if wire_dto.energy.is_some() {
+            target.energy = wire_dto.energy;
+        }
+        if wire_dto.stat_points.is_some() {
+            target.stat_points = wire_dto.stat_points;
+        }
+        if wire_dto.gold_character.is_some() {
+            target.gold_character = wire_dto.gold_character;
+        }
+        if wire_dto.gold_stash.is_some() {
+            target.gold_stash = wire_dto.gold_stash;
+        }
     }
     if mutate_waypoints {
-        root_dto.waypoints = Some(wp_dto.clone());
+        let target = root_dto.waypoints.get_or_insert_with(WaypointWireDto::default);
+        if wp_dto.unlock_all {
+            target.unlock_all = true;
+        }
+        if wp_dto.difficulty.is_some() {
+            target.difficulty = wp_dto.difficulty;
+        }
+        target.activate_waypoints.extend(wp_dto.activate_waypoints);
     }
     if mutate_skills {
-        root_dto.skills = Some(skill_dto);
+        let target = root_dto.skills.get_or_insert_with(SkillWireDto::default);
+        target.skills.extend(skill_dto.skills);
+        if skill_dto.skill_points.is_some() {
+            target.skill_points = skill_dto.skill_points;
+        }
+        if skill_dto.respec.is_some() {
+            target.respec = skill_dto.respec;
+        }
     }
     if mutate_batch {
-        root_dto.batch_items = Some(batch_dto);
+        let target = root_dto.batch_items.get_or_insert_with(BatchItemWireDto::default);
+        if batch_dto.repair_all.is_some() {
+            target.repair_all = batch_dto.repair_all;
+        }
+        if batch_dto.identify_all.is_some() {
+            target.identify_all = batch_dto.identify_all;
+        }
+        if batch_dto.socket_all.is_some() {
+            target.socket_all = batch_dto.socket_all;
+        }
     }
     if mutate_item {
         root_dto.items.push(item_dto);

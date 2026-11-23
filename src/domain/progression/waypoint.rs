@@ -119,6 +119,54 @@ impl WaypointSet {
         }
     }
 
+    /// Reads waypoints from a `WS`-anchored section slice (`ws_slice[0..] == b"WS"..`).
+    pub fn from_section_bytes(ws_slice: &[u8], difficulty: u8, is_expansion: bool) -> Self {
+        let axiom = VersionalWaypointAxiom::resolve(is_expansion);
+        let waypoints = WAYPOINTS
+            .iter()
+            .take(axiom.total_waypoints)
+            .map(|entry| {
+                let difficulty_bits = difficulty as usize * axiom.difficulty_stride_bits;
+                let relative_bit_idx =
+                    (V105_WAYPOINT_PAYLOAD_START * 8) + difficulty_bits + entry.ws_bit as usize;
+                let byte_idx = relative_bit_idx / 8;
+                let bit_in_byte = relative_bit_idx % 8;
+
+                let active = if byte_idx < ws_slice.len() {
+                    (ws_slice[byte_idx] & (1 << bit_in_byte)) != 0
+                } else {
+                    false
+                };
+                Waypoint::new(entry, active)
+            })
+            .collect();
+        Self {
+            difficulty,
+            waypoints,
+            is_expansion,
+        }
+    }
+
+    /// Writes waypoints into a `WS`-anchored section slice (`ws_slice[0..] == b"WS"..`).
+    pub fn sync_to_section_bytes(&self, ws_slice: &mut [u8]) {
+        let axiom = VersionalWaypointAxiom::resolve(self.is_expansion);
+        for wp in &self.waypoints {
+            let difficulty_bits = self.difficulty as usize * axiom.difficulty_stride_bits;
+            let relative_bit_idx =
+                (V105_WAYPOINT_PAYLOAD_START * 8) + difficulty_bits + wp.ws_bit() as usize;
+            let byte_idx = relative_bit_idx / 8;
+            let bit_in_byte = relative_bit_idx % 8;
+
+            if byte_idx < ws_slice.len() {
+                if wp.is_active() {
+                    ws_slice[byte_idx] |= 1 << bit_in_byte;
+                } else {
+                    ws_slice[byte_idx] &= !(1 << bit_in_byte);
+                }
+            }
+        }
+    }
+
     pub fn from_bytes(bytes: &[u8], difficulty: u8, wp_anchor: usize, is_expansion: bool) -> Self {
         let axiom = VersionalWaypointAxiom::resolve(is_expansion);
         let waypoints = WAYPOINTS

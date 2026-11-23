@@ -15,18 +15,12 @@ use crate::domain::character::skills::{SkillSection, SKILL_SECTION_LEN};
 
 /// Class-to-code mapping for Diablo II Resurrected.
 pub fn class_id_to_code(class_id: u8) -> &'static str {
-    match class_id {
-        0..=6 => crate::domain::character::skills::class_code(class_id).unwrap_or("unknown"),
-        _ => "unknown",
-    }
+    crate::domain::character::skills::class_code(class_id).unwrap_or("unknown")
 }
 
 /// Base skill ID for a character class (each class has 30 sequential skills).
 pub fn class_base_skill_id(class_id: u8) -> Option<u32> {
-    match class_id {
-        0..=6 => crate::domain::character::skills::base_skill_id_for_class(class_id),
-        _ => None,
-    }
+    crate::domain::character::skills::base_skill_id_for_class(class_id)
 }
 
 /// Operation on an individual skill.
@@ -159,7 +153,7 @@ impl SkillBoundaryValidator {
                     FieldViolation::new(
                         "invalid_class",
                         format!("Unknown character class ID {}.", class_id),
-                        "Valid class IDs are 0 (Amazon) through 6 (Assassin).",
+                        "Valid class IDs are 0 (Amazon) through 7 (Warlock).",
                     )
                     .with_rejected_value(class_id),
                 );
