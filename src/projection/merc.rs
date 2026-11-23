@@ -19,46 +19,75 @@ pub fn inferred_merc_act(state: &MercenaryState, has_items: bool) -> i32 {
         5
     } else if state.class_id == 1 {
         3
-    } else if state.hireling_id >= 8 {
+    } else if state.hireling_id >= 7 {
         2
     } else {
         1
     }
 }
 
+/// Picks a random valid mercenary `name_id` for `act_index` from `d2r_data::merc_names`.
+pub fn random_merc_name_id(act_index: i32, seed_hint: u32) -> u16 {
+    let entries = crate::data::merc_names::merc_names_for_act(act_index);
+    if entries.is_empty() {
+        return 0;
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() ^ (d.as_secs() as u32))
+        .unwrap_or(0);
+    let mixed = nanos
+        .wrapping_mul(1_664_525)
+        .wrapping_add(seed_hint.wrapping_mul(1_013_904_223))
+        ^ (act_index as u32).wrapping_mul(0x9E37_79B9);
+    entries[(mixed as usize) % entries.len()].id
+}
+
 /// Updates `MercenaryState` identity fields (`class_id`, `subtype_id`, `hireling_id`, `name_id`)
-/// to match the requested Act (`1`, `2`, `3`, or `5`).
+/// to match the requested Act (`1`, `2`, `3`, or `5`), picking a random Act-appropriate name.
 pub fn apply_merc_act_preset(state: &mut MercenaryState, act_index: i32) {
+    let seed_hint = state.experience ^ u32::from(state.name_id);
     match act_index {
         1 => {
             state.class_id = 0;
             state.subtype_id = 1;
-            state.name_id = state.name_id.max(1);
         }
         2 => {
             state.class_id = 0;
             state.subtype_id = 8;
-            state.name_id = state.name_id.max(1);
         }
         3 => {
             state.class_id = 1;
             if !matches!(state.subtype_id, 15..=17) {
                 state.subtype_id = 16; // Cold Iron Wolf default
             }
-            state.name_id = if state.name_id == 0 { 0x25 } else { state.name_id };
         }
         5 => {
             state.class_id = 9;
             state.subtype_id = 0;
-            state.name_id = state.name_id.max(1);
         }
         _ => {}
     }
+    state.name_id = random_merc_name_id(act_index, seed_hint);
     state.hireling_id = if state.class_id == 0 {
         state.subtype_id
     } else {
         state.class_id
     };
+}
+
+/// Applies a specific `(act_index, subtype_id)` skill variant to `MercenaryState`
+/// without altering `name_id`.
+pub fn apply_merc_subtype_preset(state: &mut MercenaryState, act_index: i32, subtype_id: u8) {
+    if let Some(entry) = crate::data::merc_subtypes::resolve_merc_subtype(act_index, subtype_id) {
+        state.class_id = entry.class_id;
+        state.subtype_id = entry.subtype_id;
+        state.hireling_id = if state.class_id == 0 {
+            state.subtype_id
+        } else {
+            state.class_id
+        };
+    }
 }
 
 /// Maps a mercenary `body_loc` (`1, 3, 4, 5`) to its canonical slot label.

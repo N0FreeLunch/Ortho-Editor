@@ -1,6 +1,9 @@
 #[path = "../../d2r-data/mod.rs"]
 pub mod generated;
-pub use generated::{affix_construction, affix_creation_policy};
+pub use generated::{
+    affix_construction, affix_creation_policy, automagic_construction, crafted_construction,
+    intrinsics, runeword_construction, set_construction, unique_construction,
+};
 
 pub mod bit_cursor;
 pub mod repository;
@@ -16,7 +19,7 @@ pub use repository::DataRepository;
 pub use stat_schema::{StatRule, VersionStatSchema, StatSchemaRegistry};
 
 pub use generated::{
-    affixes, item_codes, item_specs, item_types, localization, monsters, property_map,
+    affixes, item_codes, item_specs, item_types, localization, merc_names, merc_subtypes, monsters, property_map,
     runewords, set_items, sets, rare_names, skills, skill_tree_meta, stat_costs, unique_items,
     legitimacy, char_stats, char_base_stats, waypoints, quests, runes, quality_items, gems, properties,
     potions, shields, weapons,

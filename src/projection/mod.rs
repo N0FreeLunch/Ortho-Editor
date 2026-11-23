@@ -5,6 +5,7 @@
 //! single-source-of-truth Elm `Generated.Protocol` module via `elm_rs`.
 
 pub mod host;
+pub mod manufacture;
 pub mod merc;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -16,6 +17,10 @@ use serde::{Deserialize, Serialize};
 
 use validator::Validate;
 
+use self::manufacture::{
+    ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, ManufactureStaffmodView,
+    compute_item_max_sockets, sync_item_legacy_mirrors,
+};
 use crate::domain::character::skills::{SKILL_SECTION_LEN, SkillSection, parse_skill_section};
 use crate::domain::contracts::NumericOp;
 use crate::domain::contracts::character::{
@@ -24,6 +29,7 @@ use crate::domain::contracts::character::{
 use crate::domain::contracts::skill::SkillMutationContract;
 use crate::domain::forensic::v105::mercenary::MercenaryState;
 use crate::domain::header::axiom::EXPANSION_FLAG_OFFSET;
+use crate::domain::item::ItemEditorExt;
 use crate::domain::item::builder::ItemBuilder;
 use crate::domain::item::entity::ItemBitRange;
 use crate::domain::item::image::{ItemImageCatalog, ItemImageKey, resolve_item_image};
@@ -302,13 +308,43 @@ pub struct DismissedMercView {
     pub remaining_items: i32,
 }
 
+/// Selectable mercenary name option for the active Act.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct MercNameOptionView {
+    pub id: i32,
+    pub name: String,
+    pub name_ko: String,
+}
+
+/// Selectable mercenary skill/subtype option for the active Act.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct MercSubtypeOptionView {
+    pub subtype_id: i32,
+    pub label: String,
+    pub label_ko: String,
+    pub skill: String,
+    pub skill_ko: String,
+}
+
 /// Mercenary header identity and equipped item count.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub struct MercSummaryView {
     pub hired: bool,
     pub act_index: i32,
     pub class_name: String,
+    #[serde(default)]
+    pub subtype_id: i32,
     pub subtype_name: String,
+    #[serde(default)]
+    pub available_subtypes: Vec<MercSubtypeOptionView>,
+    #[serde(default)]
+    pub name_id: i32,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub name_ko: String,
+    #[serde(default)]
+    pub available_names: Vec<MercNameOptionView>,
     pub experience: i32,
     pub stats: MercStatsView,
     pub equipped_count: i32,
@@ -564,6 +600,10 @@ pub struct ParamCatalogView {
 pub struct ItemForgeDraftView {
     pub item_index: i32,
     pub dirty: bool,
+    #[serde(default)]
+    pub can_undo: bool,
+    #[serde(default)]
+    pub can_redo: bool,
     pub card: ItemCardView,
 }
 
@@ -572,6 +612,8 @@ struct ItemForgeDraft {
     item_index: i32,
     item: Item,
     dirty: bool,
+    undo_stack: Vec<(Item, bool)>,
+    redo_stack: Vec<(Item, bool)>,
 }
 
 /// Structured property detail projected for the Item Studio Inspector.
@@ -588,6 +630,20 @@ pub struct ItemPropertyView {
     pub param_label: String,
     pub param_kind: StatParamKind,
     pub param_preview: Option<String>,
+    #[serde(default)]
+    pub charge_skill_id: Option<i32>,
+    #[serde(default)]
+    pub charge_level: Option<i32>,
+    #[serde(default)]
+    pub charge_current: Option<i32>,
+    #[serde(default)]
+    pub charge_max: Option<i32>,
+    #[serde(default)]
+    pub affix_source: Option<String>,
+    #[serde(default)]
+    pub affix_min_value: Option<i32>,
+    #[serde(default)]
+    pub affix_max_value: Option<i32>,
 }
 
 /// Projected gem, rune, or jewel socketed inside a parent item.
@@ -601,6 +657,57 @@ pub struct SocketedItemView {
     pub image_url: Option<String>,
     #[serde(default)]
     pub properties: Vec<String>,
+}
+
+/// Projected Magic/Rare/Crafted prefix or suffix slot on an item card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct ItemAffixSlotView {
+    pub slot_index: i32,
+    pub is_prefix: bool,
+    #[serde(default)]
+    pub affix_id: Option<i32>,
+    #[serde(default)]
+    pub affix_name: Option<String>,
+    #[serde(default)]
+    pub missing_options: bool,
+}
+
+/// Spawnable prefix/suffix catalog entry for item affix editing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct AffixCatalogEntryView {
+    pub id: i32,
+    pub is_prefix: bool,
+    pub name: String,
+    pub rare: bool,
+    pub level: i32,
+    pub level_req: i32,
+    #[serde(default)]
+    pub include_types: Vec<String>,
+    #[serde(default)]
+    pub exclude_types: Vec<String>,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub stat_ids: Vec<i32>,
+}
+
+/// Rare/Crafted prefix or suffix name catalog entry (`rare_name_1` / `rare_name_2`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct RareNameCatalogEntryView {
+    pub id: i32,
+    pub is_prefix: bool,
+    pub name_en: String,
+    pub name_ko: String,
+}
+
+/// Socketable rune catalog entry projected from `d2r-data::item_specs`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct RuneCatalogEntryView {
+    pub code: String,
+    pub label: String,
+    pub name_en: String,
+    pub name_ko: String,
+    pub req_level: i32,
 }
 
 /// Projected item summary for View A container grids and View B mercenary slots.
@@ -652,6 +759,18 @@ pub struct ItemCardView {
     pub image_url: Option<String>,
     #[serde(default)]
     pub is_belt_consumable: bool,
+    #[serde(default)]
+    pub is_identified: bool,
+    #[serde(default)]
+    pub max_sockets: i32,
+    #[serde(default)]
+    pub item_types: Vec<String>,
+    #[serde(default)]
+    pub affix_slots: Vec<ItemAffixSlotView>,
+    #[serde(default)]
+    pub rare_name_1: Option<i32>,
+    #[serde(default)]
+    pub rare_name_2: Option<i32>,
 }
 
 /// Valid placement slot projected by Rust for the currently selected move item.
@@ -708,6 +827,8 @@ pub struct SessionView {
     pub skill_mode: EditMode,
     #[serde(default)]
     pub stat_mode: EditMode,
+    #[serde(default)]
+    pub affix_range_strict: bool,
     pub dirty: bool,
     pub schema: CharacterSchemaView,
     pub stats: CharacterStatsView,
@@ -741,6 +862,12 @@ pub struct SessionView {
     #[serde(default)]
     pub param_catalog: ParamCatalogView,
     #[serde(default)]
+    pub affix_catalog: Vec<AffixCatalogEntryView>,
+    #[serde(default)]
+    pub rare_name_catalog: Vec<RareNameCatalogEntryView>,
+    #[serde(default)]
+    pub rune_catalog: Vec<RuneCatalogEntryView>,
+    #[serde(default)]
     pub active_item_draft: Option<ItemForgeDraftView>,
 }
 
@@ -756,6 +883,9 @@ pub enum UiIntent {
     SelectStatMode {
         mode: EditMode,
     },
+    SetAffixRangeStrict {
+        strict: bool,
+    },
     ResetStats,
     SyncStatPointsToRules,
     SetMercLevel {
@@ -763,6 +893,13 @@ pub enum UiIntent {
     },
     SelectMercAct {
         act_index: i32,
+    },
+    SelectMercSubtype {
+        act_index: i32,
+        subtype_id: i32,
+    },
+    SelectMercName {
+        name_id: i32,
     },
     RestoreReplacedMerc,
     ClearReplacedMerc {
@@ -826,6 +963,47 @@ pub enum UiIntent {
     SpawnShopItem {
         catalog_id: String,
         target_container: ShopSpawnTarget,
+    },
+    ManufactureItem {
+        spec: ManufactureItemSpec,
+        target_container: ShopSpawnTarget,
+    },
+    SetItemIdentified {
+        item_index: i32,
+        is_identified: bool,
+    },
+    SetItemSockets {
+        item_index: i32,
+        sockets: i32,
+    },
+    InsertSocketedRune {
+        item_index: i32,
+        rune_code: String,
+    },
+    ClearSocketedItems {
+        item_index: i32,
+    },
+    SetItemSingleSkillBonus {
+        item_index: i32,
+        skill_id: i32,
+        bonus: i32,
+    },
+    SetItemSkillCharges {
+        item_index: i32,
+        skill_id: i32,
+        level: i32,
+        current: i32,
+    },
+    SetItemAffixSlot {
+        item_index: i32,
+        slot_index: i32,
+        affix_id: Option<i32>,
+        apply_effects: bool,
+    },
+    SetItemRareName {
+        item_index: i32,
+        rare_name_1: i32,
+        rare_name_2: i32,
     },
     MutateItemBase {
         item_index: i32,
@@ -973,6 +1151,7 @@ pub struct EditorSession {
     res_difficulty: DifficultyMode,
     skill_mode: EditMode,
     stat_mode: EditMode,
+    affix_range_strict: bool,
     attributes: AttributeSection,
     progression: Progression,
     waypoints_by_diff: [WaypointSet; 3],
@@ -1054,6 +1233,7 @@ struct SessionSnapshot {
     res_difficulty: DifficultyMode,
     skill_mode: EditMode,
     stat_mode: EditMode,
+    affix_range_strict: bool,
     attributes: AttributeSection,
     progression: Progression,
     waypoints_by_diff: [WaypointSet; 3],
@@ -1109,13 +1289,25 @@ impl EditorSession {
             .value
             .map_err(|e| format!("Progression parse failure: {e:?}"))?;
 
-        let wp_bytes = bytes.get(V105_WAYPOINT_OFFSET..).unwrap_or_default();
-        let wp_anchor = PROG_START_FILE + V105WaypointAxiom::start_offset();
-        let waypoints_by_diff = [
-            WaypointSet::from_bytes(wp_bytes, 0, wp_anchor, is_expansion),
-            WaypointSet::from_bytes(wp_bytes, 1, wp_anchor, is_expansion),
-            WaypointSet::from_bytes(wp_bytes, 2, wp_anchor, is_expansion),
-        ];
+        let waypoints_by_diff = if let (Some(ws), Some(w4)) = (map.ws_pos, map.w4_pos)
+            && ws < w4
+            && w4 <= bytes.len()
+        {
+            let ws_slice = &bytes[ws..w4];
+            [
+                WaypointSet::from_section_bytes(ws_slice, 0, is_expansion),
+                WaypointSet::from_section_bytes(ws_slice, 1, is_expansion),
+                WaypointSet::from_section_bytes(ws_slice, 2, is_expansion),
+            ]
+        } else {
+            let wp_bytes = bytes.get(V105_WAYPOINT_OFFSET..).unwrap_or_default();
+            let wp_anchor = PROG_START_FILE + V105WaypointAxiom::start_offset();
+            [
+                WaypointSet::from_bytes(wp_bytes, 0, wp_anchor, is_expansion),
+                WaypointSet::from_bytes(wp_bytes, 1, wp_anchor, is_expansion),
+                WaypointSet::from_bytes(wp_bytes, 2, wp_anchor, is_expansion),
+            ]
+        };
 
         let stream = PlayerItemStream::read(bytes, &huffman)?;
         let dialect_str = match stream.dialect {
@@ -1175,7 +1367,10 @@ impl EditorSession {
         }
 
         let header = &bytes[..V105_WAYPOINT_OFFSET.min(bytes.len())];
-        let w4_bytes = bytes.get(V105_NPC_OFFSET..);
+        let w4_bytes = map
+            .w4_pos
+            .and_then(|pos| bytes.get(pos..))
+            .or_else(|| bytes.get(V105_NPC_OFFSET..));
         let merc_state = MercenaryState::from_hybrid(header, w4_bytes);
         let collected_merc = collect_mercenary_items(bytes, &map, &huffman, &stream);
         let merc_level = i32::from(merc_state.expected_level().clamp(1, 98));
@@ -1226,6 +1421,7 @@ impl EditorSession {
             res_difficulty: DifficultyMode::Normal,
             skill_mode: EditMode::Legit,
             stat_mode: EditMode::Legit,
+            affix_range_strict: true,
             attributes,
             progression,
             waypoints_by_diff,
@@ -1539,6 +1735,7 @@ impl EditorSession {
             res_difficulty: self.res_difficulty,
             skill_mode: self.skill_mode,
             stat_mode: self.stat_mode,
+            affix_range_strict: self.affix_range_strict,
             dirty: self.dirty,
             schema,
             stats,
@@ -1582,6 +1779,21 @@ impl EditorSession {
             } else {
                 ParamCatalogView::default()
             },
+            affix_catalog: if include_catalog {
+                cached_affix_catalog().to_vec()
+            } else {
+                Vec::new()
+            },
+            rare_name_catalog: if include_catalog {
+                cached_rare_name_catalog().to_vec()
+            } else {
+                Vec::new()
+            },
+            rune_catalog: if include_catalog {
+                cached_rune_catalog().to_vec()
+            } else {
+                Vec::new()
+            },
             active_item_draft: self.active_item_draft.as_ref().and_then(|draft| {
                 let idx = usize::try_from(draft.item_index).ok()?;
                 let (_, container) = self.player_items_with_container.get(idx)?;
@@ -1599,6 +1811,8 @@ impl EditorSession {
                 Some(ItemForgeDraftView {
                     item_index: draft.item_index,
                     dirty: draft.dirty,
+                    can_undo: !draft.undo_stack.is_empty(),
+                    can_redo: !draft.redo_stack.is_empty(),
                     card,
                 })
             }),
@@ -1611,6 +1825,7 @@ impl EditorSession {
             res_difficulty: self.res_difficulty,
             skill_mode: self.skill_mode,
             stat_mode: self.stat_mode,
+            affix_range_strict: self.affix_range_strict,
             attributes: self.attributes.clone(),
             progression: self.progression.clone(),
             waypoints_by_diff: self.waypoints_by_diff.clone(),
@@ -1670,7 +1885,15 @@ impl EditorSession {
             | UiIntent::MutateItemProperty { item_index, .. }
             | UiIntent::AddItemProperty { item_index, .. }
             | UiIntent::RemoveItemProperty { item_index, .. }
-            | UiIntent::SetItemPropertyParam { item_index, .. } => {
+            | UiIntent::SetItemPropertyParam { item_index, .. }
+            | UiIntent::SetItemIdentified { item_index, .. }
+            | UiIntent::SetItemSockets { item_index, .. }
+            | UiIntent::InsertSocketedRune { item_index, .. }
+            | UiIntent::ClearSocketedItems { item_index }
+            | UiIntent::SetItemSingleSkillBonus { item_index, .. }
+            | UiIntent::SetItemSkillCharges { item_index, .. }
+            | UiIntent::SetItemAffixSlot { item_index, .. }
+            | UiIntent::SetItemRareName { item_index, .. } => {
                 draft_item_idx == Some(*item_index)
             }
             _ => false,
@@ -1699,6 +1922,15 @@ impl EditorSession {
                     | UiIntent::AdjustSkillRank { .. }
                     | UiIntent::ResetSkills
                     | UiIntent::SpawnShopItem { .. }
+                    | UiIntent::ManufactureItem { .. }
+                    | UiIntent::SetItemIdentified { .. }
+                    | UiIntent::SetItemSockets { .. }
+                    | UiIntent::InsertSocketedRune { .. }
+                    | UiIntent::ClearSocketedItems { .. }
+                    | UiIntent::SetItemSingleSkillBonus { .. }
+                    | UiIntent::SetItemSkillCharges { .. }
+                    | UiIntent::SetItemAffixSlot { .. }
+                    | UiIntent::SetItemRareName { .. }
                     | UiIntent::MutateItemBase { .. }
                     | UiIntent::MutateItemProperty { .. }
                     | UiIntent::AddItemProperty { .. }
@@ -1751,6 +1983,10 @@ impl EditorSession {
             }
             UiIntent::SelectStatMode { mode } => {
                 self.stat_mode = mode;
+                Ok(())
+            }
+            UiIntent::SetAffixRangeStrict { strict } => {
+                self.affix_range_strict = strict;
                 Ok(())
             }
             UiIntent::ResetStats => self.apply_reset_stats(),
@@ -1808,6 +2044,108 @@ impl EditorSession {
                     self.merc_level = target_lvl;
                     self.merc_state.experience = merc::exp_for_merc_level(target_lvl);
                 }
+                self.has_merc_edits = true;
+                self.dirty = true;
+                Ok(())
+            }
+            UiIntent::SelectMercSubtype {
+                act_index,
+                subtype_id,
+            } => {
+                if !matches!(act_index, 1 | 2 | 3 | 5) {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "invalid_merc_act",
+                        format!("Mercenary act must be 1, 2, 3, or 5 (got {act_index})"),
+                    )
+                    .with_target("merc_act")
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                }
+                let valid_subtype = u8::try_from(subtype_id).ok().and_then(|sid| {
+                    crate::data::merc_subtypes::merc_subtypes_for_act(act_index)
+                        .iter()
+                        .find(|e| e.subtype_id == sid)
+                });
+                let Some(entry) = valid_subtype else {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "invalid_merc_subtype",
+                        format!(
+                            "Mercenary subtype {subtype_id} is not valid for Act {act_index}."
+                        ),
+                    )
+                    .with_target("merc_subtype")
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                };
+                let has_merc_items = self
+                    .item_cards
+                    .iter()
+                    .any(|c| c.container == ContainerKind::MercEquipment);
+                let current_act = self
+                    .merc_act_override
+                    .unwrap_or_else(|| merc::inferred_merc_act(&self.merc_state, has_merc_items));
+                if !self.merc_hired || current_act != act_index {
+                    if self.merc_hired {
+                        self.dismissed_merc =
+                            Some((self.merc_state.clone(), self.merc_level, current_act));
+                        for card in &mut self.item_cards {
+                            if card.container == ContainerKind::MercEquipment {
+                                card.container = ContainerKind::MercReplaced;
+                            }
+                        }
+                    }
+                    self.merc_hired = true;
+                    self.merc_act_override = Some(act_index);
+                    merc::apply_merc_act_preset(&mut self.merc_state, act_index);
+                    if self.merc_level <= 1 {
+                        let target_lvl = (i32::from(self.char_level) - 1).clamp(1, 98);
+                        self.merc_level = target_lvl;
+                        self.merc_state.experience = merc::exp_for_merc_level(target_lvl);
+                    }
+                }
+                merc::apply_merc_subtype_preset(
+                    &mut self.merc_state,
+                    act_index,
+                    entry.subtype_id,
+                );
+                self.has_merc_edits = true;
+                self.dirty = true;
+                Ok(())
+            }
+            UiIntent::SelectMercName { name_id } => {
+                if !self.merc_hired {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "merc_not_hired",
+                        "Hire or select a mercenary Act before choosing a mercenary name.",
+                    )
+                    .with_target("merc_name")
+                    .with_recovery(SuggestedRecovery::SuggestUndo));
+                }
+                let has_merc_items = self
+                    .item_cards
+                    .iter()
+                    .any(|c| c.container == ContainerKind::MercEquipment);
+                let current_act = self
+                    .merc_act_override
+                    .unwrap_or_else(|| merc::inferred_merc_act(&self.merc_state, has_merc_items));
+                let valid_entry = u16::try_from(name_id)
+                    .ok()
+                    .and_then(|id| {
+                        crate::data::merc_names::merc_names_for_act(current_act)
+                            .iter()
+                            .find(|e| e.id == id)
+                    });
+                let Some(entry) = valid_entry else {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "invalid_merc_name",
+                        format!("Mercenary name id {name_id} is not valid for Act {current_act}."),
+                    )
+                    .with_target("merc_name")
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                };
+                self.merc_state.name_id = entry.id;
                 self.has_merc_edits = true;
                 self.dirty = true;
                 Ok(())
@@ -2239,6 +2577,20 @@ impl EditorSession {
                 y,
             } => self.apply_move_item(item_index, target_container, x, y),
             UiIntent::Undo => {
+                if let Some(draft) = self.active_item_draft.as_mut() {
+                    let (prev_item, prev_dirty) = draft.undo_stack.pop().ok_or_else(|| {
+                        ActionRejection::new(
+                            RejectionCode::RejectionNothingToUndo,
+                            "nothing_to_undo",
+                            "No draft actions available to undo.",
+                        )
+                        .with_recovery(SuggestedRecovery::SuggestNone)
+                    })?;
+                    let cur_item = std::mem::replace(&mut draft.item, prev_item);
+                    let cur_dirty = std::mem::replace(&mut draft.dirty, prev_dirty);
+                    draft.redo_stack.push((cur_item, cur_dirty));
+                    return Ok(());
+                }
                 let prev = self.undo_stack.pop().ok_or_else(|| {
                     ActionRejection::new(
                         RejectionCode::RejectionNothingToUndo,
@@ -2253,6 +2605,20 @@ impl EditorSession {
                 Ok(())
             }
             UiIntent::Redo => {
+                if let Some(draft) = self.active_item_draft.as_mut() {
+                    let (next_item, next_dirty) = draft.redo_stack.pop().ok_or_else(|| {
+                        ActionRejection::new(
+                            RejectionCode::RejectionNothingToRedo,
+                            "nothing_to_redo",
+                            "No draft actions available to redo.",
+                        )
+                        .with_recovery(SuggestedRecovery::SuggestNone)
+                    })?;
+                    let cur_item = std::mem::replace(&mut draft.item, next_item);
+                    let cur_dirty = std::mem::replace(&mut draft.dirty, next_dirty);
+                    draft.undo_stack.push((cur_item, cur_dirty));
+                    return Ok(());
+                }
                 let next = self.redo_stack.pop().ok_or_else(|| {
                     ActionRejection::new(
                         RejectionCode::RejectionNothingToRedo,
@@ -2307,6 +2673,47 @@ impl EditorSession {
                 catalog_id,
                 target_container,
             } => self.apply_spawn_shop_item(&catalog_id, target_container),
+            UiIntent::ManufactureItem {
+                spec,
+                target_container,
+            } => self.apply_manufacture_item(&spec, target_container),
+            UiIntent::SetItemIdentified {
+                item_index,
+                is_identified,
+            } => self.apply_set_item_identified(item_index, is_identified),
+            UiIntent::SetItemSockets {
+                item_index,
+                sockets,
+            } => self.apply_set_item_sockets(item_index, sockets),
+            UiIntent::InsertSocketedRune {
+                item_index,
+                rune_code,
+            } => self.apply_insert_socketed_rune(item_index, &rune_code),
+            UiIntent::ClearSocketedItems { item_index } => {
+                self.apply_clear_socketed_items(item_index)
+            }
+            UiIntent::SetItemSingleSkillBonus {
+                item_index,
+                skill_id,
+                bonus,
+            } => self.apply_set_item_single_skill_bonus(item_index, skill_id, bonus),
+            UiIntent::SetItemSkillCharges {
+                item_index,
+                skill_id,
+                level,
+                current,
+            } => self.apply_set_item_skill_charges(item_index, skill_id, level, current),
+            UiIntent::SetItemAffixSlot {
+                item_index,
+                slot_index,
+                affix_id,
+                apply_effects,
+            } => self.apply_set_item_affix_slot(item_index, slot_index, affix_id, apply_effects),
+            UiIntent::SetItemRareName {
+                item_index,
+                rare_name_1,
+                rare_name_2,
+            } => self.apply_set_item_rare_name(item_index, rare_name_1, rare_name_2),
             UiIntent::MutateItemBase {
                 item_index,
                 defense,
@@ -2657,18 +3064,497 @@ impl EditorSession {
             .as_mut()
             .filter(|d| d.item_index == item_index)
         {
+            let prev_snapshot = (draft.item.clone(), draft.dirty);
             Self::apply_forge_item_edit(&mut draft.item, f)?;
             draft.item.bits.clear();
+            if let Some(aux) = draft.item.body.d2r_v3_auxiliary.as_mut() {
+                aux.alignment_padding = None;
+            }
+            if draft.undo_stack.len() >= DEFAULT_MAX_HISTORY_SNAPSHOTS {
+                draft.undo_stack.remove(0);
+            }
+            draft.undo_stack.push(prev_snapshot);
+            draft.redo_stack.clear();
             draft.dirty = true;
             return Ok(());
         }
         let item = &mut self.player_items_with_container[idx].0;
         Self::apply_forge_item_edit(item, f)?;
         item.bits.clear();
+        if let Some(aux) = item.body.d2r_v3_auxiliary.as_mut() {
+            aux.alignment_padding = None;
+        }
         self.rebuild_player_item_card_at(idx);
         self.has_item_edits = true;
         self.dirty = true;
         Ok(())
+    }
+
+    fn guard_identified_v3_property_edit(
+        item: &Item,
+        item_index: i32,
+    ) -> Result<(), ActionRejection> {
+        let is_v3 = item
+            .body
+            .d2r_v3_auxiliary
+            .as_ref()
+            .is_some_and(|a| a.save_version == 0x69 || a.concealed_stats.is_some());
+        if is_v3 && !item.header.is_identified {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "unidentified_v3_item_immutable",
+                "Unidentified D2R v3 items cannot have their stats, sockets, or properties edited before identification.",
+            )
+            .with_target(format!("item_{item_index}"))
+            .with_recovery(SuggestedRecovery::SuggestUndo));
+        }
+        Ok(())
+    }
+
+    fn apply_set_item_identified(
+        &mut self,
+        item_index: i32,
+        is_identified: bool,
+    ) -> Result<(), ActionRejection> {
+        let idx = self.validate_player_item_idx(item_index)?;
+        let container_kind = self.item_cards[idx].container;
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        let is_alpha = self.item_dialect == "alpha";
+
+        self.mutate_forge_item(item_index, |item| {
+            if item.is_compact || item.header.is_compact {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "compact_item_immutable",
+                    "Compact items do not have an identification state to toggle.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            let is_v3_item = item
+                .body
+                .d2r_v3_auxiliary
+                .as_ref()
+                .is_some_and(|a| a.save_version == 0x69);
+            if is_v3_item
+                && (item.header.mode != 0
+                    || !matches!(
+                        container_kind,
+                        ContainerKind::Inventory
+                            | ContainerKind::Stash
+                            | ContainerKind::Cube
+                            | ContainerKind::TempInventory
+                    ))
+            {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "identification_requires_stored_item",
+                    "V3 identification state can only be toggled on stored items (Inventory, Stash, Cube, or Temp Inventory).",
+                )
+                .with_target(format!("item_{item_index}"))
+                .with_recovery(SuggestedRecovery::SuggestUndo));
+            }
+            let mut candidate = item.clone();
+            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+                aux.alignment_padding = None;
+            }
+            candidate.edit().set_identified(is_identified).commit();
+            sync_item_legacy_mirrors(&mut candidate);
+            let huffman = HuffmanTree::new();
+            if is_v3_session && is_v3_item {
+                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_identification_serialize_rejected",
+                        format!("Identification state rejected by V3 serializer: {e}"),
+                    )
+                    .with_target(format!("item_{item_index}"))
+                })?;
+            } else {
+                candidate.to_bytes(0, &huffman, is_alpha).map_err(|e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "identification_serialize_rejected",
+                        format!("Identification state rejected by serializer: {e}"),
+                    )
+                    .with_target(format!("item_{item_index}"))
+                })?;
+            }
+            *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn apply_set_item_sockets(
+        &mut self,
+        item_index: i32,
+        sockets: i32,
+    ) -> Result<(), ActionRejection> {
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        self.mutate_forge_item(item_index, |item| {
+            if item.is_compact || item.header.is_compact {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "compact_item_immutable",
+                    "Compact items do not support sockets.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            let max_sockets = compute_item_max_sockets(item);
+            if max_sockets == 0 {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "item_not_socketable",
+                    format!("Item '{}' cannot carry sockets.", item.code.trim()),
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            if sockets < 0 || sockets > max_sockets {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "sockets_out_of_range",
+                    format!("Socket count {sockets} must stay within 0..={max_sockets}."),
+                )
+                .with_target(format!("item_{item_index}"))
+                .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+            }
+            let filled = item.socketed_items.len() as i32;
+            if sockets < filled {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "sockets_below_filled_count",
+                    format!("Cannot reduce sockets to {sockets} while {filled} socketed items are inserted; clear sockets first."),
+                )
+                .with_target(format!("item_{item_index}"))
+                .with_recovery(SuggestedRecovery::SuggestClearSlot));
+            }
+            let mut candidate = item.clone();
+            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+                aux.alignment_padding = None;
+            }
+            candidate.edit().set_sockets(sockets as u8).commit();
+            sync_item_legacy_mirrors(&mut candidate);
+            if is_v3_session {
+                let huffman = HuffmanTree::new();
+                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_socket_serialize_rejected",
+                        format!("Socket count {sockets} rejected by V3 serializer: {e}"),
+                    )
+                    .with_target(format!("item_{item_index}"))
+                })?;
+            }
+            *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn apply_insert_socketed_rune(
+        &mut self,
+        item_index: i32,
+        rune_code: &str,
+    ) -> Result<(), ActionRejection> {
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        let rune_trimmed = rune_code.trim().to_string();
+        self.mutate_forge_item(item_index, |item| {
+            if item.is_compact || item.header.is_compact {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "compact_item_immutable",
+                    "Compact items cannot accept socketed runes.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            let total = item.sockets.unwrap_or(0) as usize;
+            let filled = item.socketed_items.len();
+            if total == 0 || filled >= total {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "no_empty_socket",
+                    format!("No empty socket available ({filled} / {total})."),
+                )
+                .with_target(format!("item_{item_index}"))
+                .with_recovery(SuggestedRecovery::SuggestClearSlot));
+            }
+            let rune = manufacture::v3_rune_socket_child(
+                &rune_trimmed,
+                filled as u8,
+                item.header.version,
+            )?;
+            let mut candidate = item.clone();
+            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+                aux.alignment_padding = None;
+            }
+            candidate.edit().add_socketed_item(rune).commit();
+            sync_item_legacy_mirrors(&mut candidate);
+            if is_v3_session {
+                let huffman = HuffmanTree::new();
+                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_socket_insert_rejected",
+                        format!("Socket insertion rejected by V3 serializer: {e}"),
+                    )
+                    .with_target(format!("item_{item_index}"))
+                })?;
+            }
+            *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn apply_clear_socketed_items(&mut self, item_index: i32) -> Result<(), ActionRejection> {
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        self.mutate_forge_item(item_index, |item| {
+            if item.is_compact || item.header.is_compact {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "compact_item_immutable",
+                    "Compact items do not hold socketed children.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            if item.socketed_items.is_empty() {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "no_socketed_items",
+                    "This item has no socketed items to clear.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            let mut candidate = item.clone();
+            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+                aux.alignment_padding = None;
+            }
+            {
+                let mut editor = candidate.edit();
+                let _removed = editor.remove_socketed_items();
+                editor.commit();
+            }
+            sync_item_legacy_mirrors(&mut candidate);
+            if is_v3_session {
+                let huffman = HuffmanTree::new();
+                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_socket_clear_rejected",
+                        format!("Clearing sockets rejected by V3 serializer: {e}"),
+                    )
+                    .with_target(format!("item_{item_index}"))
+                })?;
+            }
+            *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn apply_set_item_single_skill_bonus(
+        &mut self,
+        item_index: i32,
+        skill_id: i32,
+        bonus: i32,
+    ) -> Result<(), ActionRejection> {
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        let skill = u16::try_from(skill_id).map_err(|_| {
+            ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "single_skill_bonus_rejected",
+                format!("Skill ID {skill_id} is out of range."),
+            )
+            .with_target(format!("single_skill_{skill_id}"))
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+        })?;
+        let bonus_u8 = u8::try_from(bonus).map_err(|_| {
+            ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "single_skill_bonus_rejected",
+                format!("Single-skill bonus {bonus} is out of range."),
+            )
+            .with_target(format!("single_skill_{skill_id}"))
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+        })?;
+        self.mutate_forge_item(item_index, |item| {
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            let mut candidate = item.clone();
+            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+                aux.alignment_padding = None;
+            }
+            candidate
+                .edit()
+                .set_primary_single_skill_bonus(skill, bonus_u8)
+                .map_err(|msg| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "single_skill_bonus_rejected",
+                        msg,
+                    )
+                    .with_target(format!("single_skill_{skill_id}"))
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+                })?
+                .commit();
+            sync_item_legacy_mirrors(&mut candidate);
+            if is_v3_session {
+                let huffman = HuffmanTree::new();
+                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_single_skill_serialize_rejected",
+                        format!("Single-skill bonus edit rejected by V3 serializer: {e}"),
+                    )
+                    .with_target(format!("single_skill_{skill_id}"))
+                })?;
+            }
+            *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn apply_set_item_skill_charges(
+        &mut self,
+        item_index: i32,
+        skill_id: i32,
+        level: i32,
+        current: i32,
+    ) -> Result<(), ActionRejection> {
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        let skill = u16::try_from(skill_id).map_err(|_| {
+            ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "skill_charges_rejected",
+                format!("Charged skill ID {skill_id} is out of range."),
+            )
+            .with_target(format!("skill_charges_{skill_id}"))
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+        })?;
+        let lvl = u8::try_from(level).map_err(|_| {
+            ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "skill_charges_rejected",
+                format!("Charged skill level {level} is out of range."),
+            )
+            .with_target(format!("skill_charges_{skill_id}"))
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+        })?;
+        let cur = u8::try_from(current).map_err(|_| {
+            ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "skill_charges_rejected",
+                format!("Current charges {current} must stay within 0..=255."),
+            )
+            .with_target(format!("skill_charges_{skill_id}"))
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+        })?;
+        self.mutate_forge_item(item_index, |item| {
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            let mut candidate = item.clone();
+            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+                aux.alignment_padding = None;
+            }
+            candidate
+                .edit()
+                .set_primary_skill_charges(skill, lvl, cur)
+                .map_err(|msg| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "skill_charges_rejected",
+                        msg,
+                    )
+                    .with_target(format!("skill_charges_{skill_id}"))
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+                })?
+                .commit();
+            sync_item_legacy_mirrors(&mut candidate);
+            if is_v3_session {
+                let huffman = HuffmanTree::new();
+                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_skill_charges_serialize_rejected",
+                        format!("Skill charges edit rejected by V3 serializer: {e}"),
+                    )
+                    .with_target(format!("skill_charges_{skill_id}"))
+                })?;
+            }
+            *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn apply_set_item_affix_slot(
+        &mut self,
+        item_index: i32,
+        slot_index: i32,
+        affix_id: Option<i32>,
+        apply_effects: bool,
+    ) -> Result<(), ActionRejection> {
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        self.mutate_forge_item(item_index, |item| {
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            let mut candidate = item.clone();
+            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+                aux.alignment_padding = None;
+            }
+            manufacture::apply_affix_slot_to_item(
+                &mut candidate,
+                slot_index,
+                affix_id,
+                apply_effects,
+                item_index,
+            )?;
+            sync_item_legacy_mirrors(&mut candidate);
+            if is_v3_session {
+                let huffman = HuffmanTree::new();
+                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_affix_serialize_rejected",
+                        format!("Affix slot edit rejected by V3 serializer: {e}"),
+                    )
+                    .with_target(format!("affix_slot_{slot_index}"))
+                })?;
+            }
+            *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn apply_set_item_rare_name(
+        &mut self,
+        item_index: i32,
+        rare_name_1: i32,
+        rare_name_2: i32,
+    ) -> Result<(), ActionRejection> {
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        self.mutate_forge_item(item_index, |item| {
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            let mut candidate = item.clone();
+            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+                aux.alignment_padding = None;
+            }
+            manufacture::apply_rare_name_to_item(
+                &mut candidate,
+                rare_name_1,
+                rare_name_2,
+                item_index,
+            )?;
+            sync_item_legacy_mirrors(&mut candidate);
+            if is_v3_session {
+                let huffman = HuffmanTree::new();
+                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_rare_name_serialize_rejected",
+                        format!("Rare name edit rejected by V3 serializer: {e}"),
+                    )
+                    .with_target("rare_name")
+                })?;
+            }
+            *item = candidate;
+            Ok(())
+        })
     }
 
     fn apply_open_item_forge_draft(&mut self, item_index: i32) -> Result<(), ActionRejection> {
@@ -2678,6 +3564,8 @@ impl EditorSession {
             item_index,
             item,
             dirty: false,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         });
         Ok(())
     }
@@ -2852,34 +3740,34 @@ impl EditorSession {
             Self::validate_forge_stack_quantity(item, qty as u32)?;
         }
 
-        if let Some(def) = defense {
-            item.set_defense(Some(def as u32));
-        }
-        if current_durability.is_some() || max_durability.is_some() {
-            let maximum = max_durability.map(|n| n as u32).or(item.max_durability);
-            let current = current_durability.map(|n| n as u32).or_else(|| {
-                item.current_durability.map(|value| maximum.map_or(value, |limit| value.min(limit)))
-            });
-            item.set_durability(current, maximum);
-        }
-        if let Some(qty) = quantity {
-            item.set_quantity(Some(qty as u32));
-        }
-
-        if let Some(eth) = is_ethereal {
-            let eth_mask: u32 = if is_alpha_dialect || item.header.save_is_alpha {
-                1 << 24
-            } else {
-                1 << 22
-            };
-            item.is_ethereal = eth;
-            item.header.is_ethereal = eth;
-            if eth {
-                item.header.flags |= eth_mask;
-            } else {
-                item.header.flags &= !eth_mask;
+        {
+            let mut editor = item.edit();
+            if let Some(def) = defense {
+                editor.set_defense(def as u32);
             }
+            if current_durability.is_some() || max_durability.is_some() {
+                let maximum = max_durability.map(|n| n as u32).or(editor.item().max_durability);
+                let current = current_durability.map(|n| n as u32).or_else(|| {
+                    editor
+                        .item()
+                        .current_durability
+                        .map(|value| maximum.map_or(value, |limit| value.min(limit)))
+                });
+                if let (Some(cur), Some(max)) = (current, maximum) {
+                    editor.set_durability(cur, max);
+                } else {
+                    editor.item_mut().set_durability(current, maximum);
+                }
+            }
+            if let Some(qty) = quantity {
+                editor.set_quantity(qty as u32);
+            }
+            if let Some(eth) = is_ethereal {
+                editor.set_ethereal(eth);
+            }
+            editor.commit();
         }
+        sync_item_legacy_mirrors(item);
 
         Ok(())
         })
@@ -2891,19 +3779,25 @@ impl EditorSession {
         stat_id: i32,
         delta: i32,
     ) -> Result<(), ActionRejection> {
+        let affix_range_strict = self.affix_range_strict;
         self.mutate_forge_item(item_index, |item| {
+        Self::guard_identified_v3_property_edit(item, item_index)?;
 
         let stat_u32 = stat_id as u32;
-        let exists_on_item = item.properties.iter().any(|p| p.stat_id == stat_u32)
-            || item.stats.properties.iter().any(|p| p.stat_id == stat_u32);
-        if !exists_on_item {
+        let existing_prop = item
+            .properties
+            .iter()
+            .find(|p| p.stat_id == stat_u32)
+            .or_else(|| item.stats.properties.iter().find(|p| p.stat_id == stat_u32))
+            .map(|p| (p.value, p.param));
+        let Some((prev_val, prop_param)) = existing_prop else {
             return Err(ActionRejection::new(
                 RejectionCode::RejectionStatOutOfRange,
                 "stat_not_found_on_item",
                 format!("Stat ID {stat_id} does not exist on item index {item_index}."),
             )
             .with_target(format!("stat_{stat_id}")));
-        }
+        };
 
         let (min_val, max_val, save_add) = stat_value_bounds(stat_u32).ok_or_else(|| {
             ActionRejection::new(
@@ -2914,74 +3808,87 @@ impl EditorSession {
             .with_target(format!("stat_{stat_id}"))
         })?;
 
-        let mut matched = false;
-        let mut out_of_range_val: Option<i32> = None;
-
-        for prop in &mut item.properties {
-            if prop.stat_id == stat_u32 {
-                let new_val = prop.value.checked_add(delta).ok_or_else(|| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionStatOutOfRange,
-                        "stat_value_out_of_range",
-                        format!(
-                            "Stat ID {stat_id} value overflowed when adding delta {delta} (allowed {min_val}..={max_val})."
-                        ),
-                    )
-                    .with_target(format!("stat_{stat_id}"))
-                    .with_recovery(SuggestedRecovery::SuggestAdjustValue)
-                })?;
-                if new_val < min_val || new_val > max_val {
-                    out_of_range_val = Some(new_val);
-                    break;
-                }
-                prop.value = new_val;
-                prop.raw_value = new_val + save_add;
-                matched = true;
-                break;
-            }
-        }
-
-        if let Some(bad_val) = out_of_range_val {
+        let new_val = prev_val.checked_add(delta).ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "stat_value_out_of_range",
+                format!(
+                    "Stat ID {stat_id} value overflowed when adding delta {delta} (allowed {min_val}..={max_val})."
+                ),
+            )
+            .with_target(format!("stat_{stat_id}"))
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+        })?;
+        if new_val < min_val || new_val > max_val {
             return Err(ActionRejection::new(
                 RejectionCode::RejectionStatOutOfRange,
                 "stat_value_out_of_range",
                 format!(
-                    "Stat ID {stat_id} value {bad_val} is outside allowed bounds {min_val}..={max_val}."
+                    "Stat ID {stat_id} value {new_val} is outside allowed bounds {min_val}..={max_val}."
                 ),
             )
             .with_target(format!("stat_{stat_id}"))
             .with_recovery(SuggestedRecovery::SuggestAdjustValue));
         }
-
-        // Also synchronize item.stats.properties so that both alias vectors remain identical
-        for prop in &mut item.stats.properties {
-            if prop.stat_id == stat_u32 {
-                let new_val = prop.value.checked_add(delta).ok_or_else(|| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionStatOutOfRange,
-                        "stat_value_out_of_range",
-                        format!(
-                            "Stat ID {stat_id} value overflowed when adding delta {delta} (allowed {min_val}..={max_val})."
-                        ),
-                    )
-                    .with_target(format!("stat_{stat_id}"))
-                    .with_recovery(SuggestedRecovery::SuggestAdjustValue)
-                })?;
-                if new_val < min_val || new_val > max_val {
+        if affix_range_strict {
+            if let Some((src, a_min, a_max)) =
+                manufacture::resolve_property_affix_info(item, stat_u32, prop_param)
+            {
+                let eff_min = min_val.max(a_min);
+                let eff_max = max_val.min(a_max);
+                if eff_min <= eff_max && (new_val < eff_min || new_val > eff_max) {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionStatOutOfRange,
-                        "stat_value_out_of_range",
+                        "affix_stat_value_out_of_range",
                         format!(
-                            "Stat ID {stat_id} value {new_val} is outside allowed bounds {min_val}..={max_val}."
+                            "Stat ID {stat_id} value {new_val} is outside {src} bounds {eff_min}..={eff_max}. Switch to Free Range to override."
                         ),
                     )
                     .with_target(format!("stat_{stat_id}"))
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 }
-                prop.value = new_val;
-                prop.raw_value = new_val + save_add;
+            }
+        }
+
+        let has_17 = item.properties.iter().any(|p| p.stat_id == 17)
+            || item.stats.properties.iter().any(|p| p.stat_id == 17);
+        let has_18 = item.properties.iter().any(|p| p.stat_id == 18)
+            || item.stats.properties.iter().any(|p| p.stat_id == 18);
+        let sync_ed_pair = (stat_u32 == 17 || stat_u32 == 18) && has_17 && has_18;
+        let partner_add_17 = stat_value_bounds(17).map(|(_, _, sa)| sa).unwrap_or(save_add);
+        let partner_add_18 = stat_value_bounds(18).map(|(_, _, sa)| sa).unwrap_or(save_add);
+
+        let update_prop = |prop: &mut crate::domain::stats::ItemProperty| -> bool {
+            let sa = if prop.stat_id == stat_u32 {
+                save_add
+            } else if sync_ed_pair && prop.stat_id == 17 {
+                partner_add_17
+            } else if sync_ed_pair && prop.stat_id == 18 {
+                partner_add_18
+            } else {
+                return false;
+            };
+            prop.value = new_val;
+            prop.raw_value = new_val + sa;
+            true
+        };
+
+        let mut matched = false;
+        for prop in &mut item.properties {
+            if update_prop(prop) {
                 matched = true;
-                break;
+                if !sync_ed_pair {
+                    break;
+                }
+            }
+        }
+        // Also synchronize item.stats.properties so that both alias vectors remain identical
+        for prop in &mut item.stats.properties {
+            if update_prop(prop) {
+                matched = true;
+                if !sync_ed_pair {
+                    break;
+                }
             }
         }
 
@@ -3049,7 +3956,59 @@ impl EditorSession {
             .with_recovery(SuggestedRecovery::SuggestAdjustValue));
         }
 
+        let is_ed_pair = stat_u32 == 17 || stat_u32 == 18;
+        let ed_pair_specs = if is_ed_pair {
+            let def_17 = crate::data::stat_costs::STAT_COSTS
+                .iter()
+                .find(|s| s.id == 17);
+            let def_18 = crate::data::stat_costs::STAT_COSTS
+                .iter()
+                .find(|s| s.id == 18);
+            let bounds_17 = stat_value_bounds(17);
+            let bounds_18 = stat_value_bounds(18);
+            match (def_17, def_18, bounds_17, bounds_18) {
+                (Some(d17), Some(d18), Some((min17, max17, sa17)), Some((min18, max18, sa18))) => {
+                    if value < min17 || value > max17 || value < min18 || value > max18 {
+                        return Err(ActionRejection::new(
+                            RejectionCode::RejectionStatOutOfRange,
+                            "stat_value_out_of_range",
+                            format!(
+                                "Enhanced Damage value {value} is outside allowed pair bounds."
+                            ),
+                        )
+                        .with_target(format!("stat_{stat_id}"))
+                        .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                    }
+                    Some(((d17.name, sa17), (d18.name, sa18)))
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+
+        let affix_range_strict = self.affix_range_strict;
         self.mutate_forge_item(item_index, |item| {
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            if affix_range_strict {
+                if let Some((src, a_min, a_max)) =
+                    manufacture::resolve_property_affix_info(item, stat_u32, param_u32)
+                {
+                    let eff_min = min_val.max(a_min);
+                    let eff_max = max_val.min(a_max);
+                    if eff_min <= eff_max && (value < eff_min || value > eff_max) {
+                        return Err(ActionRejection::new(
+                            RejectionCode::RejectionStatOutOfRange,
+                            "affix_stat_value_out_of_range",
+                            format!(
+                                "Stat ID {stat_id} value {value} is outside {src} bounds {eff_min}..={eff_max}. Switch to Free Range to override."
+                            ),
+                        )
+                        .with_target(format!("stat_{stat_id}"))
+                        .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                    }
+                }
+            }
             if item.is_compact {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
@@ -3059,8 +4018,19 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}")));
             }
 
-            let already_exists = item.properties.iter().any(|p| p.stat_id == stat_u32)
-                || item.stats.properties.iter().any(|p| p.stat_id == stat_u32);
+            let already_exists = if is_ed_pair {
+                item.properties
+                    .iter()
+                    .any(|p| p.stat_id == 17 || p.stat_id == 18)
+                    || item
+                        .stats
+                        .properties
+                        .iter()
+                        .any(|p| p.stat_id == 17 || p.stat_id == 18)
+            } else {
+                item.properties.iter().any(|p| p.stat_id == stat_u32)
+                    || item.stats.properties.iter().any(|p| p.stat_id == stat_u32)
+            };
             if already_exists {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionStatOutOfRange,
@@ -3070,16 +4040,39 @@ impl EditorSession {
                 .with_target(format!("stat_{stat_id}")));
             }
 
-            let new_prop = crate::domain::stats::ItemProperty::new(
-                stat_u32,
-                stat_def.name.to_string(),
-                param_u32,
-                value + save_add,
-                value,
-                crate::domain::item::entity::ItemBitRange::default(),
-            );
-            insert_property_before_terminator(&mut item.properties, new_prop.clone());
-            insert_property_before_terminator(&mut item.stats.properties, new_prop);
+            if let Some(((name17, sa17), (name18, sa18))) = ed_pair_specs {
+                let prop17 = crate::domain::stats::ItemProperty::new(
+                    17,
+                    name17.to_string(),
+                    0,
+                    value + sa17,
+                    value,
+                    crate::domain::item::entity::ItemBitRange::default(),
+                );
+                let prop18 = crate::domain::stats::ItemProperty::new(
+                    18,
+                    name18.to_string(),
+                    0,
+                    value + sa18,
+                    value,
+                    crate::domain::item::entity::ItemBitRange::default(),
+                );
+                insert_property_before_terminator(&mut item.properties, prop17.clone());
+                insert_property_before_terminator(&mut item.properties, prop18.clone());
+                insert_property_before_terminator(&mut item.stats.properties, prop17);
+                insert_property_before_terminator(&mut item.stats.properties, prop18);
+            } else {
+                let new_prop = crate::domain::stats::ItemProperty::new(
+                    stat_u32,
+                    stat_def.name.to_string(),
+                    param_u32,
+                    value + save_add,
+                    value,
+                    crate::domain::item::entity::ItemBitRange::default(),
+                );
+                insert_property_before_terminator(&mut item.properties, new_prop.clone());
+                insert_property_before_terminator(&mut item.stats.properties, new_prop);
+            }
             Ok(())
         })
     }
@@ -3122,6 +4115,7 @@ impl EditorSession {
 
         let param_u32 = validate_stat_param(stat_def.name, stat_def.save_param_bits, stat_id, param)?;
         self.mutate_forge_item(item_index, |item| {
+            Self::guard_identified_v3_property_edit(item, item_index)?;
             let mut matched = false;
             for prop in &mut item.properties {
                 if prop.stat_id == stat_u32 {
@@ -3162,10 +4156,16 @@ impl EditorSession {
             .with_target("stat_511"));
         }
         self.mutate_forge_item(item_index, |item| {
+            Self::guard_identified_v3_property_edit(item, item_index)?;
             let before_props = item.properties.len();
             let before_stats = item.stats.properties.len();
-            item.properties.retain(|p| p.stat_id != stat_u32);
-            item.stats.properties.retain(|p| p.stat_id != stat_u32);
+            if stat_u32 == 17 || stat_u32 == 18 {
+                item.properties.retain(|p| p.stat_id != 17 && p.stat_id != 18);
+                item.stats.properties.retain(|p| p.stat_id != 17 && p.stat_id != 18);
+            } else {
+                item.properties.retain(|p| p.stat_id != stat_u32);
+                item.stats.properties.retain(|p| p.stat_id != stat_u32);
+            }
 
             if item.properties.len() == before_props && item.stats.properties.len() == before_stats {
                 return Err(ActionRejection::new(
@@ -3446,15 +4446,6 @@ impl EditorSession {
                     RejectionCode::RejectionInvalidPlacement,
                     "no_replaced_merc",
                     "Replaced mercenary staging is not active.",
-                )
-                .with_target("merc_replaced")
-                .with_recovery(SuggestedRecovery::SuggestUndo));
-            }
-            if is_replaced && self.item_cards[idx].container != ContainerKind::MercReplaced {
-                return Err(ActionRejection::new(
-                    RejectionCode::RejectionInvalidPlacement,
-                    "invalid_target_container",
-                    "Only items staged in Replaced Staging can be placed back into MercReplaced.",
                 )
                 .with_target("merc_replaced")
                 .with_recovery(SuggestedRecovery::SuggestUndo));
@@ -3967,19 +4958,59 @@ impl EditorSession {
         target_container: ShopSpawnTarget,
     ) -> Result<(), ActionRejection> {
         let alpha = self.item_dialect == "alpha";
-        let mut item = build_shop_item_by_id(catalog_id, alpha).ok_or_else(|| {
-            ActionRejection::new(
+        let item = if self.item_dialect == "d2r-v3" {
+            manufacture::build_v3_shop_item_by_id(catalog_id)?
+        } else {
+            build_shop_item_by_id(catalog_id, alpha).ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionShopSpawnFailed,
+                    "shop_item_not_found",
+                    format!("Shop catalog item '{catalog_id}' was not found."),
+                )
+                .with_target(catalog_id)
+            })?
+        };
+        self.insert_spawned_item(item, target_container, catalog_id)
+    }
+
+    fn apply_manufacture_item(
+        &mut self,
+        spec: &ManufactureItemSpec,
+        target_container: ShopSpawnTarget,
+    ) -> Result<(), ActionRejection> {
+        let target = if spec.code.trim().is_empty() {
+            "manufacture"
+        } else {
+            spec.code.trim()
+        };
+        if self.item_dialect != "d2r-v3" {
+            return Err(ActionRejection::new(
                 RejectionCode::RejectionShopSpawnFailed,
-                "shop_item_not_found",
-                format!("Shop catalog item '{catalog_id}' was not found."),
+                "manufacture_requires_v3",
+                format!(
+                    "Source-free item manufacturing requires a d2r-v3 session (active dialect '{}').",
+                    self.item_dialect
+                ),
             )
-            .with_target(catalog_id)
-        })?;
+            .with_target(target));
+        }
+        let seed = 0x2026_0000u32.wrapping_add(self.item_cards.len() as u32);
+        let item = manufacture::manufacture_v3_item(spec, seed)?;
+        self.insert_spawned_item(item, target_container, target)
+    }
+
+    fn insert_spawned_item(
+        &mut self,
+        mut item: Item,
+        target_container: ShopSpawnTarget,
+        target_label: &str,
+    ) -> Result<(), ActionRejection> {
+        let alpha = self.item_dialect == "alpha";
         let (w, h) = get_item_size(item.code.trim());
         let width = i32::from(w.max(1));
         let height = i32::from(h.max(1));
 
-        let (dest_kind, dest_enum, raw_page) = match target_container {
+        let (dest_kind, dest_enum, raw_page, x, y) = match target_container {
             ShopSpawnTarget::SpawnInventory => {
                 let (x, y) = self
                     .find_free_grid_slot(ContainerKind::Inventory, 10, 4, width, height)
@@ -3992,13 +5023,7 @@ impl EditorSession {
                         .with_target("inventory")
                         .with_recovery(SuggestedRecovery::SuggestClearSlot)
                     })?;
-                item.x = x as u8;
-                item.y = y as u8;
-                item.header.x = x as u8;
-                item.header.y = y as u8;
-                item.body.x = x as u8;
-                item.body.y = y as u8;
-                (ContainerKind::Inventory, ItemContainer::Inventory, 0u8)
+                (ContainerKind::Inventory, ItemContainer::Inventory, 0u8, x as u8, y as u8)
             }
             ShopSpawnTarget::SpawnTempInventory => {
                 let (x, y) = self
@@ -4012,35 +5037,17 @@ impl EditorSession {
                         .with_target("temp_inventory")
                         .with_recovery(SuggestedRecovery::SuggestClearSlot)
                     })?;
-                item.x = x as u8;
-                item.y = y as u8;
-                item.header.x = x as u8;
-                item.header.y = y as u8;
-                item.body.x = x as u8;
-                item.body.y = y as u8;
-                (ContainerKind::TempInventory, ItemContainer::Unknown, 0u8)
+                (ContainerKind::TempInventory, ItemContainer::Unknown, 0u8, x as u8, y as u8)
             }
             ShopSpawnTarget::SpawnAuto => {
                 if let Some((x, y)) =
                     self.find_free_grid_slot(ContainerKind::Inventory, 10, 4, width, height)
                 {
-                    item.x = x as u8;
-                    item.y = y as u8;
-                    item.header.x = x as u8;
-                    item.header.y = y as u8;
-                    item.body.x = x as u8;
-                    item.body.y = y as u8;
-                    (ContainerKind::Inventory, ItemContainer::Inventory, 0u8)
+                    (ContainerKind::Inventory, ItemContainer::Inventory, 0u8, x as u8, y as u8)
                 } else if let Some((x, y)) =
                     self.find_free_grid_slot(ContainerKind::TempInventory, 9, 4, width, height)
                 {
-                    item.x = x as u8;
-                    item.y = y as u8;
-                    item.header.x = x as u8;
-                    item.header.y = y as u8;
-                    item.body.x = x as u8;
-                    item.body.y = y as u8;
-                    (ContainerKind::TempInventory, ItemContainer::Unknown, 0u8)
+                    (ContainerKind::TempInventory, ItemContainer::Unknown, 0u8, x as u8, y as u8)
                 } else {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionInventoryFull,
@@ -4053,88 +5060,54 @@ impl EditorSession {
             }
         };
 
-        item.page = raw_page;
-        item.location = 0;
-        item.mode = 0;
-        item.header.page = raw_page;
-        item.header.location = 0;
-        item.header.mode = 0;
-        item.body.page = raw_page;
-        item.body.location = 0;
-        item.body.mode = 0;
-        item.bits.clear();
-        if self.item_dialect == "d2r-v3" {
+        let is_v3 = self.item_dialect == "d2r-v3";
+        if is_v3 {
             let aux = item
                 .body
                 .d2r_v3_auxiliary
                 .get_or_insert_with(Default::default);
             aux.save_version = self.save_version.max(0) as u32;
             aux.stored_in = Some(1);
+            aux.alignment_padding = None;
         }
+        set_item_placement(&mut item, x, y, raw_page, 0, 0, is_v3.then_some(1));
+        sync_item_legacy_mirrors(&mut item);
 
         let huffman = HuffmanTree::new();
-        let mut canonical = if self.item_dialect == "d2r-v3" {
-            let mut solved = None;
-            for pad in 0..8 {
-                if let Some(aux) = item.body.d2r_v3_auxiliary.as_mut() {
-                    aux.alignment_padding = Some(vec![false; pad]);
-                }
-                if item.to_bits_d2r_v3(&huffman).is_ok() {
-                    solved = Some(item.clone());
-                    break;
-                }
-            }
-            match solved {
-                Some(c) => c,
-                None => {
-                    item.to_bits_d2r_v3(&huffman).map_err(|e| {
-                        ActionRejection::new(
-                            RejectionCode::RejectionShopSpawnFailed,
-                            "shop_serialize_failed",
-                            format!(
-                                "Failed to serialize spawned d2r-v3 item '{catalog_id}': {e}"
-                            ),
-                        )
-                        .with_target(catalog_id)
-                    })?;
-                    item.clone()
-                }
-            }
+        let mut canonical = if is_v3 {
+            item.to_bits_d2r_v3(&huffman).map_err(|e| {
+                ActionRejection::new(
+                    RejectionCode::RejectionShopSpawnFailed,
+                    "shop_serialize_failed",
+                    format!(
+                        "Failed to serialize spawned d2r-v3 item '{target_label}': {e}"
+                    ),
+                )
+                .with_target(target_label)
+            })?;
+            item
         } else {
             let bytes = item.to_bytes(0, &huffman, alpha).map_err(|e| {
                 ActionRejection::new(
                     RejectionCode::RejectionShopSpawnFailed,
                     "shop_serialize_failed",
-                    format!("Failed to serialize spawned item '{catalog_id}': {e}"),
+                    format!("Failed to serialize spawned item '{target_label}': {e}"),
                 )
-                .with_target(catalog_id)
+                .with_target(target_label)
             })?;
             Item::from_bytes_with_hint(&bytes, &huffman, alpha, Some(item.code.trim())).map_err(
                 |e| {
                     ActionRejection::new(
                         RejectionCode::RejectionShopSpawnFailed,
                         "shop_roundtrip_failed",
-                        format!("Failed to roundtrip spawned item '{catalog_id}': {e}"),
+                        format!("Failed to roundtrip spawned item '{target_label}': {e}"),
                     )
-                    .with_target(catalog_id)
+                    .with_target(target_label)
                 },
             )?
         };
-        canonical.x = item.x;
-        canonical.y = item.y;
-        canonical.page = raw_page;
-        canonical.location = 0;
-        canonical.mode = 0;
-        canonical.header.x = item.x;
-        canonical.header.y = item.y;
-        canonical.header.page = raw_page;
-        canonical.header.location = 0;
-        canonical.header.mode = 0;
-        canonical.body.x = item.x;
-        canonical.body.y = item.y;
-        canonical.body.page = raw_page;
-        canonical.body.location = 0;
-        canonical.body.mode = 0;
+        set_item_placement(&mut canonical, x, y, raw_page, 0, 0, is_v3.then_some(1));
+        sync_item_legacy_mirrors(&mut canonical);
 
         let new_idx = self.item_cards.len();
         let card = build_item_card(
@@ -4292,9 +5265,19 @@ impl EditorSession {
         // Sync quests first; `Progression::sync_to_bytes` also writes `self.progression.waypoints`,
         // so per-difficulty `waypoints_by_diff` are written immediately afterward.
         self.progression.sync_to_bytes(&mut working, true);
-        let wp_anchor = PROG_START_FILE + V105WaypointAxiom::start_offset();
-        for wp_set in &self.waypoints_by_diff {
-            wp_set.sync_to_bytes(&mut working[V105_WAYPOINT_OFFSET..], wp_anchor);
+        if let Ok(map) = map_core_sections(&working)
+            && let (Some(ws), Some(w4)) = (map.ws_pos, map.w4_pos)
+            && ws < w4
+            && w4 <= working.len()
+        {
+            for wp_set in &self.waypoints_by_diff {
+                wp_set.sync_to_section_bytes(&mut working[ws..w4]);
+            }
+        } else {
+            let wp_anchor = PROG_START_FILE + V105WaypointAxiom::start_offset();
+            for wp_set in &self.waypoints_by_diff {
+                wp_set.sync_to_bytes(&mut working[V105_WAYPOINT_OFFSET..], wp_anchor);
+            }
         }
         if self.has_item_edits {
             let huffman = HuffmanTree::new();
@@ -4529,6 +5512,30 @@ fn build_item_card(
                 crate::engine::stat_catalog::describe_stat_input_labels(p.stat_id);
             let param_preview =
                 crate::engine::stat_catalog::describe_stat_param_value(p.stat_id, p.param, "en");
+            let (charge_skill_id, charge_level, charge_current, charge_max) =
+                if p.stat_id == crate::domain::stats::semantics::CHARGED_SKILL_STAT_ID {
+                    let (skill_id, skill_level) =
+                        crate::domain::stats::semantics::decode_skill_param(p.param);
+                    let (cur, max) =
+                        crate::domain::stats::semantics::decode_skill_charges_value(p.value);
+                    (
+                        Some(skill_id as i32),
+                        Some(skill_level as i32),
+                        Some(cur as i32),
+                        Some(max as i32),
+                    )
+                } else {
+                    (None, None, None, None)
+                };
+            let (affix_source, affix_min_value, affix_max_value) =
+                match manufacture::resolve_property_affix_info(item, p.stat_id, p.param) {
+                    Some((src, a_min, a_max)) => (
+                        Some(src),
+                        Some(a_min.max(min_value)),
+                        Some(a_max.min(max_value)),
+                    ),
+                    None => (None, None, None),
+                };
             ItemPropertyView {
                 stat_id: p.stat_id as i32,
                 name: p.name.clone(),
@@ -4541,6 +5548,13 @@ fn build_item_card(
                 param_label: param_label.to_string(),
                 param_kind: StatParamKind::from_tag(kind_tag),
                 param_preview,
+                charge_skill_id,
+                charge_level,
+                charge_current,
+                charge_max,
+                affix_source,
+                affix_min_value,
+                affix_max_value,
             }
         })
         .collect();
@@ -4575,6 +5589,15 @@ fn build_item_card(
         socketed_items,
         image_url: resolve_item_image_url(item),
         is_belt_consumable: is_belt_consumable(&item.code),
+        is_identified: item.header.is_identified || item.is_compact || item.header.is_compact,
+        max_sockets: compute_item_max_sockets(item),
+        item_types: crate::domain::item::type_hierarchy::get_all_item_types(item.code.trim())
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
+        affix_slots: manufacture::build_item_affix_slots(item),
+        rare_name_1: item.rare_name_1.map(i32::from),
+        rare_name_2: item.rare_name_2.map(i32::from),
     }
 }
 
@@ -4688,7 +5711,13 @@ fn project_mercenary(
         _ => state.class_name(),
     };
 
-    let (base_str, base_dex, base_life, base_def, base_res, innate_aura) = match act_index {
+    let resolved_subtype = if hired && act_index != 0 {
+        crate::data::merc_subtypes::resolve_merc_subtype(act_index, state.subtype_id)
+    } else {
+        None
+    };
+
+    let (base_str, base_dex, base_life, base_def, base_res, default_aura) = match act_index {
         1 => (
             35 + level * 2,
             52 + level * 2,
@@ -4723,6 +5752,9 @@ fn project_mercenary(
         ),
         _ => (0, 0, 0, 0, 0, "None".to_string()),
     };
+    let innate_aura = resolved_subtype
+        .map(|s| format!("{} ({})", s.skill_en, s.skill_ko))
+        .unwrap_or(default_aura);
 
     let mut bonus_str = 0;
     let mut bonus_dex = 0;
@@ -4781,11 +5813,59 @@ fn project_mercenary(
         }
     });
 
+    let (resolved_name_id, resolved_name, resolved_name_ko, available_names) = if hired && act_index != 0 {
+        let entries = crate::data::merc_names::merc_names_for_act(act_index);
+        let active_entry = crate::data::merc_names::resolve_merc_name(act_index, state.name_id);
+        let (nid, nen, nko) = match active_entry {
+            Some(e) => (i32::from(e.id), e.en.to_string(), e.ko.to_string()),
+            None => (i32::from(state.name_id), String::new(), String::new()),
+        };
+        let opts = entries
+            .iter()
+            .map(|e| MercNameOptionView {
+                id: i32::from(e.id),
+                name: e.en.to_string(),
+                name_ko: e.ko.to_string(),
+            })
+            .collect();
+        (nid, nen, nko, opts)
+    } else {
+        (0, String::new(), String::new(), Vec::new())
+    };
+
+    let (resolved_subtype_id, resolved_subtype_name, available_subtypes) = if hired && act_index != 0 {
+        let sid = resolved_subtype
+            .map(|s| i32::from(s.subtype_id))
+            .unwrap_or_else(|| i32::from(state.subtype_id));
+        let sname = resolved_subtype
+            .map(|s| format!("{} ({})", s.label_en, s.label_ko))
+            .unwrap_or_else(|| state.subtype_name());
+        let opts = crate::data::merc_subtypes::merc_subtypes_for_act(act_index)
+            .iter()
+            .map(|s| MercSubtypeOptionView {
+                subtype_id: i32::from(s.subtype_id),
+                label: s.label_en.to_string(),
+                label_ko: s.label_ko.to_string(),
+                skill: s.skill_en.to_string(),
+                skill_ko: s.skill_ko.to_string(),
+            })
+            .collect();
+        (sid, sname, opts)
+    } else {
+        (0, state.subtype_name(), Vec::new())
+    };
+
     MercSummaryView {
         hired,
         act_index,
         class_name: resolved_class_name,
-        subtype_name: state.subtype_name(),
+        subtype_id: resolved_subtype_id,
+        subtype_name: resolved_subtype_name,
+        available_subtypes,
+        name_id: resolved_name_id,
+        name: resolved_name,
+        name_ko: resolved_name_ko,
+        available_names,
         experience: state.experience as i32,
         stats: MercStatsView {
             level,
@@ -5066,62 +6146,7 @@ fn build_shop_item_by_id(catalog_id: &str, alpha: bool) -> Option<Item> {
 
 fn cached_shop_catalog() -> &'static [ShopCatalogItemView] {
     static CATALOG: OnceLock<Vec<ShopCatalogItemView>> = OnceLock::new();
-    CATALOG.get_or_init(|| {
-        let huffman = HuffmanTree::new();
-        let mut out = Vec::new();
-        let mut try_push = |catalog_id: String, name_en: String, name_ko: String, summary: String| {
-            let Some(item) = build_shop_item_by_id(&catalog_id, true) else {
-                return;
-            };
-            let Ok(bytes) = item.to_bytes(0, &huffman, true) else {
-                return;
-            };
-            if Item::from_bytes_with_hint(&bytes, &huffman, true, Some(item.code.trim())).is_err() {
-                return;
-            }
-            let (w, h) = get_item_size(item.code.trim());
-            let quality = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
-            let category = shop_category_for_code(item.code.trim()).to_string();
-            let image_url = resolve_item_image_url(&item);
-            out.push(ShopCatalogItemView {
-                catalog_id,
-                code: item.code.trim().to_string(),
-                name_en,
-                name_ko,
-                quality,
-                category,
-                width: i32::from(w.max(1)),
-                height: i32::from(h.max(1)),
-                image_url,
-                summary,
-            });
-        };
-
-        for (cid, quality, code) in shop_catalog_entries_spec() {
-            let name_en = get_loc(code, "en").to_string();
-            let name_ko = get_loc(code, "ko").to_string();
-            let summary = format!("{} · {}", quality_label(Some(quality), false), code);
-            try_push(cid.to_string(), name_en, name_ko, summary);
-        }
-
-        for s in crate::data::set_items::SET_ITEMS.iter().take(24) {
-            let cid = format!("set:{}", s.id);
-            let name_en = get_loc(s.index, "en").to_string();
-            let name_ko = get_loc(s.index, "ko").to_string();
-            let summary = format!("Set · {}", s.set_id);
-            try_push(cid, name_en, name_ko, summary);
-        }
-
-        for u in crate::data::unique_items::UNIQUE_ITEMS.iter().take(36) {
-            let cid = format!("uniq:{}", u.id);
-            let name_en = get_loc(u.index, "en").to_string();
-            let name_ko = get_loc(u.index, "ko").to_string();
-            let summary = format!("Unique · qlvl {}", u.qlvl);
-            try_push(cid, name_en, name_ko, summary);
-        }
-
-        out
-    })
+    CATALOG.get_or_init(manufacture::build_verified_shop_catalog)
 }
 
 fn validate_stat_param(
@@ -5222,6 +6247,21 @@ fn cached_param_catalog() -> &'static ParamCatalogView {
     })
 }
 
+fn cached_affix_catalog() -> &'static [AffixCatalogEntryView] {
+    static AFFIX_CATALOG: OnceLock<Vec<AffixCatalogEntryView>> = OnceLock::new();
+    AFFIX_CATALOG.get_or_init(manufacture::build_affix_catalog)
+}
+
+fn cached_rare_name_catalog() -> &'static [RareNameCatalogEntryView] {
+    static RARE_NAME_CATALOG: OnceLock<Vec<RareNameCatalogEntryView>> = OnceLock::new();
+    RARE_NAME_CATALOG.get_or_init(manufacture::build_rare_name_catalog)
+}
+
+fn cached_rune_catalog() -> &'static [RuneCatalogEntryView] {
+    static RUNE_CATALOG: OnceLock<Vec<RuneCatalogEntryView>> = OnceLock::new();
+    RUNE_CATALOG.get_or_init(manufacture::build_rune_catalog)
+}
+
 fn set_item_placement(
     item: &mut crate::item::Item,
     x: u8,
@@ -5248,6 +6288,7 @@ fn set_item_placement(
     item.body.mode = mode;
     if let Some(aux) = item.body.d2r_v3_auxiliary.as_mut() {
         aux.stored_in = stored_in;
+        aux.alignment_padding = None;
     }
     item.bits.clear();
 }
@@ -5264,6 +6305,10 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             ItemQualityKind,
             ShopSpawnTarget,
             QuestSemanticStatusView,
+            ManufactureRollPolicy,
+            ManufactureStaffmodView,
+            ManufactureKind,
+            ManufactureItemSpec,
             UiIntent,
         ],
         decoders: [
@@ -5277,6 +6322,8 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             CharacterStatsView,
             ContainerCountsView,
             MercStatsView,
+            MercNameOptionView,
+            MercSubtypeOptionView,
             DismissedMercView,
             MercSummaryView,
             QuestCatalogEntryView,
@@ -5287,6 +6334,10 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             SetBonusView,
             ItemPropertyView,
             SocketedItemView,
+            ItemAffixSlotView,
+            AffixCatalogEntryView,
+            RareNameCatalogEntryView,
+            RuneCatalogEntryView,
             ItemCardView,
             AllowedMoveTargetView,
             SkillDamageView,

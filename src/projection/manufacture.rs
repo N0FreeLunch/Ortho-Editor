@@ -1,0 +1,1783 @@
+//! Source-free D2R v3 item manufacturing and Shop catalog builders.
+//!
+//! All item construction routes exclusively through `ItemBuilder::generated_*`
+//! and `ItemEditorExt`, validating serialized V3 bitstreams via
+//! `Item::to_bits_d2r_v3` with zero bit-cache replay and propagating any backend
+//! rejection verbatim as `ActionRejection`.
+
+use std::collections::HashSet;
+
+use elm_rs::{Elm, ElmDecode, ElmEncode};
+use serde::{Deserialize, Serialize};
+
+use crate::data::DataRepository;
+use crate::data::affix_construction::{AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS};
+use crate::data::affix_creation_policy as policy;
+use crate::data::crafted_construction::CRAFTED_CREATION_TEMPLATES;
+use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
+use crate::data::item_specs::get_base_item_spec;
+use crate::data::rare_names::{RARE_PREFIXES, RARE_SUFFIXES};
+use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
+use crate::data::set_construction::SET_CREATION_TEMPLATES;
+use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
+use crate::domain::item::builder::{
+    AffixChoice, AffixGenerationError, AffixRoll, LowQualityDurability, LowQualityPhysicalFields,
+    SetTemplateRoll, StaffmodChoice, SuperiorPhysicalRoll,
+};
+use crate::domain::item::entity::D2rV3AuxiliaryData;
+use crate::domain::item::{
+    Item, ItemBuilder, ItemEditorExt, ItemHeader, ItemQuality, socket_policy, type_hierarchy,
+};
+use crate::domain::stats::ItemProperty;
+use crate::engine::formatter::format_item;
+use crate::inventory::get_item_size;
+use crate::item::HuffmanTree;
+use crate::localization::get_loc;
+
+use super::{
+    ActionRejection, AffixCatalogEntryView, ItemAffixSlotView, ItemQualityKind,
+    RareNameCatalogEntryView, RejectionCode, RuneCatalogEntryView,
+    ShopCatalogItemView, SuggestedRecovery, insert_property_before_terminator,
+    projection_image_catalogs, resolve_item_image_url, shop_category_for_code,
+    shop_is_compact_code, stat_value_bounds,
+};
+
+/// Deterministic roll selection when generating item properties from source templates.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode,
+)]
+pub enum ManufactureRollPolicy {
+    #[default]
+    RollMinimum,
+    RollMaximum,
+}
+
+impl ManufactureRollPolicy {
+    fn to_affix_roll(self) -> AffixRoll {
+        match self {
+            Self::RollMinimum => AffixRoll::Minimum,
+            Self::RollMaximum => AffixRoll::Maximum,
+        }
+    }
+}
+
+/// Explicit class-skill staffmod addition during source-free item creation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct ManufactureStaffmodView {
+    pub skill_id: i32,
+    pub bonus: i32,
+}
+
+/// Quality recipe family for explicit source-free item manufacturing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub enum ManufactureKind {
+    ManufactureNormal,
+    ManufactureEthereal,
+    ManufactureSuperior {
+        subtype: i32,
+    },
+    ManufactureLowQuality {
+        subtype: i32,
+    },
+    ManufactureMagic {
+        prefix_id: Option<i32>,
+        suffix_id: Option<i32>,
+    },
+    ManufactureRare {
+        prefix_ids: Vec<i32>,
+        suffix_ids: Vec<i32>,
+    },
+    ManufactureCrafted {
+        recipe_id: i32,
+        prefix_ids: Vec<i32>,
+        suffix_ids: Vec<i32>,
+    },
+    ManufactureSet {
+        set_item_id: i32,
+    },
+    ManufactureUnique {
+        unique_id: i32,
+    },
+    ManufactureRuneword {
+        runeword_id: i32,
+    },
+}
+
+/// Source-free V3 item authoring specification emitted from Elm or integration tests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct ManufactureItemSpec {
+    pub code: String,
+    pub kind: ManufactureKind,
+    pub roll: ManufactureRollPolicy,
+    #[serde(default)]
+    pub item_level: Option<i32>,
+    #[serde(default)]
+    pub quantity: Option<i32>,
+    #[serde(default)]
+    pub ethereal: bool,
+    #[serde(default)]
+    pub sockets: Option<i32>,
+    #[serde(default)]
+    pub staffmods: Vec<ManufactureStaffmodView>,
+    #[serde(default)]
+    pub automagic_row_id: Option<i32>,
+}
+
+/// Synchronizes legacy top-level mirror fields with `item.header` and recurses into children.
+pub(crate) fn sync_item_legacy_mirrors(item: &mut Item) {
+    item.is_compact = item.header.is_compact;
+    item.is_identified = item.header.is_identified;
+    item.is_ethereal = item.header.is_ethereal;
+    item.is_runeword = item.header.is_runeword;
+    item.is_socketed = item.header.is_socketed;
+    item.quality = item.header.quality;
+    item.level = item.header.level;
+    item.id = item.header.id;
+    item.mode = item.header.mode;
+    item.location = item.header.location;
+    item.x = item.header.x;
+    item.y = item.header.y;
+    item.page = item.header.page;
+    item.num_socketed_items = item.socketed_items.len() as u8;
+    for child in &mut item.socketed_items {
+        sync_item_legacy_mirrors(child);
+    }
+}
+
+/// Computes bounded socket capacity (`min(source_socket_limit, w * h)`), or `0` if unsocketable.
+pub(crate) fn compute_item_max_sockets(item: &Item) -> i32 {
+    if item.is_compact || item.header.is_compact {
+        return 0;
+    }
+    let code = item.code.trim();
+    if code.is_empty() {
+        return 0;
+    }
+    let template = match DataRepository::get_item_template(code) {
+        Some(t) => t,
+        None => return 0,
+    };
+    if !(template.is_weapon || (template.is_armor && template.has_durability)) {
+        return 0;
+    }
+    let types = type_hierarchy::get_all_item_types(code);
+    let ilvl = item.header.level.or(item.level).unwrap_or(85);
+    let Some(limit) = socket_policy::source_socket_limit(types, ilvl) else {
+        return 0;
+    };
+    let (w, h) = get_item_size(code);
+    let area = u16::from(w.max(1)).saturating_mul(u16::from(h.max(1)));
+    i32::from(u16::from(limit).min(area))
+}
+
+/// Builds a compact D2R v3 rune socket child using source layout policy constants.
+pub(crate) fn v3_rune_socket_child(
+    rune_code: &str,
+    slot_index: u8,
+    host_version: u8,
+) -> Result<Item, ActionRejection> {
+    let trimmed = rune_code.trim();
+    if !type_hierarchy::get_all_item_types(trimmed).contains(&policy::RUNE_ITEM_TYPE) {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "invalid_socket_rune",
+            format!("Item code '{trimmed}' is not a valid socketable rune."),
+        )
+        .with_target("socket_rune")
+        .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+    }
+    let mut child = ItemBuilder::new()
+        .header(ItemHeader {
+            flags: policy::V3_RUNE_SOCKET_CHILD_FLAGS,
+            version: host_version,
+            is_compact: true,
+            is_identified: true,
+            ..Default::default()
+        })
+        .code(format!("{trimmed:<4}"))
+        .placement(policy::V3_RUNE_SOCKET_CHILD_MODE, 0, slot_index, 0, 0)
+        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+            save_version: policy::AFFIX_CREATION_SAVE_VERSION,
+            stored_in: Some(0),
+            advanced_stash_quantity: Some(0),
+            ..Default::default()
+        })
+        .build();
+    sync_item_legacy_mirrors(&mut child);
+    Ok(child)
+}
+
+fn spawn_rejection(raw_code: &str, message: impl Into<String>, target: &str) -> ActionRejection {
+    ActionRejection::new(RejectionCode::RejectionShopSpawnFailed, raw_code, message)
+        .with_target(target)
+}
+
+fn affix_err_to_rejection(err: AffixGenerationError, target: &str) -> ActionRejection {
+    spawn_rejection(err.code, err.detail, target)
+}
+
+fn property_terminator() -> ItemProperty {
+    let width = crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits;
+    ItemProperty::new(
+        (1_u32 << width) - 1,
+        "terminator".to_string(),
+        0,
+        0,
+        0,
+        Default::default(),
+    )
+}
+
+fn v3_plain_base(code: &str, seed: u32, level: u8) -> ItemBuilder {
+    ItemBuilder::new()
+        .header(ItemHeader {
+            flags: D2rV3ItemHeaderFlags::IDENTIFIED | (1 << 23),
+            version: 101,
+            is_identified: true,
+            is_compact: false,
+            save_is_alpha: false,
+            ..Default::default()
+        })
+        .code(format!("{code:<4}"))
+        .identity(seed, level)
+        .placement(0, 0, 0, 0, 0)
+        .quality(ItemQuality::Normal)
+        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+            save_version: policy::AFFIX_CREATION_SAVE_VERSION,
+            stored_in: Some(1),
+            alignment_padding: None,
+            ..Default::default()
+        })
+}
+
+fn v3_compact_base(code: &str) -> Item {
+    let mut item = ItemBuilder::new()
+        .header(ItemHeader {
+            flags: D2rV3ItemHeaderFlags::COMPACT
+                | D2rV3ItemHeaderFlags::IDENTIFIED
+                | (1 << 23),
+            version: 101,
+            is_compact: true,
+            is_identified: true,
+            save_is_alpha: false,
+            ..Default::default()
+        })
+        .code(format!("{code:<4}"))
+        .placement(0, 0, 0, 0, 0)
+        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+            save_version: policy::AFFIX_CREATION_SAVE_VERSION,
+            stored_in: Some(1),
+            advanced_stash_quantity: None,
+            alignment_padding: None,
+            ..Default::default()
+        })
+        .build();
+    sync_item_legacy_mirrors(&mut item);
+    item
+}
+
+fn affix_slots_from_lists(
+    prefix_ids: &[i32],
+    suffix_ids: &[i32],
+    roll: &AffixRoll,
+) -> Result<[Option<AffixChoice>; 6], ActionRejection> {
+    if prefix_ids.len() > 3 || suffix_ids.len() > 3 {
+        return Err(spawn_rejection(
+            "too_many_affixes",
+            "Rare/Crafted items support at most 3 prefixes and 3 suffixes.",
+            "manufacture_affixes",
+        ));
+    }
+    let mut slots: [Option<AffixChoice>; 6] = [None, None, None, None, None, None];
+    for (i, &pid) in prefix_ids.iter().enumerate() {
+        let id = u16::try_from(pid).map_err(|_| {
+            spawn_rejection(
+                "invalid_affix_id",
+                format!("Prefix ID {pid} is out of range."),
+                "manufacture_affixes",
+            )
+        })?;
+        slots[i * 2] = Some(AffixChoice::new(id, roll.clone()));
+    }
+    for (i, &sid) in suffix_ids.iter().enumerate() {
+        let id = u16::try_from(sid).map_err(|_| {
+            spawn_rejection(
+                "invalid_affix_id",
+                format!("Suffix ID {sid} is out of range."),
+                "manufacture_affixes",
+            )
+        })?;
+        slots[i * 2 + 1] = Some(AffixChoice::new(id, roll.clone()));
+    }
+    Ok(slots)
+}
+
+fn deterministic_affix_pair(code: &str, rare: bool) -> (Vec<u16>, Vec<u16>) {
+    let types = type_hierarchy::get_all_item_types(code);
+    if types.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let pick = |kind: &str, limit: usize| -> Vec<u16> {
+        let mut out = Vec::new();
+        let mut groups = HashSet::new();
+        for def in AFFIX_CREATION_DEFINITIONS {
+            if def.kind != kind || !def.spawnable || (rare && !def.rare) {
+                continue;
+            }
+            if AFFIX_CREATION_REJECTIONS
+                .iter()
+                .any(|r| r.kind == kind && r.id == def.id)
+            {
+                continue;
+            }
+            let type_ok = (def.include_types.is_empty()
+                || def.include_types.iter().any(|t| types.contains(t)))
+                && !def.exclude_types.iter().any(|t| types.contains(t));
+            if !type_ok {
+                continue;
+            }
+            if def.group != 0 && !groups.insert(def.group) {
+                continue;
+            }
+            // Prefer simple single-modifier affixes for catalog shop defaults.
+            let probe_builder = v3_plain_base(code, 0x1234_5678, 85);
+            let probe = if kind == "prefix" {
+                probe_builder.generated_magic_affixes(
+                    Some(AffixChoice::new(def.id as u16, AffixRoll::Minimum)),
+                    None,
+                )
+            } else {
+                probe_builder.generated_magic_affixes(
+                    None,
+                    Some(AffixChoice::new(def.id as u16, AffixRoll::Minimum)),
+                )
+            };
+            if probe.is_ok() {
+                out.push(def.id as u16);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        out
+    };
+    let limit = if rare { 2 } else { 1 };
+    (pick("prefix", limit), pick("suffix", limit))
+}
+
+fn resolve_target_code(spec: &ManufactureItemSpec) -> Result<String, ActionRejection> {
+    let explicit = spec.code.trim();
+    match &spec.kind {
+        ManufactureKind::ManufactureUnique { unique_id } if explicit.is_empty() => {
+            let id_u32 = u32::try_from(*unique_id).map_err(|_| {
+                spawn_rejection(
+                    "unknown_unique_template",
+                    format!("Unique ID {unique_id} is invalid."),
+                    "manufacture_unique",
+                )
+            })?;
+            UNIQUE_CREATION_TEMPLATES
+                .iter()
+                .find(|t| t.id == id_u32)
+                .map(|t| t.code.trim().to_string())
+                .ok_or_else(|| {
+                    spawn_rejection(
+                        "unknown_unique_template",
+                        format!("Unique ID {unique_id} not found in construction catalog."),
+                        "manufacture_unique",
+                    )
+                })
+        }
+        ManufactureKind::ManufactureSet { set_item_id } if explicit.is_empty() => {
+            let id_u32 = u32::try_from(*set_item_id).map_err(|_| {
+                spawn_rejection(
+                    "unknown_set_template",
+                    format!("Set item ID {set_item_id} is invalid."),
+                    "manufacture_set",
+                )
+            })?;
+            SET_CREATION_TEMPLATES
+                .iter()
+                .find(|t| t.id == id_u32)
+                .map(|t| t.code.trim().to_string())
+                .ok_or_else(|| {
+                    spawn_rejection(
+                        "unknown_set_template",
+                        format!("Set item ID {set_item_id} not found in construction catalog."),
+                        "manufacture_set",
+                    )
+                })
+        }
+        _ => {
+            if explicit.is_empty() {
+                Err(spawn_rejection(
+                    "missing_item_code",
+                    "Item code must be non-empty.",
+                    "manufacture_code",
+                ))
+            } else {
+                Ok(explicit.to_string())
+            }
+        }
+    }
+}
+
+/// Manufactures an identified, source-free D2R v3 `Item` through `ItemBuilder::generated_*` APIs
+/// and verifies canonical V3 serialization (`to_bits_d2r_v3`) before returning.
+pub fn manufacture_v3_item(
+    spec: &ManufactureItemSpec,
+    seed: u32,
+) -> Result<Item, ActionRejection> {
+    let code = resolve_target_code(spec)?;
+    let target = code.as_str();
+    let template = DataRepository::get_item_template(&code).ok_or_else(|| {
+        spawn_rejection(
+            "unknown_item_code",
+            format!("Unknown item base code '{code}'."),
+            target,
+        )
+    })?;
+
+    if matches!(spec.kind, ManufactureKind::ManufactureNormal)
+        && !spec.ethereal
+        && shop_is_compact_code(&code)
+        && spec.staffmods.is_empty()
+        && spec.automagic_row_id.is_none()
+        && spec.sockets.is_none()
+        && spec.quantity.is_none()
+    {
+        let compact = v3_compact_base(&code);
+        let huffman = HuffmanTree::new();
+        compact.to_bits_d2r_v3(&huffman).map_err(|e| {
+            spawn_rejection("v3_serialize_rejected", e.to_string(), target)
+        })?;
+        return Ok(compact);
+    }
+
+    let level = spec.item_level.unwrap_or(85).clamp(1, 99) as u8;
+    let roll = spec.roll.to_affix_roll();
+    let mut builder = v3_plain_base(&code, seed, level);
+
+    let needs_plain_physical = !matches!(
+        spec.kind,
+        ManufactureKind::ManufactureSuperior { .. } | ManufactureKind::ManufactureLowQuality { .. }
+    );
+    if !needs_plain_physical && spec.ethereal {
+        return Err(spawn_rejection(
+            "ethereal_quality_unsupported",
+            "Ethereal generation is not yet supported for Superior or Low Quality templates.",
+            target,
+        ));
+    }
+    let is_eth = spec.ethereal || matches!(spec.kind, ManufactureKind::ManufactureEthereal);
+    let qty_opt = spec
+        .quantity
+        .map(|q| {
+            u32::try_from(q).map_err(|_| {
+                spawn_rejection(
+                    "invalid_quantity",
+                    format!("Quantity cannot be negative ({q})."),
+                    target,
+                )
+            })
+        })
+        .transpose()?;
+
+    if needs_plain_physical
+        && (template.is_armor || template.is_weapon || is_eth || qty_opt.is_some())
+    {
+        if is_eth {
+            builder = builder
+                .generated_ethereal_base_physical(None, None, qty_opt)
+                .map_err(|msg| spawn_rejection("base_physical_rejected", msg, target))?;
+        } else {
+            builder = builder
+                .generated_base_physical_with_quantity(None, None, qty_opt)
+                .map_err(|msg| spawn_rejection("base_physical_rejected", msg, target))?;
+        }
+    }
+
+    builder = match &spec.kind {
+        ManufactureKind::ManufactureNormal | ManufactureKind::ManufactureEthereal => {
+            if !template.is_armor && !template.is_weapon {
+                return Err(spawn_rejection(
+                    "unsupported_normal_base",
+                    format!("Non-gear code '{code}' cannot be authored as Normal/Ethereal extended equipment."),
+                    target,
+                ));
+            }
+            builder
+                .properties(vec![property_terminator()])
+                .properties_complete(true)
+        }
+        ManufactureKind::ManufactureSuperior { subtype } => {
+            let sub = u8::try_from(*subtype).map_err(|_| {
+                spawn_rejection(
+                    "unknown_superior_subtype",
+                    format!("Superior subtype {subtype} is invalid."),
+                    target,
+                )
+            })?;
+            let phys = SuperiorPhysicalRoll {
+                quantity: qty_opt,
+                ..Default::default()
+            };
+            builder
+                .generated_superior(sub, &roll, phys)
+                .map_err(|e| affix_err_to_rejection(e, target))?
+        }
+        ManufactureKind::ManufactureLowQuality { subtype } => {
+            let sub = u8::try_from(*subtype).map_err(|_| {
+                spawn_rejection(
+                    "unknown_low_quality_subtype",
+                    format!("Low quality subtype {subtype} is invalid."),
+                    target,
+                )
+            })?;
+            let base = get_base_item_spec(&code).ok_or_else(|| {
+                spawn_rejection(
+                    "missing_base_physical_source",
+                    format!("Missing base physical spec for '{code}'."),
+                    target,
+                )
+            })?;
+            let defense = template.is_armor.then(|| u32::from(base.min_ac).max(1));
+            let base_dur = u32::from(base.durability_without_modifiers());
+            let durability = (base_dur > 0).then_some(LowQualityDurability {
+                current: base_dur,
+                maximum: base_dur,
+            });
+            builder
+                .generated_low_quality(
+                    sub,
+                    LowQualityPhysicalFields {
+                        defense,
+                        durability,
+                        quantity: qty_opt,
+                    },
+                )
+                .map_err(|e| affix_err_to_rejection(e, target))?
+        }
+        ManufactureKind::ManufactureMagic {
+            prefix_id,
+            suffix_id,
+        } => {
+            let p_choice = prefix_id
+                .map(|id| {
+                    u16::try_from(id)
+                        .map(|uid| AffixChoice::new(uid, roll.clone()))
+                        .map_err(|_| {
+                            spawn_rejection("invalid_affix_id", format!("Prefix ID {id} invalid"), target)
+                        })
+                })
+                .transpose()?;
+            let s_choice = suffix_id
+                .map(|id| {
+                    u16::try_from(id)
+                        .map(|uid| AffixChoice::new(uid, roll.clone()))
+                        .map_err(|_| {
+                            spawn_rejection("invalid_affix_id", format!("Suffix ID {id} invalid"), target)
+                        })
+                })
+                .transpose()?;
+            builder
+                .generated_magic_affixes(p_choice, s_choice)
+                .map_err(|e| affix_err_to_rejection(e, target))?
+        }
+        ManufactureKind::ManufactureRare {
+            prefix_ids,
+            suffix_ids,
+        } => {
+            let choices = affix_slots_from_lists(prefix_ids, suffix_ids, &roll)?;
+            builder
+                .generated_rare_affixes([168, 61], choices)
+                .map_err(|e| affix_err_to_rejection(e, target))?
+        }
+        ManufactureKind::ManufactureCrafted {
+            recipe_id,
+            prefix_ids,
+            suffix_ids,
+        } => {
+            let rid = u32::try_from(*recipe_id).map_err(|_| {
+                spawn_rejection(
+                    "unknown_crafted_recipe",
+                    format!("Crafted recipe ID {recipe_id} is invalid."),
+                    target,
+                )
+            })?;
+            let choices = affix_slots_from_lists(prefix_ids, suffix_ids, &roll)?;
+            builder
+                .generated_crafted_template(rid, &roll, [168, 61], choices)
+                .map_err(|e| affix_err_to_rejection(e, target))?
+        }
+        ManufactureKind::ManufactureSet { set_item_id } => {
+            let sid = u16::try_from(*set_item_id).map_err(|_| {
+                spawn_rejection(
+                    "unknown_set_template",
+                    format!("Set item ID {set_item_id} is out of range."),
+                    target,
+                )
+            })?;
+            let set_roll = SetTemplateRoll {
+                primary: roll.clone(),
+                bonuses: [
+                    roll.clone(),
+                    roll.clone(),
+                    roll.clone(),
+                    roll.clone(),
+                    roll.clone(),
+                ],
+            };
+            builder
+                .generated_set_template(sid, &set_roll)
+                .map_err(|e| affix_err_to_rejection(e, target))?
+        }
+        ManufactureKind::ManufactureUnique { unique_id } => {
+            let uid = u16::try_from(*unique_id).map_err(|_| {
+                spawn_rejection(
+                    "unknown_unique_template",
+                    format!("Unique item ID {unique_id} is out of range."),
+                    target,
+                )
+            })?;
+            builder
+                .generated_unique_template(uid, &roll)
+                .map_err(|e| affix_err_to_rejection(e, target))?
+        }
+        ManufactureKind::ManufactureRuneword { runeword_id } => {
+            let rw_id = u32::try_from(*runeword_id).map_err(|_| {
+                spawn_rejection(
+                    "unknown_runeword_template",
+                    format!("Runeword ID {runeword_id} is invalid."),
+                    target,
+                )
+            })?;
+            builder
+                .generated_runeword(rw_id, &roll)
+                .map_err(|e| affix_err_to_rejection(e, target))?
+        }
+    };
+
+    if !spec.staffmods.is_empty() {
+        let mut choices = Vec::with_capacity(spec.staffmods.len());
+        for sm in &spec.staffmods {
+            let skill_id = u16::try_from(sm.skill_id).map_err(|_| {
+                spawn_rejection(
+                    "ineligible_staffmod_skill",
+                    format!("Staffmod skill ID {} is out of range.", sm.skill_id),
+                    target,
+                )
+            })?;
+            let bonus = u8::try_from(sm.bonus).map_err(|_| {
+                spawn_rejection(
+                    "staffmod_bonus",
+                    format!("Staffmod bonus {} is out of range.", sm.bonus),
+                    target,
+                )
+            })?;
+            choices.push(StaffmodChoice { skill_id, bonus });
+        }
+        builder = builder
+            .generated_staffmods(&choices)
+            .map_err(|e| affix_err_to_rejection(e, target))?;
+    }
+
+    if let Some(row_id) = spec.automagic_row_id {
+        let rid = u32::try_from(row_id).map_err(|_| {
+            spawn_rejection(
+                "unknown_automagic_recipe",
+                format!("AutoMagic row ID {row_id} is invalid."),
+                target,
+            )
+        })?;
+        builder = builder
+            .generated_automagic(rid, &roll)
+            .map_err(|e| affix_err_to_rejection(e, target))?;
+    }
+
+    let mut item = builder.build();
+
+    if let Some(sock) = spec.sockets {
+        let count = u8::try_from(sock).map_err(|_| {
+            spawn_rejection(
+                "sockets_out_of_range",
+                format!("Socket count {sock} is invalid."),
+                target,
+            )
+        })?;
+        let max_sock = compute_item_max_sockets(&item);
+        if sock < 0 || sock > max_sock {
+            return Err(spawn_rejection(
+                "sockets_out_of_range",
+                format!("Requested {sock} sockets exceeds limit ({max_sock}) for '{code}'."),
+                target,
+            ));
+        }
+        if item.sockets.is_some_and(|existing| existing != count)
+            || !item.socketed_items.is_empty()
+        {
+            return Err(spawn_rejection(
+                "sockets_conflict",
+                "Cannot override template sockets or host with existing socketed children.",
+                target,
+            ));
+        }
+        item.edit().set_sockets(count).commit();
+    }
+
+    sync_item_legacy_mirrors(&mut item);
+    let huffman = HuffmanTree::new();
+    item.to_bits_d2r_v3(&huffman)
+        .map_err(|e| spawn_rejection("v3_serialize_rejected", e.to_string(), target))?;
+
+    Ok(item)
+}
+
+fn crafted_default_code(recipe: &crate::data::crafted_construction::CraftedCreationTemplate) -> &'static str {
+    if let Some(&first) = recipe.allowed_codes.first() {
+        return first;
+    }
+    match recipe.allowed_type {
+        Some("amul") => "amu",
+        Some("ring") => "rin",
+        Some("blun") => "mac",
+        Some("axe") => "hax",
+        Some("rod") => "wnd",
+        Some("spea") => "spr",
+        _ => "cap",
+    }
+}
+
+fn runeword_default_code(
+    rw: &crate::data::runeword_construction::RunewordCreationTemplate,
+) -> &'static str {
+    if rw.id == 170 {
+        return "7cr";
+    }
+    if rw.allowed_types.contains(&"tors") {
+        "xrs"
+    } else if rw.allowed_types.contains(&"helm") {
+        "msk"
+    } else if rw.allowed_types.contains(&"shld") {
+        "uit"
+    } else {
+        "7cr"
+    }
+}
+
+/// Parses a shop catalog ID and builds its source-free V3 `Item`.
+pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejection> {
+    if let Some(code) = catalog_id.strip_prefix("base:") {
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: code.to_string(),
+                kind: ManufactureKind::ManufactureNormal,
+                roll: ManufactureRollPolicy::RollMaximum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_5678,
+        );
+    }
+
+    if let Some(code) = catalog_id.strip_prefix("eth:") {
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: code.to_string(),
+                kind: ManufactureKind::ManufactureEthereal,
+                roll: ManufactureRollPolicy::RollMaximum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: true,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_5679,
+        );
+    }
+
+    if let Some(rest) = catalog_id.strip_prefix("sup:") {
+        let mut parts = rest.splitn(2, ':');
+        let code = parts.next().unwrap_or("");
+        let subtype: i32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| {
+            spawn_rejection(
+                "shop_item_not_found",
+                format!("Invalid Superior shop catalog ID '{catalog_id}'."),
+                catalog_id,
+            )
+        })?;
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: code.to_string(),
+                kind: ManufactureKind::ManufactureSuperior { subtype },
+                roll: ManufactureRollPolicy::RollMaximum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_567A,
+        );
+    }
+
+    if let Some(rest) = catalog_id.strip_prefix("low:") {
+        let mut parts = rest.splitn(2, ':');
+        let code = parts.next().unwrap_or("");
+        let subtype: i32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| {
+            spawn_rejection(
+                "shop_item_not_found",
+                format!("Invalid Low Quality shop catalog ID '{catalog_id}'."),
+                catalog_id,
+            )
+        })?;
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: code.to_string(),
+                kind: ManufactureKind::ManufactureLowQuality { subtype },
+                roll: ManufactureRollPolicy::RollMinimum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_567B,
+        );
+    }
+
+    if let Some(code) = catalog_id.strip_prefix("magic:") {
+        let (prefixes, suffixes) = deterministic_affix_pair(code, false);
+        let prefix_id = prefixes.first().copied().map(i32::from);
+        let suffix_id = suffixes.first().copied().map(i32::from);
+        if prefix_id.is_none() && suffix_id.is_none() {
+            return Err(spawn_rejection(
+                "no_eligible_magic_affix",
+                format!("No source-free Magic affixes found for '{code}'."),
+                catalog_id,
+            ));
+        }
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: code.to_string(),
+                kind: ManufactureKind::ManufactureMagic {
+                    prefix_id,
+                    suffix_id,
+                },
+                roll: ManufactureRollPolicy::RollMaximum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_567C,
+        );
+    }
+
+    if let Some(code) = catalog_id.strip_prefix("rare:") {
+        let (prefixes, suffixes) = deterministic_affix_pair(code, true);
+        let prefix_ids: Vec<i32> = prefixes.into_iter().map(i32::from).collect();
+        let suffix_ids: Vec<i32> = suffixes.into_iter().map(i32::from).collect();
+        if prefix_ids.is_empty() && suffix_ids.is_empty() {
+            return Err(spawn_rejection(
+                "no_eligible_rare_affix",
+                format!("No source-free Rare affixes found for '{code}'."),
+                catalog_id,
+            ));
+        }
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: code.to_string(),
+                kind: ManufactureKind::ManufactureRare {
+                    prefix_ids,
+                    suffix_ids,
+                },
+                roll: ManufactureRollPolicy::RollMaximum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_567D,
+        );
+    }
+
+    if let Some(rest) = catalog_id.strip_prefix("craft:") {
+        let mut parts = rest.splitn(2, ':');
+        let recipe_id: i32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| {
+            spawn_rejection(
+                "shop_item_not_found",
+                format!("Invalid Crafted shop catalog ID '{catalog_id}'."),
+                catalog_id,
+            )
+        })?;
+        let recipe = CRAFTED_CREATION_TEMPLATES
+            .iter()
+            .find(|r| r.id == recipe_id as u32)
+            .ok_or_else(|| {
+                spawn_rejection(
+                    "unknown_crafted_recipe",
+                    format!("Crafted recipe {recipe_id} not found."),
+                    catalog_id,
+                )
+            })?;
+        let code = parts
+            .next()
+            .filter(|c| !c.is_empty())
+            .unwrap_or_else(|| crafted_default_code(recipe));
+        let (prefixes, suffixes) = deterministic_affix_pair(code, true);
+        let mut prefix_ids: Vec<i32> = prefixes.into_iter().map(i32::from).collect();
+        let mut suffix_ids: Vec<i32> = suffixes.into_iter().map(i32::from).collect();
+        if prefix_ids.len() + suffix_ids.len() == 0 {
+            return Err(spawn_rejection(
+                "no_eligible_crafted_affix",
+                format!("No rare-eligible affixes available for Crafted base '{code}'."),
+                catalog_id,
+            ));
+        }
+        if prefix_ids.len() + suffix_ids.len() > 4 {
+            prefix_ids.truncate(2);
+            suffix_ids.truncate(2);
+        }
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: code.to_string(),
+                kind: ManufactureKind::ManufactureCrafted {
+                    recipe_id,
+                    prefix_ids,
+                    suffix_ids,
+                },
+                roll: ManufactureRollPolicy::RollMaximum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_567E,
+        );
+    }
+
+    if let Some(id_str) = catalog_id.strip_prefix("set:") {
+        let set_item_id: i32 = id_str.parse().map_err(|_| {
+            spawn_rejection(
+                "shop_item_not_found",
+                format!("Invalid Set catalog ID '{catalog_id}'."),
+                catalog_id,
+            )
+        })?;
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: String::new(),
+                kind: ManufactureKind::ManufactureSet { set_item_id },
+                roll: ManufactureRollPolicy::RollMinimum,
+                item_level: Some(45),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_567F,
+        );
+    }
+
+    if let Some(id_str) = catalog_id.strip_prefix("uniq:") {
+        let unique_id: i32 = id_str.parse().map_err(|_| {
+            spawn_rejection(
+                "shop_item_not_found",
+                format!("Invalid Unique catalog ID '{catalog_id}'."),
+                catalog_id,
+            )
+        })?;
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: String::new(),
+                kind: ManufactureKind::ManufactureUnique { unique_id },
+                roll: ManufactureRollPolicy::RollMinimum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_5680,
+        );
+    }
+
+    if let Some(rest) = catalog_id.strip_prefix("rw:") {
+        let mut parts = rest.splitn(2, ':');
+        let runeword_id: i32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| {
+            spawn_rejection(
+                "shop_item_not_found",
+                format!("Invalid Runeword catalog ID '{catalog_id}'."),
+                catalog_id,
+            )
+        })?;
+        let rw = RUNEWORD_CREATION_TEMPLATES
+            .iter()
+            .find(|r| r.id == runeword_id as u32)
+            .ok_or_else(|| {
+                spawn_rejection(
+                    "unknown_runeword_template",
+                    format!("Runeword source ID {runeword_id} not found."),
+                    catalog_id,
+                )
+            })?;
+        let code = parts
+            .next()
+            .filter(|c| !c.is_empty())
+            .unwrap_or_else(|| runeword_default_code(rw));
+        return manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: code.to_string(),
+                kind: ManufactureKind::ManufactureRuneword { runeword_id },
+                roll: ManufactureRollPolicy::RollMaximum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: Vec::new(),
+                automagic_row_id: None,
+            },
+            0x1234_5681,
+        );
+    }
+
+    Err(spawn_rejection(
+        "shop_item_not_found",
+        format!("Shop catalog item '{catalog_id}' was not found."),
+        catalog_id,
+    ))
+}
+
+fn v3_shop_base_entries() -> &'static [(&'static str, ItemQualityKind, &'static str)] {
+    &[
+        // Normal: Runes, Gems, Consumables, Gear & nodurability Phase Blade
+        ("base:r33", ItemQualityKind::QualityNormal, "r33"),
+        ("base:r31", ItemQualityKind::QualityNormal, "r31"),
+        ("base:r30", ItemQualityKind::QualityNormal, "r30"),
+        ("base:r29", ItemQualityKind::QualityNormal, "r29"),
+        ("base:r28", ItemQualityKind::QualityNormal, "r28"),
+        ("base:r27", ItemQualityKind::QualityNormal, "r27"),
+        ("base:r26", ItemQualityKind::QualityNormal, "r26"),
+        ("base:r24", ItemQualityKind::QualityNormal, "r24"),
+        ("base:r15", ItemQualityKind::QualityNormal, "r15"),
+        ("base:r13", ItemQualityKind::QualityNormal, "r13"),
+        ("base:r08", ItemQualityKind::QualityNormal, "r08"),
+        ("base:hp5", ItemQualityKind::QualityNormal, "hp5"),
+        ("base:mp5", ItemQualityKind::QualityNormal, "mp5"),
+        ("base:rvl", ItemQualityKind::QualityNormal, "rvl"),
+        ("base:tsc", ItemQualityKind::QualityNormal, "tsc"),
+        ("base:isc", ItemQualityKind::QualityNormal, "isc"),
+        ("base:gpv", ItemQualityKind::QualityNormal, "gpv"),
+        ("base:gpw", ItemQualityKind::QualityNormal, "gpw"),
+        ("base:cap", ItemQualityKind::QualityNormal, "cap"),
+        ("base:xrs", ItemQualityKind::QualityNormal, "xrs"),
+        ("base:xtp", ItemQualityKind::QualityNormal, "xtp"),
+        ("base:uap", ItemQualityKind::QualityNormal, "uap"),
+        ("base:ci3", ItemQualityKind::QualityNormal, "ci3"),
+        ("base:ktr", ItemQualityKind::QualityNormal, "ktr"),
+        ("base:7cr", ItemQualityKind::QualityNormal, "7cr"),
+        // Ethereal bases
+        ("eth:xrs", ItemQualityKind::QualityNormal, "xrs"),
+        ("eth:uap", ItemQualityKind::QualityNormal, "uap"),
+        ("eth:ktr", ItemQualityKind::QualityNormal, "ktr"),
+        ("eth:7sm", ItemQualityKind::QualityNormal, "7sm"),
+        ("eth:jav", ItemQualityKind::QualityNormal, "jav"),
+        // Low Quality
+        ("low:cap:0", ItemQualityKind::QualityLow, "cap"),
+        ("low:xrs:1", ItemQualityKind::QualityLow, "xrs"),
+        ("low:ktr:2", ItemQualityKind::QualityLow, "ktr"),
+        // Superior
+        ("sup:xrs:2", ItemQualityKind::QualitySuperior, "xrs"),
+        ("sup:uap:2", ItemQualityKind::QualitySuperior, "uap"),
+        ("sup:ktr:1", ItemQualityKind::QualitySuperior, "ktr"),
+        ("sup:7cr:1", ItemQualityKind::QualitySuperior, "7cr"),
+        // Magic
+        ("magic:cm1", ItemQualityKind::QualityMagic, "cm1"),
+        ("magic:cm3", ItemQualityKind::QualityMagic, "cm3"),
+        ("magic:rin", ItemQualityKind::QualityMagic, "rin"),
+        ("magic:amu", ItemQualityKind::QualityMagic, "amu"),
+        ("magic:ci3", ItemQualityKind::QualityMagic, "ci3"),
+        ("magic:jew", ItemQualityKind::QualityMagic, "jew"),
+        ("magic:cap", ItemQualityKind::QualityMagic, "cap"),
+        // Rare
+        ("rare:rin", ItemQualityKind::QualityRare, "rin"),
+        ("rare:amu", ItemQualityKind::QualityRare, "amu"),
+        ("rare:ci3", ItemQualityKind::QualityRare, "ci3"),
+        ("rare:cap", ItemQualityKind::QualityRare, "cap"),
+        ("rare:ulb", ItemQualityKind::QualityRare, "ulb"),
+        ("rare:tbt", ItemQualityKind::QualityRare, "tbt"),
+    ]
+}
+
+const WITNESSED_UNIQUE_IDS: &[u32] = &[
+    16,  // Rusthandle
+    58,  // The Iron Jang Bong
+    66,  // Blastbark
+    69,  // Hellcast
+    87,  // Iceblink
+    129, // Coldkill
+    190, // Kuko Shakaku
+    259, // Lightsabre
+    290, // Djinn Slayer
+    384, // Nord's Tenderizer
+];
+
+fn try_push_shop_entry(
+    out: &mut Vec<ShopCatalogItemView>,
+    seen_catalog_ids: &mut HashSet<String>,
+    catalog_id: String,
+    override_names: Option<(String, String)>,
+    summary: String,
+) -> bool {
+    if !seen_catalog_ids.insert(catalog_id.clone()) {
+        return false;
+    }
+    let Ok(item) = build_v3_shop_item_by_id(&catalog_id) else {
+        return false;
+    };
+    let trimmed_code = item.code.trim().to_string();
+    let (name_en, name_ko) = match override_names {
+        Some(pair) => pair,
+        None => {
+            let en = format_item(&item, "en", 0, 85);
+            let ko = format_item(&item, "ko", 0, 85);
+            (en.name, ko.name)
+        }
+    };
+    let (w, h) = get_item_size(&trimmed_code);
+    let quality = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
+    let category = shop_category_for_code(&trimmed_code).to_string();
+    let image_url = resolve_item_image_url(&item);
+    out.push(ShopCatalogItemView {
+        catalog_id,
+        code: trimmed_code,
+        name_en,
+        name_ko,
+        quality,
+        category,
+        width: i32::from(w.max(1)),
+        height: i32::from(h.max(1)),
+        image_url,
+        summary,
+    });
+    true
+}
+
+/// Builds and caches the source-free Shop catalog filtered by real `ItemBuilder` + `to_bits_d2r_v3` verification.
+pub fn build_verified_shop_catalog() -> Vec<ShopCatalogItemView> {
+    let _ = projection_image_catalogs();
+    let mut out = Vec::new();
+    let mut seen_catalog_ids = HashSet::new();
+
+    for &(cid, qk, code) in v3_shop_base_entries() {
+        let base_en = get_loc(code, "en").to_string();
+        let base_ko = get_loc(code, "ko").to_string();
+        let names = if cid.starts_with("eth:") {
+            Some((format!("Ethereal {base_en}"), format!("무형 {base_ko}")))
+        } else {
+            None
+        };
+        let summary = if cid.starts_with("eth:") {
+            format!("Ethereal · {code}")
+        } else {
+            format!("{} · {code}", qk.as_label())
+        };
+        try_push_shop_entry(&mut out, &mut seen_catalog_ids, cid.to_string(), names, summary);
+    }
+
+    // Crafted recipes (all verified V3 CubeMain templates)
+    for recipe in CRAFTED_CREATION_TEMPLATES {
+        let code = crafted_default_code(recipe);
+        let cid = format!("craft:{}:{code}", recipe.id);
+        let base_en = get_loc(code, "en");
+        let base_ko = get_loc(code, "ko");
+        let names = Some((
+            format!("Crafted #{} {base_en}", recipe.id),
+            format!("크래프트 #{} {base_ko}", recipe.id),
+        ));
+        let summary = format!("Crafted Recipe #{} · {code}", recipe.id);
+        try_push_shop_entry(&mut out, &mut seen_catalog_ids, cid, names, summary);
+    }
+
+    // Set items: Arctic Mitts (57) prioritized, then other verified V3 Set templates up to 24
+    let mut set_count = 0usize;
+    if let Some(s) = crate::data::set_items::SET_ITEMS.iter().find(|s| s.id == 57) {
+        if try_push_shop_entry(
+            &mut out,
+            &mut seen_catalog_ids,
+            format!("set:{}", s.id),
+            None,
+            format!("Set · {}", s.set_id),
+        ) {
+            set_count += 1;
+        }
+    }
+    for s in crate::data::set_items::SET_ITEMS {
+        if set_count >= 24 {
+            break;
+        }
+        let cid = format!("set:{}", s.id);
+        if try_push_shop_entry(
+            &mut out,
+            &mut seen_catalog_ids,
+            cid,
+            None,
+            format!("Set · {}", s.set_id),
+        ) {
+            set_count += 1;
+        }
+    }
+
+    // Unique items: witnessed V3 Uniques prioritized, then verified V3 Uniques up to 36
+    let mut uniq_count = 0usize;
+    for &uid in WITNESSED_UNIQUE_IDS {
+        if let Some(u) = crate::data::unique_items::UNIQUE_ITEMS.iter().find(|u| u.id == uid) {
+            if try_push_shop_entry(
+                &mut out,
+                &mut seen_catalog_ids,
+                format!("uniq:{}", u.id),
+                None,
+                format!("Unique · qlvl {}", u.qlvl),
+            ) {
+                uniq_count += 1;
+            }
+        }
+    }
+    for u in crate::data::unique_items::UNIQUE_ITEMS {
+        if uniq_count >= 36 {
+            break;
+        }
+        let cid = format!("uniq:{}", u.id);
+        if try_push_shop_entry(
+            &mut out,
+            &mut seen_catalog_ids,
+            cid,
+            None,
+            format!("Unique · qlvl {}", u.qlvl),
+        ) {
+            uniq_count += 1;
+        }
+    }
+
+    // Witnessed V3 Runewords (Authority, Treachery, Hustle weapon, Cure)
+    for &(source_id, _) in policy::RUNEWORD_SAVED_ID_WITNESSES {
+        if let Some(rw) = RUNEWORD_CREATION_TEMPLATES.iter().find(|r| r.id == source_id) {
+            let code = runeword_default_code(rw);
+            let cid = format!("rw:{}:{code}", source_id);
+            let runes_summary = rw.runes.join("-");
+            try_push_shop_entry(
+                &mut out,
+                &mut seen_catalog_ids,
+                cid,
+                None,
+                format!("Runeword · {runes_summary} · {code}"),
+            );
+        }
+    }
+
+    out
+}
+
+/// Builds the full spawnable affix catalog for Magic/Rare/Crafted prefix & suffix editing.
+pub fn build_affix_catalog() -> Vec<AffixCatalogEntryView> {
+    let mut entries = Vec::new();
+    for def in AFFIX_CREATION_DEFINITIONS {
+        if !def.spawnable {
+            continue;
+        }
+        if AFFIX_CREATION_REJECTIONS
+            .iter()
+            .any(|r| r.kind == def.kind && r.id == def.id)
+        {
+            continue;
+        }
+        let summary = def
+            .modifiers
+            .iter()
+            .take(2)
+            .map(|m| match (m.source_min, m.source_max) {
+                (Some(lo), Some(hi)) if lo == hi => format!("{} {}", m.code, lo),
+                (Some(lo), Some(hi)) => format!("{} {}..{}", m.code, lo, hi),
+                _ => m.code.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut stat_ids: Vec<i32> = def
+            .modifiers
+            .iter()
+            .flat_map(|m| m.stats.iter().map(|s| s.stat_id as i32))
+            .collect();
+        stat_ids.sort_unstable();
+        stat_ids.dedup();
+        entries.push(AffixCatalogEntryView {
+            id: def.id as i32,
+            is_prefix: def.kind == "prefix",
+            name: def.name.to_string(),
+            rare: def.rare,
+            level: def.level as i32,
+            level_req: def.level_req as i32,
+            include_types: def.include_types.iter().map(|s| (*s).to_string()).collect(),
+            exclude_types: def.exclude_types.iter().map(|s| (*s).to_string()).collect(),
+            summary,
+            stat_ids,
+        });
+    }
+    entries.sort_by(|a, b| a.is_prefix.cmp(&b.is_prefix).reverse().then(a.id.cmp(&b.id)));
+    entries
+}
+
+fn lookup_affix_name(is_prefix: bool, id: u16) -> Option<String> {
+    if id == 0 {
+        return None;
+    }
+    let kind = if is_prefix { "prefix" } else { "suffix" };
+    AFFIX_CREATION_DEFINITIONS
+        .iter()
+        .find(|d| d.kind == kind && d.id == u32::from(id))
+        .map(|d| d.name.to_string())
+}
+
+fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> bool {
+    let Some(uid) = id.filter(|&v| v > 0) else {
+        return false;
+    };
+    let kind = if is_prefix { "prefix" } else { "suffix" };
+    let Some(def) = AFFIX_CREATION_DEFINITIONS
+        .iter()
+        .find(|d| d.kind == kind && d.id == u32::from(uid))
+    else {
+        return false;
+    };
+    let expected_stats: Vec<(u32, u32)> = def
+        .modifiers
+        .iter()
+        .flat_map(|m| m.stats.iter().map(|s| (s.stat_id, s.param)))
+        .collect();
+    if expected_stats.is_empty() {
+        return false;
+    }
+    !expected_stats.iter().any(|&(stat_id, param)| {
+        item.properties
+            .iter()
+            .filter(|p| p.stat_id != 511)
+            .any(|p| p.stat_id == stat_id && (param == 0 || p.param == param))
+    })
+}
+
+/// Resolves which attached Magic/Rare/Crafted affix explains a projected property and its `(min, max)` bounds.
+pub(crate) fn resolve_property_affix_info(
+    item: &Item,
+    stat_id: u32,
+    param: u32,
+) -> Option<(String, i32, i32)> {
+    if item.is_compact || item.header.is_compact {
+        return None;
+    }
+    let slots: Vec<(bool, Option<u16>)> = match item.header.quality {
+        Some(ItemQuality::Magic) => {
+            vec![(true, item.magic_prefix), (false, item.magic_suffix)]
+        }
+        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted) => (0..6)
+            .map(|i| (i % 2 == 0, item.rare_affixes[i]))
+            .collect(),
+        _ => return None,
+    };
+    let mut matched_label: Option<String> = None;
+    let mut sum_min: i32 = 0;
+    let mut sum_max: i32 = 0;
+    for (is_prefix, id_opt) in slots {
+        let Some(uid) = id_opt.filter(|&v| v > 0) else {
+            continue;
+        };
+        let kind = if is_prefix { "prefix" } else { "suffix" };
+        let Some(def) = AFFIX_CREATION_DEFINITIONS
+            .iter()
+            .find(|d| d.kind == kind && d.id == u32::from(uid))
+        else {
+            continue;
+        };
+        for m in def.modifiers {
+            for s in m.stats {
+                if s.stat_id == stat_id && (s.param == 0 || s.param == param) {
+                    if matched_label.is_none() {
+                        let kind_label = if is_prefix { "Prefix" } else { "Suffix" };
+                        matched_label = Some(format!("{kind_label} #{uid} {}", def.name));
+                    }
+                    let lo = s.min.min(s.max);
+                    let hi = s.min.max(s.max);
+                    sum_min = sum_min.saturating_add(lo);
+                    sum_max = sum_max.saturating_add(hi);
+                }
+            }
+        }
+    }
+    matched_label.map(|label| (label, sum_min, sum_max))
+}
+
+/// Projects current Magic or Rare/Crafted prefix/suffix slots for an item card.
+pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
+    if item.is_compact || item.header.is_compact {
+        return Vec::new();
+    }
+    match item.header.quality {
+        Some(ItemQuality::Magic) => {
+            let p_id = item.magic_prefix.filter(|&id| id > 0);
+            let s_id = item.magic_suffix.filter(|&id| id > 0);
+            vec![
+                ItemAffixSlotView {
+                    slot_index: 0,
+                    is_prefix: true,
+                    affix_id: p_id.map(i32::from),
+                    affix_name: p_id.and_then(|id| lookup_affix_name(true, id)),
+                    missing_options: affix_has_missing_options(item, true, p_id),
+                },
+                ItemAffixSlotView {
+                    slot_index: 1,
+                    is_prefix: false,
+                    affix_id: s_id.map(i32::from),
+                    affix_name: s_id.and_then(|id| lookup_affix_name(false, id)),
+                    missing_options: affix_has_missing_options(item, false, s_id),
+                },
+            ]
+        }
+        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted) => (0..6)
+            .map(|i| {
+                let is_prefix = i % 2 == 0;
+                let id_opt = item.rare_affixes[i].filter(|&id| id > 0);
+                ItemAffixSlotView {
+                    slot_index: i as i32,
+                    is_prefix,
+                    affix_id: id_opt.map(i32::from),
+                    affix_name: id_opt.and_then(|id| lookup_affix_name(is_prefix, id)),
+                    missing_options: affix_has_missing_options(item, is_prefix, id_opt),
+                }
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Mutates one Magic or Rare/Crafted affix slot and optionally appends its source modifier stats.
+pub(crate) fn apply_affix_slot_to_item(
+    candidate: &mut Item,
+    slot_index: i32,
+    affix_id: Option<i32>,
+    apply_effects: bool,
+    item_index: i32,
+) -> Result<(), ActionRejection> {
+    if candidate.is_compact || candidate.header.is_compact {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "compact_item_immutable",
+            "Compact items do not have prefix or suffix affixes.",
+        )
+        .with_target(format!("item_{item_index}")));
+    }
+
+    let quality = candidate.header.quality;
+    let (is_magic, is_prefix) = match quality {
+        Some(ItemQuality::Magic) => {
+            if slot_index != 0 && slot_index != 1 {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "invalid_affix_slot",
+                    format!("Magic items only support affix slot 0 (Prefix) or 1 (Suffix), got {slot_index}."),
+                )
+                .with_target(format!("affix_slot_{slot_index}")));
+            }
+            (true, slot_index == 0)
+        }
+        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted) => {
+            if !(0..=5).contains(&slot_index) {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "invalid_affix_slot",
+                    format!("Rare/Crafted items support affix slots 0..=5, got {slot_index}."),
+                )
+                .with_target(format!("affix_slot_{slot_index}")));
+            }
+            (false, slot_index % 2 == 0)
+        }
+        _ => {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "affix_slots_not_applicable",
+                "Only Magic, Rare, and Crafted items support prefix/suffix affix slots.",
+            )
+            .with_target(format!("item_{item_index}")));
+        }
+    };
+
+    let target_id = match affix_id {
+        Some(v) if v > 0 => {
+            let uid = u16::try_from(v).map_err(|_| {
+                ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "invalid_affix_id",
+                    format!("Affix ID {v} is out of range."),
+                )
+                .with_target(format!("affix_slot_{slot_index}"))
+            })?;
+            Some(uid)
+        }
+        Some(0) | None => None,
+        Some(neg) => {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "invalid_affix_id",
+                format!("Affix ID {neg} cannot be negative."),
+            )
+            .with_target(format!("affix_slot_{slot_index}")));
+        }
+    };
+
+    if let Some(uid) = target_id {
+        let kind_str = if is_prefix { "prefix" } else { "suffix" };
+        if AFFIX_CREATION_REJECTIONS
+            .iter()
+            .any(|r| r.kind == kind_str && r.id == u32::from(uid))
+        {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "rejected_affix_definition",
+                format!("Affix {kind_str}:{uid} is marked unsupported by source rules."),
+            )
+            .with_target(format!("affix_slot_{slot_index}")));
+        }
+        let def = AFFIX_CREATION_DEFINITIONS
+            .iter()
+            .find(|d| d.kind == kind_str && d.id == u32::from(uid) && d.spawnable)
+            .ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "unknown_affix_id",
+                    format!("Unknown {kind_str} affix ID {uid}."),
+                )
+                .with_target(format!("affix_slot_{slot_index}"))
+            })?;
+        if !is_magic && !def.rare {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "affix_not_rare_eligible",
+                format!("Affix '{}' (#{uid}) cannot spawn on Rare/Crafted items.", def.name),
+            )
+            .with_target(format!("affix_slot_{slot_index}")));
+        }
+        let item_types = type_hierarchy::get_all_item_types(candidate.code.trim());
+        let type_ok = (def.include_types.is_empty()
+            || def.include_types.iter().any(|t| item_types.contains(t)))
+            && !def.exclude_types.iter().any(|t| item_types.contains(t));
+        if !type_ok {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "affix_ineligible_for_item_type",
+                format!(
+                    "Affix '{}' (#{uid}) is not eligible for item '{}'.",
+                    def.name,
+                    candidate.code.trim()
+                ),
+            )
+            .with_target(format!("affix_slot_{slot_index}")));
+        }
+
+        if is_magic {
+            if is_prefix {
+                candidate.magic_prefix = Some(uid);
+                if candidate.magic_suffix.is_none() {
+                    candidate.magic_suffix = Some(0);
+                }
+            } else {
+                candidate.magic_suffix = Some(uid);
+                if candidate.magic_prefix.is_none() {
+                    candidate.magic_prefix = Some(0);
+                }
+            }
+        } else {
+            candidate.rare_affixes[slot_index as usize] = Some(uid);
+        }
+
+        if apply_effects {
+            for modifier in def.modifiers {
+                for stat in modifier.stats {
+                    let Some((min_v, max_v, save_add)) = stat_value_bounds(stat.stat_id) else {
+                        continue;
+                    };
+                    let val = stat.max.clamp(min_v, max_v);
+                    let stat_name = crate::data::stat_costs::STAT_COSTS
+                        .iter()
+                        .find(|s| s.id == stat.stat_id)
+                        .map(|s| s.name.to_string())
+                        .unwrap_or_else(|| format!("stat_{}", stat.stat_id));
+                    let exists = candidate
+                        .properties
+                        .iter()
+                        .any(|p| p.stat_id == stat.stat_id && p.param == stat.param);
+                    if !exists {
+                        let new_prop = ItemProperty::new(
+                            stat.stat_id,
+                            stat_name,
+                            stat.param,
+                            val + save_add,
+                            val,
+                            Default::default(),
+                        );
+                        insert_property_before_terminator(&mut candidate.properties, new_prop.clone());
+                        insert_property_before_terminator(&mut candidate.stats.properties, new_prop);
+                    }
+                }
+            }
+        }
+    } else if is_magic {
+        if is_prefix {
+            candidate.magic_prefix = Some(0);
+            if candidate.magic_suffix.is_none() {
+                candidate.magic_suffix = Some(0);
+            }
+        } else {
+            candidate.magic_suffix = Some(0);
+            if candidate.magic_prefix.is_none() {
+                candidate.magic_prefix = Some(0);
+            }
+        }
+    } else {
+        candidate.rare_affixes[slot_index as usize] = None;
+    }
+
+    Ok(())
+}
+
+/// Builds the Rare/Crafted prefix/suffix name catalog (`rare_name_1` and `rare_name_2`).
+pub fn build_rare_name_catalog() -> Vec<RareNameCatalogEntryView> {
+    let mut entries = Vec::new();
+    let suffix_len = RARE_SUFFIXES.len();
+    for (idx, key) in RARE_SUFFIXES.iter().enumerate() {
+        if key.is_empty() {
+            continue;
+        }
+        let id = (idx + 1) as i32;
+        entries.push(RareNameCatalogEntryView {
+            id,
+            is_prefix: false,
+            name_en: crate::localization::get_loc(key, "en").to_string(),
+            name_ko: crate::localization::get_loc(key, "ko").to_string(),
+        });
+    }
+    for (idx, key) in RARE_PREFIXES.iter().enumerate() {
+        if key.is_empty() {
+            continue;
+        }
+        let id = (suffix_len + idx + 1) as i32;
+        entries.push(RareNameCatalogEntryView {
+            id,
+            is_prefix: true,
+            name_en: crate::localization::get_loc(key, "en").to_string(),
+            name_ko: crate::localization::get_loc(key, "ko").to_string(),
+        });
+    }
+    entries
+}
+
+/// Updates `rare_name_1` (prefix) and `rare_name_2` (suffix) on a Rare or Crafted item.
+pub(crate) fn apply_rare_name_to_item(
+    candidate: &mut Item,
+    rare_name_1: i32,
+    rare_name_2: i32,
+    item_index: i32,
+) -> Result<(), ActionRejection> {
+    if candidate.is_compact || candidate.header.is_compact {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "compact_item_has_no_rare_name",
+            format!("Compact item #{item_index} does not support rare name editing."),
+        )
+        .with_target("rare_name"));
+    }
+    if !matches!(
+        candidate.header.quality,
+        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted)
+    ) {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "not_rare_or_crafted_item",
+            format!("Item #{item_index} is not Rare or Crafted."),
+        )
+        .with_target("rare_name"));
+    }
+    let suffix_len = RARE_SUFFIXES.len();
+    let total_len = suffix_len + RARE_PREFIXES.len();
+    let valid_prefix = usize::try_from(rare_name_1)
+        .ok()
+        .and_then(|id| id.checked_sub(suffix_len + 1))
+        .and_then(|idx| RARE_PREFIXES.get(idx))
+        .is_some_and(|k| !k.is_empty())
+        && rare_name_1 <= i32::from(u8::MAX)
+        && rare_name_1 <= total_len as i32;
+    if !valid_prefix {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionStatOutOfRange,
+            "invalid_rare_name_1",
+            format!("Invalid rare prefix ID {rare_name_1}."),
+        )
+        .with_target("rare_name_1"));
+    }
+    let valid_suffix = usize::try_from(rare_name_2)
+        .ok()
+        .and_then(|id| id.checked_sub(1))
+        .and_then(|idx| RARE_SUFFIXES.get(idx))
+        .is_some_and(|k| !k.is_empty())
+        && rare_name_2 <= i32::from(u8::MAX);
+    if !valid_suffix {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionStatOutOfRange,
+            "invalid_rare_name_2",
+            format!("Invalid rare suffix ID {rare_name_2}."),
+        )
+        .with_target("rare_name_2"));
+    }
+    candidate.rare_name_1 = Some(rare_name_1 as u8);
+    candidate.rare_name_2 = Some(rare_name_2 as u8);
+    Ok(())
+}
+
+/// Builds the socketable rune catalog directly from `d2r-data::item_specs`.
+pub fn build_rune_catalog() -> Vec<RuneCatalogEntryView> {
+    let mut entries: Vec<RuneCatalogEntryView> = crate::data::item_specs::BASE_ITEM_SPECS
+        .iter()
+        .filter(|spec| {
+            spec.code.len() == 3
+                && spec.code.starts_with('r')
+                && spec.code[1..].bytes().all(|b| b.is_ascii_digit())
+        })
+        .map(|spec| {
+            let code = spec.code.to_string();
+            let upper = code.to_ascii_uppercase();
+            let name_en = get_loc(&code, "en").to_string();
+            let name_ko = get_loc(&code, "ko").to_string();
+            RuneCatalogEntryView {
+                code,
+                label: format!("{upper} · {name_en}"),
+                name_en,
+                name_ko,
+                req_level: i32::from(spec.req_lvl),
+            }
+        })
+        .collect();
+    entries.sort_by(|a, b| a.code.cmp(&b.code));
+    entries
+}
