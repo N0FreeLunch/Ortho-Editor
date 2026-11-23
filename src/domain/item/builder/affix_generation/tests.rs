@@ -237,6 +237,57 @@ fn complex_source_functions_remain_explicit_errors() {
 }
 
 #[settled_contract_test]
+fn poison_affix_keeps_rate_and_duration_separate() {
+    for roll in [
+        AffixRoll::Minimum,
+        AffixRoll::Maximum,
+        AffixRoll::Values(vec![(1, 103)]),
+    ] {
+        let item = base("jew")
+            .generated_magic_affixes(None, Some(AffixChoice::new(239, roll)))
+            .unwrap()
+            .build();
+        assert_eq!(
+            item.properties
+                .iter()
+                .map(|p| (p.stat_id, p.value))
+                .collect::<Vec<_>>(),
+            vec![(57, 103), (58, 103), (59, 50), (511, 0)]
+        );
+    }
+    failure(
+        base("jew").generated_magic_affixes(None, Some(exact(239, 50))),
+        "roll_out_of_range",
+    );
+}
+
+#[settled_contract_test]
+fn poison_tuple_validation_refuses_incomplete_channels_and_stacking() {
+    let modifier = &definition("suffix", 239).unwrap().modifiers[0];
+    let incomplete = AffixCreationModifier {
+        stats: &modifier.stats[..2],
+        ..*modifier
+    };
+    let mut result = BTreeMap::new();
+    assert_eq!(
+        add_poison_damage(&mut result, &incomplete, &AffixRoll::Minimum)
+            .unwrap_err()
+            .code,
+        "unsupported_damage_shape"
+    );
+    assert!(result.is_empty());
+    add_poison_damage(&mut result, modifier, &AffixRoll::Minimum).unwrap();
+    let original = result.clone();
+    assert_eq!(
+        add_poison_damage(&mut result, modifier, &AffixRoll::Maximum)
+            .unwrap_err()
+            .code,
+        "overlapping_poison_damage"
+    );
+    assert_eq!(result, original);
+}
+
+#[settled_contract_test]
 fn encoded_values_and_parameters_cannot_overflow_or_be_truncated() {
     assert_eq!(
         encoded_property(1, 1, 1).unwrap_err().code,

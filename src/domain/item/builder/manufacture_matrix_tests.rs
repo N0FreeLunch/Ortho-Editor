@@ -599,14 +599,8 @@ fn recipe_jewel_cap_child_1() -> Item {
         })
         .quality(ItemQuality::Magic)
         .graphics(Some(4))
-        .magic_affixes(Some(0), Some(239))
-        .properties(vec![
-            property(57, 0, 103),
-            property(58, 0, 103),
-            property(59, 0, 50),
-            term(),
-        ])
-        .properties_complete(true)
+        .generated_magic_affixes(None, Some(AffixChoice::new(239, AffixRoll::Minimum)))
+        .expect("source-defined poison rate and duration")
         .build();
     item.set_id(Some(2419603280));
     item.set_level(Some(1));

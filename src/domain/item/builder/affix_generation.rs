@@ -3,14 +3,15 @@
 use super::ItemBuilder;
 use crate::data::affix_construction::{
     AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationDefinition,
-    AffixCreationModifier,
+    AffixCreationModifier, AffixParameter,
 };
 use crate::data::affix_creation_policy as policy;
 use crate::domain::item::{ItemQuality, subdomains::affix::RareAffixSegment, type_hierarchy};
 use crate::domain::stats::{ItemProperty, stat_cost};
 use std::collections::{BTreeMap, HashSet};
 
-/// A roll is shared by all stat channels produced by the same modifier slot.
+/// A roll selects a modifier's scalar. Fixed poison damage retains its separate source
+/// operands, and an explicit slot value selects its fixed minimum rate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AffixRoll {
     Minimum,
@@ -112,25 +113,87 @@ fn modifier_value(
     {
         return Err(error("unsupported_roll_shape", modifier.code));
     }
+    select_value(modifier, roll, first.min, first.max)
+}
+
+fn select_value(
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+    min: i32,
+    max: i32,
+) -> Result<i32, AffixGenerationError> {
     let value = match roll {
-        AffixRoll::Minimum => first.min,
-        AffixRoll::Maximum => first.max,
+        AffixRoll::Minimum => min,
+        AffixRoll::Maximum => max,
         AffixRoll::Values(values) => values
             .iter()
             .find(|(slot, _)| *slot == modifier.slot)
             .map(|(_, v)| *v)
             .ok_or_else(|| error("missing_roll", modifier.slot.to_string()))?,
     };
-    if !(first.min..=first.max).contains(&value) {
+    if !(min..=max).contains(&value) {
         return Err(error(
             "roll_out_of_range",
             format!(
-                "{} slot{}: {value} outside {}..={}",
-                modifier.code, modifier.slot, first.min, first.max
+                "{} slot{}: {value} outside {min}..={max}",
+                modifier.code, modifier.slot
             ),
         ));
     }
     Ok(value)
+}
+
+fn add_poison_damage(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+) -> Result<(), AffixGenerationError> {
+    let invalid = || error("unsupported_damage_shape", modifier.code);
+    let (Some(min), Some(max), AffixParameter::Integer(duration)) = (
+        modifier.source_min,
+        modifier.source_max,
+        modifier.source_param,
+    ) else {
+        return Err(invalid());
+    };
+    let duration = i32::try_from(duration).map_err(|_| invalid())?;
+    let channels = policy::POISON_DAMAGE_CHANNELS;
+    if min < 0
+        || max < min
+        || duration <= 0
+        || modifier.resolved_parameter != Some(duration as u32)
+        || modifier.stats.len() != channels.len()
+        || modifier.property_functions.len() != channels.len()
+    {
+        return Err(invalid());
+    }
+    let values = [min, max, duration];
+    select_value(modifier, roll, min, min)?;
+    for (i, ((opcode, id), value)) in channels.into_iter().zip(values).enumerate() {
+        let source = &modifier.property_functions[i];
+        let stat = &modifier.stats[i];
+        if source.function != Some(opcode)
+            || source.slot != i as u32 + 1
+            || source.set_function.is_some_and(|set| set != 0)
+            || source.value != AffixParameter::Missing
+            || stat.function != Some(opcode)
+            || stat.set_function.is_some_and(|set| set != 0)
+            || (stat.stat_id, stat.param, stat.min, stat.max) != (id, 0, value, value)
+        {
+            return Err(invalid());
+        }
+        if output.contains_key(&(id, 0)) {
+            return Err(error("overlapping_poison_damage", modifier.code));
+        }
+        encoded_property(id, 0, value)?;
+    }
+    output.extend(
+        channels
+            .into_iter()
+            .zip(values)
+            .map(|((_, id), value)| ((id, 0), value)),
+    );
+    Ok(())
 }
 
 fn add_effects(
@@ -155,6 +218,10 @@ fn add_effects(
         }
     }
     for modifier in definition.modifiers {
+        if modifier.code == policy::POISON_DAMAGE_PROPERTY_CODE {
+            add_poison_damage(output, modifier, roll)?;
+            continue;
+        }
         let functions = modifier.property_functions;
         let jewel_minimum = functions.len() == 1
             && functions[0].function == Some(policy::JEWEL_MINIMUM_DAMAGE_FUNCTION)
@@ -194,6 +261,12 @@ fn add_effects(
             effects.extend(modifier.stats.iter().map(|s| (s.stat_id, s.param)));
         }
         for key in effects {
+            if policy::POISON_DAMAGE_CHANNELS
+                .iter()
+                .any(|&(_, id)| id == key.0)
+            {
+                return Err(error("unsupported_poison_channel", modifier.code));
+            }
             let combined = output
                 .get(&key)
                 .copied()
