@@ -99,22 +99,20 @@ fn bonus_lists() -> Vec<Vec<ItemProperty>> {
     ]
 }
 fn recipe_unique() -> Item {
-    let mut item = base("9ha ", ItemQuality::Unique)
-        .unique_or_set_id(Some(129))
-        .properties(vec![
-            property(17, 0, 161),
-            property(18, 0, 161),
-            property(43, 0, 15),
-            property(44, 0, 15),
-            property(54, 0, 40),
-            property(55, 0, 40),
-            property(56, 0, 50),
-            property(93, 0, 30),
-            property(198, 2890, 10),
-            property(201, 2821, 10),
-            term(),
-        ])
-        .properties_complete(true)
+    let mut item = base("", ItemQuality::Unique)
+        .generated_unique_template(
+            129,
+            &super::AffixRoll::Values(vec![
+                (1, 40),
+                (2, 15),
+                (3, 15),
+                (4, 30),
+                (5, 10),
+                (6, 10),
+                (7, 161),
+            ]),
+        )
+        .expect("source-defined Unique template and trigger effects")
         .build();
     item.set_id(Some(3505484520));
     item.set_level(Some(52));

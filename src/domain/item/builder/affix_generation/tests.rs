@@ -235,12 +235,113 @@ fn complex_source_functions_remain_explicit_errors() {
             "test affix",
             &AffixRoll::Minimum,
             &["ring"],
-            false
+            CreationFamily::Affix
         )
         .unwrap_err()
         .code,
         "unsupported_property_function"
     );
+}
+
+#[settled_contract_test]
+fn unique_template_keeps_correlated_damage_and_packs_trigger_operands() {
+    use crate::domain::stats::semantics::decode_skill_param;
+
+    for (roll, expected) in [(AffixRoll::Minimum, 150), (AffixRoll::Maximum, 190)] {
+        let item = base("")
+            .generated_unique_template(129, &roll)
+            .unwrap()
+            .build();
+        let prop = |id| item.properties.iter().find(|p| p.stat_id == id).unwrap();
+        assert_eq!(item.code, "9ha ");
+        assert_eq!(item.header.quality, Some(ItemQuality::Unique));
+        assert_eq!(item.unique_id, Some(129));
+        assert_eq!((prop(17).value, prop(18).value), (expected, expected));
+        assert_eq!(
+            (prop(54).value, prop(55).value, prop(56).value),
+            (40, 40, 50)
+        );
+        assert_eq!(
+            (prop(198).value, decode_skill_param(prop(198).param)),
+            (10, (45, 10))
+        );
+        assert_eq!(
+            (prop(201).value, decode_skill_param(prop(201).param)),
+            (10, (44, 5))
+        );
+        assert_eq!(item.stats.properties, item.properties);
+    }
+}
+
+#[settled_contract_test]
+fn unique_template_rejects_mismatched_base_and_unresolved_input() {
+    let min = AffixRoll::Minimum;
+    failure(
+        base("cap").generated_unique_template(129, &min),
+        "template_base_mismatch",
+    );
+    failure(
+        base("").generated_unique_template(4096, &min),
+        "template_id_width",
+    );
+    failure(
+        base("").generated_unique_template(4000, &min),
+        "unknown_unique_template",
+    );
+    let (id, _) = UNIQUE_CREATION_REJECTIONS[0];
+    failure(
+        base("").generated_unique_template(id as u16, &min),
+        "rejected_unique_template",
+    );
+    let mut unidentified = base("").build();
+    unidentified.header.is_identified = false;
+    failure(
+        ItemBuilder::with_item(unidentified).generated_unique_template(129, &min),
+        "unsupported_item_context",
+    );
+}
+
+#[settled_contract_test]
+fn unique_composite_effects_reject_invalid_rolls_operands_and_overlap() {
+    let source = UNIQUE_CREATION_TEMPLATES
+        .iter()
+        .find(|t| t.id == 129)
+        .unwrap();
+    let hit = &source.primary[4];
+    let bad_level = AffixCreationModifier {
+        source_max: Some(64),
+        ..*hit
+    };
+    let mut props = BTreeMap::new();
+    assert_eq!(
+        template_effects::apply(&mut props, &bad_level, &AffixRoll::Minimum)
+            .unwrap_err()
+            .code,
+        "invalid_trigger_operands"
+    );
+    assert!(props.is_empty());
+    assert_eq!(
+        template_effects::apply(&mut props, hit, &AffixRoll::Values(vec![(5, 5)]))
+            .unwrap_err()
+            .code,
+        "roll_out_of_range"
+    );
+    for (index, error) in [
+        (0, "overlapping_cold_damage"),
+        (4, "overlapping_trigger"),
+        (6, "overlapping_enhanced_damage"),
+    ] {
+        let modifier = &source.primary[index];
+        assert!(template_effects::apply(&mut props, modifier, &AffixRoll::Minimum).unwrap());
+        let before = props.clone();
+        assert_eq!(
+            template_effects::apply(&mut props, modifier, &AffixRoll::Maximum)
+                .unwrap_err()
+                .code,
+            error
+        );
+        assert_eq!(props, before);
+    }
 }
 
 #[settled_contract_test]

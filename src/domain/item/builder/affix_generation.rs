@@ -7,12 +7,25 @@ use crate::data::affix_construction::{
 };
 use crate::data::affix_creation_policy as policy;
 use crate::data::generated::set_construction::{SET_CREATION_REJECTIONS, SET_CREATION_TEMPLATES};
+use crate::data::generated::unique_construction::{
+    UNIQUE_CREATION_REJECTIONS, UNIQUE_CREATION_TEMPLATES,
+};
 use crate::domain::item::{ItemQuality, subdomains::affix::RareAffixSegment, type_hierarchy};
 use crate::domain::stats::{ItemProperty, stat_cost};
 use std::collections::{BTreeMap, HashSet};
 
-/// A roll selects a modifier's scalar. Fixed poison damage retains its separate source
-/// operands, and an explicit slot value selects its fixed minimum rate.
+mod template_effects;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum CreationFamily {
+    Affix,
+    Set,
+    Unique,
+}
+
+/// A roll selects a modifier's scalar. For a fixed elemental tuple an explicit
+/// slot value selects its fixed minimum damage or rate. For a fixed trigger it
+/// selects the source chance, while the skill and level follow the definition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AffixRoll {
     Minimum,
@@ -165,6 +178,22 @@ fn add_poison_damage(
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
 ) -> Result<(), AffixGenerationError> {
+    add_fixed_damage(
+        output,
+        modifier,
+        roll,
+        policy::POISON_DAMAGE_CHANNELS,
+        "overlapping_poison_damage",
+    )
+}
+
+fn add_fixed_damage(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+    channels: [(u32, u32); 3],
+    overlap_error: &'static str,
+) -> Result<(), AffixGenerationError> {
     let invalid = || error("unsupported_damage_shape", modifier.code);
     let (Some(min), Some(max), AffixParameter::Integer(duration)) = (
         modifier.source_min,
@@ -174,7 +203,6 @@ fn add_poison_damage(
         return Err(invalid());
     };
     let duration = i32::try_from(duration).map_err(|_| invalid())?;
-    let channels = policy::POISON_DAMAGE_CHANNELS;
     if min < 0
         || max < min
         || duration <= 0
@@ -200,7 +228,7 @@ fn add_poison_damage(
             return Err(invalid());
         }
         if output.contains_key(&(id, 0)) {
-            return Err(error("overlapping_poison_damage", modifier.code));
+            return Err(error(overlap_error, modifier.code));
         }
         encoded_property(id, 0, value)?;
     }
@@ -219,7 +247,7 @@ fn add_effects(
     owner: &str,
     roll: &AffixRoll,
     item_types: &[&str],
-    set_template: bool,
+    family: CreationFamily,
 ) -> Result<(), AffixGenerationError> {
     if let AffixRoll::Values(values) = roll {
         let slots: HashSet<_> = values.iter().map(|(slot, _)| *slot).collect();
@@ -233,6 +261,9 @@ fn add_effects(
     for modifier in modifiers {
         if modifier.code == policy::POISON_DAMAGE_PROPERTY_CODE {
             add_poison_damage(output, modifier, roll)?;
+            continue;
+        }
+        if family == CreationFamily::Unique && template_effects::apply(output, modifier, roll)? {
             continue;
         }
         let functions = modifier.property_functions;
@@ -249,23 +280,23 @@ fn add_effects(
                 .stats
                 .iter()
                 .all(|stat| stat.set_function.is_none_or(|set| set == 0));
-        let (speed_code, speed_opcode, speed_stat) = policy::SET_ATTACK_SPEED_PROPERTY;
-        let set_attack_speed = set_template
-            && modifier.code == speed_code
-            && matches!(functions, [source] if source.function == Some(speed_opcode)
-                && source.set_function.is_none_or(|set| set == 0)
-                && source.value == AffixParameter::Missing)
-            && matches!(modifier.stats, [stat] if stat.stat_id == speed_stat
-                && stat.function == Some(speed_opcode)
-                && stat.set_function.is_none_or(|set| set == 0)
-                && stat.param == 0);
-        if !ordinary && !jewel_minimum && !set_attack_speed {
+        let speed = match family {
+            CreationFamily::Affix => None,
+            CreationFamily::Set => Some(policy::SET_ATTACK_SPEED_PROPERTY),
+            CreationFamily::Unique => Some(policy::UNIQUE_ATTACK_SPEED_PROPERTY),
+        };
+        let attack_speed = speed.is_some_and(|(code, opcode, id)| {
+            modifier.code == code
+                && template_effects::single_channel(modifier, opcode, id)
+                && modifier.stats[0].param == 0
+        });
+        if !ordinary && !jewel_minimum && !attack_speed {
             return Err(error(
                 "unsupported_property_function",
                 format!("{owner} slot{} {}", modifier.slot, modifier.code),
             ));
         }
-        if set_template && modifier.source_min.is_none() {
+        if family != CreationFamily::Affix && modifier.source_min.is_none() {
             let parameter_sets_value = modifier
                 .resolved_parameter
                 .and_then(|param| i32::try_from(param).ok())
@@ -305,6 +336,12 @@ fn add_effects(
             {
                 return Err(error("unsupported_poison_channel", modifier.code));
             }
+            if family == CreationFamily::Unique && template_effects::reserved_channel(key.0) {
+                return Err(error(
+                    "unsupported_paired_or_trigger_channel",
+                    modifier.code,
+                ));
+            }
             let combined = output
                 .get(&key)
                 .copied()
@@ -335,6 +372,16 @@ fn finish_properties(
         Default::default(),
     ));
     Ok(properties)
+}
+
+fn checked_template_id(id: u16) -> Result<u32, AffixGenerationError> {
+    use crate::data::generated::layout_policy::ItemAffixWireWidths;
+
+    let identity = u32::from(id);
+    if identity >= 1_u32 << ItemAffixWireWidths::UNIQUE_OR_SET_ID {
+        return Err(error("template_id_width", id.to_string()));
+    }
+    Ok(identity)
 }
 
 impl ItemBuilder {
@@ -402,10 +449,81 @@ impl ItemBuilder {
                 &format!("{kind}:{}", def.id),
                 &choice.roll,
                 &types,
-                false,
+                CreationFamily::Affix,
             )?;
         }
         finish_properties(output)
+    }
+
+    fn with_template_base(self, source_code: &str) -> Result<Self, AffixGenerationError> {
+        let current = self.item.body.code.trim();
+        if current.is_empty() {
+            Ok(self.code(format!("{source_code: <4}")))
+        } else if current == source_code {
+            Ok(self)
+        } else {
+            Err(error(
+                "template_base_mismatch",
+                format!("{current} != {source_code}"),
+            ))
+        }
+    }
+
+    /// Creates the base code and primary effects of an identified public V3 Unique item.
+    /// Physical base values, placement, identity and layout inputs belong to the caller.
+    pub fn generated_unique_template(
+        self,
+        id: u16,
+        roll: &AffixRoll,
+    ) -> Result<Self, AffixGenerationError> {
+        let identity = checked_template_id(id)?;
+        if let Some((_, reason)) = UNIQUE_CREATION_REJECTIONS
+            .iter()
+            .find(|(key, _)| *key == identity)
+        {
+            return Err(error("rejected_unique_template", *reason));
+        }
+        let source = UNIQUE_CREATION_TEMPLATES
+            .iter()
+            .find(|row| row.id == identity)
+            .ok_or_else(|| error("unknown_unique_template", id.to_string()))?;
+        if !source.spawnable {
+            return Err(error("disabled_unique_template", id.to_string()));
+        }
+        let builder = self.with_template_base(source.code)?;
+        let types = builder.affix_creation_context()?;
+        if builder.item.set_list_count != 0
+            || builder
+                .item
+                .body
+                .d2r_v3_auxiliary
+                .as_ref()
+                .is_some_and(|a| a.set_property_flags.is_some())
+            || !builder.item.stats.set_attributes.is_empty()
+            || !builder.item.stats.runeword_attributes.is_empty()
+        {
+            return Err(error(
+                "unsupported_item_context",
+                "Unique creation requires no prior bonus-list owner",
+            ));
+        }
+        let mut output = BTreeMap::new();
+        add_effects(
+            &mut output,
+            source.primary,
+            &format!("unique:{id}"),
+            roll,
+            &types,
+            CreationFamily::Unique,
+        )?;
+        Ok(builder
+            .quality(ItemQuality::Unique)
+            .unique_or_set_id(Some(id))
+            .magic_affixes(None, None)
+            .rare_affixes(RareAffixSegment::default())
+            .quality_subtype(None)
+            .properties(finish_properties(output)?)
+            .properties_complete(true))
     }
 
     /// Creates an identified public V3 Set item using its source template.
@@ -416,12 +534,7 @@ impl ItemBuilder {
         id: u16,
         rolls: &SetTemplateRoll,
     ) -> Result<Self, AffixGenerationError> {
-        use crate::data::generated::layout_policy::ItemAffixWireWidths;
-
-        let identity = u32::from(id);
-        if identity >= 1_u32 << ItemAffixWireWidths::UNIQUE_OR_SET_ID {
-            return Err(error("template_id_width", id.to_string()));
-        }
+        let identity = checked_template_id(id)?;
         if let Some((_, reason)) = SET_CREATION_REJECTIONS
             .iter()
             .find(|(key, _)| *key == identity)
@@ -435,17 +548,7 @@ impl ItemBuilder {
         if !source.spawnable {
             return Err(error("disabled_set_template", id.to_string()));
         }
-        let current = self.item.body.code.trim();
-        let builder = if current.is_empty() {
-            self.code(format!("{: <4}", source.code))
-        } else if current == source.code {
-            self
-        } else {
-            return Err(error(
-                "template_base_mismatch",
-                format!("{current} != {}", source.code),
-            ));
-        };
+        let builder = self.with_template_base(source.code)?;
         let types = builder.affix_creation_context()?;
         let flags = source.bonuses.map(|list| !list.is_empty());
         if source.add_func != Some(policy::SET_ITEM_BONUS_ADD_FUNCTION)
@@ -458,7 +561,7 @@ impl ItemBuilder {
         }
         let generate = |list, roll, owner: String| {
             let mut output = BTreeMap::new();
-            add_effects(&mut output, list, &owner, roll, &types, true)?;
+            add_effects(&mut output, list, &owner, roll, &types, CreationFamily::Set)?;
             finish_properties(output)
         };
         let primary = generate(source.primary, &rolls.primary, format!("set:{id} primary"))?;
