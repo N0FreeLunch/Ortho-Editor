@@ -1,4 +1,4 @@
-use super::{ItemBuilder, AffixChoice, AffixRoll};
+use super::{ItemBuilder, AffixChoice, AffixRoll, SuperiorPhysicalRoll};
 use crate::domain::item::{
     Item, ItemBitRange, ItemHeader, ItemQuality, RecordedBit,
     editor::ItemEditor,
@@ -533,15 +533,16 @@ fn recipe_superior_claw() -> Item {
             advanced_stash_quantity: None,
             ..Default::default()
         })
-        .quality(ItemQuality::High)
-        .quality_subtype(Some(6))
-        .properties(vec![property(22, 0, 1), property(75, 0, 10), term()])
-        .properties_complete(true)
+        .generated_superior(
+            6,
+            &AffixRoll::Minimum,
+            SuperiorPhysicalRoll { current_durability: Some(49), ..Default::default() },
+        )
+        .expect("source-defined Superior damage and durability")
         .build();
     item.set_id(Some(1221023928));
     item.set_level(Some(11));
     ItemEditor::new(&mut item).set_identified(true);
-    ItemEditor::new(&mut item).set_durability(49, 48);
     ItemEditor::new(&mut item).set_sockets(1);
     ItemEditor::new(&mut item).add_socketed_item(recipe_superior_claw_child_0());
     item

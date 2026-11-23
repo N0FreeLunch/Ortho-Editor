@@ -5,6 +5,7 @@ use crate::domain::stats::ItemProperty;
 mod affix_generation;
 pub use affix_generation::{
     AffixChoice, AffixGenerationError, AffixRoll, SetTemplateRoll, StaffmodChoice,
+    SuperiorPhysicalRoll,
 };
 
 #[cfg(test)]
@@ -22,6 +23,17 @@ pub enum BaseDefenseRoll {
     Minimum,
     Maximum,
     Exact(u16),
+}
+
+impl BaseDefenseRoll {
+    fn within(self, minimum: u32, maximum: u32) -> Option<u32> {
+        let value = match self {
+            Self::Minimum => minimum,
+            Self::Maximum => maximum,
+            Self::Exact(value) => u32::from(value),
+        };
+        (minimum..=maximum).contains(&value).then_some(value)
+    }
 }
 
 impl ItemBuilder {
@@ -112,15 +124,12 @@ impl ItemBuilder {
             return Err("Current durability exceeds the base maximum");
         }
         let defense = if template.is_armor {
-            let selected = match defense.unwrap_or(BaseDefenseRoll::Maximum) {
-                BaseDefenseRoll::Minimum => spec.min_ac,
-                BaseDefenseRoll::Maximum => spec.max_ac,
-                BaseDefenseRoll::Exact(value) => value,
-            };
-            if !(spec.min_ac..=spec.max_ac).contains(&selected) {
-                return Err("Defense roll is outside the base range");
-            }
-            Some(u32::from(selected))
+            Some(
+                defense
+                    .unwrap_or(BaseDefenseRoll::Maximum)
+                    .within(u32::from(spec.min_ac), u32::from(spec.max_ac))
+                    .ok_or("Defense roll is outside the base range")?,
+            )
         } else {
             if defense.is_some() {
                 return Err("Weapon bases do not have a defense roll");

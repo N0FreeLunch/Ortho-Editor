@@ -1,6 +1,7 @@
 use d2r_core::data::generated::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
-use d2r_core::domain::item::builder::{AffixChoice, AffixRoll, StaffmodChoice};
-use d2r_core::domain::item::editor::ItemEditor;
+use d2r_core::domain::item::builder::{
+    AffixChoice, AffixRoll, StaffmodChoice, SuperiorPhysicalRoll,
+};
 use d2r_core::domain::item::entity::D2rV3AuxiliaryData;
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::domain::item::{Item, ItemBuilder, ItemHeader, ItemQuality};
@@ -33,29 +34,19 @@ fn base(code: &str) -> ItemBuilder {
         })
 }
 
-fn explicit_superior_orb() -> ItemBuilder {
-    // These are the independently specified Superior fields. AutoMagic and the
-    // staffmod are supplied by their source-driven generation APIs separately.
+fn superior_orb() -> ItemBuilder {
+    // The source's exact damage roll is discarded by the flat-damage branch.
     base("ob1 ")
-        .quality(ItemQuality::High)
-        .quality_subtype(Some(6))
-        .properties(vec![
-            ItemProperty::new(22, "maxdamage".into(), 0, 1, 1, Default::default()),
-            ItemProperty::new(
-                75,
-                "item_maxdurability_percent".into(),
-                0,
-                31,
-                11,
-                Default::default(),
-            ),
-            ItemProperty::new(511, "terminator".into(), 0, 0, 0, Default::default()),
-        ])
-        .properties_complete(true)
+        .generated_superior(
+            6,
+            &AffixRoll::Values(vec![(1, 5), (2, 11)]),
+            SuperiorPhysicalRoll::default(),
+        )
+        .unwrap()
 }
 
 fn make_orb(life: i32) -> Item {
-    let mut item = explicit_superior_orb()
+    superior_orb()
         .generated_automagic(9, &AffixRoll::Values(vec![(1, life)]))
         .unwrap()
         .generated_staffmods(&[StaffmodChoice {
@@ -63,9 +54,7 @@ fn make_orb(life: i32) -> Item {
             bonus: 2,
         }])
         .unwrap()
-        .build();
-    ItemEditor::new(&mut item).set_durability(22, 20);
-    item
+        .build()
 }
 
 fn bits(bytes: &[u8], item: &Item) -> Vec<bool> {
@@ -240,7 +229,7 @@ fn automagic_refuses_invalid_source_host_range_and_primary_ownership() {
     );
     assert_eq!(
         error(
-            explicit_superior_orb().properties_complete(false),
+            superior_orb().properties_complete(false),
             9,
             &AffixRoll::Minimum
         ),

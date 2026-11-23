@@ -18,8 +18,10 @@ mod automagic;
 mod crafted_template;
 mod runeword_template;
 mod staffmods;
+mod superior;
 mod template_effects;
 pub use staffmods::StaffmodChoice;
+pub use superior::SuperiorPhysicalRoll;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum CreationFamily {
@@ -160,22 +162,29 @@ fn select_value(
     min: i32,
     max: i32,
 ) -> Result<i32, AffixGenerationError> {
+    select_slot_value(roll, modifier.slot, modifier.code, min, max)
+}
+
+fn select_slot_value(
+    roll: &AffixRoll,
+    slot: u32,
+    code: &str,
+    min: i32,
+    max: i32,
+) -> Result<i32, AffixGenerationError> {
     let value = match roll {
         AffixRoll::Minimum => min,
         AffixRoll::Maximum => max,
         AffixRoll::Values(values) => values
             .iter()
-            .find(|(slot, _)| *slot == modifier.slot)
+            .find(|(selected, _)| *selected == slot)
             .map(|(_, v)| *v)
-            .ok_or_else(|| error("missing_roll", modifier.slot.to_string()))?,
+            .ok_or_else(|| error("missing_roll", slot.to_string()))?,
     };
     if !(min..=max).contains(&value) {
         return Err(error(
             "roll_out_of_range",
-            format!(
-                "{} slot{}: {value} outside {min}..={max}",
-                modifier.code, modifier.slot
-            ),
+            format!("{code} slot{slot}: {value} outside {min}..={max}"),
         ));
     }
     Ok(value)

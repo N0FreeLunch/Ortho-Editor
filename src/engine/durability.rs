@@ -207,18 +207,26 @@ impl Modifiers {
     }
 
     fn apply(self, base: u32) -> Result<u32, DurabilityContextError> {
-        let base = i64::from(base);
-        // op13 applies the merged coefficient to the stored base, then truncates once.
-        let percent = base
-            .checked_mul(self.percent)
-            .ok_or(DurabilityContextError::Arithmetic)?
-            / 100;
-        let maximum = base
-            .checked_add(self.flat)
-            .and_then(|n| n.checked_add(percent))
-            .ok_or(DurabilityContextError::Arithmetic)?;
-        u32::try_from(maximum).map_err(|_| DurabilityContextError::Arithmetic)
+        maximum_with_modifiers(base, self.flat, self.percent)
     }
+}
+
+pub(crate) fn maximum_with_modifiers(
+    base: u32,
+    flat: i64,
+    percent: i64,
+) -> Result<u32, DurabilityContextError> {
+    let base = i64::from(base);
+    // op13 applies the merged coefficient to the stored base, then truncates once.
+    let percent = base
+        .checked_mul(percent)
+        .ok_or(DurabilityContextError::Arithmetic)?
+        / 100;
+    let maximum = base
+        .checked_add(flat)
+        .and_then(|n| n.checked_add(percent))
+        .ok_or(DurabilityContextError::Arithmetic)?;
+    u32::try_from(maximum).map_err(|_| DurabilityContextError::Arithmetic)
 }
 
 pub(crate) fn displayed_durability(
