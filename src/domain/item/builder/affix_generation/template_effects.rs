@@ -269,6 +269,7 @@ pub(super) fn apply_charged_skill(
     output: &mut BTreeMap<(u32, u32), i32>,
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
+    item_level: Option<u8>,
 ) -> Result<bool, AffixGenerationError> {
     let (code, opcode) = policy::CHARGED_SKILL_PROPERTY;
     if modifier.code != code {
@@ -282,11 +283,6 @@ pub(super) fn apply_charged_skill(
     ) else {
         return Err(invalid());
     };
-    let capacity = u8::try_from(maximum)
-        .ok()
-        .filter(|&value| value > 0)
-        .ok_or_else(invalid)?;
-    let param = encode_skill_param(skill, level as u32).ok_or_else(invalid)?;
     if skill == 0
         || !single_channel(modifier, opcode, CHARGED_SKILL_STAT_ID)
         || (
@@ -297,12 +293,33 @@ pub(super) fn apply_charged_skill(
     {
         return Err(invalid());
     }
-    select_value(modifier, roll, maximum, maximum)?;
+    let (minimum, capacity, skill_level) = match (maximum, level) {
+        (1..=255, 1..) => (maximum, maximum, level),
+        (..=-1, ..=-1) => {
+            let ilvl = item_level
+                .filter(|value| (1..=99).contains(value))
+                .ok_or_else(invalid)?;
+            let required = SKILLS
+                .iter()
+                .find(|row| row.id == skill)
+                .ok_or_else(invalid)?
+                .reqlevel;
+            let required = i64::from(required);
+            let step = ((99 - required).max(1) / -i64::from(level)).max(1);
+            let skill_level = ((i64::from(ilvl) - required) / step).max(1);
+            let base = -i64::from(maximum);
+            let capacity = (base + skill_level * base / 8).clamp(1, 255) as i32;
+            (capacity / 8 + 1, capacity, skill_level as i32)
+        }
+        _ => return Err(invalid()),
+    };
+    let param = encode_skill_param(skill, skill_level as u32).ok_or_else(invalid)?;
+    let current = select_value(modifier, roll, minimum, capacity)? as u8;
     let key = (CHARGED_SKILL_STAT_ID, param);
     if output.contains_key(&key) {
         return Err(error("overlapping_charged_skill", modifier.code));
     }
-    let value = encode_skill_charges_value(capacity, capacity);
+    let value = encode_skill_charges_value(current, capacity as u8);
     encoded_property(key.0, key.1, value)?;
     output.insert(key, value);
     Ok(true)

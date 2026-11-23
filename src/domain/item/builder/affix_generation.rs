@@ -29,7 +29,7 @@ pub use superior::SuperiorPhysicalRoll;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum CreationFamily {
-    Affix,
+    Affix(Option<u8>),
     Set,
     Unique,
     Runeword,
@@ -39,7 +39,8 @@ enum CreationFamily {
 
 /// A roll selects a modifier's scalar. For a fixed elemental tuple an explicit
 /// slot value selects its fixed minimum damage or rate. For a fixed trigger it
-/// selects the source chance, while the skill and level follow the definition.
+/// selects the source chance. For a level-derived charged affix, the roll
+/// selects initial current charges within its source-derived range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AffixRoll {
     Minimum,
@@ -301,6 +302,10 @@ fn add_effects(
             return Err(error("invalid_roll_slots", owner));
         }
     }
+    let item_level = match family {
+        CreationFamily::Affix(level) => level,
+        _ => None,
+    };
     let mut socket_capacity = None;
     for modifier in modifiers {
         if family == CreationFamily::Unique && modifier.code == policy::UNIQUE_SOCKET_PROPERTY.0 {
@@ -314,7 +319,7 @@ fn add_effects(
             add_poison_damage(output, modifier, roll)?;
             continue;
         }
-        if template_effects::apply_charged_skill(output, modifier, roll)? {
+        if template_effects::apply_charged_skill(output, modifier, roll, item_level)? {
             continue;
         }
         if matches!(
@@ -359,7 +364,7 @@ fn add_effects(
                 .iter()
                 .all(|stat| stat.set_function.is_none_or(|set| set == 0));
         let speed_properties = match family {
-            CreationFamily::Affix | CreationFamily::AutoMagic => &[][..],
+            CreationFamily::Affix(_) | CreationFamily::AutoMagic => &[][..],
             CreationFamily::Runeword => &[policy::RUNEWORD_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Set => &[policy::SET_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Unique => &[
@@ -380,7 +385,7 @@ fn add_effects(
                 format!("{owner} slot{} {}", modifier.slot, modifier.code),
             ));
         }
-        if family != CreationFamily::Affix && modifier.source_min.is_none() {
+        if !matches!(family, CreationFamily::Affix(_)) && modifier.source_min.is_none() {
             let parameter_sets_value = modifier
                 .resolved_parameter
                 .and_then(|param| i32::try_from(param).ok())
@@ -639,7 +644,7 @@ impl ItemBuilder {
                 &format!("{kind}:{}", def.id),
                 &choice.roll,
                 types,
-                CreationFamily::Affix,
+                CreationFamily::Affix(self.item.header.level),
             )?;
         }
         Ok(())

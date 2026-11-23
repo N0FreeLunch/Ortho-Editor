@@ -312,7 +312,7 @@ fn unidentified_and_incompatible_owners_cannot_enter_generation() {
 }
 
 #[settled_contract_test]
-fn charged_suffix_supports_fixed_operands_and_rejects_dynamic_formulas() {
+fn charged_suffix_supports_fixed_and_item_level_derived_operands() {
     let lightning = base("ssd")
         .identity(21, 99)
         .generated_magic_affixes(None, Some(minimum(438)))
@@ -335,11 +335,47 @@ fn charged_suffix_supports_fixed_operands_and_rejects_dynamic_formulas() {
             }
         )
     ));
+    let item = base("sbw")
+        .identity(21, 99)
+        .generated_magic_affixes(None, Some(minimum(458)))
+        .unwrap()
+        .build();
+    let charges = item.properties.iter().find(|p| p.stat_id == 204).unwrap();
+    assert_eq!((charges.param, charges.value), (394, 67 * 256 + 9));
+
+    for (ilvl, level, capacity) in [(41, 1, 22), (42, 2, 25)] {
+        let generated = base("rin")
+            .identity(21, ilvl)
+            .generated_magic_affixes(None, Some(AffixChoice::new(515, AffixRoll::Maximum)))
+            .unwrap()
+            .build();
+        let charges = generated
+            .properties
+            .iter()
+            .find(|p| p.stat_id == 204)
+            .unwrap();
+        assert_eq!(
+            (charges.param, charges.value),
+            (45 * 64 + level, capacity * 257)
+        );
+    }
     failure(
-        base("sbw")
-            .identity(21, 99)
-            .generated_magic_affixes(None, Some(minimum(458))),
+        base("rin")
+            .identity(21, 0)
+            .generated_magic_affixes(None, Some(minimum(515))),
         "invalid_charged_skill_operands",
+    );
+    failure(
+        base("rin")
+            .identity(21, 28)
+            .generated_magic_affixes(None, Some(exact(515, 2))),
+        "roll_out_of_range",
+    );
+    failure(
+        base("rin")
+            .identity(21, 28)
+            .generated_magic_affixes(None, Some(exact(515, 23))),
+        "roll_out_of_range",
     );
 }
 
