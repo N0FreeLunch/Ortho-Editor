@@ -195,7 +195,10 @@ fn audit_mercenary(
     } else {
         let merc_header = MercenaryState::from_hybrid(bytes, None);
         if merc_header.exists() {
-            issues.push(ForensicIssue::new("SectionMissing", "w4 section is missing"));
+            issues.push(ForensicIssue::new(
+                "SectionMissing",
+                "w4 section is missing",
+            ));
             (Some(merc_header), false)
         } else {
             (None, false)
@@ -238,9 +241,55 @@ fn audit_mercenary(
                     );
                 }
 
-                if lf + 4 < next_pos {
+                let huffman = HuffmanTree::new();
+                let v3_stream =
+                    d2r_core::domain::item::stream::PlayerItemStream::read(bytes, &huffman)
+                        .ok()
+                        .filter(|s| {
+                            s.dialect == d2r_core::domain::item::stream::ItemStreamDialect::D2rV3
+                        });
+
+                if let Some(player_stream) = v3_stream {
+                    let merc_stream = d2r_core::engine::mercenary_items::collect_mercenary_items(
+                        bytes,
+                        &map,
+                        &huffman,
+                        &player_stream,
+                    );
+                    for it in &merc_stream.items {
+                        if it.is_residue() {
+                            continue;
+                        }
+                        let (slot, _, _) = d2r_core::engine::mercenary_items::mercenary_item_slot(
+                            it,
+                            player_stream.dialect,
+                        );
+                        equipment_items.push(MercenaryItemJson {
+                            code: it.code.trim().to_string(),
+                            slot,
+                            location: it.location,
+                            mode: it.mode,
+                        });
+                    }
+                    if merc_stream.evidence.status == "error" {
+                        issues.push(
+                            ForensicIssue::new(
+                                "ParseFailure",
+                                &merc_stream.evidence.diagnostics.join("; "),
+                            )
+                            .with_offset(jf as u64 * 8),
+                        );
+                    } else if merc_stream.evidence.status == "partial" {
+                        issues.push(
+                            ForensicIssue::new(
+                                "SemanticViolation",
+                                &merc_stream.evidence.diagnostics.join("; "),
+                            )
+                            .with_offset(jf as u64 * 8),
+                        );
+                    }
+                } else if lf + 4 < next_pos {
                     // Items follow footer
-                    let huffman = HuffmanTree::new();
                     let is_alpha = bytes
                         .get(4..8)
                         .map(|b| u32::from_le_bytes(b.try_into().unwrap_or([0; 4])) == 105)

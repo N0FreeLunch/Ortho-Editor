@@ -3,8 +3,8 @@
 
 use std::io;
 
-use crate::domain::forensic::v105::{V105JmMarkerAxiom, V105SectionMarkerAxiom};
-use crate::domain::header::axiom::try_read_save_version;
+use crate::domain::forensic::v105::{MercenaryFooter, V105JmMarkerAxiom, V105SectionMarkerAxiom};
+use crate::domain::header::axiom::{MIN_HEADER_LEN, try_read_save_version};
 
 use super::SaveSectionMap;
 
@@ -17,10 +17,16 @@ pub fn map_core_sections(bytes: &[u8]) -> io::Result<SaveSectionMap> {
 
     let section_axiom = V105SectionMarkerAxiom;
     let gf_pos = section_axiom.find_gf(bytes).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidData, "gf marker not found in save file")
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "gf marker not found in save file",
+        )
     })?;
     let if_pos = section_axiom.find_if(bytes).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidData, "if marker not found in save file")
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "if marker not found in save file",
+        )
     })?;
     let jm_positions = find_jm_markers(bytes);
     if jm_positions.is_empty() {
@@ -37,14 +43,69 @@ pub fn map_core_sections(bytes: &[u8]) -> io::Result<SaveSectionMap> {
     }
 
     let (woo_pos, ws_pos, w4_pos, jf_pos, kf_pos, lf_pos) = if version == 105 {
-        (
-            section_axiom.find_woo(bytes), // 'Woo!'
-            section_axiom.find_ws(bytes),  // 'WS'
-            section_axiom.find_w4(bytes),  // 'w4'
-            section_axiom.find_jf(bytes),  // Mercenary marker
-            section_axiom.find_kf(bytes),  // Mercenary data marker 1
-            section_axiom.find_lf(bytes),  // Mercenary data marker 2
-        )
+        let hdr_prog_start = if gf_pos >= MIN_HEADER_LEN {
+            MIN_HEADER_LEN
+        } else {
+            0
+        };
+        let woo_pos = section_axiom
+            .find_woo(&bytes[hdr_prog_start..gf_pos])
+            .map(|rel| hdr_prog_start + rel);
+        let ws_start = woo_pos.map_or(hdr_prog_start, |p| {
+            (p + section_axiom.woo_len()).min(gf_pos)
+        });
+        let ws_pos = section_axiom
+            .find_ws(&bytes[ws_start..gf_pos])
+            .map(|rel| ws_start + rel);
+        let w4_start = ws_pos
+            .map(|p| (p + section_axiom.ws_len()).min(gf_pos))
+            .or_else(|| woo_pos.map(|p| (p + section_axiom.woo_len()).min(gf_pos)))
+            .unwrap_or(hdr_prog_start);
+        let w4_pos = section_axiom
+            .find_w4(&bytes[w4_start..gf_pos])
+            .map(|rel| w4_start + rel);
+
+        let jf_start = jm_positions
+            .get(1)
+            .copied()
+            .unwrap_or(jm_positions[0])
+            .saturating_add(4)
+            .min(bytes.len());
+        let jf_pos = section_axiom
+            .find_jf(&bytes[jf_start..])
+            .map(|rel| jf_start + rel);
+
+        let kf_start = jf_pos.map_or(bytes.len(), |p| {
+            (p + section_axiom.jf_len()).min(bytes.len())
+        });
+        let mut standard_kf = None;
+        let mut cursor = kf_start;
+        while cursor < bytes.len() {
+            if let Some(rel) = section_axiom.find_kf(&bytes[cursor..]) {
+                let candidate = cursor + rel;
+                if MercenaryFooter::from_bytes(&bytes[candidate..]).is_standard() {
+                    standard_kf = Some(candidate);
+                    break;
+                }
+                cursor = candidate.saturating_add(1);
+            } else {
+                break;
+            }
+        }
+        let kf_pos = standard_kf.or_else(|| {
+            section_axiom
+                .find_kf(&bytes[kf_start..])
+                .map(|rel| kf_start + rel)
+        });
+
+        let lf_start = kf_pos.map_or(bytes.len(), |p| {
+            (p + section_axiom.kf_len()).min(bytes.len())
+        });
+        let lf_pos = section_axiom
+            .find_lf(&bytes[lf_start..])
+            .map(|rel| lf_start + rel);
+
+        (woo_pos, ws_pos, w4_pos, jf_pos, kf_pos, lf_pos)
     } else {
         (None, None, None, None, None, None)
     };
