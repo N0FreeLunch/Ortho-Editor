@@ -4,8 +4,8 @@ use d2r_core::data::affix_construction::{
     AffixCreationModifier, AffixCreationStat, AffixParameter,
 };
 use d2r_core::data::affix_creation_policy::{
-    AUTOMAGIC_SKILL_TAB, CHARGED_SKILL_PROPERTY, CLASS_SKILL_PROPERTY, COLD_DAMAGE_CHANNELS,
-    COLD_DAMAGE_PROPERTY_CODE, SINGLE_SKILL_PROPERTY,
+    CHARGED_SKILL_PROPERTY, CLASS_SKILL_PROPERTY, COLD_DAMAGE_CHANNELS, COLD_DAMAGE_PROPERTY_CODE,
+    SINGLE_SKILL_PROPERTY, SKILL_TAB_PROPERTY, v3_skill_tab_parameter,
 };
 use d2r_core::data::generated::unique_construction::UNIQUE_CREATION_TEMPLATES;
 use d2r_core::data::item_specs::ItemStatRange;
@@ -37,7 +37,7 @@ impl UniqueOperands {
             skills: [
                 CLASS_SKILL_PROPERTY.1,
                 SINGLE_SKILL_PROPERTY.2,
-                AUTOMAGIC_SKILL_TAB.2,
+                SKILL_TAB_PROPERTY.2,
             ]
             .into_iter()
             .filter_map(|id| skill_expectations(source.primary, id))
@@ -125,7 +125,7 @@ fn skill_expectation(modifier: &AffixCreationModifier, id: u32) -> Option<ItemSt
         let (code, opcode, _) = if id == SINGLE_SKILL_PROPERTY.2 {
             SINGLE_SKILL_PROPERTY
         } else {
-            AUTOMAGIC_SKILL_TAB
+            SKILL_TAB_PROPERTY
         };
         let param = modifier.resolved_parameter?;
         if modifier.code != code
@@ -134,7 +134,12 @@ fn skill_expectation(modifier: &AffixCreationModifier, id: u32) -> Option<ItemSt
         {
             return None;
         }
-        (opcode, param, param)
+        let saved_param = if id == SKILL_TAB_PROPERTY.2 {
+            v3_skill_tab_parameter(param)?
+        } else {
+            param
+        };
+        (opcode, saved_param, param)
     };
     if !(1..=max).contains(&min)
         || func.slot != 1
@@ -237,8 +242,49 @@ fn fixed_charge(primary: &[AffixCreationModifier]) -> Option<FixedCharge> {
 #[cfg(test)]
 mod tests {
     use super::super::{TemplateOracleReport, evaluate_item_against_template};
+    use super::{ItemProperty, UniqueOperands};
     use d2r_core::item::{HuffmanTree, Item};
     use std::path::Path;
+
+    #[test]
+    fn unique_tab_oracle_matches_packed_parameters_not_source_ordinals() {
+        let oracle = UniqueOperands::from_source(141, "9bw").unwrap();
+        let tabs: Vec<_> = oracle
+            .skills
+            .iter()
+            .filter(|stat| stat.stat_id == 188)
+            .collect();
+        let [first, second] = tabs.as_slice() else {
+            panic!("Expected two Leoric tab effects")
+        };
+        assert_eq!((first.param, second.param), (18, 17));
+        let property = |param| {
+            ItemProperty::new(
+                188,
+                "item_addskill_tab".into(),
+                param,
+                2,
+                2,
+                Default::default(),
+            )
+        };
+        assert_eq!(
+            UniqueOperands::skill_value(first, &[property(18), property(17)]),
+            Some(2)
+        );
+        assert_eq!(
+            UniqueOperands::skill_value(second, &[property(18), property(17)]),
+            Some(2)
+        );
+        assert_eq!(
+            UniqueOperands::skill_value(first, &[property(8), property(7)]),
+            None
+        );
+        assert_eq!(
+            UniqueOperands::skill_value(first, &[property(18), property(18)]),
+            None
+        );
+    }
 
     #[test]
     fn unique_skill_expectations_check_every_parameter_once() {

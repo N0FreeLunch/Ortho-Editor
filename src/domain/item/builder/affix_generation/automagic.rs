@@ -1,7 +1,7 @@
 use super::{
     AffixCreationModifier, AffixGenerationError, AffixParameter, AffixRoll, CreationFamily,
-    ItemBuilder, ItemQuality, add_effects, encoded_property, error, finish_properties,
-    modifier_value, policy, select_value, template_effects,
+    ItemBuilder, ItemQuality, add_effects, encoded_property, error, finish_properties, policy,
+    select_value,
 };
 use crate::data::generated::automagic_construction::AUTOMAGIC_CREATION_EFFECTS;
 use crate::data::generated::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
@@ -15,21 +15,6 @@ pub(super) fn apply_special(
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
 ) -> Result<bool, AffixGenerationError> {
-    let (code, opcode, stat_id) = policy::AUTOMAGIC_SKILL_TAB;
-    if modifier.code == code {
-        let parameter = modifier
-            .resolved_parameter
-            .ok_or_else(|| error("invalid_automagic_skill_tab", code))?;
-        if !template_effects::single_channel(modifier, opcode, stat_id)
-            || modifier.stats[0].param != parameter
-        {
-            return Err(error("invalid_automagic_skill_tab", code));
-        }
-        let value = modifier_value(modifier, roll)?;
-        encoded_property(stat_id, parameter, value)?;
-        output.insert((stat_id, parameter), value);
-        return Ok(true);
-    }
     let (code, channels) = policy::AUTOMAGIC_MAGIC_DAMAGE;
     if modifier.code != code {
         return Ok(false);

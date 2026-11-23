@@ -337,9 +337,7 @@ fn add_effects(
         {
             continue;
         }
-        if family == CreationFamily::Unique
-            && template_effects::apply_unique_parameterized_skill(output, modifier, roll)?
-        {
+        if template_effects::apply_parameterized_skill(output, modifier, roll, family)? {
             continue;
         }
         if family == CreationFamily::AutoMagic && automagic::apply_special(output, modifier, roll)?
@@ -454,9 +452,8 @@ fn add_effects(
                 && !explicit_auto_channel)
                 || (matches!(family, CreationFamily::Runeword | CreationFamily::Unique)
                     && key.0 == policy::CLASS_SKILL_PROPERTY.1)
-                || (family == CreationFamily::Unique
-                    && (key.0 == policy::SINGLE_SKILL_PROPERTY.2
-                        || key.0 == policy::AUTOMAGIC_SKILL_TAB.2))
+                || (family == CreationFamily::Unique && key.0 == policy::SINGLE_SKILL_PROPERTY.2)
+                || key.0 == policy::SKILL_TAB_PROPERTY.2
             {
                 return Err(error(
                     "unsupported_paired_or_trigger_channel",

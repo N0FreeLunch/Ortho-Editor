@@ -344,6 +344,53 @@ fn charged_suffix_supports_fixed_operands_and_rejects_dynamic_formulas() {
 }
 
 #[settled_contract_test]
+fn skill_tabs_pack_source_slots_before_identifying_property_owners() {
+    let packed = [
+        0, 1, 2, 8, 9, 10, 16, 17, 18, 24, 25, 26, 32, 33, 34, 40, 41, 42, 48, 49, 50, 56, 57, 58,
+    ];
+    for (source, saved) in packed.into_iter().enumerate() {
+        assert_eq!(policy::v3_skill_tab_parameter(source as u32), Some(saved));
+    }
+    assert_eq!(policy::v3_skill_tab_parameter(24), None);
+    assert_eq!(policy::v3_skill_tab_parameter(u32::MAX), None);
+
+    let leoric = UNIQUE_CREATION_TEMPLATES
+        .iter()
+        .find(|row| row.id == 141)
+        .unwrap();
+    let mut tabs = leoric
+        .primary
+        .iter()
+        .filter(|modifier| modifier.code == "skilltab");
+    let summoning = tabs.next().unwrap();
+    let poison_and_bone = tabs.next().unwrap();
+    let mut actual = BTreeMap::new();
+    for modifier in [summoning, poison_and_bone] {
+        assert!(
+            template_effects::apply_parameterized_skill(
+                &mut actual,
+                modifier,
+                &AffixRoll::Minimum,
+                CreationFamily::Unique
+            )
+            .unwrap()
+        );
+    }
+    assert_eq!(actual, BTreeMap::from([((188, 17), 2), ((188, 18), 2)]));
+    assert_eq!(
+        template_effects::apply_parameterized_skill(
+            &mut actual,
+            summoning,
+            &AffixRoll::Minimum,
+            CreationFamily::Unique
+        )
+        .unwrap_err()
+        .code,
+        "overlapping_skill_effect"
+    );
+}
+
+#[settled_contract_test]
 fn unique_template_keeps_correlated_damage_and_packs_trigger_operands() {
     use crate::domain::stats::semantics::decode_skill_param;
 

@@ -1,8 +1,8 @@
 //! Source operands whose saved values use multiple channels or packed parameters.
 
 use super::{
-    AffixCreationModifier, AffixGenerationError, AffixParameter, AffixRoll, add_fixed_damage,
-    add_fixed_damage_values, encoded_property, error, policy, select_value,
+    AffixCreationModifier, AffixGenerationError, AffixParameter, AffixRoll, CreationFamily,
+    add_fixed_damage, add_fixed_damage_values, encoded_property, error, policy, select_value,
 };
 use crate::data::generated::layout_policy::D2R_V3_PAIRED_STAT_IDS;
 use crate::data::generated::skills::SKILLS;
@@ -104,19 +104,21 @@ pub(super) fn apply_class_skill(
     Ok(true)
 }
 
-pub(super) fn apply_unique_parameterized_skill(
+pub(super) fn apply_parameterized_skill(
     output: &mut BTreeMap<(u32, u32), i32>,
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
+    family: CreationFamily,
 ) -> Result<bool, AffixGenerationError> {
-    let Some((code, opcode, id)) = [policy::SINGLE_SKILL_PROPERTY, policy::AUTOMAGIC_SKILL_TAB]
-        .into_iter()
-        .find(|&(code, _, _)| modifier.code == code)
-    else {
-        return Ok(false);
+    let (code, opcode, id) = match modifier.code {
+        code if code == policy::SKILL_TAB_PROPERTY.0 => policy::SKILL_TAB_PROPERTY,
+        code if code == policy::SINGLE_SKILL_PROPERTY.0 && family == CreationFamily::Unique => {
+            policy::SINGLE_SKILL_PROPERTY
+        }
+        _ => return Ok(false),
     };
-    let invalid = || error("invalid_unique_skill_operands", code);
-    let (Some(min), Some(max), Some(param)) = (
+    let invalid = || error("invalid_skill_operands", code);
+    let (Some(min), Some(max), Some(source_param)) = (
         modifier.source_min,
         modifier.source_max,
         modifier.resolved_parameter,
@@ -124,22 +126,27 @@ pub(super) fn apply_unique_parameterized_skill(
         return Err(invalid());
     };
     if !(1..=max).contains(&min)
-        || modifier.source_param != AffixParameter::Integer(i64::from(param))
+        || modifier.source_param != AffixParameter::Integer(i64::from(source_param))
         || !single_channel(modifier, opcode, id)
         || (
             modifier.stats[0].min,
             modifier.stats[0].max,
             modifier.stats[0].param,
-        ) != (min, max, param)
+        ) != (min, max, source_param)
         || (id == policy::SINGLE_SKILL_PROPERTY.2
             && !SKILLS
                 .iter()
-                .any(|skill| skill.id == param && !skill.charclass.is_empty()))
+                .any(|skill| skill.id == source_param && !skill.charclass.is_empty()))
     {
         return Err(invalid());
     }
+    let param = if id == policy::SKILL_TAB_PROPERTY.2 {
+        policy::v3_skill_tab_parameter(source_param).ok_or_else(invalid)?
+    } else {
+        source_param
+    };
     if output.contains_key(&(id, param)) {
-        return Err(error("overlapping_unique_skill", code));
+        return Err(error("overlapping_skill_effect", code));
     }
     let bonus = select_value(modifier, roll, min, max)?;
     encoded_property(id, param, bonus)?;
