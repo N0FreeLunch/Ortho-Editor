@@ -14,6 +14,14 @@ pub struct ItemBuilder {
     item: Item,
 }
 
+/// Selects the stored defense of an ordinary armor base from its source range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BaseDefenseRoll {
+    Minimum,
+    Maximum,
+    Exact(u16),
+}
+
 impl ItemBuilder {
     pub fn new() -> Self {
         Self {
@@ -41,6 +49,86 @@ impl ItemBuilder {
         self.item.body.code = code.clone();
         self.item.code = code;
         self
+    }
+
+    /// Fills physical fields for a plain, identified V3 armor or weapon before applying effects.
+    /// Omitted defense selects the armor's maximum roll. Weapons require omitted defense.
+    /// Omitted wear starts at full durability.
+    pub fn generated_base_physical(
+        mut self,
+        defense: Option<BaseDefenseRoll>,
+        current_durability: Option<u16>,
+    ) -> Result<Self, &'static str> {
+        use crate::data::affix_creation_policy::AFFIX_CREATION_SAVE_VERSION;
+        use crate::data::generated::layout_policy::{
+            D2rV3ItemHeaderFlags, LEGACY_PROPERTY_STREAM_POLICY,
+        };
+        use crate::data::{DataRepository, item_specs::get_base_item_spec};
+
+        let item = &self.item;
+        if item.header.save_is_alpha
+            || item.header.is_compact
+            || !item.header.is_identified
+            || item.header.is_ethereal
+            || item.header.is_runeword
+            || item.header.flags & (D2rV3ItemHeaderFlags::ETHEREAL | D2rV3ItemHeaderFlags::RUNEWORD)
+                != 0
+            || item.header.quality != Some(ItemQuality::Normal)
+            || item.body.d2r_v3_auxiliary.as_ref().is_none_or(|aux| {
+                aux.save_version != AFFIX_CREATION_SAVE_VERSION || aux.concealed_stats.is_some()
+            })
+            || item.properties.iter().any(|property| {
+                property.stat_id != (1 << LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits) - 1
+            })
+            || !item.set_attributes.is_empty()
+            || !item.runeword_attributes.is_empty()
+        {
+            return Err("Expected an ordinary identified V3 base before item effects");
+        }
+        if item.body.defense.is_some()
+            || item.body.current_durability.is_some()
+            || item.body.max_durability.is_some()
+            || item.defense.is_some()
+            || item.current_durability.is_some()
+            || item.max_durability.is_some()
+        {
+            return Err("Base physical fields are already set");
+        }
+
+        let code = item.body.code.trim();
+        let template = DataRepository::get_item_template(code).ok_or("Unknown base item code")?;
+        let spec = get_base_item_spec(code).ok_or("Missing base physical source data")?;
+        if !(template.is_armor || template.is_weapon)
+            || template.is_stackable
+            || !template.has_durability
+            || spec.durability == 0
+        {
+            return Err("Expected a durable armor or weapon base");
+        }
+        let current = current_durability.unwrap_or(spec.durability);
+        if current > spec.durability {
+            return Err("Current durability exceeds the base maximum");
+        }
+        let defense = if template.is_armor {
+            let selected = match defense.unwrap_or(BaseDefenseRoll::Maximum) {
+                BaseDefenseRoll::Minimum => spec.min_ac,
+                BaseDefenseRoll::Maximum => spec.max_ac,
+                BaseDefenseRoll::Exact(value) => value,
+            };
+            if !(spec.min_ac..=spec.max_ac).contains(&selected) {
+                return Err("Defense roll is outside the base range");
+            }
+            Some(u32::from(selected))
+        } else {
+            if defense.is_some() {
+                return Err("Weapon bases do not have a defense roll");
+            }
+            None
+        };
+        self.item.set_defense(defense);
+        self.item
+            .set_durability(Some(u32::from(current)), Some(u32::from(spec.durability)));
+        Ok(self)
     }
 
     pub fn version(mut self, version: u8) -> Self {
@@ -282,7 +370,7 @@ mod manufacture_matrix_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::ItemBuilder;
+    use super::{BaseDefenseRoll, ItemBuilder};
     use crate::domain::item::{
         HuffmanTree, Item, ItemHeader, ItemQuality, RecordedBit,
         editor::ItemEditor,
@@ -343,6 +431,102 @@ mod tests {
         assert_eq!(parsed.magic_suffix, Some(34));
     }
 
+    fn plain_base(code: &str, flags: u32) -> ItemBuilder {
+        ItemBuilder::new()
+            .header(ItemHeader {
+                flags,
+                version: 101,
+                is_identified: true,
+                ..Default::default()
+            })
+            .code(code)
+            .quality(ItemQuality::Normal)
+            .placement(0, 0, 0, 0, 4)
+            .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+                save_version: 105,
+                stored_in: Some(5),
+                ..Default::default()
+            })
+    }
+
+    #[settled_contract_test]
+    fn base_physical_rolls_follow_armor_and_weapon_tables() {
+        for (roll, expected) in [
+            (Some(BaseDefenseRoll::Minimum), 3),
+            (Some(BaseDefenseRoll::Exact(4)), 4),
+            (None, 5),
+        ] {
+            let armor = plain_base("cap ", 0x0080_0010)
+                .generated_base_physical(roll, None)
+                .unwrap()
+                .build();
+            assert_eq!(armor.defense, Some(expected));
+            assert_eq!(armor.defense, armor.body.defense);
+            assert_eq!(
+                (armor.current_durability, armor.max_durability),
+                (Some(12), Some(12))
+            );
+        }
+        let weapon = plain_base("ktr ", 0x0080_0010)
+            .generated_base_physical(None, Some(45))
+            .unwrap()
+            .build();
+        assert_eq!(weapon.defense, None);
+        assert_eq!(
+            (weapon.current_durability, weapon.max_durability),
+            (Some(45), Some(48))
+        );
+        assert_eq!(weapon.current_durability, weapon.body.current_durability);
+        assert_eq!(weapon.max_durability, weapon.body.max_durability);
+    }
+
+    #[settled_contract_test]
+    fn base_physical_rejects_values_and_contexts_outside_plain_gear() {
+        let base = |code| plain_base(code, 0x0080_0010);
+        assert_eq!(
+            base("cap")
+                .generated_base_physical(Some(BaseDefenseRoll::Exact(6)), None)
+                .unwrap_err(),
+            "Defense roll is outside the base range"
+        );
+        assert_eq!(
+            base("cap")
+                .generated_base_physical(None, Some(13))
+                .unwrap_err(),
+            "Current durability exceeds the base maximum"
+        );
+        assert_eq!(
+            base("ktr")
+                .generated_base_physical(Some(BaseDefenseRoll::Minimum), None)
+                .unwrap_err(),
+            "Weapon bases do not have a defense roll"
+        );
+        assert_eq!(
+            base("rin").generated_base_physical(None, None).unwrap_err(),
+            "Expected a durable armor or weapon base"
+        );
+        assert!(
+            base("cap")
+                .quality(ItemQuality::High)
+                .generated_base_physical(None, None)
+                .is_err()
+        );
+        assert!(
+            base("cap")
+                .is_compact(true)
+                .generated_base_physical(None, None)
+                .is_err()
+        );
+        assert_eq!(
+            base("cap")
+                .generated_base_physical(None, None)
+                .unwrap()
+                .generated_base_physical(None, None)
+                .unwrap_err(),
+            "Base physical fields are already set"
+        );
+    }
+
     fn manufactured_cap() -> Item {
         let property_bits =
             crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits;
@@ -354,30 +538,14 @@ mod tests {
             0,
             Default::default(),
         );
-        let mut item = ItemBuilder::new()
-            .header(ItemHeader {
-                flags: 0x0080_2000,
-                version: 101,
-                ..Default::default()
-            })
-            .code("cap ")
-            .quality(ItemQuality::Normal)
-            .placement(0, 0, 0, 0, 4)
-            .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-                save_version: 105,
-                stored_in: Some(5),
-                ..Default::default()
-            })
+        let mut item = plain_base("cap ", 0x0080_2010)
+            .identity(751_292_568, 6)
+            .generated_base_physical(None, Some(11))
+            .unwrap()
             .properties(vec![terminator])
             .properties_complete(true)
             .build();
-        item.set_id(Some(751_292_568));
-        item.set_level(Some(6));
-        ItemEditor::new(&mut item)
-            .set_identified(true)
-            .set_defense(5)
-            .set_durability(11, 12)
-            .set_sockets(2);
+        ItemEditor::new(&mut item).set_sockets(2);
         item
     }
 
@@ -600,6 +768,10 @@ mod tests {
             saved.header.checksum,
             crate::save::recalculate_checksum(&output).unwrap()
         );
+        let restored =
+            crate::save::rebuild_item_section(&output, &after.items[..count], &huffman, false)
+                .expect("removing the authored Cap must restore the initial save");
+        assert_eq!(restored, base);
         let report = json!({
             "schema_version": 1, "recipe_source_independent": true, "source_cache_bits_used": 0,
             "recipe": {"code":"cap", "id":751_292_568u32,"level":6,"defense":5,
@@ -610,7 +782,7 @@ mod tests {
             "inserted_range":[inserted.range.start,inserted.range.end],"negative_defense_control":negative,
             "collateral_items":collateral,"declared_count_before":before_count,"declared_count_after":after_count,
             "parsed_count_before":count,"parsed_count_after":after.items.len(),
-            "prefix_preserved_except_integrity_words":true,"suffix_preserved":true,
+            "prefix_preserved_except_integrity_words":true,"suffix_preserved":true,"exact_inverse":true,
             "before_bytes":base.len(),"after_bytes":output.len(),"checksum_valid":true,
             "game_load":"unobserved","game_resave":"unobserved"
         });
