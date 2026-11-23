@@ -145,11 +145,16 @@ impl ItemBuilder {
         };
         if !(template.is_armor || template.is_weapon)
             || (!ethereal && template.is_stackable)
-            || !template.has_durability
-            || base_durability == 0
+            || (ethereal && (!template.has_durability || base_durability == 0))
+            || (!template.has_durability && base_durability != 0)
+            || (template.has_durability && base_durability == 0)
             || (ethereal && template.has_quest_difficulty)
         {
             return Err("Expected a durable armor or weapon base");
+        }
+        let no_durability = !template.has_durability && base_durability == 0;
+        if no_durability && current_durability.is_some() {
+            return Err("Current durability exceeds the base maximum");
         }
         let maximum = if ethereal {
             ethereal_maximum(u32::from(base_durability))
@@ -216,7 +221,11 @@ impl ItemBuilder {
             self.item.properties_complete = true;
         }
         self.item.set_defense(defense);
-        self.item.set_durability(Some(current), Some(maximum));
+        if no_durability {
+            self.item.set_durability(None, Some(0));
+        } else {
+            self.item.set_durability(Some(current), Some(maximum));
+        }
         Ok(self)
     }
 

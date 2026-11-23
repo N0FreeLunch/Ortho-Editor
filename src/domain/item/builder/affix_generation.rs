@@ -413,7 +413,21 @@ fn add_effects(
             }
             effects.extend(policy::JEWEL_MINIMUM_DAMAGE_STATS.iter().map(|id| (*id, 0)));
         } else {
-            effects.extend(modifier.stats.iter().map(|s| (s.stat_id, s.param)));
+            let (ignore_code, ignore_func, ignore_stat) = policy::UNIQUE_IGNORE_TARGET_AC_PROPERTY;
+            effects.extend(modifier.stats.iter().map(|s| {
+                let param = if family == CreationFamily::Unique
+                    && modifier.code == ignore_code
+                    && s.stat_id == ignore_stat
+                    && s.function == Some(ignore_func)
+                    && s.param == 1
+                    && stat_cost(s.stat_id).is_some_and(|c| c.save_param_bits == 0)
+                {
+                    0
+                } else {
+                    s.param
+                };
+                (s.stat_id, param)
+            }));
         }
         for key in effects {
             if family == CreationFamily::Unique && key.0 == policy::UNIQUE_SOCKET_PROPERTY.2 {

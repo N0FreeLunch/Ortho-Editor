@@ -21,6 +21,11 @@ const BLASTBARK: &[u8] = include_bytes!(
 const IRON_JANG_BONG: &[u8] = include_bytes!(
     "fixtures/savegames/gameplay/items/verified_passed/NEC_ITEM_Unique_TheIronJangBong_wst.d2s"
 );
+const RUSTHANDLE: &[u8] = include_bytes!(
+    "fixtures/savegames/gameplay/items/verified_passed/NEC_ITEM_Unique_Rusthandle_gsc.d2s"
+);
+const LIGHTSABRE: &[u8] =
+    include_bytes!("fixtures/savegames/gameplay/items/NEC_ITEM_Unique_Lightsabre_7cr.d2s");
 
 fn base(code: &str, seed: u32, level: u8, current: u16) -> ItemBuilder {
     ItemBuilder::new()
@@ -475,4 +480,118 @@ fn typed_charge_edit_refuses_invalid_and_unavailable_primary_state() {
     verify_charges(&item, 0);
     item.edit().set_identified(false);
     assert!(item.edit().set_primary_skill_charges(59, 16, 7).is_err());
+}
+
+#[invariant_test]
+fn natural_remaining_uniques_restore_full_item_boundaries() {
+    let rusthandle = base("gsc ", 3_058_495_286, 28, 52)
+        .generated_unique_template(16, &roll(&[1, 3, 1, 8, 52, 58, 3, 3]))
+        .unwrap()
+        .build();
+    verify_manufacture(RUSTHANDLE, rusthandle, 7584, "rusthandle");
+
+    let lightsabre = ItemBuilder::new()
+        .header(ItemHeader {
+            flags: 8_388_624,
+            is_identified: true,
+            ..Default::default()
+        })
+        .code("7cr ")
+        .version(101)
+        .identity(2_131_536_636, 83)
+        .placement(0, 0, 0, 0, 4)
+        .quality(ItemQuality::Normal)
+        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+            save_version: 105,
+            stored_in: Some(5),
+            ..Default::default()
+        })
+        .generated_base_physical(None, None)
+        .unwrap()
+        .generated_unique_template(259, &roll(&[7, 17, 1, 25, 20, 60, 1, 5, 162, 10]))
+        .unwrap()
+        .build();
+    verify_manufacture(LIGHTSABRE, lightsabre, 7624, "lightsabre");
+}
+
+#[settled_contract_test]
+fn all_thirteen_selected_unique_witnesses_admit_without_rejection() {
+    let tree = HuffmanTree::new();
+    let fixtures: &[(&str, &[u8])] = &[
+        (
+            "Coldkill",
+            include_bytes!("fixtures/savegames/gameplay/items/NEC_ITEM_Unique_Coldkill_9ha.d2s"),
+        ),
+        ("DjinnSlayer", DJINN),
+        ("Hellcast", HELLCAST),
+        ("KukoShakaku", KUKO),
+        ("Lightsabre", LIGHTSABRE),
+        ("NordsTenderizer", NORD),
+        ("Blastbark", BLASTBARK),
+        (
+            "Bonesnap",
+            include_bytes!(
+                "fixtures/savegames/gameplay/items/verified_passed/NEC_ITEM_Unique_Bonesnap_mau.d2s"
+            ),
+        ),
+        (
+            "Deathbit",
+            include_bytes!(
+                "fixtures/savegames/gameplay/items/verified_passed/NEC_ITEM_Unique_Deathbit_9tk.d2s"
+            ),
+        ),
+        (
+            "Iceblink",
+            include_bytes!(
+                "fixtures/savegames/gameplay/items/verified_passed/NEC_ITEM_Unique_Iceblink_spl.d2s"
+            ),
+        ),
+        ("Rusthandle", RUSTHANDLE),
+        ("TheIronJangBong", IRON_JANG_BONG),
+        (
+            "ThePluckeye",
+            include_bytes!(
+                "fixtures/savegames/gameplay/items/verified_passed/NEC_ITEM_Unique_ThePluckeye_sbw.d2s"
+            ),
+        ),
+    ];
+    for &(name, bytes) in fixtures {
+        let reference = read(bytes, &tree);
+        let unique_id = reference.unique_id.expect(name);
+        let seed = reference.id.unwrap_or(0);
+        let item_level = reference.level.unwrap_or(1);
+        let builder = if (reference.max_durability == Some(0)
+            && reference.current_durability.is_none())
+            || reference.quantity.is_some()
+        {
+            ItemBuilder::new()
+                .header(ItemHeader {
+                    flags: 8_388_624,
+                    is_identified: true,
+                    ..Default::default()
+                })
+                .code(&reference.code)
+                .version(101)
+                .identity(seed, item_level)
+                .placement(0, 0, 0, 0, 4)
+                .quality(ItemQuality::Normal)
+                .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+                    save_version: 105,
+                    stored_in: Some(5),
+                    ..Default::default()
+                })
+        } else {
+            base(
+                &reference.code,
+                seed,
+                item_level,
+                u16::try_from(reference.current_durability.unwrap_or(0)).unwrap(),
+            )
+        };
+        let built = builder
+            .generated_unique_template(unique_id, &AffixRoll::Minimum)
+            .unwrap_or_else(|err| panic!("{name} (id {unique_id}) rejected: {err:?}"))
+            .build();
+        assert_eq!(built.unique_id, Some(unique_id), "{name}");
+    }
 }

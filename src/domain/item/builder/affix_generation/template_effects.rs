@@ -201,9 +201,30 @@ pub(super) fn apply(
             policy::COLD_DAMAGE_CHANNELS,
             "overlapping_cold_damage",
         )?;
-    } else if modifier
-        .code
-        .eq_ignore_ascii_case(policy::FIRE_DAMAGE_PROPERTY_CODE)
+    } else if let Some((_, channels, overlap_error)) = [
+        (
+            policy::FIRE_DAMAGE_PROPERTY_CODE,
+            policy::FIRE_DAMAGE_CHANNELS,
+            "overlapping_fire_damage",
+        ),
+        (
+            policy::NORMAL_DAMAGE_PROPERTY_CODE,
+            policy::NORMAL_DAMAGE_CHANNELS,
+            "overlapping_normal_damage",
+        ),
+        (
+            policy::LIGHTNING_DAMAGE_PROPERTY_CODE,
+            policy::LIGHTNING_DAMAGE_CHANNELS,
+            "overlapping_lightning_damage",
+        ),
+        (
+            policy::AUTOMAGIC_MAGIC_DAMAGE.0,
+            policy::AUTOMAGIC_MAGIC_DAMAGE.1,
+            "overlapping_magic_damage",
+        ),
+    ]
+    .into_iter()
+    .find(|&(code, _, _)| modifier.code.eq_ignore_ascii_case(code))
     {
         let Some((minimum, maximum)) = modifier
             .source_min
@@ -220,9 +241,9 @@ pub(super) fn apply(
             output,
             modifier,
             roll,
-            &policy::FIRE_DAMAGE_CHANNELS,
+            &channels,
             &[minimum, maximum],
-            "overlapping_fire_damage",
+            overlap_error,
         )?;
     } else if modifier.code.eq_ignore_ascii_case(enhanced_damage_code) {
         add_enhanced_damage(output, modifier, roll, opcode, channels)?;
@@ -333,7 +354,7 @@ fn add_trigger(
     };
     if !single_channel(modifier, policy::FIXED_TRIGGER_FUNCTION, id)
         || !(1..=100).contains(&chance)
-        || !(SKILL_LEVEL_MIN..=SKILL_LEVEL_MAX).contains(&level)
+        || !(level == 0 || (SKILL_LEVEL_MIN..=SKILL_LEVEL_MAX).contains(&level))
         || (
             modifier.stats[0].min,
             modifier.stats[0].max,
@@ -342,8 +363,14 @@ fn add_trigger(
     {
         return Err(invalid());
     }
-    let value = select_value(modifier, roll, chance, chance)?;
-    let param = encode_skill_param(skill, level as u32).ok_or_else(invalid)?;
+    let effective_level = if level == 0 {
+        select_value(modifier, roll, SKILL_LEVEL_MIN, SKILL_LEVEL_MAX)?
+    } else {
+        select_value(modifier, roll, chance, chance)?;
+        level
+    };
+    let value = chance;
+    let param = encode_skill_param(skill, effective_level as u32).ok_or_else(invalid)?;
     if output.contains_key(&(id, param)) {
         return Err(error("overlapping_trigger", modifier.code));
     }
