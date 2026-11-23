@@ -1,7 +1,7 @@
 module Component.Containers.ForgeModal exposing (viewItemEditorModal)
 
 import Component.Containers.Shared exposing (..)
-import Generated.Protocol exposing (CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -48,6 +48,16 @@ viewItemEditorModal ui session =
                         isDraftDirty =
                             session.activeItemDraft
                                 |> Maybe.map (\d -> d.itemIndex == targetIdx && d.dirty)
+                                |> Maybe.withDefault False
+
+                        canDraftUndo =
+                            session.activeItemDraft
+                                |> Maybe.map (\d -> d.itemIndex == targetIdx && d.canUndo)
+                                |> Maybe.withDefault False
+
+                        canDraftRedo =
+                            session.activeItemDraft
+                                |> Maybe.map (\d -> d.itemIndex == targetIdx && d.canRedo)
                                 |> Maybe.withDefault False
 
                         queryLower =
@@ -144,6 +154,22 @@ viewItemEditorModal ui session =
                                                 )
                                             ]
                                         ]
+                                    , div [ class "item-editor-field-row" ]
+                                        [ span [ class "item-editor-field-label" ] [ text "Identified" ]
+                                        , button
+                                            [ class "mini-btn"
+                                            , attribute "data-testid" "modal-identified-toggle"
+                                            , onClick (SetItemIdentified item.index (not item.isIdentified))
+                                            ]
+                                            [ text
+                                                (if item.isIdentified then
+                                                    "Yes (Toggle)"
+
+                                                 else
+                                                    "No (Toggle)"
+                                                )
+                                            ]
+                                        ]
                                     , case item.defense of
                                         Just def ->
                                             div [ class "item-editor-field-row" ]
@@ -195,94 +221,369 @@ viewItemEditorModal ui session =
                                         [ span [ class "item-editor-field-label" ] [ text "Item Code" ]
                                         , input [ class "item-editor-input", value item.code, readonly True, disabled True ] []
                                         ]
-                                    , viewSocketedItemsSection item
-                                    ]
-                                , div [ class "item-editor-col item-editor-col-2" ]
-                                    [ div [ class "item-editor-col-title" ]
-                                        [ span [] [ text ("Existing Properties (" ++ String.fromInt (List.length item.detailedProperties) ++ ")") ]
-                                        , span [ class "meta-line" ] [ text "COL 2" ]
-                                        ]
-                                    , if List.isEmpty item.detailedProperties then
-                                        div [ class "meta-line" ] [ text "No editable properties on this item." ]
+                                    , if item.maxSockets > 0 then
+                                        let
+                                            runeCatalog =
+                                                List.map (\r -> ( r.code, r.label )) session.runeCatalog
 
-                                      else
-                                        div []
-                                            (List.map
-                                                (\prop ->
-                                                    div [ class "item-editor-prop-row", attribute "data-testid" ("modal-prop-row-" ++ String.fromInt prop.statId) ]
-                                                        ([ div [ class "item-editor-prop-header" ]
-                                                            [ div [ class "item-editor-prop-title" ]
-                                                                [ span [ class "item-editor-stat-id-badge" ] [ text ("#" ++ String.fromInt prop.statId) ]
-                                                                , span [] [ text prop.name ]
-                                                                , if prop.param /= 0 then
-                                                                    span [ class "item-editor-stat-id-badge" ] [ text ("p:" ++ String.fromInt prop.param) ]
+                                            selectTid =
+                                                "modal-socket-rune-select"
 
-                                                                  else
-                                                                    text ""
-                                                                ]
-                                                            , button
-                                                                [ class "item-editor-prop-delete-btn"
-                                                                , attribute "data-testid" ("modal-remove-prop-" ++ String.fromInt prop.statId)
-                                                                , title "Remove property"
-                                                                , onClick (RemoveItemProperty item.index prop.statId)
-                                                                ]
-                                                                [ text "🗑️" ]
-                                                            ]
-                                                        , div [ class "item-editor-prop-controls" ]
-                                                            [ div [ class "stepper-stack" ]
-                                                                [ div [ class "stepper-input-row" ]
-                                                                    [ viewInlineIntInput ui
-                                                                        "item-editor-input item-editor-prop-num"
-                                                                        ("item_prop:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
-                                                                        prop.value
-                                                                        ("modal-prop-input-" ++ String.fromInt prop.statId)
-                                                                    , span [ class "item-editor-param-label" ] [ text (prop.valueLabel ++ " (" ++ String.fromInt prop.minValue ++ ".." ++ String.fromInt prop.maxValue ++ ")") ]
-                                                                    ]
-                                                                , div [ class "stepper-btn-row" ]
-                                                                    [ button [ class "mini-btn", onClick (MutateItemProperty item.index prop.statId -1) ] [ text "-1" ]
-                                                                    , button [ class "mini-btn", onClick (MutateItemProperty item.index prop.statId 1) ] [ text "+1" ]
-                                                                    , button [ class "mini-btn", onClick (MutateItemProperty item.index prop.statId -10) ] [ text "-10" ]
-                                                                    , button [ class "mini-btn", onClick (MutateItemProperty item.index prop.statId 10) ] [ text "+10" ]
-                                                                    ]
-                                                                ]
+                                            isOpen =
+                                                ui.openSkillDropdown == Just selectTid
+
+                                            selectedLabel =
+                                                runeCatalog
+                                                    |> List.filter (\( code, _ ) -> code == ui.itemEditorSocketRuneCode)
+                                                    |> List.head
+                                                    |> Maybe.map Tuple.second
+                                                    |> Maybe.withDefault ui.itemEditorSocketRuneCode
+
+                                            query =
+                                                UiState.itemEditorSkillSearchQuery selectTid ui
+
+                                            trimmed =
+                                                String.toLower (String.trim query)
+
+                                            filteredRunes =
+                                                if String.isEmpty trimmed then
+                                                    runeCatalog
+
+                                                else
+                                                    List.filter
+                                                        (\( code, label ) ->
+                                                            String.contains trimmed (String.toLower label)
+                                                                || String.contains trimmed (String.toLower code)
+                                                        )
+                                                        runeCatalog
+                                        in
+                                        div [ class "socket-editor-controls", attribute "data-testid" "modal-socket-editor" ]
+                                            [ div [ class "item-editor-field-row" ]
+                                                [ span [ class "item-editor-field-label" ] [ text ("Sockets (" ++ String.fromInt item.socketCount ++ "/" ++ String.fromInt item.maxSockets ++ ")") ]
+                                                , div [ class "stepper-btn-row" ]
+                                                    [ button
+                                                        [ class "mini-btn"
+                                                        , attribute "data-testid" "modal-sockets-dec"
+                                                        , onClick (SetItemSockets item.index (max 0 (item.socketCount - 1)))
+                                                        ]
+                                                        [ text "-1" ]
+                                                    , button
+                                                        [ class "mini-btn"
+                                                        , attribute "data-testid" "modal-sockets-inc"
+                                                        , onClick (SetItemSockets item.index (min item.maxSockets (item.socketCount + 1)))
+                                                        ]
+                                                        [ text "+1" ]
+                                                    ]
+                                                ]
+                                            , div [ class "row-actions" ]
+                                                [ div [ class "skill-combobox", attribute "data-testid" selectTid ]
+                                                    [ button
+                                                        [ type_ "button"
+                                                        , classList [ ( "item-editor-input", True ), ( "skill-combobox-trigger", True ), ( "is-open", isOpen ) ]
+                                                        , attribute "data-testid" (selectTid ++ "-toggle")
+                                                        , onClick (ToggleItemEditorSkillDropdown selectTid)
+                                                        ]
+                                                        [ span [ class "skill-combobox-value" ] [ text selectedLabel ]
+                                                        , span [ class "skill-combobox-arrow" ]
+                                                            [ text
+                                                                (if isOpen then
+                                                                    "▴"
+
+                                                                 else
+                                                                    "▾"
+                                                                )
                                                             ]
                                                         ]
-                                                            ++ (if prop.paramBits > 0 then
-                                                                    let
-                                                                        maxParam =
-                                                                            (2 ^ min 30 prop.paramBits) - 1
-
-                                                                        rawInput =
-                                                                            viewNumericStepper
-                                                                                ui
-                                                                                ("item_param:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
-                                                                                ("modal-prop-param-input-" ++ String.fromInt prop.statId)
-                                                                                0
-                                                                                maxParam
-                                                                                prop.param
-                                                                                (\newParam -> SetItemPropertyParam item.index prop.statId newParam)
-                                                                    in
-                                                                    viewParamRows
-                                                                        ui
-                                                                        session.paramCatalog
-                                                                        prop.paramKind
-                                                                        prop.paramLabel
-                                                                        maxParam
-                                                                        prop.param
-                                                                        ("item_param_lvl:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
-                                                                        ("modal-prop-param-input-" ++ String.fromInt prop.statId)
-                                                                        (\newParam -> SetItemPropertyParam item.index prop.statId newParam)
-                                                                        rawInput
-                                                                        prop.paramPreview
-
-                                                                else
+                                                    , if isOpen then
+                                                        div [ class "skill-combobox-popover", attribute "data-testid" (selectTid ++ "-popover") ]
+                                                            [ div [ class "skill-param-search-row" ]
+                                                                [ input
+                                                                    [ type_ "text"
+                                                                    , class "item-editor-input skill-param-search-input"
+                                                                    , attribute "data-testid" (selectTid ++ "-search")
+                                                                    , placeholder "🔍 Search rune (R08 / Ral)..."
+                                                                    , value query
+                                                                    , onInput (SetItemEditorSkillSearch selectTid)
+                                                                    ]
                                                                     []
-                                                               )
-                                                        )
-                                                )
-                                                item.detailedProperties
-                                            )
+                                                                , span [ class "skill-param-search-count" ]
+                                                                    [ text (String.fromInt (List.length filteredRunes) ++ "/" ++ String.fromInt (List.length runeCatalog)) ]
+                                                                ]
+                                                            , div [ class "skill-combobox-list" ]
+                                                                (if List.isEmpty filteredRunes then
+                                                                    [ div [ class "skill-combobox-empty" ] [ text "No matching runes." ] ]
+
+                                                                 else
+                                                                    List.map
+                                                                        (\( code, label ) ->
+                                                                            button
+                                                                                [ type_ "button"
+                                                                                , classList
+                                                                                    [ ( "skill-combobox-option", True )
+                                                                                    , ( "is-selected", code == ui.itemEditorSocketRuneCode )
+                                                                                    ]
+                                                                                , attribute "data-testid" (selectTid ++ "-opt-" ++ code)
+                                                                                , onClick (SetItemEditorSocketRuneCode code)
+                                                                                ]
+                                                                                [ text label ]
+                                                                        )
+                                                                        filteredRunes
+                                                                )
+                                                            ]
+
+                                                      else
+                                                        text ""
+                                                    ]
+                                                , button
+                                                    [ class "mini-btn"
+                                                    , attribute "data-testid" "modal-insert-rune-btn"
+                                                    , onClick (InsertSocketedRune item.index ui.itemEditorSocketRuneCode)
+                                                    ]
+                                                    [ text "Socket Rune" ]
+                                                , button
+                                                    [ class "mini-btn"
+                                                    , attribute "data-testid" "modal-clear-sockets-btn"
+                                                    , onClick (ClearSocketedItems item.index)
+                                                    ]
+                                                    [ text "Clear Sockets" ]
+                                                ]
+                                            ]
+
+                                      else
+                                        text ""
+                                    , viewSocketedItemsSection item
+                                    , viewRareNameEditor ui session.rareNameCatalog item
                                     ]
+                                , div [ class "item-editor-col item-editor-col-2" ]
+                                    ([ if List.isEmpty item.affixSlots then
+                                        text ""
+
+                                       else
+                                        viewAffixSlotsEditor ui session.affixCatalog item
+                                     , div [ class "item-editor-col-title" ]
+                                        [ span [] [ text ("Existing Properties (" ++ String.fromInt (List.length item.detailedProperties) ++ ")") ]
+                                        , if List.isEmpty item.affixSlots then
+                                            span [ class "meta-line" ] [ text "COL 2" ]
+
+                                          else
+                                            button
+                                                [ type_ "button"
+                                                , class "mini-btn"
+                                                , attribute "data-testid" "modal-affix-range-toggle"
+                                                , title "Toggle between strict affix min/max bounds and free stat range"
+                                                , onClick (SetAffixRangeStrict (not session.affixRangeStrict))
+                                                ]
+                                                [ text
+                                                    (if session.affixRangeStrict then
+                                                        "🔒 Affix Range"
+
+                                                     else
+                                                        "🔓 Free Range"
+                                                    )
+                                                ]
+                                        ]
+                                     , if item.isIdentified then
+                                        text ""
+
+                                       else
+                                        div [ class "unidentified-notice", attribute "data-testid" "modal-unidentified-notice" ]
+                                            [ text "Unidentified V3 items cannot modify stats, properties, or sockets until identified." ]
+                                     ]
+                                        ++ (if List.isEmpty item.detailedProperties then
+                                                [ div [ class "meta-line" ] [ text "No editable properties on this item." ] ]
+
+                                            else
+                                                [ div []
+                                                    (List.map
+                                                        (\prop ->
+                                                            div [ class "item-editor-prop-row", attribute "data-testid" ("modal-prop-row-" ++ String.fromInt prop.statId) ]
+                                                                ([ div [ class "item-editor-prop-header" ]
+                                                                    [ div [ class "item-editor-prop-title" ]
+                                                                        ([ span [ class "item-editor-stat-id-badge" ] [ text ("#" ++ String.fromInt prop.statId) ]
+                                                                         , span [] [ text prop.name ]
+                                                                         , if prop.param /= 0 then
+                                                                             span [ class "item-editor-stat-id-badge" ] [ text ("p:" ++ String.fromInt prop.param) ]
+
+                                                                           else
+                                                                             text ""
+                                                                         ]
+                                                                            ++ (case prop.affixSource of
+                                                                                    Just src ->
+                                                                                        [ span
+                                                                                            [ class "item-editor-stat-id-badge"
+                                                                                            , attribute "data-testid" ("modal-prop-origin-" ++ String.fromInt prop.statId)
+                                                                                            ]
+                                                                                            [ text ("🏷️ " ++ src) ]
+                                                                                        ]
+
+                                                                                    Nothing ->
+                                                                                        if List.isEmpty item.affixSlots then
+                                                                                            []
+
+                                                                                        else
+                                                                                            let
+                                                                                                maybeAttach =
+                                                                                                    findMatchingAffixForStat item session.affixCatalog prop.statId
+                                                                                            in
+                                                                                            [ span
+                                                                                                [ class "item-editor-stat-id-badge"
+                                                                                                , attribute "data-testid" ("modal-prop-origin-" ++ String.fromInt prop.statId)
+                                                                                                ]
+                                                                                                [ text "✨ Custom" ]
+                                                                                            ]
+                                                                                                ++ (case maybeAttach of
+                                                                                                        Just ( emptySlotIdx, matchEntry ) ->
+                                                                                                            [ button
+                                                                                                                [ type_ "button"
+                                                                                                                , class "mini-btn"
+                                                                                                                , attribute "data-testid" ("modal-prop-attach-affix-" ++ String.fromInt prop.statId)
+                                                                                                                , title "Attach matching affix to empty slot without overwriting value"
+                                                                                                                , onClick (SetItemAffixSlot item.index emptySlotIdx (Just matchEntry.id) False)
+                                                                                                                ]
+                                                                                                                [ text ("+ #" ++ String.fromInt matchEntry.id ++ " " ++ matchEntry.name) ]
+                                                                                                            ]
+
+                                                                                                        Nothing ->
+                                                                                                            []
+                                                                                                   )
+                                                                               )
+                                                                        )
+                                                                    , button
+                                                                        [ class "item-editor-prop-delete-btn"
+                                                                        , attribute "data-testid" ("modal-remove-prop-" ++ String.fromInt prop.statId)
+                                                                        , title "Remove property"
+                                                                        , onClick (RemoveItemProperty item.index prop.statId)
+                                                                        ]
+                                                                        [ text "🗑️" ]
+                                                                    ]
+                                                                 ]
+                                                                    ++ (if prop.statId == 107 then
+                                                                            [ div [ class "item-editor-prop-controls", attribute "data-testid" ("modal-single-skill-" ++ String.fromInt prop.param) ]
+                                                                                [ div [ class "stepper-stack" ]
+                                                                                    [ div [ class "stepper-input-row" ]
+                                                                                        [ viewInlineIntInput ui
+                                                                                            "item-editor-input item-editor-prop-num"
+                                                                                            ("single_skill:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.param)
+                                                                                            prop.value
+                                                                                            ("modal-single-skill-input-" ++ String.fromInt prop.param)
+                                                                                        , span [ class "item-editor-param-label" ] [ text (Maybe.withDefault ("Skill #" ++ String.fromInt prop.param) prop.paramPreview ++ " (1..7)") ]
+                                                                                        ]
+                                                                                    , div [ class "stepper-btn-row" ]
+                                                                                        [ button [ class "mini-btn", onClick (SetItemSingleSkillBonus item.index prop.param (max 1 (prop.value - 1))) ] [ text "-1" ]
+                                                                                        , button [ class "mini-btn", onClick (SetItemSingleSkillBonus item.index prop.param (min 7 (prop.value + 1))) ] [ text "+1" ]
+                                                                                        ]
+                                                                                    ]
+                                                                                ]
+                                                                            ]
+
+                                                                        else
+                                                                            case ( prop.statId == 204, ( prop.chargeSkillId, prop.chargeLevel ), ( prop.chargeCurrent, prop.chargeMax ) ) of
+                                                                                ( True, ( Just skillId, Just lvl ), ( Just cur, Just maxC ) ) ->
+                                                                                    [ div [ class "item-editor-prop-controls", attribute "data-testid" ("modal-charge-row-" ++ String.fromInt skillId) ]
+                                                                                        [ div [ class "stepper-stack" ]
+                                                                                            [ div [ class "stepper-input-row" ]
+                                                                                                [ viewInlineIntInput ui
+                                                                                                    "item-editor-input item-editor-prop-num"
+                                                                                                    ("skill_charges:" ++ String.fromInt item.index ++ ":" ++ String.fromInt skillId ++ ":" ++ String.fromInt lvl)
+                                                                                                    cur
+                                                                                                    ("modal-charge-input-" ++ String.fromInt skillId)
+                                                                                                , span [ class "item-editor-param-label" ] [ text ("/ " ++ String.fromInt maxC ++ " charges (Lv." ++ String.fromInt lvl ++ ")") ]
+                                                                                                ]
+                                                                                            , div [ class "stepper-btn-row" ]
+                                                                                                [ button [ class "mini-btn", onClick (SetItemSkillCharges item.index skillId lvl (max 0 (cur - 1))) ] [ text "-1" ]
+                                                                                                , button [ class "mini-btn", onClick (SetItemSkillCharges item.index skillId lvl (min maxC (cur + 1))) ] [ text "+1" ]
+                                                                                                ]
+                                                                                            ]
+                                                                                        ]
+                                                                                    ]
+
+                                                                                _ ->
+                                                                                    let
+                                                                                        ( effMin, effMax, isAffixClamped ) =
+                                                                                            if session.affixRangeStrict then
+                                                                                                case ( prop.affixMinValue, prop.affixMaxValue ) of
+                                                                                                    ( Just aMin, Just aMax ) ->
+                                                                                                        ( aMin, aMax, True )
+
+                                                                                                    _ ->
+                                                                                                        ( prop.minValue, prop.maxValue, False )
+
+                                                                                            else
+                                                                                                ( prop.minValue, prop.maxValue, False )
+                                                                                    in
+                                                                                    [ div [ class "item-editor-prop-controls" ]
+                                                                                        [ div [ class "stepper-stack" ]
+                                                                                            [ div [ class "stepper-input-row" ]
+                                                                                                [ viewInlineIntInput ui
+                                                                                                    "item-editor-input item-editor-prop-num"
+                                                                                                    ("item_prop:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
+                                                                                                    prop.value
+                                                                                                    ("modal-prop-input-" ++ String.fromInt prop.statId)
+                                                                                                , span [ class "item-editor-param-label" ]
+                                                                                                    [ text
+                                                                                                        (prop.valueLabel
+                                                                                                            ++ " ("
+                                                                                                            ++ String.fromInt effMin
+                                                                                                            ++ ".."
+                                                                                                            ++ String.fromInt effMax
+                                                                                                            ++ (if isAffixClamped then
+                                                                                                                    " · Affix"
+
+                                                                                                                else
+                                                                                                                    ""
+                                                                                                               )
+                                                                                                            ++ ")"
+                                                                                                        )
+                                                                                                    ]
+                                                                                                ]
+                                                                                            , div [ class "stepper-btn-row" ]
+                                                                                                [ button [ class "mini-btn", disabled (isAffixClamped && prop.value - 1 < effMin), onClick (MutateItemProperty item.index prop.statId -1) ] [ text "-1" ]
+                                                                                                , button [ class "mini-btn", disabled (isAffixClamped && prop.value + 1 > effMax), onClick (MutateItemProperty item.index prop.statId 1) ] [ text "+1" ]
+                                                                                                , button [ class "mini-btn", disabled (isAffixClamped && prop.value - 10 < effMin), onClick (MutateItemProperty item.index prop.statId -10) ] [ text "-10" ]
+                                                                                                , button [ class "mini-btn", disabled (isAffixClamped && prop.value + 10 > effMax), onClick (MutateItemProperty item.index prop.statId 10) ] [ text "+10" ]
+                                                                                                ]
+                                                                                            ]
+                                                                                        ]
+                                                                                    ]
+                                                                                        ++ (if prop.paramBits > 0 then
+                                                                                                let
+                                                                                                    maxParam =
+                                                                                                        (2 ^ min 30 prop.paramBits) - 1
+
+                                                                                                    rawInput =
+                                                                                                        viewNumericStepper
+                                                                                                            ui
+                                                                                                            ("item_param:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
+                                                                                                            ("modal-prop-param-input-" ++ String.fromInt prop.statId)
+                                                                                                            0
+                                                                                                            maxParam
+                                                                                                            prop.param
+                                                                                                            (\newParam -> SetItemPropertyParam item.index prop.statId newParam)
+                                                                                                in
+                                                                                                viewParamRows
+                                                                                                    ui
+                                                                                                    session.paramCatalog
+                                                                                                    prop.paramKind
+                                                                                                    prop.paramLabel
+                                                                                                    maxParam
+                                                                                                    prop.param
+                                                                                                    ("item_param_lvl:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
+                                                                                                    ("modal-prop-param-input-" ++ String.fromInt prop.statId)
+                                                                                                    (\newParam -> SetItemPropertyParam item.index prop.statId newParam)
+                                                                                                    rawInput
+                                                                                                    prop.paramPreview
+
+                                                                                            else
+                                                                                                []
+                                                                                           )
+                                                                       )
+                                                                )
+                                                        )
+                                                        item.detailedProperties
+                                                    )
+                                                ]
+                                           )
+                                    )
                                 , div [ class "item-editor-col item-editor-col-3" ]
                                     [ div [ class "item-editor-col-title" ]
                                         [ span [] [ text "Search & Inject Option" ]
@@ -403,6 +704,20 @@ viewItemEditorModal ui session =
                                     ]
                                 , div [ class "row-actions" ]
                                     [ button
+                                        [ class "mini-btn"
+                                        , attribute "data-testid" "btn-forge-undo"
+                                        , disabled (not canDraftUndo)
+                                        , onClick ClickUndo
+                                        ]
+                                        [ text "↩ Undo" ]
+                                    , button
+                                        [ class "mini-btn"
+                                        , attribute "data-testid" "btn-forge-redo"
+                                        , disabled (not canDraftRedo)
+                                        , onClick ClickRedo
+                                        ]
+                                        [ text "↪ Redo" ]
+                                    , button
                                         [ class "mini-btn"
                                         , attribute "data-testid" "btn-forge-apply"
                                         , disabled (not isDraftDirty)
@@ -810,5 +1125,356 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
         , attribute "data-testid" "item-editor-notice"
         ]
         [ text messageText ]
+
+
+viewAffixSlotsEditor : UiState -> List AffixCatalogEntryView -> ItemCardView -> Html Msg
+viewAffixSlotsEditor ui affixCatalog item =
+    let
+        isRareOrCrafted =
+            item.quality == QualityRare || item.quality == QualityCrafted
+
+        eligibleForSlot isPrefix =
+            List.filter
+                (\entry ->
+                    (entry.isPrefix == isPrefix)
+                        && (not isRareOrCrafted || entry.rare)
+                        && (List.isEmpty entry.includeTypes || List.any (\t -> List.member t item.itemTypes) entry.includeTypes)
+                        && not (List.any (\t -> List.member t item.itemTypes) entry.excludeTypes)
+                )
+                affixCatalog
+
+        slotLabel slot =
+            let
+                base =
+                    if slot.isPrefix then
+                        "Prefix"
+
+                    else
+                        "Suffix"
+            in
+            if isRareOrCrafted then
+                base ++ " " ++ String.fromInt ((slot.slotIndex // 2) + 1)
+
+            else
+                base
+
+        renderSlot slot =
+            let
+                selectTid =
+                    "modal-affix-slot-" ++ String.fromInt slot.slotIndex
+
+                isOpen =
+                    ui.openSkillDropdown == Just selectTid
+
+                candidates =
+                    eligibleForSlot slot.isPrefix
+
+                query =
+                    UiState.itemEditorSkillSearchQuery selectTid ui
+
+                trimmed =
+                    String.toLower (String.trim query)
+
+                filtered =
+                    if String.isEmpty trimmed then
+                        candidates
+
+                    else
+                        List.filter
+                            (\entry ->
+                                String.contains trimmed (String.toLower entry.name)
+                                    || String.contains trimmed (String.fromInt entry.id)
+                                    || String.contains trimmed (String.toLower entry.summary)
+                            )
+                            candidates
+
+                currentLabel =
+                    case slot.affixId of
+                        Just aid ->
+                            "#" ++ String.fromInt aid ++ " " ++ Maybe.withDefault "Affix" slot.affixName
+
+                        Nothing ->
+                            "None (Empty)"
+            in
+            div [ class "affix-slot-group" ]
+                ([ div [ class "affix-slot-row", attribute "data-testid" ("modal-affix-row-" ++ String.fromInt slot.slotIndex) ]
+                    [ span [ class "affix-slot-label" ] [ text (slotLabel slot) ]
+                , div [ class "skill-combobox", attribute "data-testid" selectTid ]
+                    [ button
+                        [ type_ "button"
+                        , classList [ ( "item-editor-input", True ), ( "skill-combobox-trigger", True ), ( "is-open", isOpen ) ]
+                        , attribute "data-testid" (selectTid ++ "-toggle")
+                        , onClick (ToggleItemEditorSkillDropdown selectTid)
+                        ]
+                        [ span [ class "skill-combobox-value" ] [ text currentLabel ]
+                        , span [ class "skill-combobox-arrow" ]
+                            [ text
+                                (if isOpen then
+                                    "▴"
+
+                                 else
+                                    "▾"
+                                )
+                            ]
+                        ]
+                    , if isOpen then
+                        div [ class "skill-combobox-popover", attribute "data-testid" (selectTid ++ "-popover") ]
+                            [ div [ class "skill-param-search-row" ]
+                                [ input
+                                    [ type_ "text"
+                                    , class "item-editor-input skill-param-search-input"
+                                    , attribute "data-testid" (selectTid ++ "-search")
+                                    , placeholder "🔍 Search prefix/suffix (name, #id, stat)..."
+                                    , value query
+                                    , onInput (SetItemEditorSkillSearch selectTid)
+                                    ]
+                                    []
+                                , span [ class "skill-param-search-count" ]
+                                    [ text (String.fromInt (List.length filtered) ++ "/" ++ String.fromInt (List.length candidates)) ]
+                                ]
+                            , div [ class "skill-combobox-list" ]
+                                (if List.isEmpty filtered then
+                                    [ div [ class "skill-combobox-empty" ] [ text "No matching affixes." ] ]
+
+                                 else
+                                    List.map
+                                        (\entry ->
+                                            button
+                                                [ type_ "button"
+                                                , classList
+                                                    [ ( "skill-combobox-option", True )
+                                                    , ( "is-selected", slot.affixId == Just entry.id )
+                                                    ]
+                                                , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
+                                                , onClick (SetItemAffixSlot item.index slot.slotIndex (Just entry.id) ui.itemEditorAffixApplyEffects)
+                                                ]
+                                                [ text
+                                                    ("#"
+                                                        ++ String.fromInt entry.id
+                                                        ++ " "
+                                                        ++ entry.name
+                                                        ++ (if String.isEmpty entry.summary then
+                                                                ""
+
+                                                            else
+                                                                " · " ++ entry.summary
+                                                           )
+                                                    )
+                                                ]
+                                        )
+                                        (List.take 80 filtered)
+                                )
+                            ]
+
+                      else
+                        text ""
+                    ]
+                , button
+                    [ type_ "button"
+                    , class "mini-btn"
+                    , attribute "data-testid" ("modal-affix-clear-" ++ String.fromInt slot.slotIndex)
+                    , disabled (slot.affixId == Nothing)
+                    , onClick (SetItemAffixSlot item.index slot.slotIndex Nothing False)
+                    ]
+                    [ text "Clear" ]
+                ]
+                ]
+                    ++ (if slot.missingOptions && slot.affixId /= Nothing then
+                            [ div [ class "affix-slot-warning-row" ]
+                                [ span
+                                    [ class "item-editor-stat-id-badge"
+                                    , attribute "data-testid" ("modal-affix-missing-" ++ String.fromInt slot.slotIndex)
+                                    ]
+                                    [ text "⚠️ 옵션 없음" ]
+                                , button
+                                    [ type_ "button"
+                                    , class "mini-btn"
+                                    , attribute "data-testid" ("modal-affix-fill-" ++ String.fromInt slot.slotIndex)
+                                    , onClick (SetItemAffixSlot item.index slot.slotIndex slot.affixId True)
+                                    ]
+                                    [ text "옵션 채우기" ]
+                                ]
+                            ]
+
+                        else
+                            []
+                       )
+                )
+    in
+    div [ class "affix-editor-section", attribute "data-testid" "modal-affix-editor" ]
+        ([ div [ class "item-editor-col-title" ]
+            [ span [] [ text "Prefixes & Suffixes" ]
+            , button
+                [ type_ "button"
+                , class "mini-btn"
+                , attribute "data-testid" "modal-affix-apply-effects"
+                , onClick ToggleItemEditorAffixApplyEffects
+                ]
+                [ text
+                    (if ui.itemEditorAffixApplyEffects then
+                        "☑ Apply stats"
+
+                     else
+                        "☐ ID only"
+                    )
+                ]
+            ]
+         ]
+            ++ List.map renderSlot item.affixSlots
+        )
+
+
+findMatchingAffixForStat : ItemCardView -> List AffixCatalogEntryView -> Int -> Maybe ( Int, AffixCatalogEntryView )
+findMatchingAffixForStat item affixCatalog statId =
+    let
+        isRareOrCrafted =
+            item.quality == QualityRare || item.quality == QualityCrafted
+
+        isEligible entry =
+            List.member statId entry.statIds
+                && (not isRareOrCrafted || entry.rare)
+                && (List.isEmpty entry.includeTypes || List.any (\t -> List.member t item.itemTypes) entry.includeTypes)
+                && not (List.any (\t -> List.member t item.itemTypes) entry.excludeTypes)
+
+        firstEmptySlot isPrefix =
+            item.affixSlots
+                |> List.filter (\s -> s.affixId == Nothing && s.isPrefix == isPrefix)
+                |> List.head
+    in
+    affixCatalog
+        |> List.filter isEligible
+        |> List.filterMap
+            (\entry ->
+                firstEmptySlot entry.isPrefix
+                    |> Maybe.map (\slot -> ( slot.slotIndex, entry ))
+            )
+        |> List.head
+
+
+viewRareNameEditor : UiState -> List RareNameCatalogEntryView -> ItemCardView -> Html Msg
+viewRareNameEditor ui rareNameCatalog item =
+    let
+        isRareOrCrafted =
+            item.quality == QualityRare || item.quality == QualityCrafted
+    in
+    if not isRareOrCrafted || not item.isIdentified then
+        text ""
+
+    else
+        let
+            prefixes =
+                List.filter .isPrefix rareNameCatalog
+
+            suffixes =
+                List.filter (not << .isPrefix) rareNameCatalog
+
+            curName1 =
+                item.rareName1
+                    |> Maybe.withDefault (prefixes |> List.head |> Maybe.map .id |> Maybe.withDefault 0)
+
+            curName2 =
+                item.rareName2
+                    |> Maybe.withDefault (suffixes |> List.head |> Maybe.map .id |> Maybe.withDefault 0)
+
+            renderWordBox selectTid labelText currentId candidates onPick =
+                let
+                    isOpen =
+                        ui.openSkillDropdown == Just selectTid
+
+                    query =
+                        UiState.itemEditorSkillSearchQuery selectTid ui
+
+                    trimmed =
+                        String.toLower (String.trim query)
+
+                    filtered =
+                        if String.isEmpty trimmed then
+                            candidates
+
+                        else
+                            List.filter
+                                (\entry ->
+                                    String.contains trimmed (String.toLower entry.nameEn)
+                                        || String.contains trimmed (String.toLower entry.nameKo)
+                                        || String.contains trimmed (String.fromInt entry.id)
+                                )
+                                candidates
+
+                    currentLabel =
+                        candidates
+                            |> List.filter (\e -> e.id == currentId)
+                            |> List.head
+                            |> Maybe.map (\e -> "#" ++ String.fromInt e.id ++ " " ++ e.nameEn ++ " (" ++ e.nameKo ++ ")")
+                            |> Maybe.withDefault ("#" ++ String.fromInt currentId)
+                in
+                div [ class "affix-slot-row", attribute "data-testid" (selectTid ++ "-row") ]
+                    [ span [ class "affix-slot-label" ] [ text labelText ]
+                    , div [ class "skill-combobox", attribute "data-testid" selectTid ]
+                        [ button
+                            [ type_ "button"
+                            , classList [ ( "item-editor-input", True ), ( "skill-combobox-trigger", True ), ( "is-open", isOpen ) ]
+                            , attribute "data-testid" (selectTid ++ "-toggle")
+                            , onClick (ToggleItemEditorSkillDropdown selectTid)
+                            ]
+                            [ span [ class "skill-combobox-value" ] [ text currentLabel ]
+                            , span [ class "skill-combobox-arrow" ]
+                                [ text
+                                    (if isOpen then
+                                        "▴"
+
+                                     else
+                                        "▾"
+                                    )
+                                ]
+                            ]
+                        , if isOpen then
+                            div [ class "skill-combobox-popover", attribute "data-testid" (selectTid ++ "-popover") ]
+                                [ div [ class "skill-param-search-row" ]
+                                    [ input
+                                        [ type_ "text"
+                                        , class "item-editor-input skill-param-search-input"
+                                        , attribute "data-testid" (selectTid ++ "-search")
+                                        , placeholder "🔍 Search rare name (EN/KO/#id)..."
+                                        , value query
+                                        , onInput (SetItemEditorSkillSearch selectTid)
+                                        ]
+                                        []
+                                    , span [ class "skill-param-search-count" ]
+                                        [ text (String.fromInt (List.length filtered) ++ "/" ++ String.fromInt (List.length candidates)) ]
+                                    ]
+                                , div [ class "skill-combobox-list" ]
+                                    (if List.isEmpty filtered then
+                                        [ div [ class "skill-combobox-empty" ] [ text "No matching rare names." ] ]
+
+                                     else
+                                        List.map
+                                            (\entry ->
+                                                button
+                                                    [ type_ "button"
+                                                    , classList
+                                                        [ ( "skill-combobox-option", True )
+                                                        , ( "is-selected", entry.id == currentId )
+                                                        ]
+                                                    , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
+                                                    , onClick (onPick entry.id)
+                                                    ]
+                                                    [ text ("#" ++ String.fromInt entry.id ++ " " ++ entry.nameEn ++ " (" ++ entry.nameKo ++ ")") ]
+                                            )
+                                            (List.take 80 filtered)
+                                    )
+                                ]
+
+                          else
+                            text ""
+                        ]
+                    ]
+        in
+        div [ class "affix-editor-section", attribute "data-testid" "modal-rare-name-editor" ]
+            [ div [ class "item-editor-col-title" ]
+                [ span [] [ text "Rare Name (Word 1 + Word 2)" ] ]
+            , renderWordBox "modal-rare-name-1" "Prefix" curName1 prefixes (\newId -> SetItemRareName item.index newId curName2)
+            , renderWordBox "modal-rare-name-2" "Suffix" curName2 suffixes (\newId -> SetItemRareName item.index curName1 newId)
+            ]
+
 
 

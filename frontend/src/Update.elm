@@ -19,6 +19,7 @@ import Generated.Protocol as Protocol
         , EditMode(..)
         , ItemCardView
         , ItemQualityKind(..)
+        , ManufactureItemSpec
         , QuestSemanticStatusView(..)
         , SessionEnvelope
         , SessionView
@@ -57,6 +58,10 @@ type Msg
     | AdjustMercLevel Int
     | SetMercLevelExact Int
     | SelectMercAct Int
+    | SelectMercSubtype Int Int
+    | SelectMercName Int
+    | SetMercNameSearch String
+    | ToggleMercNameDropdown
     | RestoreReplacedMerc
     | ClearReplacedMerc Bool
     | SelectProgressionDifficulty DifficultyMode
@@ -130,6 +135,18 @@ type Msg
     | AddItemProperty Int Int Int Int
     | SetItemPropertyParam Int Int Int
     | RemoveItemProperty Int Int
+    | ManufactureItem Protocol.ManufactureItemSpec Protocol.ShopSpawnTarget
+    | SetItemIdentified Int Bool
+    | SetItemSockets Int Int
+    | SetItemEditorSocketRuneCode String
+    | InsertSocketedRune Int String
+    | ClearSocketedItems Int
+    | SetItemSingleSkillBonus Int Int Int
+    | SetItemSkillCharges Int Int Int Int
+    | SetItemAffixSlot Int Int (Maybe Int) Bool
+    | SetItemRareName Int Int Int
+    | SetAffixRangeStrict Bool
+    | ToggleItemEditorAffixApplyEffects
     | ApplyItemForgeDraft
     | DiscardItemForgeDraft
     | HandleKeyShortcut KeyShortcutPayload
@@ -367,7 +384,25 @@ update msg model =
             ( model, EmitIntent (Protocol.SetMercLevel { level = clamp 1 98 level }) )
 
         SelectMercAct actIndex ->
-            ( model, EmitIntent (Protocol.SelectMercAct { actIndex = actIndex }) )
+            ( { model | ui = UiState.closeMercNameDropdown model.ui }
+            , EmitIntent (Protocol.SelectMercAct { actIndex = actIndex })
+            )
+
+        SelectMercSubtype actIndex subtypeId ->
+            ( model
+            , EmitIntent (Protocol.SelectMercSubtype { actIndex = actIndex, subtypeId = subtypeId })
+            )
+
+        SelectMercName nameId ->
+            ( { model | ui = UiState.closeMercNameDropdown model.ui }
+            , EmitIntent (Protocol.SelectMercName { nameId = nameId })
+            )
+
+        SetMercNameSearch query ->
+            ( { model | ui = UiState.setMercNameSearch query model.ui }, NoOut )
+
+        ToggleMercNameDropdown ->
+            ( { model | ui = UiState.toggleMercNameDropdown model.ui }, NoOut )
 
         SelectProgressionDifficulty diff ->
             ( { model | ui = UiState.setProgressionDifficulty diff model.ui }, NoOut )
@@ -1112,6 +1147,110 @@ update msg model =
                     }
                 )
             )
+
+        ManufactureItem spec targetContainer ->
+            ( model
+            , EmitIntent
+                (Protocol.ManufactureItem
+                    { spec = spec
+                    , targetContainer = targetContainer
+                    }
+                )
+            )
+
+        SetItemIdentified itemIndex isIdentified ->
+            ( model
+            , EmitIntent
+                (Protocol.SetItemIdentified
+                    { itemIndex = itemIndex
+                    , isIdentified = isIdentified
+                    }
+                )
+            )
+
+        SetItemSockets itemIndex sockets ->
+            ( model
+            , EmitIntent
+                (Protocol.SetItemSockets
+                    { itemIndex = itemIndex
+                    , sockets = sockets
+                    }
+                )
+            )
+
+        SetItemEditorSocketRuneCode code ->
+            ( { model | ui = model.ui |> UiState.setItemEditorSocketRuneCode code |> UiState.closeSkillDropdown }, NoOut )
+
+        InsertSocketedRune itemIndex runeCode ->
+            ( model
+            , EmitIntent
+                (Protocol.InsertSocketedRune
+                    { itemIndex = itemIndex
+                    , runeCode = runeCode
+                    }
+                )
+            )
+
+        ClearSocketedItems itemIndex ->
+            ( model
+            , EmitIntent
+                (Protocol.ClearSocketedItems
+                    { itemIndex = itemIndex
+                    }
+                )
+            )
+
+        SetItemSingleSkillBonus itemIndex skillId bonus ->
+            ( model
+            , EmitIntent
+                (Protocol.SetItemSingleSkillBonus
+                    { itemIndex = itemIndex
+                    , skillId = skillId
+                    , bonus = bonus
+                    }
+                )
+            )
+
+        SetItemSkillCharges itemIndex skillId level current ->
+            ( model
+            , EmitIntent
+                (Protocol.SetItemSkillCharges
+                    { itemIndex = itemIndex
+                    , skillId = skillId
+                    , level = level
+                    , current = current
+                    }
+                )
+            )
+
+        SetItemAffixSlot itemIndex slotIndex maybeAffixId applyEffects ->
+            ( { model | ui = UiState.closeSkillDropdown model.ui }
+            , EmitIntent
+                (Protocol.SetItemAffixSlot
+                    { itemIndex = itemIndex
+                    , slotIndex = slotIndex
+                    , affixId = maybeAffixId
+                    , applyEffects = applyEffects
+                    }
+                )
+            )
+
+        SetItemRareName itemIndex rareName1 rareName2 ->
+            ( { model | ui = UiState.closeSkillDropdown model.ui }
+            , EmitIntent
+                (Protocol.SetItemRareName
+                    { itemIndex = itemIndex
+                    , rareName1 = rareName1
+                    , rareName2 = rareName2
+                    }
+                )
+            )
+
+        SetAffixRangeStrict strict ->
+            ( model, EmitIntent (Protocol.SetAffixRangeStrict { strict = strict }) )
+
+        ToggleItemEditorAffixApplyEffects ->
+            ( { model | ui = UiState.toggleItemEditorAffixApplyEffects model.ui }, NoOut )
 
         ContextDuplicateItem itemIndex ->
             ( { model | ui = UiState.closeItemMenu model.ui }
@@ -2091,6 +2230,78 @@ commitItemFocusedInput model key trimmed nextUi =
                 Nothing ->
                     ( { model | ui = nextUi }, NoOut )
 
+        [ "single_skill", itemIdxStr, skillIdStr ] ->
+            case ( String.toInt itemIdxStr, String.toInt skillIdStr ) of
+                ( Just itemIdx, Just skillId ) ->
+                    let
+                        maybeProp =
+                            findItem itemIdx
+                                |> Maybe.andThen
+                                    (\it ->
+                                        it.detailedProperties
+                                            |> List.filter (\p -> p.statId == 107 && p.param == skillId)
+                                            |> List.head
+                                    )
+
+                        currentBonus =
+                            maybeProp |> Maybe.map .value
+                    in
+                    commitClampedField
+                        ("Single Skill #" ++ String.fromInt skillId)
+                        1
+                        7
+                        currentBonus
+                        (\clamped ->
+                            EmitIntent
+                                (Protocol.SetItemSingleSkillBonus
+                                    { itemIndex = itemIdx
+                                    , skillId = skillId
+                                    , bonus = clamped
+                                    }
+                                )
+                        )
+
+                _ ->
+                    ( { model | ui = nextUi }, NoOut )
+
+        [ "skill_charges", itemIdxStr, skillIdStr, lvlStr ] ->
+            case ( String.toInt itemIdxStr, String.toInt skillIdStr, String.toInt lvlStr ) of
+                ( Just itemIdx, Just skillId, Just lvl ) ->
+                    let
+                        maybeProp =
+                            findItem itemIdx
+                                |> Maybe.andThen
+                                    (\it ->
+                                        it.detailedProperties
+                                            |> List.filter (\p -> p.statId == 204 && p.chargeSkillId == Just skillId && p.chargeLevel == Just lvl)
+                                            |> List.head
+                                    )
+
+                        maxCharges =
+                            maybeProp |> Maybe.andThen .chargeMax |> Maybe.withDefault 255
+
+                        currentCharges =
+                            maybeProp |> Maybe.andThen .chargeCurrent
+                    in
+                    commitClampedField
+                        ("Skill Charges #" ++ String.fromInt skillId)
+                        0
+                        maxCharges
+                        currentCharges
+                        (\clamped ->
+                            EmitIntent
+                                (Protocol.SetItemSkillCharges
+                                    { itemIndex = itemIdx
+                                    , skillId = skillId
+                                    , level = lvl
+                                    , current = clamped
+                                    }
+                                )
+                        )
+
+                _ ->
+                    ( { model | ui = nextUi }, NoOut )
+
         _ ->
             ( { model | ui = nextUi }, NoOut )
 
@@ -2165,12 +2376,36 @@ applyEnvelope envelope model =
 
                                         else
                                             newSession.paramCatalog
+
+                                    mergedAffixCatalog =
+                                        if List.isEmpty newSession.affixCatalog then
+                                            currentSession.affixCatalog
+
+                                        else
+                                            newSession.affixCatalog
+
+                                    mergedRareNameCatalog =
+                                        if List.isEmpty newSession.rareNameCatalog then
+                                            currentSession.rareNameCatalog
+
+                                        else
+                                            newSession.rareNameCatalog
+
+                                    mergedRuneCatalog =
+                                        if List.isEmpty newSession.runeCatalog then
+                                            currentSession.runeCatalog
+
+                                        else
+                                            newSession.runeCatalog
                                 in
                                 Just
                                     { newSession
                                         | shopCatalog = mergedCatalog
                                         , statCatalog = mergedStatCatalog
                                         , paramCatalog = mergedParamCatalog
+                                        , affixCatalog = mergedAffixCatalog
+                                        , rareNameCatalog = mergedRareNameCatalog
+                                        , runeCatalog = mergedRuneCatalog
                                     }
 
                         Nothing ->

@@ -20,6 +20,7 @@ module State.UiState exposing
     , clearToast
     , closeItemMenu
     , closeItemEditorModal
+    , closeMercNameDropdown
     , closeSkillDropdown
     , containerLabel
     , extendMarquee
@@ -44,6 +45,8 @@ module State.UiState exposing
     , setItemEditorNotice
     , setItemEditorSearch
     , setItemEditorSkillSearch
+    , setItemEditorSocketRuneCode
+    , setMercNameSearch
     , setPaintMode
     , setProgressionDifficulty
     , setQuickMoveOrigin
@@ -58,6 +61,8 @@ module State.UiState exposing
     , setToast
     , setView
     , toggleCombatLab
+    , toggleItemEditorAffixApplyEffects
+    , toggleMercNameDropdown
     , togglePaintMode
     , toggleSkillDropdown
     , toggleTheme
@@ -168,8 +173,12 @@ type alias UiState =
     , itemEditorInjectStatId : Maybe Int
     , itemEditorInjectValue : Int
     , itemEditorInjectParam : Int
+    , itemEditorSocketRuneCode : String
+    , itemEditorAffixApplyEffects : Bool
     , itemEditorNotice : Maybe ModalNotice
     , selectedQuestTarget : Maybe { difficulty : DifficultyMode, key : String }
+    , mercNameSearch : String
+    , mercNameDropdownOpen : Bool
     }
 
 
@@ -205,8 +214,12 @@ init =
     , itemEditorInjectStatId = Nothing
     , itemEditorInjectValue = 10
     , itemEditorInjectParam = 0
+    , itemEditorSocketRuneCode = "r01"
+    , itemEditorAffixApplyEffects = True
     , itemEditorNotice = Nothing
     , selectedQuestTarget = Nothing
+    , mercNameSearch = ""
+    , mercNameDropdownOpen = False
     }
 
 
@@ -247,8 +260,11 @@ openItemEditorModal idx ui =
         , itemEditorInjectStatId = Nothing
         , itemEditorInjectValue = 10
         , itemEditorInjectParam = 0
+        , itemEditorSocketRuneCode = "r01"
         , itemEditorNotice = Nothing
     , selectedQuestTarget = Nothing
+    , mercNameSearch = ""
+    , mercNameDropdownOpen = False
     }
 
 
@@ -265,6 +281,21 @@ setItemEditorNotice notice ui =
 setItemEditorSearch : String -> UiState -> UiState
 setItemEditorSearch query ui =
     { ui | itemEditorSearch = query }
+
+
+setMercNameSearch : String -> UiState -> UiState
+setMercNameSearch query ui =
+    { ui | mercNameSearch = query }
+
+
+toggleMercNameDropdown : UiState -> UiState
+toggleMercNameDropdown ui =
+    { ui | mercNameDropdownOpen = not ui.mercNameDropdownOpen }
+
+
+closeMercNameDropdown : UiState -> UiState
+closeMercNameDropdown ui =
+    { ui | mercNameDropdownOpen = False, mercNameSearch = "" }
 
 
 itemEditorSkillSearchQuery : String -> UiState -> String
@@ -311,6 +342,16 @@ setItemEditorInjectValue val ui =
 setItemEditorInjectParam : Int -> UiState -> UiState
 setItemEditorInjectParam param ui =
     { ui | itemEditorInjectParam = param }
+
+
+setItemEditorSocketRuneCode : String -> UiState -> UiState
+setItemEditorSocketRuneCode code ui =
+    { ui | itemEditorSocketRuneCode = code }
+
+
+toggleItemEditorAffixApplyEffects : UiState -> UiState
+toggleItemEditorAffixApplyEffects ui =
+    { ui | itemEditorAffixApplyEffects = not ui.itemEditorAffixApplyEffects }
 
 
 setProgressionDifficulty : DifficultyMode -> UiState -> UiState

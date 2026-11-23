@@ -126,11 +126,20 @@ viewIndexTile selectedIdx item =
 qualityClass : ItemQualityKind -> String
 qualityClass quality =
     case quality of
+        QualityLow ->
+            "q-low"
+
+        QualitySuperior ->
+            "q-superior"
+
         QualityMagic ->
             "q-magic"
 
         QualityRare ->
             "q-rare"
+
+        QualityCrafted ->
+            "q-crafted"
 
         QualityUnique ->
             "q-unique"
@@ -309,28 +318,37 @@ viewHoverTooltip maybeIdx maybePos items =
                             [ text ("Socketed: " ++ String.join ", " item.socketedNames) ]
                         ]
 
+                unidentifiedNodes =
+                    if item.isIdentified then
+                        []
+
+                    else
+                        [ div [ class "tooltip-unidentified", attribute "data-testid" "tooltip-unidentified" ] [ text "Unidentified" ] ]
+
                 setDetailNodes =
                     viewSetDetails items item
             in
             div ([ class "item-tooltip", attribute "data-testid" "item-hover-tooltip" ] ++ posAttrs)
                 ([ div [ class ("tooltip-title " ++ qualityClass item.quality) ] [ text item.nameEn ]
-                 , div [ class "tooltip-base" ]
-                    [ text
-                        (UiState.qualityLabel item.quality
-                            ++ " · ilvl "
-                            ++ String.fromInt item.itemLevel
-                            ++ " · "
-                            ++ item.code
-                            ++ " ("
-                            ++ UiState.containerLabel item.container
-                            ++ " "
-                            ++ String.fromInt item.x
-                            ++ ","
-                            ++ String.fromInt item.y
-                            ++ ")"
-                        )
-                    ]
                  ]
+                    ++ unidentifiedNodes
+                    ++ [ div [ class "tooltip-base" ]
+                            [ text
+                                (UiState.qualityLabel item.quality
+                                    ++ " · ilvl "
+                                    ++ String.fromInt item.itemLevel
+                                    ++ " · "
+                                    ++ item.code
+                                    ++ " ("
+                                    ++ UiState.containerLabel item.container
+                                    ++ " "
+                                    ++ String.fromInt item.x
+                                    ++ ","
+                                    ++ String.fromInt item.y
+                                    ++ ")"
+                                )
+                            ]
+                       ]
                     ++ baseStatsNodes
                     ++ socketedNodes
                     ++ List.map (\prop -> div [ class "tooltip-prop" ] [ text prop ]) item.properties

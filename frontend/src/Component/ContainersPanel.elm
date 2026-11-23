@@ -537,10 +537,38 @@ viewZone4MercenaryDualStage ui session =
                          , actOption 5 "Act 5 Barbarian (Sword)"
                          ]
                         )
+                    , if merc.hired && not (List.isEmpty merc.availableSubtypes) then
+                        div [ class "merc-subtype-bar", attribute "data-testid" "merc-station-subtype-selector" ]
+                            (List.map
+                                (\opt ->
+                                    button
+                                        [ type_ "button"
+                                        , classList
+                                            [ ( "seg-btn", True )
+                                            , ( "is-active", opt.subtypeId == merc.subtypeId )
+                                            ]
+                                        , attribute "data-testid" ("merc-station-subtype-" ++ String.fromInt opt.subtypeId)
+                                        , onClick (SelectMercSubtype merc.actIndex opt.subtypeId)
+                                        ]
+                                        [ text (opt.label ++ " (" ++ opt.labelKo ++ ")") ]
+                                )
+                                merc.availableSubtypes
+                            )
+
+                      else
+                        text ""
                     , div [ class "merc-stage-desc" ]
                         [ text
                             (if merc.hired then
-                                "Lv " ++ String.fromInt merc.stats.level ++ " " ++ merc.className ++ " · " ++ merc.stats.innateAura
+                                let
+                                    namePrefix =
+                                        if String.isEmpty merc.name then
+                                            ""
+
+                                        else
+                                            merc.name ++ " (" ++ merc.nameKo ++ ") · "
+                                in
+                                namePrefix ++ "Lv " ++ String.fromInt merc.stats.level ++ " " ++ merc.className ++ " · " ++ merc.stats.innateAura
 
                              else
                                 "No mercenary hired — choose an Act above to hire"

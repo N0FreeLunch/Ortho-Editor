@@ -6,7 +6,12 @@ import Generated.Protocol as Protocol
         ( ContainerKind(..)
         , DifficultyMode(..)
         , EditMode(..)
+        , ManufactureItemSpec
+        , ManufactureKind(..)
+        , ManufactureRollPolicy(..)
+        , ManufactureStaffmodView
         , RejectionCode(..)
+        , ShopSpawnTarget(..)
         , SuggestedRecovery(..)
         , difficultyModeDecoder
         , editModeDecoder
@@ -363,9 +368,196 @@ commandDecoder =
                     "SyncStatPointsToRules" ->
                         Json.Decode.succeed ClickSyncStatPointsToRules
 
+                    "SpawnShopItem" ->
+                        Json.Decode.field "catalogId" Json.Decode.string
+                            |> Json.Decode.map ClickSpawnShopItem
+
+                    "ManufactureItem" ->
+                        Json.Decode.map2 ManufactureItem
+                            (Json.Decode.field "spec" manufactureSpecDecoder)
+                            (Json.Decode.oneOf
+                                [ Json.Decode.field "targetContainer" shopSpawnTargetDecoder
+                                , Json.Decode.succeed SpawnAuto
+                                ]
+                            )
+
+                    "SetItemIdentified" ->
+                        Json.Decode.map2 SetItemIdentified
+                            (Json.Decode.field "itemIndex" Json.Decode.int)
+                            (Json.Decode.field "isIdentified" Json.Decode.bool)
+
+                    "SetItemSockets" ->
+                        Json.Decode.map2 SetItemSockets
+                            (Json.Decode.field "itemIndex" Json.Decode.int)
+                            (Json.Decode.field "sockets" Json.Decode.int)
+
+                    "InsertSocketedRune" ->
+                        Json.Decode.map2 InsertSocketedRune
+                            (Json.Decode.field "itemIndex" Json.Decode.int)
+                            (Json.Decode.field "runeCode" Json.Decode.string)
+
+                    "ClearSocketedItems" ->
+                        Json.Decode.field "itemIndex" Json.Decode.int
+                            |> Json.Decode.map ClearSocketedItems
+
+                    "SetItemSingleSkillBonus" ->
+                        Json.Decode.map3 SetItemSingleSkillBonus
+                            (Json.Decode.field "itemIndex" Json.Decode.int)
+                            (Json.Decode.field "skillId" Json.Decode.int)
+                            (Json.Decode.field "bonus" Json.Decode.int)
+
+                    "SetItemSkillCharges" ->
+                        Json.Decode.map4 SetItemSkillCharges
+                            (Json.Decode.field "itemIndex" Json.Decode.int)
+                            (Json.Decode.field "skillId" Json.Decode.int)
+                            (Json.Decode.field "level" Json.Decode.int)
+                            (Json.Decode.field "current" Json.Decode.int)
+
+                    "SetItemAffixSlot" ->
+                        Json.Decode.map4 SetItemAffixSlot
+                            (Json.Decode.field "itemIndex" Json.Decode.int)
+                            (Json.Decode.field "slotIndex" Json.Decode.int)
+                            (Json.Decode.field "affixId" (Json.Decode.nullable Json.Decode.int))
+                            (Json.Decode.oneOf
+                                [ Json.Decode.field "applyEffects" Json.Decode.bool
+                                , Json.Decode.succeed True
+                                ]
+                            )
+
+                    "SetAffixRangeStrict" ->
+                        Json.Decode.field "strict" Json.Decode.bool
+                            |> Json.Decode.map SetAffixRangeStrict
+
                     other ->
                         Json.Decode.fail ("Unknown harness command: " ++ other)
             )
+
+
+shopSpawnTargetDecoder : Json.Decode.Decoder ShopSpawnTarget
+shopSpawnTargetDecoder =
+    Json.Decode.string
+        |> Json.Decode.andThen
+            (\s ->
+                case s of
+                    "SpawnInventory" ->
+                        Json.Decode.succeed SpawnInventory
+
+                    "SpawnTempInventory" ->
+                        Json.Decode.succeed SpawnTempInventory
+
+                    "SpawnAuto" ->
+                        Json.Decode.succeed SpawnAuto
+
+                    _ ->
+                        Json.Decode.fail ("Unknown ShopSpawnTarget: " ++ s)
+            )
+
+
+manufactureRollPolicyDecoder : Json.Decode.Decoder ManufactureRollPolicy
+manufactureRollPolicyDecoder =
+    Json.Decode.string
+        |> Json.Decode.andThen
+            (\s ->
+                case s of
+                    "RollMinimum" ->
+                        Json.Decode.succeed RollMinimum
+
+                    "RollMaximum" ->
+                        Json.Decode.succeed RollMaximum
+
+                    _ ->
+                        Json.Decode.fail ("Unknown ManufactureRollPolicy: " ++ s)
+            )
+
+
+manufactureStaffmodDecoder : Json.Decode.Decoder ManufactureStaffmodView
+manufactureStaffmodDecoder =
+    Json.Decode.map2 ManufactureStaffmodView
+        (Json.Decode.field "skillId" Json.Decode.int)
+        (Json.Decode.field "bonus" Json.Decode.int)
+
+
+manufactureKindDecoder : Json.Decode.Decoder ManufactureKind
+manufactureKindDecoder =
+    Json.Decode.oneOf
+        [ Json.Decode.string
+            |> Json.Decode.andThen
+                (\s ->
+                    case s of
+                        "ManufactureNormal" ->
+                            Json.Decode.succeed ManufactureNormal
+
+                        "ManufactureEthereal" ->
+                            Json.Decode.succeed ManufactureEthereal
+
+                        _ ->
+                            Json.Decode.fail ("Unknown ManufactureKind string: " ++ s)
+                )
+        , Json.Decode.field "ManufactureSuperior"
+            (Json.Decode.field "subtype" Json.Decode.int
+                |> Json.Decode.map (\sub -> ManufactureSuperior { subtype = sub })
+            )
+        , Json.Decode.field "ManufactureLowQuality"
+            (Json.Decode.field "subtype" Json.Decode.int
+                |> Json.Decode.map (\sub -> ManufactureLowQuality { subtype = sub })
+            )
+        , Json.Decode.field "ManufactureMagic"
+            (Json.Decode.map2 (\p s -> ManufactureMagic { prefixId = p, suffixId = s })
+                (Json.Decode.maybe (Json.Decode.field "prefixId" Json.Decode.int))
+                (Json.Decode.maybe (Json.Decode.field "suffixId" Json.Decode.int))
+            )
+        , Json.Decode.field "ManufactureRare"
+            (Json.Decode.map2 (\ps ss -> ManufactureRare { prefixIds = ps, suffixIds = ss })
+                (Json.Decode.oneOf [ Json.Decode.field "prefixIds" (Json.Decode.list Json.Decode.int), Json.Decode.succeed [] ])
+                (Json.Decode.oneOf [ Json.Decode.field "suffixIds" (Json.Decode.list Json.Decode.int), Json.Decode.succeed [] ])
+            )
+        , Json.Decode.field "ManufactureCrafted"
+            (Json.Decode.map3 (\rid ps ss -> ManufactureCrafted { recipeId = rid, prefixIds = ps, suffixIds = ss })
+                (Json.Decode.field "recipeId" Json.Decode.int)
+                (Json.Decode.oneOf [ Json.Decode.field "prefixIds" (Json.Decode.list Json.Decode.int), Json.Decode.succeed [] ])
+                (Json.Decode.oneOf [ Json.Decode.field "suffixIds" (Json.Decode.list Json.Decode.int), Json.Decode.succeed [] ])
+            )
+        , Json.Decode.field "ManufactureSet"
+            (Json.Decode.field "setItemId" Json.Decode.int
+                |> Json.Decode.map (\sid -> ManufactureSet { setItemId = sid })
+            )
+        , Json.Decode.field "ManufactureUnique"
+            (Json.Decode.field "uniqueId" Json.Decode.int
+                |> Json.Decode.map (\uid -> ManufactureUnique { uniqueId = uid })
+            )
+        , Json.Decode.field "ManufactureRuneword"
+            (Json.Decode.field "runewordId" Json.Decode.int
+                |> Json.Decode.map (\rid -> ManufactureRuneword { runewordId = rid })
+            )
+        ]
+
+
+manufactureSpecDecoder : Json.Decode.Decoder ManufactureItemSpec
+manufactureSpecDecoder =
+    Json.Decode.map8
+        (\code kind roll itemLevel quantity ethereal sockets ( staffmods, automagicRowId ) ->
+            { code = code
+            , kind = kind
+            , roll = roll
+            , itemLevel = itemLevel
+            , quantity = quantity
+            , ethereal = ethereal
+            , sockets = sockets
+            , staffmods = staffmods
+            , automagicRowId = automagicRowId
+            }
+        )
+        (Json.Decode.oneOf [ Json.Decode.field "code" Json.Decode.string, Json.Decode.succeed "" ])
+        (Json.Decode.field "kind" manufactureKindDecoder)
+        (Json.Decode.oneOf [ Json.Decode.field "roll" manufactureRollPolicyDecoder, Json.Decode.succeed RollMaximum ])
+        (Json.Decode.maybe (Json.Decode.field "itemLevel" Json.Decode.int))
+        (Json.Decode.maybe (Json.Decode.field "quantity" Json.Decode.int))
+        (Json.Decode.oneOf [ Json.Decode.field "ethereal" Json.Decode.bool, Json.Decode.succeed False ])
+        (Json.Decode.maybe (Json.Decode.field "sockets" Json.Decode.int))
+        (Json.Decode.map2 Tuple.pair
+            (Json.Decode.oneOf [ Json.Decode.field "staffmods" (Json.Decode.list manufactureStaffmodDecoder), Json.Decode.succeed [] ])
+            (Json.Decode.maybe (Json.Decode.field "automagicRowId" Json.Decode.int))
+        )
 
 
 viewTabDecoder : Json.Decode.Decoder ViewTab

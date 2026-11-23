@@ -1,15 +1,15 @@
 module Component.MercenaryPanel exposing (view)
 
-import Generated.Protocol exposing (ItemCardView, MercStatsView, MercSummaryView)
+import Generated.Protocol exposing (ItemCardView, MercNameOptionView, MercStatsView, MercSubtypeOptionView, MercSummaryView)
 import Html exposing (Html, button, div, h2, h3, input, section, span, text)
-import Html.Attributes exposing (attribute, class, classList, disabled, type_, value)
+import Html.Attributes exposing (attribute, class, classList, disabled, placeholder, type_, value)
 import Html.Events exposing (on, onClick, onInput)
 import Json.Decode
 import Update exposing (Msg(..))
 
 
-view : MercSummaryView -> List ItemCardView -> Html Msg
-view merc mercItems =
+view : MercSummaryView -> Bool -> String -> List ItemCardView -> List ItemCardView -> Html Msg
+view merc nameDropdownOpen nameQuery mercItems mercReplacedItems =
     section [ class "glass-panel merc-summary-card", attribute "data-testid" "merc-summary" ]
         [ div [ class "panel-header" ]
             [ div []
@@ -26,7 +26,15 @@ view merc mercItems =
                 , div [ class "meta-line", attribute "data-testid" "merc-identity" ]
                     [ text
                         (if merc.hired then
-                            merc.className ++ " · " ++ String.fromInt merc.equippedCount ++ " equipped"
+                            let
+                                namePrefix =
+                                    if String.isEmpty merc.name then
+                                        ""
+
+                                    else
+                                        merc.name ++ " (" ++ merc.nameKo ++ ") · "
+                            in
+                            namePrefix ++ merc.className ++ " · " ++ String.fromInt merc.equippedCount ++ " equipped"
 
                          else if merc.persistenceSupported then
                             "Unhired (Select Act to Hire)"
@@ -55,6 +63,29 @@ view merc mercItems =
             , actButton merc.persistenceSupported merc.actIndex 3 "Act 3 Iron Wolf"
             , actButton merc.persistenceSupported merc.actIndex 5 "Act 5 Barbarian"
             ]
+        , if not (List.isEmpty mercReplacedItems) then
+            div [ class "merc-staging-warning", attribute "data-testid" "merc-summary-staging-warning" ]
+                [ span []
+                    [ text
+                        ("⚠️ "
+                            ++ String.fromInt (List.length mercReplacedItems)
+                            ++ " item(s) moved to Replaced Staging. Restore here or open Equipment tab (Mercenary Station) to Reclaim / Discard before .d2s export."
+                        )
+                    ]
+                , button
+                    [ type_ "button"
+                    , class "btn-restore-merc"
+                    , attribute "data-testid" "merc-summary-restore-btn"
+                    , disabled (not merc.persistenceSupported)
+                    , onClick RestoreReplacedMerc
+                    ]
+                    [ text "↩️ Restore" ]
+                ]
+
+          else
+            text ""
+        , viewMercSubtypeSelector merc
+        , viewMercNameSelector merc nameDropdownOpen nameQuery
         , viewMercStatBreakdown merc.stats
         , viewMercAuras merc.stats mercItems
         , viewMercResGrid1x4 merc.stats
@@ -139,6 +170,125 @@ actButton editable activeAct targetAct label =
         , onClick (SelectMercAct targetAct)
         ]
         [ text label ]
+
+
+viewMercSubtypeSelector : MercSummaryView -> Html Msg
+viewMercSubtypeSelector merc =
+    if not merc.hired || List.isEmpty merc.availableSubtypes then
+        text ""
+
+    else
+        div [ class "merc-subtype-bar", attribute "data-testid" "merc-subtype-selector" ]
+            (List.map
+                (\opt ->
+                    button
+                        [ classList
+                            [ ( "seg-btn", True )
+                            , ( "is-active", opt.subtypeId == merc.subtypeId )
+                            ]
+                        , attribute "data-testid" ("merc-subtype-" ++ String.fromInt opt.subtypeId)
+                        , disabled (not merc.persistenceSupported)
+                        , onClick (SelectMercSubtype merc.actIndex opt.subtypeId)
+                        ]
+                        [ text (opt.label ++ " (" ++ opt.labelKo ++ ")") ]
+                )
+                merc.availableSubtypes
+            )
+
+
+viewMercNameSelector : MercSummaryView -> Bool -> String -> Html Msg
+viewMercNameSelector merc isOpen nameQuery =
+    if not merc.hired || List.isEmpty merc.availableNames then
+        text ""
+
+    else
+        let
+            trimmed =
+                String.trim (String.toLower nameQuery)
+
+            matchesQuery opt =
+                String.isEmpty trimmed
+                    || String.contains trimmed (String.toLower opt.name)
+                    || String.contains trimmed (String.toLower opt.nameKo)
+
+            filtered =
+                List.filter matchesQuery merc.availableNames
+
+            selectedLabel =
+                if String.isEmpty merc.name then
+                    "Select mercenary name..."
+
+                else
+                    merc.name ++ " (" ++ merc.nameKo ++ ")"
+        in
+        div [ class "skill-combobox", attribute "data-testid" "merc-name-selector" ]
+            [ button
+                [ type_ "button"
+                , classList
+                    [ ( "item-editor-input", True )
+                    , ( "skill-combobox-trigger", True )
+                    , ( "is-open", isOpen )
+                    ]
+                , attribute "data-testid" "merc-name-toggle"
+                , disabled (not merc.persistenceSupported)
+                , onClick ToggleMercNameDropdown
+                ]
+                [ span [ class "skill-combobox-value" ] [ text selectedLabel ]
+                , span [ class "skill-combobox-arrow" ]
+                    [ text
+                        (if isOpen then
+                            "▴"
+
+                         else
+                            "▾"
+                        )
+                    ]
+                ]
+            , if isOpen then
+                div [ class "skill-combobox-popover", attribute "data-testid" "merc-name-popover" ]
+                    [ div [ class "skill-param-search-row" ]
+                        [ input
+                            [ type_ "text"
+                            , class "item-editor-input skill-param-search-input"
+                            , attribute "data-testid" "merc-name-search"
+                            , placeholder "🔍 Search merc name (EN / KR)..."
+                            , value nameQuery
+                            , onInput SetMercNameSearch
+                            ]
+                            []
+                        , span [ class "skill-param-search-count" ]
+                            [ text
+                                (String.fromInt (List.length filtered)
+                                    ++ "/"
+                                    ++ String.fromInt (List.length merc.availableNames)
+                                )
+                            ]
+                        ]
+                    , div [ class "skill-combobox-list", attribute "data-testid" "merc-name-list" ]
+                        (if List.isEmpty filtered then
+                            [ div [ class "skill-combobox-empty" ] [ text "No matching mercenary names." ] ]
+
+                         else
+                            List.map
+                                (\opt ->
+                                    button
+                                        [ type_ "button"
+                                        , classList
+                                            [ ( "skill-combobox-option", True )
+                                            , ( "is-selected", opt.id == merc.nameId )
+                                            ]
+                                        , attribute "data-testid" ("merc-name-opt-" ++ String.fromInt opt.id)
+                                        , onClick (SelectMercName opt.id)
+                                        ]
+                                        [ text (opt.name ++ " (" ++ opt.nameKo ++ ")") ]
+                                )
+                                filtered
+                        )
+                    ]
+
+              else
+                text ""
+            ]
 
 
 viewMercStatBreakdown : MercStatsView -> Html Msg

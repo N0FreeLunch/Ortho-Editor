@@ -200,14 +200,109 @@ questSemanticStatusViewEncoder enum =
         QuestCompleted ->
             Json.Encode.string "QuestCompleted"
 
+type ManufactureRollPolicy
+    = RollMinimum
+    | RollMaximum
+
+
+manufactureRollPolicyEncoder : ManufactureRollPolicy -> Json.Encode.Value
+manufactureRollPolicyEncoder enum =
+    case enum of
+        RollMinimum ->
+            Json.Encode.string "RollMinimum"
+        RollMaximum ->
+            Json.Encode.string "RollMaximum"
+
+type alias ManufactureStaffmodView =
+    { skillId : Int
+    , bonus : Int
+    }
+
+
+manufactureStaffmodViewEncoder : ManufactureStaffmodView -> Json.Encode.Value
+manufactureStaffmodViewEncoder struct =
+    Json.Encode.object
+        [ ( "skill_id", (Json.Encode.int) struct.skillId )
+        , ( "bonus", (Json.Encode.int) struct.bonus )
+        ]
+
+
+type ManufactureKind
+    = ManufactureNormal
+    | ManufactureEthereal
+    | ManufactureSuperior { subtype : Int }
+    | ManufactureLowQuality { subtype : Int }
+    | ManufactureMagic { prefixId : Maybe (Int), suffixId : Maybe (Int) }
+    | ManufactureRare { prefixIds : List (Int), suffixIds : List (Int) }
+    | ManufactureCrafted { recipeId : Int, prefixIds : List (Int), suffixIds : List (Int) }
+    | ManufactureSet { setItemId : Int }
+    | ManufactureUnique { uniqueId : Int }
+    | ManufactureRuneword { runewordId : Int }
+
+
+manufactureKindEncoder : ManufactureKind -> Json.Encode.Value
+manufactureKindEncoder enum =
+    case enum of
+        ManufactureNormal ->
+            Json.Encode.string "ManufactureNormal"
+        ManufactureEthereal ->
+            Json.Encode.string "ManufactureEthereal"
+        ManufactureSuperior { subtype } ->
+            Json.Encode.object [ ( "ManufactureSuperior", Json.Encode.object [ ( "subtype", (Json.Encode.int) subtype ) ] ) ]
+        ManufactureLowQuality { subtype } ->
+            Json.Encode.object [ ( "ManufactureLowQuality", Json.Encode.object [ ( "subtype", (Json.Encode.int) subtype ) ] ) ]
+        ManufactureMagic { prefixId, suffixId } ->
+            Json.Encode.object [ ( "ManufactureMagic", Json.Encode.object [ ( "prefix_id", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) prefixId ), ( "suffix_id", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) suffixId ) ] ) ]
+        ManufactureRare { prefixIds, suffixIds } ->
+            Json.Encode.object [ ( "ManufactureRare", Json.Encode.object [ ( "prefix_ids", (Json.Encode.list (Json.Encode.int)) prefixIds ), ( "suffix_ids", (Json.Encode.list (Json.Encode.int)) suffixIds ) ] ) ]
+        ManufactureCrafted { recipeId, prefixIds, suffixIds } ->
+            Json.Encode.object [ ( "ManufactureCrafted", Json.Encode.object [ ( "recipe_id", (Json.Encode.int) recipeId ), ( "prefix_ids", (Json.Encode.list (Json.Encode.int)) prefixIds ), ( "suffix_ids", (Json.Encode.list (Json.Encode.int)) suffixIds ) ] ) ]
+        ManufactureSet { setItemId } ->
+            Json.Encode.object [ ( "ManufactureSet", Json.Encode.object [ ( "set_item_id", (Json.Encode.int) setItemId ) ] ) ]
+        ManufactureUnique { uniqueId } ->
+            Json.Encode.object [ ( "ManufactureUnique", Json.Encode.object [ ( "unique_id", (Json.Encode.int) uniqueId ) ] ) ]
+        ManufactureRuneword { runewordId } ->
+            Json.Encode.object [ ( "ManufactureRuneword", Json.Encode.object [ ( "runeword_id", (Json.Encode.int) runewordId ) ] ) ]
+
+type alias ManufactureItemSpec =
+    { code : String
+    , kind : ManufactureKind
+    , roll : ManufactureRollPolicy
+    , itemLevel : Maybe (Int)
+    , quantity : Maybe (Int)
+    , ethereal : Bool
+    , sockets : Maybe (Int)
+    , staffmods : List (ManufactureStaffmodView)
+    , automagicRowId : Maybe (Int)
+    }
+
+
+manufactureItemSpecEncoder : ManufactureItemSpec -> Json.Encode.Value
+manufactureItemSpecEncoder struct =
+    Json.Encode.object
+        [ ( "code", (Json.Encode.string) struct.code )
+        , ( "kind", (manufactureKindEncoder) struct.kind )
+        , ( "roll", (manufactureRollPolicyEncoder) struct.roll )
+        , ( "item_level", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) struct.itemLevel )
+        , ( "quantity", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) struct.quantity )
+        , ( "ethereal", (Json.Encode.bool) struct.ethereal )
+        , ( "sockets", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) struct.sockets )
+        , ( "staffmods", (Json.Encode.list (manufactureStaffmodViewEncoder)) struct.staffmods )
+        , ( "automagic_row_id", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) struct.automagicRowId )
+        ]
+
+
 type UiIntent
     = SelectResDifficulty { difficulty : DifficultyMode }
     | SelectSkillMode { mode : EditMode }
     | SelectStatMode { mode : EditMode }
+    | SetAffixRangeStrict { strict : Bool }
     | ResetStats
     | SyncStatPointsToRules
     | SetMercLevel { level : Int }
     | SelectMercAct { actIndex : Int }
+    | SelectMercSubtype { actIndex : Int, subtypeId : Int }
+    | SelectMercName { nameId : Int }
     | RestoreReplacedMerc
     | ClearReplacedMerc { reclaimToStorage : Bool }
     | SetCharacterField { field : CharacterField, value : Int }
@@ -229,6 +324,15 @@ type UiIntent
     | AdjustSkillRank { skillId : Int, delta : Int }
     | ResetSkills
     | SpawnShopItem { catalogId : String, targetContainer : ShopSpawnTarget }
+    | ManufactureItem { spec : ManufactureItemSpec, targetContainer : ShopSpawnTarget }
+    | SetItemIdentified { itemIndex : Int, isIdentified : Bool }
+    | SetItemSockets { itemIndex : Int, sockets : Int }
+    | InsertSocketedRune { itemIndex : Int, runeCode : String }
+    | ClearSocketedItems { itemIndex : Int }
+    | SetItemSingleSkillBonus { itemIndex : Int, skillId : Int, bonus : Int }
+    | SetItemSkillCharges { itemIndex : Int, skillId : Int, level : Int, current : Int }
+    | SetItemAffixSlot { itemIndex : Int, slotIndex : Int, affixId : Maybe (Int), applyEffects : Bool }
+    | SetItemRareName { itemIndex : Int, rareName1 : Int, rareName2 : Int }
     | MutateItemBase { itemIndex : Int, defense : Maybe (Int), currentDurability : Maybe (Int), maxDurability : Maybe (Int), quantity : Maybe (Int), isEthereal : Maybe (Bool) }
     | MutateItemProperty { itemIndex : Int, statId : Int, delta : Int }
     | AddItemProperty { itemIndex : Int, statId : Int, value : Int, param : Int }
@@ -251,6 +355,8 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "SelectSkillMode", Json.Encode.object [ ( "mode", (editModeEncoder) mode ) ] ) ]
         SelectStatMode { mode } ->
             Json.Encode.object [ ( "SelectStatMode", Json.Encode.object [ ( "mode", (editModeEncoder) mode ) ] ) ]
+        SetAffixRangeStrict { strict } ->
+            Json.Encode.object [ ( "SetAffixRangeStrict", Json.Encode.object [ ( "strict", (Json.Encode.bool) strict ) ] ) ]
         ResetStats ->
             Json.Encode.string "ResetStats"
         SyncStatPointsToRules ->
@@ -259,6 +365,10 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "SetMercLevel", Json.Encode.object [ ( "level", (Json.Encode.int) level ) ] ) ]
         SelectMercAct { actIndex } ->
             Json.Encode.object [ ( "SelectMercAct", Json.Encode.object [ ( "act_index", (Json.Encode.int) actIndex ) ] ) ]
+        SelectMercSubtype { actIndex, subtypeId } ->
+            Json.Encode.object [ ( "SelectMercSubtype", Json.Encode.object [ ( "act_index", (Json.Encode.int) actIndex ), ( "subtype_id", (Json.Encode.int) subtypeId ) ] ) ]
+        SelectMercName { nameId } ->
+            Json.Encode.object [ ( "SelectMercName", Json.Encode.object [ ( "name_id", (Json.Encode.int) nameId ) ] ) ]
         RestoreReplacedMerc ->
             Json.Encode.string "RestoreReplacedMerc"
         ClearReplacedMerc { reclaimToStorage } ->
@@ -301,6 +411,24 @@ uiIntentEncoder enum =
             Json.Encode.string "ResetSkills"
         SpawnShopItem { catalogId, targetContainer } ->
             Json.Encode.object [ ( "SpawnShopItem", Json.Encode.object [ ( "catalog_id", (Json.Encode.string) catalogId ), ( "target_container", (shopSpawnTargetEncoder) targetContainer ) ] ) ]
+        ManufactureItem { spec, targetContainer } ->
+            Json.Encode.object [ ( "ManufactureItem", Json.Encode.object [ ( "spec", (manufactureItemSpecEncoder) spec ), ( "target_container", (shopSpawnTargetEncoder) targetContainer ) ] ) ]
+        SetItemIdentified { itemIndex, isIdentified } ->
+            Json.Encode.object [ ( "SetItemIdentified", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "is_identified", (Json.Encode.bool) isIdentified ) ] ) ]
+        SetItemSockets { itemIndex, sockets } ->
+            Json.Encode.object [ ( "SetItemSockets", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "sockets", (Json.Encode.int) sockets ) ] ) ]
+        InsertSocketedRune { itemIndex, runeCode } ->
+            Json.Encode.object [ ( "InsertSocketedRune", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "rune_code", (Json.Encode.string) runeCode ) ] ) ]
+        ClearSocketedItems { itemIndex } ->
+            Json.Encode.object [ ( "ClearSocketedItems", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ) ] ) ]
+        SetItemSingleSkillBonus { itemIndex, skillId, bonus } ->
+            Json.Encode.object [ ( "SetItemSingleSkillBonus", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "skill_id", (Json.Encode.int) skillId ), ( "bonus", (Json.Encode.int) bonus ) ] ) ]
+        SetItemSkillCharges { itemIndex, skillId, level, current } ->
+            Json.Encode.object [ ( "SetItemSkillCharges", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "skill_id", (Json.Encode.int) skillId ), ( "level", (Json.Encode.int) level ), ( "current", (Json.Encode.int) current ) ] ) ]
+        SetItemAffixSlot { itemIndex, slotIndex, affixId, applyEffects } ->
+            Json.Encode.object [ ( "SetItemAffixSlot", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "slot_index", (Json.Encode.int) slotIndex ), ( "affix_id", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) affixId ), ( "apply_effects", (Json.Encode.bool) applyEffects ) ] ) ]
+        SetItemRareName { itemIndex, rareName1, rareName2 } ->
+            Json.Encode.object [ ( "SetItemRareName", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "rare_name_1", (Json.Encode.int) rareName1 ), ( "rare_name_2", (Json.Encode.int) rareName2 ) ] ) ]
         MutateItemBase { itemIndex, defense, currentDurability, maxDurability, quantity, isEthereal } ->
             Json.Encode.object [ ( "MutateItemBase", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "defense", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) defense ), ( "current_durability", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) currentDurability ), ( "max_durability", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) maxDurability ), ( "quantity", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) quantity ), ( "is_ethereal", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.bool)) isEthereal ) ] ) ]
         MutateItemProperty { itemIndex, statId, delta } ->
@@ -825,6 +953,40 @@ mercStatsViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "equipment_auras" (Json.Decode.list (Json.Decode.string))))
 
 
+type alias MercNameOptionView =
+    { id : Int
+    , name : String
+    , nameKo : String
+    }
+
+
+mercNameOptionViewDecoder : Json.Decode.Decoder MercNameOptionView
+mercNameOptionViewDecoder =
+    Json.Decode.succeed MercNameOptionView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "id" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_ko" (Json.Decode.string)))
+
+
+type alias MercSubtypeOptionView =
+    { subtypeId : Int
+    , label : String
+    , labelKo : String
+    , skill : String
+    , skillKo : String
+    }
+
+
+mercSubtypeOptionViewDecoder : Json.Decode.Decoder MercSubtypeOptionView
+mercSubtypeOptionViewDecoder =
+    Json.Decode.succeed MercSubtypeOptionView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "subtype_id" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "label" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "label_ko" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skill" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skill_ko" (Json.Decode.string)))
+
+
 type alias DismissedMercView =
     { actIndex : Int
     , className : String
@@ -848,7 +1010,13 @@ type alias MercSummaryView =
     { hired : Bool
     , actIndex : Int
     , className : String
+    , subtypeId : Int
     , subtypeName : String
+    , availableSubtypes : List (MercSubtypeOptionView)
+    , nameId : Int
+    , name : String
+    , nameKo : String
+    , availableNames : List (MercNameOptionView)
     , experience : Int
     , stats : MercStatsView
     , equippedCount : Int
@@ -864,7 +1032,13 @@ mercSummaryViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "hired" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "act_index" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "class_name" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "subtype_id" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "subtype_name" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "available_subtypes" (Json.Decode.list (mercSubtypeOptionViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_id" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_ko" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "available_names" (Json.Decode.list (mercNameOptionViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "experience" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stats" (mercStatsViewDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "equipped_count" (Json.Decode.int)))
@@ -1035,6 +1209,13 @@ type alias ItemPropertyView =
     , paramLabel : String
     , paramKind : StatParamKind
     , paramPreview : Maybe (String)
+    , chargeSkillId : Maybe (Int)
+    , chargeLevel : Maybe (Int)
+    , chargeCurrent : Maybe (Int)
+    , chargeMax : Maybe (Int)
+    , affixSource : Maybe (String)
+    , affixMinValue : Maybe (Int)
+    , affixMaxValue : Maybe (Int)
     }
 
 
@@ -1052,6 +1233,13 @@ itemPropertyViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_label" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_kind" (statParamKindDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_preview" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "charge_skill_id" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "charge_level" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "charge_current" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "charge_max" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_source" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_min_value" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_max_value" (Json.Decode.nullable (Json.Decode.int))))
 
 
 type alias SocketedItemView =
@@ -1073,6 +1261,90 @@ socketedItemViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "quality" (itemQualityKindDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "image_url" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties" (Json.Decode.list (Json.Decode.string))))
+
+
+type alias ItemAffixSlotView =
+    { slotIndex : Int
+    , isPrefix : Bool
+    , affixId : Maybe (Int)
+    , affixName : Maybe (String)
+    , missingOptions : Bool
+    }
+
+
+itemAffixSlotViewDecoder : Json.Decode.Decoder ItemAffixSlotView
+itemAffixSlotViewDecoder =
+    Json.Decode.succeed ItemAffixSlotView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "slot_index" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_prefix" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_id" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_name" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "missing_options" (Json.Decode.bool)))
+
+
+type alias AffixCatalogEntryView =
+    { id : Int
+    , isPrefix : Bool
+    , name : String
+    , rare : Bool
+    , level : Int
+    , levelReq : Int
+    , includeTypes : List (String)
+    , excludeTypes : List (String)
+    , summary : String
+    , statIds : List (Int)
+    }
+
+
+affixCatalogEntryViewDecoder : Json.Decode.Decoder AffixCatalogEntryView
+affixCatalogEntryViewDecoder =
+    Json.Decode.succeed AffixCatalogEntryView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "id" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_prefix" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "level" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "level_req" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "include_types" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "exclude_types" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "summary" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stat_ids" (Json.Decode.list (Json.Decode.int))))
+
+
+type alias RareNameCatalogEntryView =
+    { id : Int
+    , isPrefix : Bool
+    , nameEn : String
+    , nameKo : String
+    }
+
+
+rareNameCatalogEntryViewDecoder : Json.Decode.Decoder RareNameCatalogEntryView
+rareNameCatalogEntryViewDecoder =
+    Json.Decode.succeed RareNameCatalogEntryView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "id" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_prefix" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_en" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_ko" (Json.Decode.string)))
+
+
+type alias RuneCatalogEntryView =
+    { code : String
+    , label : String
+    , nameEn : String
+    , nameKo : String
+    , reqLevel : Int
+    }
+
+
+runeCatalogEntryViewDecoder : Json.Decode.Decoder RuneCatalogEntryView
+runeCatalogEntryViewDecoder =
+    Json.Decode.succeed RuneCatalogEntryView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "code" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "label" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_en" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_ko" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "req_level" (Json.Decode.int)))
 
 
 type alias ItemCardView =
@@ -1105,6 +1377,12 @@ type alias ItemCardView =
     , socketedItems : List (SocketedItemView)
     , imageUrl : Maybe (String)
     , isBeltConsumable : Bool
+    , isIdentified : Bool
+    , maxSockets : Int
+    , itemTypes : List (String)
+    , affixSlots : List (ItemAffixSlotView)
+    , rareName1 : Maybe (Int)
+    , rareName2 : Maybe (Int)
     }
 
 
@@ -1140,6 +1418,12 @@ itemCardViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "socketed_items" (Json.Decode.list (socketedItemViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "image_url" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_belt_consumable" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_identified" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "max_sockets" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_types" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_slots" (Json.Decode.list (itemAffixSlotViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_1" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_2" (Json.Decode.nullable (Json.Decode.int))))
 
 
 type alias AllowedMoveTargetView =
@@ -1386,6 +1670,8 @@ paramCatalogViewDecoder =
 type alias ItemForgeDraftView =
     { itemIndex : Int
     , dirty : Bool
+    , canUndo : Bool
+    , canRedo : Bool
     , card : ItemCardView
     }
 
@@ -1395,6 +1681,8 @@ itemForgeDraftViewDecoder =
     Json.Decode.succeed ItemForgeDraftView
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_index" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "dirty" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "can_undo" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "can_redo" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "card" (itemCardViewDecoder)))
 
 
@@ -1438,6 +1726,7 @@ type alias SessionView =
     , resDifficulty : DifficultyMode
     , skillMode : EditMode
     , statMode : EditMode
+    , affixRangeStrict : Bool
     , dirty : Bool
     , schema : CharacterSchemaView
     , stats : CharacterStatsView
@@ -1459,6 +1748,9 @@ type alias SessionView =
     , shopCatalog : List (ShopCatalogItemView)
     , statCatalog : List (StatCatalogEntryView)
     , paramCatalog : ParamCatalogView
+    , affixCatalog : List (AffixCatalogEntryView)
+    , rareNameCatalog : List (RareNameCatalogEntryView)
+    , runeCatalog : List (RuneCatalogEntryView)
     , activeItemDraft : Maybe (ItemForgeDraftView)
     }
 
@@ -1480,6 +1772,7 @@ sessionViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "res_difficulty" (difficultyModeDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skill_mode" (editModeDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stat_mode" (editModeDecoder)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_range_strict" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "dirty" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "schema" (characterSchemaViewDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stats" (characterStatsViewDecoder)))
@@ -1501,6 +1794,9 @@ sessionViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_catalog" (Json.Decode.list (shopCatalogItemViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stat_catalog" (Json.Decode.list (statCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_catalog" (paramCatalogViewDecoder)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_catalog" (Json.Decode.list (affixCatalogEntryViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_catalog" (Json.Decode.list (rareNameCatalogEntryViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rune_catalog" (Json.Decode.list (runeCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "active_item_draft" (Json.Decode.nullable (itemForgeDraftViewDecoder))))
 
 

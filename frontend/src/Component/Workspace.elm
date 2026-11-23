@@ -64,7 +64,7 @@ view model =
                                 , CharacterPanel.viewSkillTreePreview model.ui session
                                 , div [ class "spec-lower-bento" ]
                                     [ div [ class "spec-lower-left" ]
-                                        [ MercenaryPanel.view session.merc session.mercItems
+                                        [ MercenaryPanel.view session.merc model.ui.mercNameDropdownOpen model.ui.mercNameSearch session.mercItems session.mercReplacedItems
                                         , CharacterPanel.viewCombatLabAccordion model.ui session
                                         ]
                                     , ProgressionPanel.view model.ui session.progression

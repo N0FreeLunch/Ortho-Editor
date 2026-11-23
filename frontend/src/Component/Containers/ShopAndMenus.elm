@@ -200,11 +200,15 @@ viewShopBody ui session isHolding isShopDropHovered =
                 |> Maybe.withDefault []
 
         qualityTabs =
-            [ ( QualityNormal, "Normal" )
+            [ ( QualityLow, "Low" )
+            , ( QualityNormal, "Normal" )
+            , ( QualitySuperior, "Superior" )
             , ( QualityMagic, "Magic" )
             , ( QualityRare, "Rare" )
+            , ( QualityCrafted, "Crafted" )
             , ( QualitySet, "Set" )
             , ( QualityUnique, "Unique" )
+            , ( QualityRuneword, "Runeword" )
             ]
 
         categoryPills =

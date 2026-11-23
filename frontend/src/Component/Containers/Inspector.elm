@@ -162,7 +162,29 @@ viewItemMutationControls ui item =
                         "Ethereal (No)"
                     )
                 ]
+            , button
+                [ classList [ ( "seg-btn", True ), ( "is-active", item.isIdentified ) ]
+                , attribute "data-testid" "btn-toggle-identified"
+                , onClick (SetItemIdentified item.index (not item.isIdentified))
+                ]
+                [ text
+                    (if item.isIdentified then
+                        "Identified"
+
+                     else
+                        "Unidentified"
+                    )
+                ]
             ]
+
+        unidentifiedHint =
+            if item.isIdentified then
+                []
+
+            else
+                [ div [ class "unidentified-notice", attribute "data-testid" "inspector-unidentified-notice" ]
+                    [ text "Unidentified V3 items cannot modify stats or sockets until identified." ]
+                ]
 
         propertyControls =
             if List.isEmpty item.detailedProperties then
@@ -197,6 +219,6 @@ viewItemMutationControls ui item =
                 ]
     in
     div [ class "inspector-controls-wrapper", attribute "data-testid" "inspector-controls" ]
-        (div [ class "stat-summary-bar", style "margin" "8px 0" ] baseControls :: propertyControls)
+        ([ div [ class "stat-summary-bar", style "margin" "8px 0" ] baseControls ] ++ unidentifiedHint ++ propertyControls)
 
 
