@@ -2,10 +2,13 @@
 
 use super::{
     AffixCreationModifier, AffixGenerationError, AffixParameter, AffixRoll, add_fixed_damage,
-    encoded_property, error, policy, select_value,
+    add_fixed_damage_values, encoded_property, error, policy, select_value,
 };
 use crate::data::generated::layout_policy::D2R_V3_PAIRED_STAT_IDS;
-use crate::domain::stats::semantics::{SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, SKILL_PARAM_STRIDE};
+use crate::domain::stats::semantics::{
+    CHARGED_SKILL_STAT_ID, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, encode_skill_charges_value,
+    encode_skill_param,
+};
 use std::collections::BTreeMap;
 
 pub(super) fn single_channel(modifier: &AffixCreationModifier, opcode: u32, id: u32) -> bool {
@@ -119,6 +122,29 @@ pub(super) fn apply(
             policy::COLD_DAMAGE_CHANNELS,
             "overlapping_cold_damage",
         )?;
+    } else if modifier
+        .code
+        .eq_ignore_ascii_case(policy::FIRE_DAMAGE_PROPERTY_CODE)
+    {
+        let Some((minimum, maximum)) = modifier
+            .source_min
+            .zip(modifier.source_max)
+            .filter(|&(min, max)| 0 <= min && min <= max)
+        else {
+            return Err(error("unsupported_damage_shape", modifier.code));
+        };
+        if modifier.source_param != AffixParameter::Missing || modifier.resolved_parameter.is_some()
+        {
+            return Err(error("unsupported_damage_shape", modifier.code));
+        }
+        add_fixed_damage_values(
+            output,
+            modifier,
+            roll,
+            &policy::FIRE_DAMAGE_CHANNELS,
+            &[minimum, maximum],
+            "overlapping_fire_damage",
+        )?;
     } else if modifier.code.eq_ignore_ascii_case(enhanced_damage_code) {
         add_enhanced_damage(output, modifier, roll, opcode, channels)?;
     } else if let Some((_, id)) = policy::FIXED_TRIGGER_CHANNELS
@@ -129,6 +155,49 @@ pub(super) fn apply(
     } else {
         return Ok(false);
     }
+    Ok(true)
+}
+
+pub(super) fn apply_charged_skill(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+) -> Result<bool, AffixGenerationError> {
+    let (code, opcode) = policy::CHARGED_SKILL_PROPERTY;
+    if modifier.code != code {
+        return Ok(false);
+    }
+    let invalid = || error("invalid_charged_skill_operands", modifier.code);
+    let (Some(maximum), Some(level), Some(skill)) = (
+        modifier.source_min,
+        modifier.source_max,
+        modifier.resolved_parameter,
+    ) else {
+        return Err(invalid());
+    };
+    let capacity = u8::try_from(maximum)
+        .ok()
+        .filter(|&value| value > 0)
+        .ok_or_else(invalid)?;
+    let param = encode_skill_param(skill, level as u32).ok_or_else(invalid)?;
+    if skill == 0
+        || !single_channel(modifier, opcode, CHARGED_SKILL_STAT_ID)
+        || (
+            modifier.stats[0].min,
+            modifier.stats[0].max,
+            modifier.stats[0].param,
+        ) != (maximum, level, skill)
+    {
+        return Err(invalid());
+    }
+    select_value(modifier, roll, maximum, maximum)?;
+    let key = (CHARGED_SKILL_STAT_ID, param);
+    if output.contains_key(&key) {
+        return Err(error("overlapping_charged_skill", modifier.code));
+    }
+    let value = encode_skill_charges_value(capacity, capacity);
+    encoded_property(key.0, key.1, value)?;
+    output.insert(key, value);
     Ok(true)
 }
 
@@ -195,10 +264,7 @@ fn add_trigger(
         return Err(invalid());
     }
     let value = select_value(modifier, roll, chance, chance)?;
-    let param = skill
-        .checked_mul(SKILL_PARAM_STRIDE as u32)
-        .and_then(|value| value.checked_add(level as u32))
-        .ok_or_else(invalid)?;
+    let param = encode_skill_param(skill, level as u32).ok_or_else(invalid)?;
     if output.contains_key(&(id, param)) {
         return Err(error("overlapping_trigger", modifier.code));
     }

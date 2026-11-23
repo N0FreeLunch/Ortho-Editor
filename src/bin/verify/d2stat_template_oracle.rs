@@ -21,6 +21,9 @@ mod d2r_v3;
 #[path = "d2stat_template_oracle/intrinsics.rs"]
 mod intrinsics;
 
+#[path = "d2stat_template_oracle/unique_operands.rs"]
+mod unique_operands;
+
 mod clap_stub {
     pub struct Args {
         pub corpus_dir: Option<String>,
@@ -921,18 +924,26 @@ fn evaluate_item_against_template(
         report.template_identity_conflicts += 1;
     }
 
+    let owned_v3 = expectations_admitted
+        && !is_semi_opaque
+        && item.properties_complete
+        && !alpha_mode
+        && !item.header.save_is_alpha
+        && item
+            .body
+            .d2r_v3_auxiliary
+            .as_ref()
+            .is_some_and(|aux| aux.save_version == 105);
+    let unique_operands =
+        if owned_v3 && matches!(template_match_source, TemplateMatchSource::UniqueId) {
+            item.unique_id.and_then(|id| {
+                unique_operands::UniqueOperands::from_source(u32::from(id), item.code.trim())
+            })
+        } else {
+            None
+        };
     let (contextual_stats, superior_damage_expectation, conditional_diagnostics) =
-        if expectations_admitted
-            && !is_semi_opaque
-            && item.properties_complete
-            && !alpha_mode
-            && !item.header.save_is_alpha
-            && item
-                .body
-                .d2r_v3_auxiliary
-                .as_ref()
-                .is_some_and(|aux| aux.save_version == 105)
-        {
+        if owned_v3 {
             match superior_template {
                 Some(quality) => superior_damage_expectations(item, quality),
                 None => (expected_stats.to_vec(), None, Vec::new()),
@@ -990,7 +1001,11 @@ fn evaluate_item_against_template(
                 matched_stat_ids.push(expected_id);
                 report.matched_expected_stats += 1;
 
-                if *val >= low && *val <= high {
+                let in_range = unique_operands
+                    .as_ref()
+                    .and_then(|operands| operands.value_matches(expected_id, parsed_properties))
+                    .unwrap_or_else(|| (low..=high).contains(val));
+                if in_range {
                     report.value_in_range_stats += 1;
                 }
             } else {

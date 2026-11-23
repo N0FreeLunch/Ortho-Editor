@@ -108,6 +108,16 @@ pub const SKILL_PARAM_LEVEL_BITS: u32 = 6;
 pub const SKILL_PARAM_STRIDE: i32 = 1 << SKILL_PARAM_LEVEL_BITS;
 pub const SKILL_LEVEL_MIN: i32 = 1;
 pub const SKILL_LEVEL_MAX: i32 = SKILL_PARAM_STRIDE - 1;
+pub(crate) const CHARGED_SKILL_STAT_ID: u32 = 204;
+
+pub(crate) fn encode_skill_param(skill_id: u32, level: u32) -> Option<u32> {
+    if !(SKILL_LEVEL_MIN as u32..=SKILL_LEVEL_MAX as u32).contains(&level) {
+        return None;
+    }
+    skill_id
+        .checked_mul(SKILL_PARAM_STRIDE as u32)?
+        .checked_add(level)
+}
 
 /// Decodes packed skill parameter into `(skill_id, skill_level)`.
 pub fn decode_skill_param(param: u32) -> (u32, u32) {
@@ -122,6 +132,10 @@ pub(crate) fn decode_skill_charges_value(value: i32) -> (u32, u32) {
     let current_charges = (value & 0xFF) as u32;
     let max_charges = ((value >> 8) & 0xFF) as u32;
     (current_charges, max_charges)
+}
+
+pub(crate) fn encode_skill_charges_value(current: u8, maximum: u8) -> i32 {
+    i32::from(u16::from_le_bytes([current, maximum]))
 }
 
 /// Returns clean human-readable title for a skill tab (English, Korean).
@@ -339,7 +353,7 @@ pub fn decode_stat_semantics(stat_id: u32, param: u32, value: i32) -> Option<Pro
                 chance_percent: value,
             })
         }
-        204 => {
+        CHARGED_SKILL_STAT_ID => {
             // item_charged_skill
             let (skill_id, skill_level) = decode_skill_param(param);
             let skill_name_en = skill_name(skill_id, "en");

@@ -222,18 +222,40 @@ fn add_fixed_damage(
         return Err(invalid());
     };
     let duration = i32::try_from(duration).map_err(|_| invalid())?;
-    if min < 0
-        || max < min
-        || duration <= 0
-        || modifier.resolved_parameter != Some(duration as u32)
-        || modifier.stats.len() != channels.len()
-        || modifier.property_functions.len() != channels.len()
+    if min < 0 || max < min || duration <= 0 || modifier.resolved_parameter != Some(duration as u32)
     {
         return Err(invalid());
     }
-    let values = [min, max, duration];
-    select_value(modifier, roll, min, min)?;
-    for (i, ((opcode, id), value)) in channels.into_iter().zip(values).enumerate() {
+    add_fixed_damage_values(
+        output,
+        modifier,
+        roll,
+        &channels,
+        &[min, max, duration],
+        overlap_error,
+    )
+}
+
+fn add_fixed_damage_values(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+    channels: &[(u32, u32)],
+    values: &[i32],
+    overlap_error: &'static str,
+) -> Result<(), AffixGenerationError> {
+    let invalid = || error("unsupported_damage_shape", modifier.code);
+    let Some(&minimum) = values.first() else {
+        return Err(invalid());
+    };
+    if modifier.stats.len() != channels.len()
+        || modifier.property_functions.len() != channels.len()
+        || values.len() != channels.len()
+    {
+        return Err(invalid());
+    }
+    select_value(modifier, roll, minimum, minimum)?;
+    for (i, (&(opcode, id), &value)) in channels.iter().zip(values).enumerate() {
         let source = &modifier.property_functions[i];
         let stat = &modifier.stats[i];
         if source.function != Some(opcode)
@@ -253,9 +275,9 @@ fn add_fixed_damage(
     }
     output.extend(
         channels
-            .into_iter()
+            .iter()
             .zip(values)
-            .map(|((_, id), value)| ((id, 0), value)),
+            .map(|(&(_, id), &value)| ((id, 0), value)),
     );
     Ok(())
 }
@@ -280,6 +302,9 @@ fn add_effects(
     for modifier in modifiers {
         if modifier.code == policy::POISON_DAMAGE_PROPERTY_CODE {
             add_poison_damage(output, modifier, roll)?;
+            continue;
+        }
+        if template_effects::apply_charged_skill(output, modifier, roll)? {
             continue;
         }
         if matches!(
@@ -320,7 +345,10 @@ fn add_effects(
             CreationFamily::Affix | CreationFamily::AutoMagic => &[][..],
             CreationFamily::Runeword => &[policy::RUNEWORD_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Set => &[policy::SET_ATTACK_SPEED_PROPERTY][..],
-            CreationFamily::Unique => &[policy::UNIQUE_ATTACK_SPEED_PROPERTY][..],
+            CreationFamily::Unique => &[
+                policy::UNIQUE_ATTACK_SPEED_PROPERTY,
+                policy::RUNEWORD_ATTACK_SPEED_PROPERTY,
+            ][..],
             CreationFamily::Crafted => policy::CRAFTED_SPEED_PROPERTIES,
         };
         let speed = speed_properties.iter().any(|&(code, opcode, id)| {

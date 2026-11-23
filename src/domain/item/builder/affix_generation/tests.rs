@@ -312,28 +312,34 @@ fn unidentified_and_incompatible_owners_cannot_enter_generation() {
 }
 
 #[settled_contract_test]
-fn complex_source_functions_remain_explicit_errors() {
-    let def = AFFIX_CREATION_DEFINITIONS
+fn charged_suffix_supports_fixed_operands_and_rejects_dynamic_formulas() {
+    let lightning = base("ssd")
+        .identity(21, 99)
+        .generated_magic_affixes(None, Some(minimum(438)))
+        .unwrap()
+        .build();
+    let charges = lightning
+        .properties
         .iter()
-        .find(|a| {
-            a.modifiers
-                .iter()
-                .any(|m| m.property_functions.iter().any(|f| f.function == Some(19)))
-        })
+        .find(|p| p.stat_id == 204)
         .unwrap();
-    let mut output = BTreeMap::new();
-    assert_eq!(
-        add_effects(
-            &mut output,
-            def.modifiers,
-            "test affix",
-            &AffixRoll::Minimum,
-            &["ring"],
-            CreationFamily::Affix
+    assert!(matches!(
+        charges.semantics(),
+        Some(
+            crate::domain::stats::semantics::PropertySemantics::ChargedSkill {
+                skill_id: 49,
+                level: 1,
+                current_charges: 50,
+                max_charges: 50,
+                ..
+            }
         )
-        .unwrap_err()
-        .code,
-        "unsupported_property_function"
+    ));
+    failure(
+        base("sbw")
+            .identity(21, 99)
+            .generated_magic_affixes(None, Some(minimum(458))),
+        "invalid_charged_skill_operands",
     );
 }
 
