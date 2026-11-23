@@ -1,15 +1,44 @@
 //! Calculate qualified stack capacity without formatting or mutating item data.
 
 use crate::data::DataRepository;
+use crate::data::generated::layout_policy::D2rV3ExtendedPayloadWidths;
 use crate::item::{Item, ItemProperty};
+
+pub(crate) const EXTRA_STACK_STAT_ID: u32 = 254;
+const QUANTITY_MAX: u32 = (1 << D2rV3ExtendedPayloadWidths::QUANTITY) - 1;
+
+pub(crate) fn uses_v3_stack_quantity(item: &Item) -> bool {
+    crate::engine::is_explicit_v105(item) && !item.header.is_compact && !item.is_compact
+}
+
+pub(crate) fn capacity_for_v3_edit(item: &Item) -> Option<u32> {
+    let quantity = item.quantity?;
+    let aux = item.body.d2r_v3_auxiliary.as_ref()?;
+    if !aux.has_quantity
+        || item.body.quantity != Some(quantity)
+        || item.is_opaque()
+        || item.is_semi_opaque()
+        || (item.header.is_identified && !item.properties_complete)
+    {
+        return None;
+    }
+    // The edit contract has no active equipment-set context.
+    qualified_stack_capacity(item, usize::MAX)
+}
 
 pub(crate) fn qualified_quantity_capacity(
     item: &Item,
     quantity: u32,
     active_set_count: usize,
 ) -> Option<u32> {
-    const QUANTITY_MAX: u32 = (1 << 9) - 1;
-    if item.header.save_is_alpha || quantity > QUANTITY_MAX {
+    if quantity > QUANTITY_MAX {
+        return None;
+    }
+    qualified_stack_capacity(item, active_set_count)
+}
+
+fn qualified_stack_capacity(item: &Item, active_set_count: usize) -> Option<u32> {
+    if item.header.save_is_alpha {
         return None;
     }
     let template = DataRepository::get_item_template(item.code.trim())?;
@@ -26,7 +55,9 @@ pub(crate) fn qualified_quantity_capacity(
         return None;
     }
     let unsafe_capacity = |property: &ItemProperty| {
-        property.stat_id == 254 || property.is_opaque || property.opaque_bits.is_some()
+        property.stat_id == EXTRA_STACK_STAT_ID
+            || property.is_opaque
+            || property.opaque_bits.is_some()
     };
     if !item.is_identified {
         let visible_unsafe = item
@@ -64,7 +95,7 @@ pub(crate) fn qualified_quantity_capacity(
         if property.is_opaque || property.opaque_bits.is_some() {
             return None;
         }
-        if property.stat_id == 254 {
+        if property.stat_id == EXTRA_STACK_STAT_ID {
             if !property.is_verified()
                 || property.param != 0
                 || property.raw_value != property.value

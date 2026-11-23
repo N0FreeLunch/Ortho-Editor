@@ -11,7 +11,8 @@ use schemars::JsonSchema;
 
 use super::character::NumericOp;
 use super::validation::{FieldViolation, ValidationErrorResponse};
-use crate::domain::item::Item;
+use crate::domain::item::{Item, ItemEditor};
+use crate::engine::quantity::{EXTRA_STACK_STAT_ID, capacity_for_v3_edit, uses_v3_stack_quantity};
 
 /// Target specification to find an item within a character's inventory or body slots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
@@ -767,6 +768,44 @@ impl ItemBoundaryValidator {
             }
         }
 
+        if let Some(item) = current_item.filter(|item| uses_v3_stack_quantity(item)) {
+            let extra = evaluated_stats.iter().find_map(|&(id, value)| {
+                (id == EXTRA_STACK_STAT_ID).then_some(value)
+            });
+            let quantity = evaluated_quantity.or_else(|| extra.and(item.quantity));
+            if let Some(quantity) = quantity {
+                let preview = if extra.is_some() || dto.is_identified.is_some() || evaluated_sockets.is_some() {
+                    let mut updated = item.clone();
+                    let mut editor = ItemEditor::new(&mut updated);
+                    if let Some(sockets) = evaluated_sockets {
+                        editor.set_sockets(sockets);
+                    }
+                    if let Some(identified) = dto.is_identified {
+                        editor.set_identified(identified);
+                    }
+                    if let Some(value) = extra {
+                        let already_present = item.properties.iter()
+                            .chain(item.stats.properties.iter())
+                            .chain(item.set_attributes.iter().flatten())
+                            .chain(item.runeword_attributes.iter())
+                            .any(|property| property.stat_id == EXTRA_STACK_STAT_ID);
+                        if already_present {
+                            editor.set_stat(EXTRA_STACK_STAT_ID, value);
+                        } else {
+                            editor.add_property(EXTRA_STACK_STAT_ID, value);
+                        }
+                    }
+                    editor.commit();
+                    Some(updated)
+                } else {
+                    None
+                };
+                if let Err(violation) = Self::validate_stack_quantity(preview.as_ref().unwrap_or(item), quantity) {
+                    errors.entry("item.quantity".to_string()).or_default().push(violation);
+                }
+            }
+        }
+
         if !errors.is_empty() {
             return Err(ItemContractError::FieldViolations(errors));
         }
@@ -788,6 +827,22 @@ impl ItemBoundaryValidator {
             replenish_quantity: evaluated_rep_quant,
             stats: evaluated_stats,
         })
+    }
+
+    pub(crate) fn validate_stack_quantity(item: &Item, quantity: u32) -> Result<(), FieldViolation> {
+        if !uses_v3_stack_quantity(item) {
+            return Ok(());
+        }
+        let max = capacity_for_v3_edit(item).ok_or_else(|| {
+            FieldViolation::new(
+                "unresolved_stack_capacity",
+                format!("Item '{}' has no verified stack capacity for this edit.", item.code.trim()),
+                "Check the quantity field and identify any stack-size effects before editing.",
+            )
+            .with_rejected_value(quantity)
+        })?;
+        Self::evaluate_u32_op("item.quantity", NumericOp::Set(quantity), 0, Self::MIN_QUANTITY, max)
+            .map(|_| ())
     }
 
     /// Record one numeric violation and keep later field evaluation active.

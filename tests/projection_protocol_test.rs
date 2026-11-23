@@ -896,8 +896,10 @@ fn cycle_17_item_mutation_enforces_bit_width_and_roundtrip_bounds() {
         assert!(!qty_na.ok, "mutating quantity on non-stackable item must be rejected");
     }
 
-    // 3. Stackable item quantity bounds + .d2s roundtrip sync (item.body.quantity).
-    if let Some(stack) = view.items.iter().find(|it| it.quantity.is_some()) {
+    // 3. The native Tome of Identify has a source cap of 20 and stores 13.
+    {
+        let stack = view.items.iter().find(|it| it.code.trim() == "ibk").expect("native tome");
+        assert_eq!(stack.quantity, Some(13));
         let qty_oob = session.apply_intent(UiIntent::MutateItemBase {
             item_index: stack.index,
             defense: None,
@@ -912,15 +914,21 @@ fn cycle_17_item_mutation_enforces_bit_width_and_roundtrip_bounds() {
             RejectionCode::RejectionStatOutOfRange
         );
 
-        let qty_ok = session.apply_intent(UiIntent::MutateItemBase {
+        let set_quantity = |quantity| UiIntent::MutateItemBase {
             item_index: stack.index,
             defense: None,
             max_durability: None,
             current_durability: None,
-            quantity: Some(42),
+            quantity: Some(quantity),
             is_ethereal: None,
-        });
-        assert!(qty_ok.ok, "valid quantity mutation should succeed");
+        };
+        let above_cap = session.apply_intent(set_quantity(21));
+        assert!(!above_cap.ok);
+        assert_eq!(above_cap.rejection.unwrap().raw_code, "quantity_out_of_range");
+        assert_eq!(session.to_save_bytes().unwrap(), bytes);
+
+        let qty_ok = session.apply_intent(set_quantity(20));
+        assert!(qty_ok.ok, "source maximum should succeed");
 
         let exported = session.to_save_bytes().expect("export .d2s");
         let reloaded =
@@ -931,7 +939,9 @@ fn cycle_17_item_mutation_enforces_bit_width_and_roundtrip_bounds() {
             .into_iter()
             .find(|it| it.index == stack.index)
             .expect("reloaded stack item");
-        assert_eq!(reloaded_stack.quantity, Some(42));
+        assert_eq!(reloaded_stack.quantity, Some(20));
+        assert!(session.apply_intent(set_quantity(13)).ok);
+        assert_eq!(session.to_save_bytes().unwrap(), bytes);
     }
 }
 

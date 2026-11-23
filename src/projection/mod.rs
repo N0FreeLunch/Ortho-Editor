@@ -2606,6 +2606,47 @@ impl EditorSession {
         self.item_cards[idx] = new_card;
     }
 
+    fn validate_forge_stack_quantity(item: &Item, quantity: u32) -> Result<(), ActionRejection> {
+        crate::domain::contracts::ItemBoundaryValidator::validate_stack_quantity(item, quantity)
+            .map_err(|violation| {
+                let code = if violation.code == "invalid_range" {
+                    "quantity_out_of_range".into()
+                } else {
+                    violation.code.into_owned()
+                };
+                ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, violation.message)
+                    .with_target("item_quantity")
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+            })
+    }
+
+    fn apply_forge_item_edit<F>(item: &mut Item, edit: F) -> Result<(), ActionRejection>
+    where
+        F: FnOnce(&mut Item) -> Result<(), ActionRejection>,
+    {
+        if item.quantity.is_none() || !crate::engine::quantity::uses_v3_stack_quantity(item) {
+            return edit(item);
+        }
+
+        let mut candidate = item.clone();
+        edit(&mut candidate)?;
+        let is_stack_bonus = |property: &&crate::domain::stats::ItemProperty| {
+            property.stat_id == crate::engine::quantity::EXTRA_STACK_STAT_ID
+        };
+        if candidate.header.is_identified == item.header.is_identified
+            && item
+                .properties
+                .iter()
+                .filter(is_stack_bonus)
+                .ne(candidate.properties.iter().filter(is_stack_bonus))
+            && let Some(quantity) = candidate.quantity
+        {
+            Self::validate_forge_stack_quantity(&candidate, quantity)?;
+        }
+        *item = candidate;
+        Ok(())
+    }
+
     fn mutate_forge_item<F>(&mut self, item_index: i32, f: F) -> Result<(), ActionRejection>
     where
         F: FnOnce(&mut Item) -> Result<(), ActionRejection>,
@@ -2616,13 +2657,13 @@ impl EditorSession {
             .as_mut()
             .filter(|d| d.item_index == item_index)
         {
-            f(&mut draft.item)?;
+            Self::apply_forge_item_edit(&mut draft.item, f)?;
             draft.item.bits.clear();
             draft.dirty = true;
             return Ok(());
         }
         let item = &mut self.player_items_with_container[idx].0;
-        f(item)?;
+        Self::apply_forge_item_edit(item, f)?;
         item.bits.clear();
         self.rebuild_player_item_card_at(idx);
         self.has_item_edits = true;
@@ -2798,15 +2839,17 @@ impl EditorSession {
             }
             let qty_bits = crate::data::generated::layout_policy::D2rV3ExtendedPayloadWidths::QUANTITY.min(31);
             let max_qty = ((1i64 << qty_bits) - 1) as i32;
-            if qty < 1 || qty > max_qty {
+            let min_qty = i32::from(!crate::engine::quantity::uses_v3_stack_quantity(item));
+            if qty < min_qty || qty > max_qty {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionStatOutOfRange,
                     "quantity_out_of_range",
-                    format!("Quantity must be between 1 and {max_qty} (got {qty})."),
+                    format!("Quantity must be between {min_qty} and {max_qty} (got {qty})."),
                 )
                 .with_target("item_quantity")
                 .with_recovery(SuggestedRecovery::SuggestAdjustValue));
             }
+            Self::validate_forge_stack_quantity(item, qty as u32)?;
         }
 
         if let Some(def) = defense {

@@ -3,7 +3,7 @@
 
 use std::io;
 
-use crate::domain::contracts::{FieldViolation, ItemContractError};
+use crate::domain::contracts::{FieldViolation, ItemBoundaryValidator, ItemContractError};
 use crate::domain::header::axiom::read_save_version;
 use crate::domain::item::{ItemEditor, ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition}};
 use crate::item::{HuffmanTree, Item};
@@ -216,7 +216,17 @@ pub fn try_apply_item_mutation(
 
         apply_stats(&mut editor);
 
-        editor.commit();
+        let updated = editor.commit();
+        let edits_stack_bonus = contract.stats.iter().any(|&(id, _)| {
+            id == crate::engine::quantity::EXTRA_STACK_STAT_ID
+        });
+        if let Some(quantity) = contract.quantity.or(updated.quantity.filter(|_| edits_stack_bonus)) {
+            ItemBoundaryValidator::validate_stack_quantity(updated, quantity).map_err(|violation| {
+                ItemContractError::FieldViolations(std::collections::HashMap::from([(
+                    "item.quantity".into(), vec![violation],
+                )]))
+            })?;
+        }
     }
 
     rebuild_item_section(bytes, &items, huffman, item_alpha_mode)
