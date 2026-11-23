@@ -26,12 +26,20 @@ impl<'a> ItemEditor<'a> {
     fn ensure_extended(&mut self) {
         self.item.header.is_compact = false;
         self.item.is_compact = false;
-        self.item.header.flags &= !(1 << 5);
+        if !self.item.header.save_is_alpha {
+            self.item.header.flags &=
+                !crate::data::generated::layout_policy::D2rV3ItemHeaderFlags::COMPACT;
+        } else {
+            self.item.header.flags &= !(1 << 5);
+        }
         self.item.bits.clear();
         self.item.body.alpha_alignment_padding.clear();
         self.item.body.alpha_header_gap_bits.clear();
         self.item.body.alpha_header_gap = None;
         self.item.body.alpha_body_gap_bits.clear();
+        if let Some(auxiliary) = self.item.body.d2r_v3_auxiliary.as_mut() {
+            auxiliary.alignment_padding = None;
+        }
     }
 
     /// Sets the item's defense value.
@@ -73,9 +81,23 @@ impl<'a> ItemEditor<'a> {
     /// Configures the total number of sockets.
     pub fn set_sockets(&mut self, count: u8) -> &mut Self {
         self.ensure_extended();
-        self.item.set_sockets(count);
-        let mask = 1 << 11;
-        if count > 0 {
+        let filled = self
+            .item
+            .socketed_items
+            .len()
+            .max(self.item.num_socketed_items as usize)
+            .max(
+                self.item
+                    .body
+                    .d2r_v3_auxiliary
+                    .as_ref()
+                    .map_or(0, |a| a.filled_sockets as usize),
+            )
+            .min(u8::MAX as usize) as u8;
+        let effective = count.max(filled);
+        self.item.set_sockets(effective);
+        let mask = crate::data::generated::layout_policy::D2rV3ItemHeaderFlags::SOCKETED;
+        if effective > 0 {
             self.item.header.flags |= mask;
             self.item.header.is_socketed = true;
         } else {
@@ -84,6 +106,9 @@ impl<'a> ItemEditor<'a> {
         }
         self.item.bits.clear();
         self.item.body.alpha_alignment_padding.clear();
+        if let Some(auxiliary) = self.item.body.d2r_v3_auxiliary.as_mut() {
+            auxiliary.alignment_padding = None;
+        }
         self
     }
 
@@ -103,6 +128,9 @@ impl<'a> ItemEditor<'a> {
         self.item.sync_socket_payload();
         self.item.bits.clear();
         self.item.body.alpha_alignment_padding.clear();
+        if let Some(auxiliary) = self.item.body.d2r_v3_auxiliary.as_mut() {
+            auxiliary.alignment_padding = None;
+        }
         removed
     }
 
@@ -111,8 +139,14 @@ impl<'a> ItemEditor<'a> {
         self.ensure_extended();
         self.item.is_ethereal = is_ethereal;
         self.item.header.is_ethereal = is_ethereal;
-        let is_alpha = self.item.header.save_is_alpha;
-        let mask = if is_alpha { 1 << 24 } else { 1 << 22 };
+        let mask = if self.item.header.save_is_alpha {
+            crate::data::generated::layout_policy::alpha_item_header_flag_policy(
+                self.item.header.version,
+            )
+            .ethereal_mask
+        } else {
+            crate::data::generated::layout_policy::D2rV3ItemHeaderFlags::ETHEREAL
+        };
         if is_ethereal {
             self.item.header.flags |= mask;
         } else {

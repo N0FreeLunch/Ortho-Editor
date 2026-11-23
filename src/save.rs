@@ -6,6 +6,8 @@ mod character_mutation;
 mod header_reader;
 mod header_writer;
 mod item_mutation;
+#[cfg(test)]
+mod item_mutation_symmetry_tests;
 mod item_section_writer;
 mod player_placement;
 mod progression_mutation;

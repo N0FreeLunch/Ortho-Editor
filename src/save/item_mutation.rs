@@ -6,9 +6,17 @@ use std::io;
 use crate::domain::header::axiom::read_save_version;
 use crate::item::{HuffmanTree, Item};
 
-use super::{
-    finalize_save_bytes, rebuild_status_and_player_items,
-};
+use super::rebuild_item_section;
+
+fn resolve_item_alpha_mode(
+    dialect: Option<crate::domain::item::stream::ItemStreamDialect>,
+    is_alpha: bool,
+) -> bool {
+    matches!(
+        dialect,
+        Some(crate::domain::item::stream::ItemStreamDialect::Alpha)
+    ) || (dialect.is_none() && is_alpha)
+}
 
 pub(crate) fn read_mutation_player_items(
     bytes: &[u8],
@@ -35,8 +43,9 @@ pub fn try_apply_batch_item_mutation(
     let version = read_save_version(bytes);
     let is_alpha = version == 105;
 
-    let (mut items, _) = read_mutation_player_items(bytes, huffman, is_alpha)
+    let (mut items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)
         .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to read player items: {}", e)))?;
+    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
 
     for item in &mut items {
         let mut editor = crate::domain::item::editor::ItemEditor::new(item);
@@ -51,7 +60,10 @@ pub fn try_apply_batch_item_mutation(
         }
 
         // Identify All
-        if contract.identify_all && !editor.item().header.is_identified {
+        if contract.identify_all
+            && !editor.item().header.is_identified
+            && !(editor.item().is_compact || editor.item().header.is_compact)
+        {
             editor.set_identified(true);
         }
 
@@ -60,31 +72,40 @@ pub fn try_apply_batch_item_mutation(
             && editor.item().sockets.unwrap_or(0) == 0
         {
             let item = editor.item();
-            let types = crate::domain::item::type_hierarchy::get_all_item_types(&item.code);
-            let ilvl = item.header.level.unwrap_or(99);
-            let limit = crate::domain::item::socket_policy::source_socket_limit(types, ilvl);
-            if let Some(max_sockets) = limit.filter(|&limit| limit > 0) {
-                editor.set_sockets(target_sockets.min(max_sockets));
+            let is_compact = item.is_compact || item.header.is_compact;
+            let is_v3 = item.body.d2r_v3_auxiliary.is_some();
+            let template = crate::data::repository::legacy_item_template(item.code.trim());
+            let socketable_kind =
+                template.is_some_and(|t| t.is_weapon || (t.is_armor && t.has_durability));
+            let supported_quality = !is_v3
+                || matches!(
+                    item.header.quality,
+                    Some(
+                        crate::domain::item::ItemQuality::Low
+                            | crate::domain::item::ItemQuality::Normal
+                            | crate::domain::item::ItemQuality::High
+                            | crate::domain::item::ItemQuality::Magic
+                            | crate::domain::item::ItemQuality::Rare
+                            | crate::domain::item::ItemQuality::Crafted
+                            | crate::domain::item::ItemQuality::Unique
+                            | crate::domain::item::ItemQuality::Set
+                    )
+                );
+            if !is_compact && socketable_kind && supported_quality {
+                let types = crate::domain::item::type_hierarchy::get_all_item_types(&item.code);
+                let ilvl = item.header.level.unwrap_or(99);
+                let limit = crate::domain::item::socket_policy::source_socket_limit(types, ilvl);
+                if let Some(max_sockets) = limit.filter(|&limit| limit > 0) {
+                    editor.set_sockets(target_sockets.min(max_sockets));
+                }
             }
         }
+
+        editor.commit();
     }
 
-    let mut rebuilt = rebuild_status_and_player_items(
-        bytes,
-        None,
-        None,
-        None,
-        None,
-        None,
-        &items,
-        huffman,
-    ).map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))?;
-
-    finalize_save_bytes(&mut rebuilt, false).map_err(|e| {
-        crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to finalize checksum: {}", e))
-    })?;
-
-    Ok(rebuilt)
+    rebuild_item_section(bytes, &items, huffman, item_alpha_mode)
+        .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))
 }
 
 /// Result of attempting to apply an item mutation.
@@ -99,6 +120,7 @@ pub fn try_apply_item_mutation(
 
     let (mut items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)
         .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to read player items: {}", e)))?;
+    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
 
     let matched_idx = contract.target.find_matching_index(&items, |_, item| {
         dialect.and_then(|dialect| dialect.placement(item).equipment_slot)
@@ -116,7 +138,21 @@ pub fn try_apply_item_mutation(
         let item = &mut items[target_idx];
         let original_cur_durability = item.current_durability.unwrap_or(0);
         let original_max_durability = item.max_durability.unwrap_or(original_cur_durability);
-        let existing_stats: Vec<u32> = item.stats.properties.iter().map(|p| p.stat_id).collect();
+        let axiom = crate::domain::stats::axiom::StatsAxiom::new(
+            item.header.version,
+            item.header
+                .quality
+                .unwrap_or(crate::domain::item::ItemQuality::Normal),
+            item.header.save_is_alpha,
+        );
+        let existing_stats: Vec<u32> = item
+            .properties
+            .iter()
+            .chain(item.stats.properties.iter())
+            .chain(item.set_attributes.iter().flat_map(|list| list.iter()))
+            .chain(item.runeword_attributes.iter())
+            .map(|p| axiom.map_alpha_id(p.stat_id))
+            .collect();
 
         let mut editor = crate::domain::item::editor::ItemEditor::new(item);
 
@@ -154,24 +190,12 @@ pub fn try_apply_item_mutation(
                 editor.add_property(stat_id, value);
             }
         }
+
+        editor.commit();
     }
 
-    // Rebuild save with modified items
-    let mut working = rebuild_status_and_player_items(
-        bytes,
-        None,
-        None,
-        None,
-        None,
-        None,
-        &items,
-        huffman,
-    ).map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))?;
-
-    finalize_save_bytes(&mut working, false)
-        .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to finalize checksum: {}", e)))?;
-
-    Ok(working)
+    rebuild_item_section(bytes, &items, huffman, item_alpha_mode)
+        .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))
 }
 
 /// Applies item mutation to save bytes, converting domain errors to standard io::Error.

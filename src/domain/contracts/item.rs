@@ -308,24 +308,79 @@ impl ItemBoundaryValidator {
         current_item: Option<&Item>,
     ) -> Result<ItemMutationContract, ItemContractError> {
         let mut errors: HashMap<String, Vec<FieldViolation>> = HashMap::new();
+        let template = current_item
+            .and_then(|item| crate::data::repository::legacy_item_template(item.code.trim()));
+        let is_compact_item =
+            current_item.is_some_and(|item| item.is_compact || item.header.is_compact);
 
         // 1. Defense Validation
         let evaluated_defense = if let Some(ref op) = dto.defense {
-            let current = current_item.and_then(|i| i.defense).unwrap_or(0);
-            match Self::evaluate_u32_op("item.defense", *op, current, Self::MIN_DEFENSE, Self::MAX_DEFENSE) {
-                Ok(val) => Some(val),
-                Err(violation) => Self::record_numeric_violation(&mut errors, "item.defense", violation),
+            if let Some(item) = current_item
+                && (is_compact_item
+                    || (item.defense.is_none() && !template.is_some_and(|t| t.is_armor)))
+            {
+                Self::record_numeric_violation(
+                    &mut errors,
+                    "item.defense",
+                    FieldViolation::new(
+                        "invalid_attribute",
+                        format!("Item '{}' does not support defense.", item.code.trim()),
+                        "Defense can only be modified on extended armor items.",
+                    ),
+                )
+            } else {
+                let current = current_item.and_then(|i| i.defense).unwrap_or(0);
+                match Self::evaluate_u32_op(
+                    "item.defense",
+                    *op,
+                    current,
+                    Self::MIN_DEFENSE,
+                    Self::MAX_DEFENSE,
+                ) {
+                    Ok(val) => Some(val),
+                    Err(violation) => {
+                        Self::record_numeric_violation(&mut errors, "item.defense", violation)
+                    }
+                }
             }
         } else {
             None
         };
 
+        let lacks_durability_field = current_item.is_some_and(|item| {
+            is_compact_item
+                || (item.max_durability.is_none() && !template.is_some_and(|t| t.has_durability))
+        });
+
         // 2. Max Durability Validation
         let evaluated_max_durability = if let Some(ref op) = dto.max_durability {
-            let current = current_item.and_then(|i| i.max_durability).unwrap_or(0);
-            match Self::evaluate_u32_op("item.max_durability", *op, current, Self::MIN_DURABILITY, Self::MAX_DURABILITY) {
-                Ok(val) => Some(val),
-                Err(violation) => Self::record_numeric_violation(&mut errors, "item.max_durability", violation),
+            if lacks_durability_field {
+                let code = current_item.map_or("item", |i| i.code.trim());
+                Self::record_numeric_violation(
+                    &mut errors,
+                    "item.max_durability",
+                    FieldViolation::new(
+                        "invalid_attribute",
+                        format!("Item '{}' does not have durability.", code),
+                        "Durability can only be modified on extended equipment with durability.",
+                    ),
+                )
+            } else {
+                let current = current_item.and_then(|i| i.max_durability).unwrap_or(0);
+                match Self::evaluate_u32_op(
+                    "item.max_durability",
+                    *op,
+                    current,
+                    Self::MIN_DURABILITY,
+                    Self::MAX_DURABILITY,
+                ) {
+                    Ok(val) => Some(val),
+                    Err(violation) => Self::record_numeric_violation(
+                        &mut errors,
+                        "item.max_durability",
+                        violation,
+                    ),
+                }
             }
         } else {
             None
@@ -337,10 +392,44 @@ impl ItemBoundaryValidator {
             .unwrap_or(Self::MAX_DURABILITY);
 
         let evaluated_durability = if let Some(ref op) = dto.durability {
-            let current = current_item.and_then(|i| i.current_durability).unwrap_or(0);
-            match Self::evaluate_u32_op("item.durability", *op, current, Self::MIN_DURABILITY, effective_max_durability) {
-                Ok(val) => Some(val),
-                Err(violation) => Self::record_numeric_violation(&mut errors, "item.durability", violation),
+            if lacks_durability_field {
+                let code = current_item.map_or("item", |i| i.code.trim());
+                Self::record_numeric_violation(
+                    &mut errors,
+                    "item.durability",
+                    FieldViolation::new(
+                        "invalid_attribute",
+                        format!("Item '{}' does not have durability.", code),
+                        "Durability can only be modified on extended equipment with durability.",
+                    ),
+                )
+            } else if current_item.is_some_and(|item| {
+                item.current_durability.is_none() && effective_max_durability == 0
+            }) {
+                let code = current_item.map_or("item", |i| i.code.trim());
+                Self::record_numeric_violation(
+                    &mut errors,
+                    "item.durability",
+                    FieldViolation::new(
+                        "no_durability",
+                        format!("Item '{}' has zero maximum durability.", code),
+                        "Items with zero maximum durability do not store current durability.",
+                    ),
+                )
+            } else {
+                let current = current_item.and_then(|i| i.current_durability).unwrap_or(0);
+                match Self::evaluate_u32_op(
+                    "item.durability",
+                    *op,
+                    current,
+                    Self::MIN_DURABILITY,
+                    effective_max_durability,
+                ) {
+                    Ok(val) => Some(val),
+                    Err(violation) => {
+                        Self::record_numeric_violation(&mut errors, "item.durability", violation)
+                    }
+                }
             }
         } else {
             None
@@ -358,17 +447,57 @@ impl ItemBoundaryValidator {
         };
 
         // 5. Dynamic Sockets Validation based on Item Type and ilvl
-        let effective_max_sockets = if let Some(item) = current_item {
+        let source_max_sockets = if let Some(item) = current_item {
             let types = crate::domain::item::type_hierarchy::get_all_item_types(&item.code);
             let ilvl = item.header.level.unwrap_or(99);
-            let max_sock = crate::domain::item::socket_policy::source_socket_limit(types, ilvl);
-            max_sock.unwrap_or(Self::MAX_SOCKETS)
+            crate::domain::item::socket_policy::source_socket_limit(types, ilvl)
         } else {
-            Self::MAX_SOCKETS
+            None
         };
+        let effective_max_sockets = source_max_sockets.unwrap_or(Self::MAX_SOCKETS);
 
         let evaluated_sockets = if let Some(sockets) = dto.sockets {
-            if sockets > effective_max_sockets {
+            let filled_sockets = current_item.map_or(0, |item| {
+                item.num_socketed_items
+                    .max(item.socketed_items.len() as u8)
+                    .max(
+                        item.body
+                            .d2r_v3_auxiliary
+                            .as_ref()
+                            .map_or(0, |a| a.filled_sockets),
+                    )
+            });
+            if is_compact_item
+                || (sockets > 0
+                    && source_max_sockets.is_none()
+                    && template.is_some_and(|t| !t.is_weapon && !(t.is_armor && t.has_durability)))
+            {
+                let item_code = current_item.map(|i| i.code.trim()).unwrap_or("item");
+                errors.entry("item.sockets".to_string()).or_default().push(
+                    FieldViolation::new(
+                        "invalid_attribute",
+                        format!("Item '{}' cannot have sockets.", item_code),
+                        "Sockets can only be configured on extended weapons and armor.",
+                    )
+                    .with_rejected_value(sockets),
+                );
+                None
+            } else if sockets < filled_sockets {
+                let item_code = current_item.map(|i| i.code.trim()).unwrap_or("item");
+                errors.entry("item.sockets".to_string()).or_default().push(
+                    FieldViolation::new(
+                        "invalid_state",
+                        format!(
+                            "Socket count {} cannot be less than filled sockets ({}) on '{}'.",
+                            sockets, filled_sockets, item_code
+                        ),
+                        "Remove socketed items before reducing socket capacity.",
+                    )
+                    .with_rejected_value(sockets)
+                    .with_constraint(filled_sockets as u64, effective_max_sockets as u64),
+                );
+                None
+            } else if sockets > effective_max_sockets {
                 let item_code = current_item.map(|i| i.code.trim()).unwrap_or("item");
                 let hint = if effective_max_sockets == 0 {
                     format!("Item '{}' cannot have sockets.", item_code)
@@ -393,18 +522,24 @@ impl ItemBoundaryValidator {
         };
 
         // 6. Ethereal Invariant Validation
-        if dto.is_ethereal == Some(true) {
+        if let Some(ethereal) = dto.is_ethereal {
             if let Some(item) = current_item {
                 let non_ethereal_types = ["ring", "amul", "char", "csch", "mcha", "scha", "rune", "scro", "poti"];
                 let types = crate::domain::item::type_hierarchy::get_all_item_types(&item.code);
-                if types.iter().any(|t| non_ethereal_types.contains(t)) {
+                let disallowed_by_template =
+                    ethereal && template.is_some_and(|t| !t.is_weapon && !(t.is_armor && t.has_durability));
+                if is_compact_item
+                    || (ethereal
+                        && (types.iter().any(|t| non_ethereal_types.contains(t))
+                            || disallowed_by_template))
+                {
                     errors.entry("item.is_ethereal".to_string()).or_default().push(
                         FieldViolation::new(
                             "invalid_attribute",
                             format!("Item '{}' cannot have ethereal property.", item.code.trim()),
-                            "Jewelry, charms, runes, scrolls, and potions cannot possess ethereal status.",
+                            "Compact items, jewelry, charms, runes, scrolls, and potions cannot possess ethereal status.",
                         )
-                        .with_rejected_value(true),
+                        .with_rejected_value(ethereal),
                     );
                 }
             }
@@ -474,6 +609,44 @@ impl ItemBoundaryValidator {
         }
 
         // 9. Stats & High-Level Damage / Replenishment Evaluation
+        let has_property_edit = dto.enhanced_damage.is_some()
+            || dto.min_damage.is_some()
+            || dto.max_damage.is_some()
+            || dto.replenish_durability.is_some()
+            || dto.replenish_quantity.is_some()
+            || dto.is_indestructible.is_some()
+            || !dto.stats.is_empty();
+        if has_property_edit
+            && let Some(item) = current_item
+        {
+            if is_compact_item {
+                errors.entry("item.stats".to_string()).or_default().push(
+                    FieldViolation::new(
+                        "invalid_attribute",
+                        format!("Compact item '{}' does not support property stats.", item.code.trim()),
+                        "Properties can only be modified on identified extended items.",
+                    ),
+                );
+            } else if !item.header.is_identified
+                && item
+                    .body
+                    .d2r_v3_auxiliary
+                    .as_ref()
+                    .is_some_and(|a| a.save_version == 0x69)
+            {
+                errors.entry("item.stats".to_string()).or_default().push(
+                    FieldViolation::new(
+                        "unidentified_item",
+                        format!(
+                            "Unidentified D2R v3 item '{}' cannot be edited before identification.",
+                            item.code.trim()
+                        ),
+                        "Identify the item before modifying its properties or stats.",
+                    ),
+                );
+            }
+        }
+
         let mut evaluated_stats = Vec::new();
 
         let mut upsert_stat = |stat_id: u32, value: i32| {
@@ -487,13 +660,13 @@ impl ItemBoundaryValidator {
         let get_current_stat = |stat_id: u32| -> i32 {
             current_item
                 .and_then(|i| {
-                    i.stats
-                        .properties
+                    i.properties
                         .iter()
                         .find(|p| p.stat_id == stat_id)
-                        .map(|p| p.raw_value)
+                        .map(|p| p.value)
                         .or_else(|| {
-                            i.properties
+                            i.stats
+                                .properties
                                 .iter()
                                 .find(|p| p.stat_id == stat_id)
                                 .map(|p| p.value)
@@ -502,12 +675,13 @@ impl ItemBoundaryValidator {
                 .unwrap_or(0)
         };
 
-        // Enhanced damage (stat 17)
+        // Enhanced damage (stat 17 paired with stat 18 per D2R_V3_PAIRED_STAT_IDS)
         let evaluated_ed = if let Some(ref op) = dto.enhanced_damage {
             let current = get_current_stat(17);
             match Self::evaluate_i32_op("item.enhanced_damage", *op, current, Self::MIN_ENHANCED_DAMAGE, Self::MAX_ENHANCED_DAMAGE) {
                 Ok(val) => {
                     upsert_stat(17, val);
+                    upsert_stat(18, val);
                     Some(val)
                 }
                 Err(v) => Self::record_numeric_violation(&mut errors, "item.enhanced_damage", v),

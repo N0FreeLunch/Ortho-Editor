@@ -101,6 +101,29 @@ General Options:
     );
 }
 
+fn take_flag_value<'a>(args: &'a [String], i: &mut usize, flag: &str) -> &'a str {
+    *i += 1;
+    if *i >= args.len() {
+        eprintln!("Missing value for {flag}");
+        exit(1);
+    }
+    args[*i].as_str()
+}
+
+fn parse_flag_value<T: std::str::FromStr>(args: &[String], i: &mut usize, flag: &str) -> T
+where
+    T::Err: std::fmt::Display,
+{
+    let raw = take_flag_value(args, i, flag);
+    match raw.parse::<T>() {
+        Ok(val) => val,
+        Err(err) => {
+            eprintln!("Invalid {flag} parameter '{raw}': {err}");
+            exit(1);
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 || args.contains(&"-h".to_string()) || args.contains(&"--help".to_string()) {
@@ -198,137 +221,84 @@ fn main() {
                 mutate_batch = true;
             }
             "--socket-all" => {
-                i += 1;
-                if i < args.len() {
-                    batch_dto.socket_all = args[i].parse::<u8>().ok();
-                    mutate_batch = true;
-                }
+                batch_dto.socket_all = Some(parse_flag_value::<u8>(&args, &mut i, "--socket-all"));
+                mutate_batch = true;
             }
             // Single Item Operations
             "--item-index" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.target.index = args[i].parse::<usize>().ok();
-                    mutate_item = true;
-                }
+                item_dto.target.index = Some(parse_flag_value::<usize>(&args, &mut i, "--item-index"));
+                mutate_item = true;
             }
             "--item-code" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.target.code = Some(args[i].clone());
-                    mutate_item = true;
-                }
+                item_dto.target.code = Some(take_flag_value(&args, &mut i, "--item-code").to_string());
+                mutate_item = true;
             }
             "--item-slot" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.target.slot = Some(args[i].clone());
-                    mutate_item = true;
-                }
+                item_dto.target.slot = Some(take_flag_value(&args, &mut i, "--item-slot").to_string());
+                mutate_item = true;
             }
             "--item-defense" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.defense = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_item = true;
-                }
+                item_dto.defense = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--item-defense"));
+                mutate_item = true;
             }
             "--item-durability" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.durability = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_item = true;
-                }
+                item_dto.durability = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--item-durability"));
+                mutate_item = true;
             }
             "--item-max-durability" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.max_durability = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_item = true;
-                }
+                item_dto.max_durability = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--item-max-durability"));
+                mutate_item = true;
             }
             "--item-quantity" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.quantity = args[i].parse::<NumericOp<u32>>().ok();
-                    mutate_item = true;
-                }
+                item_dto.quantity = Some(parse_flag_value::<NumericOp<u32>>(&args, &mut i, "--item-quantity"));
+                mutate_item = true;
             }
             "--item-sockets" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.sockets = args[i].parse::<u8>().ok();
-                    mutate_item = true;
-                }
+                item_dto.sockets = Some(parse_flag_value::<u8>(&args, &mut i, "--item-sockets"));
+                mutate_item = true;
             }
             "--item-ethereal" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.is_ethereal = args[i].parse::<bool>().ok();
-                    mutate_item = true;
-                }
+                item_dto.is_ethereal = Some(parse_flag_value::<bool>(&args, &mut i, "--item-ethereal"));
+                mutate_item = true;
             }
             "--item-identified" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.is_identified = args[i].parse::<bool>().ok();
-                    mutate_item = true;
-                }
+                item_dto.is_identified = Some(parse_flag_value::<bool>(&args, &mut i, "--item-identified"));
+                mutate_item = true;
             }
             "--item-ed" | "--item-enhanced-damage" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.enhanced_damage = args[i].parse::<NumericOp<i32>>().ok();
-                    mutate_item = true;
-                }
+                item_dto.enhanced_damage = Some(parse_flag_value::<NumericOp<i32>>(&args, &mut i, "--item-ed"));
+                mutate_item = true;
             }
             "--item-min-damage" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.min_damage = args[i].parse::<NumericOp<i32>>().ok();
-                    mutate_item = true;
-                }
+                item_dto.min_damage = Some(parse_flag_value::<NumericOp<i32>>(&args, &mut i, "--item-min-damage"));
+                mutate_item = true;
             }
             "--item-max-damage" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.max_damage = args[i].parse::<NumericOp<i32>>().ok();
-                    mutate_item = true;
-                }
+                item_dto.max_damage = Some(parse_flag_value::<NumericOp<i32>>(&args, &mut i, "--item-max-damage"));
+                mutate_item = true;
             }
             "--item-rep-dur" | "--item-replenish-durability" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.replenish_durability = args[i].parse::<NumericOp<i32>>().ok();
-                    mutate_item = true;
-                }
+                item_dto.replenish_durability = Some(parse_flag_value::<NumericOp<i32>>(&args, &mut i, "--item-rep-dur"));
+                mutate_item = true;
             }
             "--item-rep-quant" | "--item-replenish-quantity" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.replenish_quantity = args[i].parse::<NumericOp<i32>>().ok();
-                    mutate_item = true;
-                }
+                item_dto.replenish_quantity = Some(parse_flag_value::<NumericOp<i32>>(&args, &mut i, "--item-rep-quant"));
+                mutate_item = true;
             }
             "--item-indestructible" => {
-                i += 1;
-                if i < args.len() {
-                    item_dto.is_indestructible = args[i].parse::<bool>().ok();
-                    mutate_item = true;
-                }
+                item_dto.is_indestructible = Some(parse_flag_value::<bool>(&args, &mut i, "--item-indestructible"));
+                mutate_item = true;
             }
             "--item-stat" => {
-                i += 1;
-                if i < args.len() {
-                    match args[i].parse::<ItemStatOpWireDto>() {
-                        Ok(op_dto) => {
-                            item_dto.stats.push(op_dto);
-                            mutate_item = true;
-                        }
-                        Err(err) => {
-                            eprintln!("Invalid --item-stat parameter: {}", err);
-                            exit(1);
-                        }
+                let raw = take_flag_value(&args, &mut i, "--item-stat");
+                match raw.parse::<ItemStatOpWireDto>() {
+                    Ok(op_dto) => {
+                        item_dto.stats.push(op_dto);
+                        mutate_item = true;
+                    }
+                    Err(err) => {
+                        eprintln!("Invalid --item-stat parameter: {}", err);
+                        exit(1);
                     }
                 }
             }

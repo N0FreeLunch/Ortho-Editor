@@ -871,6 +871,9 @@ impl Item {
                 .is_some_and(|auxiliary| {
                     auxiliary.save_version == 0x69 && auxiliary.concealed_stats.is_none()
                 });
+        let coherent_properties_mirror = identified_v3
+            && !self.stats.properties.is_empty()
+            && self.stats.properties == self.properties;
         let coherent_set_mirror = identified_v3
             && !self.stats.set_attributes.is_empty()
             && self.stats.set_attributes == self.set_attributes;
@@ -930,6 +933,9 @@ impl Item {
         }
         if found {
             // Keep existing public bonus aliases coherent without filling or healing them.
+            if coherent_properties_mirror {
+                self.stats.properties = self.properties.clone();
+            }
             if coherent_set_mirror {
                 self.stats.set_attributes = self.set_attributes.clone();
             }
@@ -1077,7 +1083,7 @@ impl Item {
 
     /// Sets the maximum number of sockets for the item and updates the socketed flag.
     pub fn set_sockets(&mut self, count: u8) {
-        self.sockets = Some(count);
+        self.sockets = (count > 0).then_some(count);
         self.header.is_socketed = count > 0;
         self.bits.clear();
     }
@@ -1360,7 +1366,15 @@ impl Item {
             }
         } else if template.is_some_and(|template| template.is_armor) {
             if self.header.is_socketed {
-                self.to_bits_d2r_v3_empty_socket_armor(huffman)?
+                if self.header.quality == Some(ItemQuality::Normal) {
+                    if let Ok(bits) = self.to_bits_d2r_v3_empty_socket_armor(huffman) {
+                        bits
+                    } else {
+                        self.to_bits_d2r_v3_stored_armor(huffman)?
+                    }
+                } else {
+                    self.to_bits_d2r_v3_stored_armor(huffman)?
+                }
             } else {
                 if let Ok(bits) = self.to_bits_d2r_v3_armor(huffman) {
                     bits
