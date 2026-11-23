@@ -65,6 +65,43 @@ pub(super) fn apply_class_skill(
     Ok(true)
 }
 
+pub(super) fn apply_runeword_aura(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+) -> Result<bool, AffixGenerationError> {
+    let (code, opcode, stat_id) = policy::RUNEWORD_AURA_PROPERTY;
+    if modifier.code != code {
+        return Ok(false);
+    }
+    let invalid = || error("invalid_aura_operands", modifier.code);
+    let (Some(min), Some(max), Some(skill)) = (
+        modifier.source_min,
+        modifier.source_max,
+        modifier.resolved_parameter,
+    ) else {
+        return Err(invalid());
+    };
+    if !(1..=max).contains(&min)
+        || skill == 0
+        || !single_channel(modifier, opcode, stat_id)
+        || (
+            modifier.stats[0].min,
+            modifier.stats[0].max,
+            modifier.stats[0].param,
+        ) != (min, max, skill)
+    {
+        return Err(invalid());
+    }
+    if output.contains_key(&(stat_id, skill)) {
+        return Err(error("overlapping_aura", modifier.code));
+    }
+    let level = select_value(modifier, roll, min, max)?;
+    encoded_property(stat_id, skill, level)?;
+    output.insert((stat_id, skill), level);
+    Ok(true)
+}
+
 pub(super) fn apply(
     output: &mut BTreeMap<(u32, u32), i32>,
     modifier: &AffixCreationModifier,

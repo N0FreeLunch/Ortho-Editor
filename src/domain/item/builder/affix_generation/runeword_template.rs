@@ -13,6 +13,20 @@ use crate::domain::item::{
 use std::collections::BTreeMap;
 
 impl ItemBuilder {
+    /// Authors a Runeword using its observed V3 saved ID and selected source rolls.
+    pub fn generated_runeword(
+        self,
+        source_id: u32,
+        roll: &AffixRoll,
+    ) -> Result<Self, AffixGenerationError> {
+        let saved_id = policy::RUNEWORD_SAVED_ID_WITNESSES
+            .iter()
+            .find(|&&(source, _)| source == source_id)
+            .map(|&(_, saved)| saved)
+            .ok_or_else(|| error("unmapped_runeword_saved_id", source_id.to_string()))?;
+        self.generated_runeword_template(source_id, saved_id, roll)
+    }
+
     /// Fills a normal, identified V3 host with the source recipe's rune children and effects.
     /// The saved ID is a wire input in a different namespace from the source recipe ID.
     /// Known mappings are checked here. For other recipes the caller must establish that binding.

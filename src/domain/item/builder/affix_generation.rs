@@ -293,7 +293,8 @@ fn add_effects(
             continue;
         }
         if family == CreationFamily::Runeword
-            && template_effects::apply_class_skill(output, modifier, roll)?
+            && (template_effects::apply_class_skill(output, modifier, roll)?
+                || template_effects::apply_runeword_aura(output, modifier, roll)?)
         {
             continue;
         }
@@ -316,7 +317,8 @@ fn add_effects(
                 .iter()
                 .all(|stat| stat.set_function.is_none_or(|set| set == 0));
         let speed_properties = match family {
-            CreationFamily::Affix | CreationFamily::Runeword | CreationFamily::AutoMagic => &[][..],
+            CreationFamily::Affix | CreationFamily::AutoMagic => &[][..],
+            CreationFamily::Runeword => &[policy::RUNEWORD_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Set => &[policy::SET_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Unique => &[policy::UNIQUE_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Crafted => policy::CRAFTED_SPEED_PROPERTIES,
