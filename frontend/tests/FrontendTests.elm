@@ -40,6 +40,7 @@ sampleSessionJson =
         "res_difficulty": "Normal",
         "skill_mode": "Legit",
         "stat_mode": "Legit",
+        "affix_range_strict": true,
         "revision": 1,
         "dirty": false,
         "schema": {
@@ -105,7 +106,21 @@ sampleSessionJson =
           "hired": true,
           "act_index": 2,
           "class_name": "Desert Mercenary (Act 2)",
+          "subtype_id": 8,
           "subtype_name": "N/A",
+          "available_subtypes": [
+            { "subtype_id": 8, "label": "Defiance", "label_ko": "인내", "skill": "Defiance Aura", "skill_ko": "인내 오라" },
+            { "subtype_id": 11, "label": "Holy Freeze", "label_ko": "신성한 빙결", "skill": "Holy Freeze Aura", "skill_ko": "신성한 빙결 오라" },
+            { "subtype_id": 12, "label": "Might", "label_ko": "위력", "skill": "Might Aura", "skill_ko": "위력 오라" }
+          ],
+          "name_id": 7,
+          "name": "Emilio",
+          "name_ko": "에밀리오",
+          "available_names": [
+            { "id": 4, "name": "Chalan", "name_ko": "찰란" },
+            { "id": 7, "name": "Emilio", "name_ko": "에밀리오" },
+            { "id": 19, "name": "Waheed", "name_ko": "와히드" }
+          ],
           "experience": 3357936,
           "stats": {
             "level": 28,
@@ -168,7 +183,13 @@ sampleSessionJson =
             "current_durability": null,
             "max_durability": null,
             "quantity": null,
-            "is_ethereal": false
+            "is_ethereal": false,
+            "is_identified": true,
+            "max_sockets": 0,
+            "item_types": [],
+            "affix_slots": [],
+            "rare_name_1": null,
+            "rare_name_2": null
           }
         ],
         "merc_items": [
@@ -195,7 +216,13 @@ sampleSessionJson =
             "current_durability": null,
             "max_durability": null,
             "quantity": null,
-            "is_ethereal": false
+            "is_ethereal": false,
+            "is_identified": true,
+            "max_sockets": 4,
+            "item_types": [],
+            "affix_slots": [],
+            "rare_name_1": null,
+            "rare_name_2": null
           }
         ],
         "merc_replaced_items": [],
@@ -218,7 +245,13 @@ sampleSessionJson =
             "current_durability": null,
             "max_durability": null,
             "quantity": null,
-            "is_ethereal": false
+            "is_ethereal": false,
+            "is_identified": true,
+            "max_sockets": 0,
+            "item_types": [],
+            "affix_slots": [],
+            "rare_name_1": null,
+            "rare_name_2": null
           }
         ],
         "selected_move_item_index": null,
@@ -350,6 +383,9 @@ sampleSessionJson =
           "skills": [ { "value": 54, "label": "#54 Teleport" } ],
           "packed_skill": { "stride": 64, "min_level": 1, "max_level": 63 }
         },
+        "affix_catalog": [],
+        "rare_name_catalog": [],
+        "rune_catalog": [],
         "active_item_draft": null
       },
       "rejection": null
@@ -1171,6 +1207,10 @@ suite =
                         , maxDurability = Nothing
                         , quantity = Nothing
                         , isEthereal = False
+                        , isIdentified = True
+                        , maxSockets = 0
+                        , itemTypes = []
+                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing
                         }
 
                     viewAModel =
@@ -1321,6 +1361,10 @@ suite =
                                 , maxDurability = Nothing
                                 , quantity = Nothing
                                 , isEthereal = False
+                                , isIdentified = True
+                                , maxSockets = 0
+                                , itemTypes = []
+                                , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing
                                 }
                         in
                         { base
@@ -1328,7 +1372,11 @@ suite =
                                 Maybe.map
                                     (\s ->
                                         { s
-                                            | items = potion :: s.items
+                                            | runeCatalog =
+                                                [ { code = "r01", label = "R01 · El", nameEn = "El Rune", nameKo = "엘 룬", reqLevel = 11 }
+                                                , { code = "r08", label = "R08 · Ral", nameEn = "Ral Rune", nameKo = "랄 룬", reqLevel = 19 }
+                                                ]
+                                            , items = potion :: s.items
                                             , selectedMoveItemIndex = Just 901
                                             , allowedMoveTargets = [ { container = Belt, x = 2, y = 0 } ]
                                             , beltMoveRestrictedReason = Nothing
@@ -1514,6 +1562,10 @@ suite =
                         , maxDurability = Nothing
                         , quantity = Nothing
                         , isEthereal = False
+                        , isIdentified = True
+                        , maxSockets = 0
+                        , itemTypes = []
+                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing
                         }
 
                     baseViewA =
@@ -1527,7 +1579,11 @@ suite =
                                 Maybe.map
                                     (\s ->
                                         { s
-                                            | items = [ ringItem ]
+                                            | runeCatalog =
+                                                [ { code = "r01", label = "R01 · El", nameEn = "El Rune", nameKo = "엘 룬", reqLevel = 11 }
+                                                , { code = "r08", label = "R08 · Ral", nameEn = "Ral Rune", nameKo = "랄 룬", reqLevel = 19 }
+                                                ]
+                                            , items = [ ringItem ]
                                             , selectedMoveItemIndex = Nothing
                                             , allowedMoveTargets = []
                                         }
@@ -1654,7 +1710,7 @@ suite =
                             |> (\s ->
                                     case String.indexes "\"shop_catalog\": [" s of
                                         idx :: _ ->
-                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"active_item_draft\": null }, \"rejection\": null }"
+                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"active_item_draft\": null }, \"rejection\": null }"
 
                                         _ ->
                                             s
@@ -1839,6 +1895,10 @@ suite =
                                                     , maxDurability = Nothing
                                                     , quantity = Nothing
                                                     , isEthereal = False
+                                                    , isIdentified = True
+                                                    , maxSockets = 0
+                                                    , itemTypes = []
+                                                    , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing
                                                     , detailedProperties = []
                                                     }
                                             in
@@ -2297,6 +2357,11 @@ suite =
                                                                           , paramLabel = "Param"
                                                                           , paramKind = Protocol.ParamNone
                                                                           , paramPreview = Nothing
+                                                                          , chargeSkillId = Nothing
+                                                                          , chargeLevel = Nothing
+                                                                          , chargeCurrent = Nothing
+                                                                          , chargeMax = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
                                                                           }
                                                                         ]
                                                                 }
@@ -2397,6 +2462,11 @@ suite =
                                                                           , paramLabel = "Param"
                                                                           , paramKind = Protocol.ParamNone
                                                                           , paramPreview = Nothing
+                                                                          , chargeSkillId = Nothing
+                                                                          , chargeLevel = Nothing
+                                                                          , chargeCurrent = Nothing
+                                                                          , chargeMax = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
                                                                           }
                                                                         ]
                                                                 }
@@ -2622,6 +2692,11 @@ suite =
                                                                           , paramLabel = "Skill"
                                                                           , paramKind = Protocol.ParamSkill
                                                                           , paramPreview = Just "Teleport"
+                                                                          , chargeSkillId = Nothing
+                                                                          , chargeLevel = Nothing
+                                                                          , chargeCurrent = Nothing
+                                                                          , chargeMax = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
                                                                           }
                                                                         , { statId = 22
                                                                           , name = "monster_test"
@@ -2634,6 +2709,11 @@ suite =
                                                                           , paramLabel = "Monster ID"
                                                                           , paramKind = Protocol.ParamRaw
                                                                           , paramPreview = Just "Fallen"
+                                                                          , chargeSkillId = Nothing
+                                                                          , chargeLevel = Nothing
+                                                                          , chargeCurrent = Nothing
+                                                                          , chargeMax = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
                                                                           }
                                                                         ]
                                                                 }
@@ -2720,6 +2800,11 @@ suite =
                                                                           , paramLabel = "Skill"
                                                                           , paramKind = Protocol.ParamPackedSkill
                                                                           , paramPreview = Just "Lv.5 Teleport (#54)"
+                                                                          , chargeSkillId = Nothing
+                                                                          , chargeLevel = Nothing
+                                                                          , chargeCurrent = Nothing
+                                                                          , chargeMax = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
                                                                           }
                                                                         ]
                                                                 }
@@ -2825,6 +2910,11 @@ suite =
                                                                           , paramLabel = "Skill"
                                                                           , paramKind = Protocol.ParamPackedSkill
                                                                           , paramPreview = Just "Lv.5 Teleport (#54)"
+                                                                          , chargeSkillId = Nothing
+                                                                          , chargeLevel = Nothing
+                                                                          , chargeCurrent = Nothing
+                                                                          , chargeMax = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
                                                                           }
                                                                         ]
                                                                 }
@@ -2904,6 +2994,8 @@ suite =
                                             { itemIndex = 0
                                             , card = { firstItem | nameEn = "Staged Forge Sword" }
                                             , dirty = True
+                                            , canUndo = True
+                                            , canRedo = False
                                             }
                                 }
 
@@ -3504,4 +3596,566 @@ suite =
                             |> Event.expect (SetQuestSemanticStatus Normal "a1q2" Protocol.QuestRewardPending)
                     ]
                     ()
+        , test "View A Shop renders all 9 quality tabs and switches tab on click" <|
+            \_ ->
+                let
+                    viewAModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                in
+                Workspace.view viewAModel
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.find [ testId "shop-tab-low" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SelectShopQualityTab QualityLow)
+                        , Query.find [ testId "shop-tab-normal" ]
+                            >> Query.has [ Selector.text "Normal" ]
+                        , Query.find [ testId "shop-tab-superior" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SelectShopQualityTab QualitySuperior)
+                        , Query.find [ testId "shop-tab-magic" ]
+                            >> Query.has [ Selector.text "Magic" ]
+                        , Query.find [ testId "shop-tab-rare" ]
+                            >> Query.has [ Selector.text "Rare" ]
+                        , Query.find [ testId "shop-tab-crafted" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SelectShopQualityTab QualityCrafted)
+                        , Query.find [ testId "shop-tab-set" ]
+                            >> Query.has [ Selector.text "Set" ]
+                        , Query.find [ testId "shop-tab-unique" ]
+                            >> Query.has [ Selector.text "Unique" ]
+                        , Query.find [ testId "shop-tab-runeword" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SelectShopQualityTab QualityRuneword)
+                        ]
+        , test "ForgeModal renders V3 Identified, Sockets/Runes, Unidentified notice, SingleSkill 107, and SkillCharges 204 controls" <|
+            \_ ->
+                let
+                    v3ModalModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | runeCatalog =
+                                                [ { code = "r01", label = "R01 · El", nameEn = "El Rune", nameKo = "엘 룬", reqLevel = 11 }
+                                                , { code = "r08", label = "R08 · Ral", nameEn = "Ral Rune", nameKo = "랄 룬", reqLevel = 19 }
+                                                ]
+                                            , items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | isIdentified = False
+                                                                , socketCount = 2
+                                                                , maxSockets = 4
+                                                                , detailedProperties =
+                                                                    [ { statId = 107
+                                                                      , name = "item_singleskill"
+                                                                      , value = 2
+                                                                      , param = 66
+                                                                      , paramBits = 9
+                                                                      , minValue = 1
+                                                                      , maxValue = 7
+                                                                      , valueLabel = "Skill Bonus"
+                                                                      , paramLabel = "Skill"
+                                                                      , paramKind = Protocol.ParamSkill
+                                                                      , paramPreview = Just "Amplify Damage"
+                                                                      , chargeSkillId = Nothing
+                                                                      , chargeLevel = Nothing
+                                                                      , chargeCurrent = Nothing
+                                                                      , chargeMax = Nothing
+                                                    , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                                      }
+                                                                    , { statId = 204
+                                                                      , name = "item_skill_charges"
+                                                                      , value = 12 * 256 + 25
+                                                                      , param = 54 * 64 + 5
+                                                                      , paramBits = 16
+                                                                      , minValue = 0
+                                                                      , maxValue = 65535
+                                                                      , valueLabel = "Charges"
+                                                                      , paramLabel = "Skill"
+                                                                      , paramKind = Protocol.ParamPackedSkill
+                                                                      , paramPreview = Just "Lv.5 Teleport (#54)"
+                                                                      , chargeSkillId = Just 54
+                                                                      , chargeLevel = Just 5
+                                                                      , chargeCurrent = Just 12
+                                                                      , chargeMax = Just 25
+                                                    , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                                      }
+                                                                    ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+                    openedRuneModel =
+                        v3ModalModel
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-socket-rune-select")
+                            |> Tuple.first
+                            |> Update.update (SetItemEditorSkillSearch "modal-socket-rune-select" "ral")
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view v3ModalModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-unidentified-notice" ]
+                                    >> Query.has [ Selector.text "Unidentified V3" ]
+                                , Query.find [ testId "modal-identified-toggle" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemIdentified 0 True)
+                                , Query.find [ testId "modal-sockets-dec" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemSockets 0 1)
+                                , Query.find [ testId "modal-sockets-inc" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemSockets 0 3)
+                                , Query.find [ testId "modal-socket-rune-select" ]
+                                    >> Query.has [ Selector.text "R01 · El" ]
+                                , Query.find [ testId "modal-socket-rune-select-toggle" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ToggleItemEditorSkillDropdown "modal-socket-rune-select")
+                                , Query.find [ testId "modal-insert-rune-btn" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (InsertSocketedRune 0 "r01")
+                                , Query.find [ testId "modal-clear-sockets-btn" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ClearSocketedItems 0)
+                                , Query.find [ testId "modal-single-skill-66" ]
+                                    >> Query.findAll [ Selector.tag "button" ]
+                                    >> Query.index 1
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemSingleSkillBonus 0 66 3)
+                                , Query.find [ testId "modal-charge-row-54" ]
+                                    >> Query.has [ Selector.text "/ 25 charges (Lv.5)" ]
+                                , Query.find [ testId "modal-charge-row-54" ]
+                                    >> Query.findAll [ Selector.tag "button" ]
+                                    >> Query.index 1
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemSkillCharges 0 54 5 13)
+                                ]
+                    , \_ ->
+                        Workspace.view openedRuneModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-socket-rune-select-popover" ]
+                                    >> Query.has [ Selector.text "1/2", Selector.text "R08 · Ral" ]
+                                , Query.find [ testId "modal-socket-rune-select-opt-r08" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemEditorSocketRuneCode "r08")
+                                ]
+                    ]
+                    ()
+        , test "ForgeModal renders searchable Prefix/Suffix affix slots for Magic/Rare items and emits SetItemAffixSlot" <|
+            \_ ->
+                let
+                    affixCatalogSample =
+                        [ { id = 304
+                          , isPrefix = True
+                          , name = "Sturdy"
+                          , rare = True
+                          , level = 4
+                          , levelReq = 3
+                          , includeTypes = [ "armo" ]
+                          , excludeTypes = []
+                          , summary = "ac% 20..30"
+                          , statIds = [ 16 ]
+                          }
+                        , { id = 740
+                          , isPrefix = False
+                          , name = "of Readiness"
+                          , rare = True
+                          , level = 5
+                          , levelReq = 3
+                          , includeTypes = [ "armo" ]
+                          , excludeTypes = []
+                          , summary = "swing1 10"
+                          , statIds = [ 93 ]
+                          }
+                        ]
+
+                    affixModalModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | affixCatalog = affixCatalogSample
+                                            , items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | quality = QualityMagic
+                                                                , itemTypes = [ "helm", "armo" ]
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", missingOptions = False }
+                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, missingOptions = False }
+                                                                    ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    openedSuffixModel =
+                        affixModalModel
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-affix-slot-1")
+                            |> Tuple.first
+                            |> Update.update (SetItemEditorSkillSearch "modal-affix-slot-1" "readiness")
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view affixModalModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-editor" ]
+                                    >> Query.has [ Selector.text "Prefixes & Suffixes", Selector.text "#304 Sturdy" ]
+                                , Query.find [ testId "modal-affix-clear-0" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemAffixSlot 0 0 Nothing False)
+                                ]
+                    , \_ ->
+                        Workspace.view openedSuffixModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-slot-1-popover" ]
+                                    >> Query.has [ Selector.text "1/1", Selector.text "#740 of Readiness" ]
+                                , Query.find [ testId "modal-affix-slot-1-opt-740" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemAffixSlot 0 1 (Just 740) True)
+                                ]
+                    ]
+                    ()
+        , test "ForgeModal renders draft Undo/Redo buttons wired to canUndo/canRedo and emits ClickUndo/ClickRedo" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    firstCard =
+                        baseModel.session
+                            |> Maybe.andThen (.items >> List.head)
+
+                    withDraft : Bool -> Bool -> Model -> Model
+                    withDraft canU canR model =
+                        { model
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | activeItemDraft =
+                                                Maybe.map
+                                                    (\c ->
+                                                        { itemIndex = 0
+                                                        , dirty = canU
+                                                        , canUndo = canU
+                                                        , canRedo = canR
+                                                        , card = c
+                                                        }
+                                                    )
+                                                    firstCard
+                                        }
+                                    )
+                                    model.session
+                        }
+                in
+                Expect.all
+                    [ \_ ->
+                        withDraft False False baseModel
+                            |> Workspace.view
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "btn-forge-undo" ]
+                                    >> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
+                                , Query.find [ testId "btn-forge-redo" ]
+                                    >> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
+                                ]
+                    , \_ ->
+                        withDraft True True baseModel
+                            |> Workspace.view
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "btn-forge-undo" ]
+                                    >> Query.has [ Selector.attribute (Html.Attributes.disabled False) ]
+                                , Query.find [ testId "btn-forge-undo" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect ClickUndo
+                                , Query.find [ testId "btn-forge-redo" ]
+                                    >> Query.has [ Selector.attribute (Html.Attributes.disabled False) ]
+                                , Query.find [ testId "btn-forge-redo" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect ClickRedo
+                                ]
+                    ]
+                    ()
+        , test "ForgeModal distinguishes Affix vs Custom properties, warns on orphan affixes, and attaches matching affixes" <|
+            \_ ->
+                let
+                    catalog =
+                        [ { id = 304
+                          , isPrefix = True
+                          , name = "Sturdy"
+                          , rare = True
+                          , level = 4
+                          , levelReq = 3
+                          , includeTypes = [ "armo" ]
+                          , excludeTypes = []
+                          , summary = "ac% 20..30"
+                          , statIds = [ 16 ]
+                          }
+                        , { id = 740
+                          , isPrefix = False
+                          , name = "of Readiness"
+                          , rare = True
+                          , level = 5
+                          , levelReq = 3
+                          , includeTypes = [ "armo" ]
+                          , excludeTypes = []
+                          , summary = "swing1 10"
+                          , statIds = [ 93 ]
+                          }
+                        ]
+
+                    mkProp statIdVal nameVal affixSrc =
+                        { statId = statIdVal
+                        , name = nameVal
+                        , value = 20
+                        , param = 0
+                        , paramBits = 0
+                        , minValue = 0
+                        , maxValue = 100
+                        , valueLabel = "Value"
+                        , paramLabel = "Param"
+                        , paramKind = Protocol.ParamNone
+                        , paramPreview = Nothing
+                        , chargeSkillId = Nothing
+                        , chargeLevel = Nothing
+                        , chargeCurrent = Nothing
+                        , chargeMax = Nothing
+                        , affixSource = affixSrc
+                        , affixMinValue = Nothing
+                        , affixMaxValue = Nothing
+                        }
+
+                    model =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | affixCatalog = catalog
+                                            , items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | quality = QualityMagic
+                                                                , itemTypes = [ "helm", "armo" ]
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", missingOptions = True }
+                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, missingOptions = False }
+                                                                    ]
+                                                                , detailedProperties =
+                                                                    [ mkProp 16 "item_armor_percent" (Just "Prefix #304 Sturdy")
+                                                                    , mkProp 93 "item_fasterattackrate" Nothing
+                                                                    ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+                in
+                Workspace.view model
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.find [ testId "modal-prop-origin-16" ]
+                            >> Query.has [ Selector.text "🏷️ Prefix #304 Sturdy" ]
+                        , Query.find [ testId "modal-prop-origin-93" ]
+                            >> Query.has [ Selector.text "✨ Custom" ]
+                        , Query.find [ testId "modal-prop-attach-affix-93" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SetItemAffixSlot 0 1 (Just 740) False)
+                        , Query.find [ testId "modal-affix-missing-0" ]
+                            >> Query.has [ Selector.text "⚠️ 옵션 없음" ]
+                        , Query.find [ testId "modal-affix-fill-0" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SetItemAffixSlot 0 0 (Just 304) True)
+                        ]
+        , test "ForgeModal renders searchable Rare Name (Prefix/Suffix) comboboxes for Rare/Crafted items and emits SetItemRareName" <|
+            \_ ->
+                let
+                    rareCatalog =
+                        [ { id = 169, isPrefix = True, nameEn = "Storm", nameKo = "스톰" }
+                        , { id = 170, isPrefix = True, nameEn = "Shadow", nameKo = "섀도우" }
+                        , { id = 94, isPrefix = False, nameEn = "Shell", nameKo = "쉘" }
+                        , { id = 95, isPrefix = False, nameEn = "Carapace", nameKo = "카라페이스" }
+                        ]
+
+                    rareModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | rareNameCatalog = rareCatalog
+                                            , items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | quality = QualityRare
+                                                                , isIdentified = True
+                                                                , rareName1 = Just 169
+                                                                , rareName2 = Just 94
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    openedPrefix =
+                        rareModel
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-rare-name-1")
+                            |> Tuple.first
+                            |> Update.update (SetItemEditorSkillSearch "modal-rare-name-1" "섀도우")
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view rareModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-rare-name-editor" ]
+                                    >> Query.has [ Selector.text "Rare Name (Word 1 + Word 2)", Selector.text "#169 Storm (스톰)", Selector.text "#94 Shell (쉘)" ]
+                                ]
+                    , \_ ->
+                        Workspace.view openedPrefix
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-rare-name-1-popover" ]
+                                    >> Query.has [ Selector.text "1/2", Selector.text "#170 Shadow (섀도우)" ]
+                                , Query.find [ testId "modal-rare-name-1-opt-170" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemRareName 0 170 94)
+                                ]
+                    ]
+                    ()
+        , test "ForgeModal enforces affix min/max bounds when affixRangeStrict is True and toggles to Free Range" <|
+            \_ ->
+                let
+                    clampedProp =
+                        { statId = 16
+                        , name = "item_armor_percent"
+                        , value = 25
+                        , param = 0
+                        , paramBits = 0
+                        , minValue = 0
+                        , maxValue = 511
+                        , valueLabel = "Value"
+                        , paramLabel = "Param"
+                        , paramKind = Protocol.ParamNone
+                        , paramPreview = Nothing
+                        , chargeSkillId = Nothing
+                        , chargeLevel = Nothing
+                        , chargeCurrent = Nothing
+                        , chargeMax = Nothing
+                        , affixSource = Just "Prefix #304 Sturdy"
+                        , affixMinValue = Just 20
+                        , affixMaxValue = Just 30
+                        }
+
+                    strictModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | affixRangeStrict = True
+                                            , items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | quality = QualityMagic
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", missingOptions = False }
+                                                                    ]
+                                                                , detailedProperties = [ clampedProp ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+                in
+                Workspace.view strictModel
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.find [ testId "modal-prop-row-16" ]
+                            >> Query.has [ Selector.text "Value (20..30 · Affix)" ]
+                        , Query.find [ testId "modal-prop-row-16" ]
+                            >> Query.findAll [ Selector.tag "button" ]
+                            >> Query.index 4
+                            >> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
+                        , Query.find [ testId "modal-affix-range-toggle" ]
+                            >> Query.has [ Selector.text "🔒 Affix Range" ]
+                        , Query.find [ testId "modal-affix-range-toggle" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SetAffixRangeStrict False)
+                        ]
         ]

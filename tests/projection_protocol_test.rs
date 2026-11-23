@@ -211,6 +211,12 @@ fn intents_mutate_state_and_reject_invalid_merc_level() {
         max_durability: None,
         quantity: None,
         is_ethereal: false,
+        is_identified: true,
+        max_sockets: 0,
+        item_types: vec![],
+        affix_slots: vec![],
+        rare_name_1: None,
+        rare_name_2: None,
     });
     let projected = session.project();
     assert!(
@@ -999,13 +1005,39 @@ fn cycle_18_merc_item_move_act_swap_replaced_staging_and_d2s_roundtrip() {
     assert!(switch_act2.ok);
     let act2_view = switch_act2.session.unwrap();
     assert_eq!(act2_view.merc.act_index, 2);
+    assert_eq!(act2_view.merc.available_subtypes.len(), 6);
+    let holy_freeze = session.apply_intent(UiIntent::SelectMercSubtype {
+        act_index: 2,
+        subtype_id: 11,
+    });
+    assert!(holy_freeze.ok);
+    let hf_view = holy_freeze.session.unwrap();
+    assert_eq!(hf_view.merc.subtype_id, 11);
+    assert!(hf_view.merc.subtype_name.contains("Holy Freeze"));
+    assert_eq!(hf_view.merc_replaced_items.len(), 2);
+    assert_eq!(act2_view.merc.available_names.len(), 21);
+    assert!(!act2_view.merc.name.is_empty());
+    let named_emilio = session.apply_intent(UiIntent::SelectMercName { name_id: 7 });
+    assert!(named_emilio.ok);
+    let emilio_view = named_emilio.session.unwrap();
+    assert_eq!(emilio_view.merc.name, "Emilio");
+    assert_eq!(emilio_view.merc.name_ko, "에밀리오");
     assert_eq!(act2_view.merc_items.len(), 0);
     assert_eq!(act2_view.merc_replaced_items.len(), 2);
     assert_eq!(act2_view.merc.dismissed.as_ref().map(|d| d.act_index), Some(3));
     assert!(!act2_view.export_supported);
 
-    // Staged items in MercReplaced can be picked up and placed back into MercReplaced,
-    // while external items (e.g. Inventory) cannot be dropped into MercReplaced.
+    // Staged items moved out of MercReplaced can be re-staged into MercReplaced
+    // while Replaced Staging is active.
+    let pulled_out = session.apply_intent(UiIntent::MoveItem {
+        item_index: helm_idx,
+        target_container: ContainerKind::TempInventory,
+        x: 0,
+        y: 0,
+    });
+    assert!(pulled_out.ok);
+    assert_eq!(pulled_out.session.unwrap().merc_replaced_items.len(), 1);
+
     let drop_replaced = session.apply_intent(UiIntent::MoveItem {
         item_index: helm_idx,
         target_container: ContainerKind::MercReplaced,
@@ -1013,19 +1045,7 @@ fn cycle_18_merc_item_move_act_swap_replaced_staging_and_d2s_roundtrip() {
         y: 0,
     });
     assert!(drop_replaced.ok);
-    if let Some(inv_item) = act2_view
-        .items
-        .iter()
-        .find(|it| it.container == ContainerKind::Inventory)
-    {
-        let drop_external = session.apply_intent(UiIntent::MoveItem {
-            item_index: inv_item.index,
-            target_container: ContainerKind::MercReplaced,
-            x: 1,
-            y: 0,
-        });
-        assert!(!drop_external.ok);
-    }
+    assert_eq!(drop_replaced.session.unwrap().merc_replaced_items.len(), 2);
 
     // 3. Restore Replaced Mercenary -> swaps Act 3 and its 2 items back.
     let restored = session.apply_intent(UiIntent::RestoreReplacedMerc);
@@ -1046,12 +1066,24 @@ fn cycle_18_merc_item_move_act_swap_replaced_staging_and_d2s_roundtrip() {
     assert!(cleared_view.merc.dismissed.is_none());
     assert!(cleared_view.merc_replaced_items.is_empty());
 
+    let drop_when_inactive = session.apply_intent(UiIntent::MoveItem {
+        item_index: helm_idx,
+        target_container: ContainerKind::MercReplaced,
+        x: 1,
+        y: 0,
+    });
+    assert!(!drop_when_inactive.ok);
+
     assert!(session.apply_intent(UiIntent::SetMercLevel { level: 55 }).ok);
+    let named_elly = session.apply_intent(UiIntent::SelectMercName { name_id: 4 });
+    assert!(named_elly.ok);
 
     let exported = session.to_save_bytes().expect("export merc changes .d2s");
     let reloaded = EditorSession::from_bytes(&exported, "merc_roundtrip.d2s").expect("reload .d2s");
     let reloaded_view = reloaded.project();
     assert_eq!(reloaded_view.merc.act_index, 1);
+    assert_eq!(reloaded_view.merc.name_id, 4);
+    assert_eq!(reloaded_view.merc.name, "Elly");
     assert_eq!(reloaded_view.merc.stats.level, 55);
 }
 
@@ -1736,4 +1768,1190 @@ fn quest_catalog_and_semantic_subquest_states_project_from_d2r_data() {
         d2r_core::projection::QuestSemanticStatusView::QuestUnstarted
     );
     assert_eq!(a1q1_unstarted.raw_state, 0x0000);
+}
+
+fn manufacture_and_stash(
+    session: &mut EditorSession,
+    spec: d2r_core::projection::manufacture::ManufactureItemSpec,
+) -> ItemCardView {
+    let env = session.apply_intent(UiIntent::ManufactureItem {
+        spec,
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(
+        env.ok,
+        "ManufactureItem expected ok, got rejection: {:?}",
+        env.rejection
+    );
+    let mut card = env
+        .session
+        .expect("session view")
+        .items
+        .into_iter()
+        .last()
+        .expect("newly manufactured card");
+    if card.container == ContainerKind::TempInventory {
+        let moved = session.apply_intent(UiIntent::QuickMoveItem {
+            item_index: card.index,
+            target_container: ContainerKind::Stash,
+        });
+        assert!(moved.ok, "QuickMoveItem to Stash failed: {:?}", moved.rejection);
+        card = moved
+            .session
+            .expect("moved session")
+            .items
+            .into_iter()
+            .find(|c| c.index == card.index)
+            .expect("moved card");
+    }
+    card
+}
+
+#[test]
+fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, ManufactureStaffmodView,
+    };
+
+    let bytes = fixture_bytes(
+        "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s",
+    );
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open fixture");
+    let initial_view = session.project();
+
+    for q in [
+        ItemQualityKind::QualityLow,
+        ItemQualityKind::QualityNormal,
+        ItemQualityKind::QualitySuperior,
+        ItemQualityKind::QualityMagic,
+        ItemQualityKind::QualityRare,
+        ItemQualityKind::QualityCrafted,
+        ItemQualityKind::QualitySet,
+        ItemQualityKind::QualityUnique,
+        ItemQualityKind::QualityRuneword,
+    ] {
+        assert!(
+            initial_view.shop_catalog.iter().any(|entry| entry.quality == q),
+            "shop_catalog missing quality family {q:?}"
+        );
+    }
+
+    // Normal nodurability weapon (Phase Blade `7cr`)
+    let pb = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "7cr".to_string(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(pb.code, "7cr");
+    assert_eq!(pb.quality, ItemQualityKind::QualityNormal);
+    assert_eq!(pb.current_durability, None);
+    assert_eq!(pb.max_durability, Some(0));
+
+    // Ethereal gear & Ethereal stackable weapon
+    let eth_xrs = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".to_string(),
+            kind: ManufactureKind::ManufactureEthereal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: true,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert!(eth_xrs.is_ethereal);
+
+    let eth_jav = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "jav".to_string(),
+            kind: ManufactureKind::ManufactureEthereal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: Some(30),
+            ethereal: true,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert!(eth_jav.is_ethereal);
+    assert_eq!(eth_jav.quantity, Some(30));
+
+    // Superior & Low Quality
+    let sup = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".to_string(),
+            kind: ManufactureKind::ManufactureSuperior { subtype: 2 },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(sup.quality, ItemQualityKind::QualitySuperior);
+
+    let low = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "cap".to_string(),
+            kind: ManufactureKind::ManufactureLowQuality { subtype: 0 },
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(low.quality, ItemQualityKind::QualityLow);
+
+    // Magic & Rare
+    let magic = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "cap".to_string(),
+            kind: ManufactureKind::ManufactureMagic {
+                prefix_id: Some(304),
+                suffix_id: None,
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(magic.quality, ItemQualityKind::QualityMagic);
+
+    let rare = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "cap".to_string(),
+            kind: ManufactureKind::ManufactureRare {
+                prefix_ids: vec![144, 304],
+                suffix_ids: vec![740, 402],
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(rare.quality, ItemQualityKind::QualityRare);
+
+    // Crafted
+    let crafted = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "fhl".to_string(),
+            kind: ManufactureKind::ManufactureCrafted {
+                recipe_id: 64,
+                prefix_ids: vec![304],
+                suffix_ids: vec![740],
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(crafted.quality, ItemQualityKind::QualityCrafted);
+
+    // Set, Unique, Runeword
+    let set_item = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: String::new(),
+            kind: ManufactureKind::ManufactureSet { set_item_id: 57 },
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(45),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(set_item.quality, ItemQualityKind::QualitySet);
+
+    let uniq = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: String::new(),
+            kind: ManufactureKind::ManufactureUnique { unique_id: 129 },
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(uniq.quality, ItemQualityKind::QualityUnique);
+
+    let rw = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".to_string(),
+            kind: ManufactureKind::ManufactureRuneword { runeword_id: 146 },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(rw.quality, ItemQualityKind::QualityRuneword);
+    assert_eq!(rw.socket_count, 3);
+
+    // Staffmod (`wnd`) + AutoMagic (`pa1`)
+    let wand = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "wnd".to_string(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: vec![ManufactureStaffmodView {
+                skill_id: 66,
+                bonus: 2,
+            }],
+            automagic_row_id: None,
+        },
+    );
+    assert!(wand.detailed_properties.iter().any(|p| p.stat_id == 107 && p.param == 66));
+
+    let targe = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "pa1".to_string(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: Some(22),
+        },
+    );
+    assert!(!targe.detailed_properties.is_empty());
+
+    let ordinary_javelin = |quantity| ManufactureItemSpec {
+        code: "jav".to_string(),
+        kind: ManufactureKind::ManufactureNormal,
+        roll: ManufactureRollPolicy::RollMaximum,
+        item_level: Some(85),
+        quantity: Some(quantity),
+        ethereal: false,
+        sockets: None,
+        staffmods: Vec::new(),
+        automagic_row_id: None,
+    };
+    let javelin = manufacture_and_stash(&mut session, ordinary_javelin(5));
+    assert!(!javelin.is_ethereal);
+    assert_eq!(javelin.quantity, Some(5));
+
+    // Explicit backend rejections must propagate verbatim as Err / ActionRejection.
+    let over_capacity = session.apply_intent(UiIntent::ManufactureItem {
+        spec: ordinary_javelin(91),
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(!over_capacity.ok);
+    assert_eq!(
+        over_capacity.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("base_physical_rejected")
+    );
+
+    let eth_sup_reject = session.apply_intent(UiIntent::ManufactureItem {
+        spec: ManufactureItemSpec {
+            code: "xrs".to_string(),
+            kind: ManufactureKind::ManufactureSuperior { subtype: 2 },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: true,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(!eth_sup_reject.ok);
+    assert_eq!(
+        eth_sup_reject.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("ethereal_quality_unsupported")
+    );
+
+    let unmapped_rw_reject = session.apply_intent(UiIntent::ManufactureItem {
+        spec: ManufactureItemSpec {
+            code: "xrs".to_string(),
+            kind: ManufactureKind::ManufactureRuneword { runeword_id: 9999 },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(!unmapped_rw_reject.ok);
+    assert_eq!(
+        unmapped_rw_reject.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("unmapped_runeword_saved_id")
+    );
+
+    let rejected_uniq = session.apply_intent(UiIntent::ManufactureItem {
+        spec: ManufactureItemSpec {
+            code: "7cr".to_string(),
+            kind: ManufactureKind::ManufactureUnique { unique_id: 22 },
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(!rejected_uniq.ok);
+    assert_eq!(
+        rejected_uniq.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("rejected_unique_template")
+    );
+
+    // Save export + reload roundtrip preserves all manufactured families
+    let saved = session.to_save_bytes().expect("export manufactured V3 save");
+    let reloaded = EditorSession::from_bytes(&saved, "manufactured-v3.d2s")
+        .expect("reload manufactured V3 save")
+        .project();
+    assert!(reloaded.items.iter().any(|c| c.code == "7cr" && c.max_durability == Some(0)));
+    assert!(reloaded.items.iter().any(|c| c.code == "jav" && c.is_ethereal && c.quantity == Some(30)));
+    assert!(reloaded.items.iter().any(|c| c.code == "jav" && !c.is_ethereal && c.quantity == Some(5)));
+    assert!(reloaded.items.iter().any(|c| c.quality == ItemQualityKind::QualityCrafted));
+    assert!(reloaded.items.iter().any(|c| c.quality == ItemQualityKind::QualitySet));
+    assert!(reloaded.items.iter().any(|c| c.quality == ItemQualityKind::QualityRuneword));
+}
+
+#[test]
+fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, ManufactureStaffmodView,
+    };
+
+    let bytes = fixture_bytes(
+        "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s",
+    );
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open fixture");
+    let initial = session.project();
+
+    // Cycle 12: equipped V3 item identification toggle must be rejected
+    let equipped_gear = initial
+        .items
+        .iter()
+        .find(|c| c.container == ContainerKind::Equipment && c.max_durability.unwrap_or(0) > 0)
+        .expect("equipped non-compact gear");
+    let equip_ident_reject = session.apply_intent(UiIntent::SetItemIdentified {
+        item_index: equipped_gear.index,
+        is_identified: false,
+    });
+    assert!(!equip_ident_reject.ok);
+    assert_eq!(
+        equip_ident_reject.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("identification_requires_stored_item")
+    );
+
+    // Stored armor: toggle unidentified -> guard property/socket edits -> re-identify
+    let armor = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".to_string(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    let armor_idx = armor.index;
+    assert!(session
+        .apply_intent(UiIntent::SetItemIdentified {
+            item_index: armor_idx,
+            is_identified: false,
+        })
+        .ok);
+    let add_while_unident = session.apply_intent(UiIntent::AddItemProperty {
+        item_index: armor_idx,
+        stat_id: 0,
+        value: 10,
+        param: 0,
+    });
+    assert!(!add_while_unident.ok);
+    assert_eq!(
+        add_while_unident.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("unidentified_v3_item_immutable")
+    );
+    let sock_while_unident = session.apply_intent(UiIntent::SetItemSockets {
+        item_index: armor_idx,
+        sockets: 2,
+    });
+    assert!(!sock_while_unident.ok);
+    assert_eq!(
+        sock_while_unident.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("unidentified_v3_item_immutable")
+    );
+    assert!(session
+        .apply_intent(UiIntent::SetItemIdentified {
+            item_index: armor_idx,
+            is_identified: true,
+        })
+        .ok);
+
+    // Sockets + runes + clear + overflow rejection
+    assert!(session
+        .apply_intent(UiIntent::SetItemSockets {
+            item_index: armor_idx,
+            sockets: 3,
+        })
+        .ok);
+    assert!(session
+        .apply_intent(UiIntent::InsertSocketedRune {
+            item_index: armor_idx,
+            rune_code: "r08".to_string(),
+        })
+        .ok);
+    let with_r12 = session.apply_intent(UiIntent::InsertSocketedRune {
+        item_index: armor_idx,
+        rune_code: "r12".to_string(),
+    });
+    assert!(with_r12.ok);
+    assert_eq!(
+        with_r12
+            .session
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .find(|c| c.index == armor_idx)
+            .unwrap()
+            .socketed_items
+            .len(),
+        2
+    );
+    assert!(session
+        .apply_intent(UiIntent::ClearSocketedItems {
+            item_index: armor_idx,
+        })
+        .ok);
+    assert!(session
+        .apply_intent(UiIntent::InsertSocketedRune {
+            item_index: armor_idx,
+            rune_code: "r08".to_string(),
+        })
+        .ok);
+    let overflow_reject = session.apply_intent(UiIntent::SetItemSockets {
+        item_index: armor_idx,
+        sockets: armor.max_sockets + 1,
+    });
+    assert!(!overflow_reject.ok);
+    assert_eq!(
+        overflow_reject.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("sockets_out_of_range")
+    );
+
+    // Enhanced Damage 17 + 18 pair sync across Add/Mutate/Remove on weapon `7cr`
+    let pb = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "7cr".to_string(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    let after_ed_add = session.apply_intent(UiIntent::AddItemProperty {
+        item_index: pb.index,
+        stat_id: 17,
+        value: 100,
+        param: 0,
+    });
+    assert!(after_ed_add.ok);
+    let pb_added = after_ed_add
+        .session
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .find(|c| c.index == pb.index)
+        .unwrap();
+    assert!(pb_added.detailed_properties.iter().any(|p| p.stat_id == 17 && p.value == 100));
+    assert!(pb_added.detailed_properties.iter().any(|p| p.stat_id == 18 && p.value == 100));
+
+    let after_ed_mut = session.apply_intent(UiIntent::MutateItemProperty {
+        item_index: pb.index,
+        stat_id: 17,
+        delta: 25,
+    });
+    assert!(after_ed_mut.ok);
+    let pb_mut = after_ed_mut
+        .session
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .find(|c| c.index == pb.index)
+        .unwrap();
+    assert!(pb_mut.detailed_properties.iter().any(|p| p.stat_id == 17 && p.value == 125));
+    assert!(pb_mut.detailed_properties.iter().any(|p| p.stat_id == 18 && p.value == 125));
+
+    let after_ed_rem = session.apply_intent(UiIntent::RemoveItemProperty {
+        item_index: pb.index,
+        stat_id: 18,
+    });
+    assert!(after_ed_rem.ok);
+    let pb_rem = after_ed_rem
+        .session
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .find(|c| c.index == pb.index)
+        .unwrap();
+    assert!(!pb_rem.detailed_properties.iter().any(|p| p.stat_id == 17 || p.stat_id == 18));
+
+    // Re-add ED 17+18 at 150 so export verifies it survives roundtrip cleanly too
+    assert!(session
+        .apply_intent(UiIntent::AddItemProperty {
+            item_index: pb.index,
+            stat_id: 17,
+            value: 150,
+            param: 0,
+        })
+        .ok);
+
+    // Single-skill bonus edit on staffmod `wnd`
+    let wand = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "wnd".to_string(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: vec![ManufactureStaffmodView {
+                skill_id: 66,
+                bonus: 2,
+            }],
+            automagic_row_id: None,
+        },
+    );
+    assert!(session
+        .apply_intent(UiIntent::SetItemSingleSkillBonus {
+            item_index: wand.index,
+            skill_id: 66,
+            bonus: 3,
+        })
+        .ok);
+
+    // Skill charges edit on Nord's Tenderizer (#384)
+    let nords = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: String::new(),
+            kind: ManufactureKind::ManufactureUnique { unique_id: 384 },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    let charge_prop = nords
+        .detailed_properties
+        .iter()
+        .find(|p| p.stat_id == 204)
+        .expect("Nord's Tenderizer charge prop 204");
+    let skill_id = charge_prop.charge_skill_id.expect("charge_skill_id");
+    let level = charge_prop.charge_level.expect("charge_level");
+    let max_charges = charge_prop.charge_max.expect("charge_max");
+    let updated_current = (max_charges - 4).max(0);
+    assert!(session
+        .apply_intent(UiIntent::SetItemSkillCharges {
+            item_index: nords.index,
+            skill_id,
+            level,
+            current: updated_current,
+        })
+        .ok);
+
+    // Prefix / Suffix affix slot edit on Magic `cap` (add suffix #740, clear prefix, reject ineligible)
+    let magic_cap = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "cap".to_string(),
+            kind: ManufactureKind::ManufactureMagic {
+                prefix_id: Some(304),
+                suffix_id: None,
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    assert_eq!(magic_cap.affix_slots.len(), 2);
+    assert_eq!(magic_cap.affix_slots[0].affix_id, Some(304));
+    let add_suffix = session.apply_intent(UiIntent::SetItemAffixSlot {
+        item_index: magic_cap.index,
+        slot_index: 1,
+        affix_id: Some(740),
+        apply_effects: true,
+    });
+    assert!(add_suffix.ok, "SetItemAffixSlot failed: {:?}", add_suffix.rejection);
+    let cap_after = add_suffix
+        .session
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .find(|c| c.index == magic_cap.index)
+        .unwrap();
+    assert_eq!(cap_after.affix_slots[1].affix_id, Some(740));
+
+    // Reload roundtrip check
+    let saved = session.to_save_bytes().expect("export V3 item edits save");
+    let reloaded = EditorSession::from_bytes(&saved, "v3-item-editor-symmetry.d2s")
+        .expect("reload edited V3 save")
+        .project();
+    let armor_reloaded = reloaded
+        .items
+        .iter()
+        .find(|c| c.code == "xrs" && c.quality == ItemQualityKind::QualityNormal && c.socket_count == 3)
+        .expect("reloaded socketed xrs");
+    assert_eq!(armor_reloaded.socket_count, 3);
+    assert_eq!(armor_reloaded.socketed_items.len(), 1);
+    let pb_reloaded = reloaded
+        .items
+        .iter()
+        .find(|c| {
+            c.code == "7cr"
+                && c.detailed_properties.iter().any(|p| p.stat_id == 17 && p.value == 150)
+                && c.detailed_properties.iter().any(|p| p.stat_id == 18 && p.value == 150)
+        })
+        .expect("reloaded 7cr with ED pair");
+    assert!(pb_reloaded.detailed_properties.iter().any(|p| p.stat_id == 17 && p.value == 150));
+    assert!(pb_reloaded.detailed_properties.iter().any(|p| p.stat_id == 18 && p.value == 150));
+    let wand_reloaded = reloaded
+        .items
+        .iter()
+        .find(|c| {
+            c.code == "wnd"
+                && c.detailed_properties
+                    .iter()
+                    .any(|p| p.stat_id == 107 && p.param == 66 && p.value == 3)
+        })
+        .expect("reloaded wnd staffmod");
+    assert_eq!(wand_reloaded.code, "wnd");
+    let nords_reloaded = reloaded
+        .items
+        .iter()
+        .find(|c| c.code == "7cl" && c.quality == ItemQualityKind::QualityUnique)
+        .expect("reloaded Nord's Tenderizer");
+    let charge_reloaded = nords_reloaded
+        .detailed_properties
+        .iter()
+        .find(|p| p.stat_id == 204)
+        .unwrap();
+    assert_eq!(charge_reloaded.charge_current, Some(updated_current));
+    let cap_reloaded = reloaded
+        .items
+        .iter()
+        .find(|c| c.code == "cap" && c.quality == ItemQualityKind::QualityMagic)
+        .expect("reloaded magic cap");
+    assert_eq!(cap_reloaded.affix_slots[0].affix_id, Some(304));
+    assert_eq!(cap_reloaded.affix_slots[1].affix_id, Some(740));
+}
+
+#[test]
+fn save_wide_alignment_waypoints_warlock_merc_and_manufactured_items_roundtrip() {
+    use d2r_core::projection::manufacture::{ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy};
+
+    // 1. Nightmare waypoints + character attribute + manufactured item
+    let nm_bytes = fixture_bytes(
+        "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Start_NightmareEntered.d2s",
+    );
+    let mut nm_session = EditorSession::from_bytes(&nm_bytes, "NightmareEntered.d2s")
+        .expect("open NightmareEntered");
+    let nm_initial_str = nm_session.project().stats.strength_base;
+
+    assert!(nm_session
+        .apply_intent(UiIntent::SetWaypointsBatch {
+            difficulty: DifficultyMode::Nightmare,
+            bits: vec![0, 1, 2],
+            active: true,
+        })
+        .ok);
+    assert!(nm_session
+        .apply_intent(UiIntent::SelectStatMode {
+            mode: EditMode::Free,
+        })
+        .ok);
+    assert!(nm_session
+        .apply_intent(UiIntent::SetCharacterField {
+            field: CharacterField::Strength,
+            value: nm_initial_str + 5,
+        })
+        .ok);
+    let pb = manufacture_and_stash(
+        &mut nm_session,
+        ManufactureItemSpec {
+            code: "7cr".to_string(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+
+    let nm_saved = nm_session.to_save_bytes().expect("export Nightmare save");
+    let nm_reparse_save = d2r_core::save::Save::from_bytes(&nm_saved).expect("Save::from_bytes Nightmare");
+    assert_eq!(nm_reparse_save.header.version, 105);
+    assert!(d2r_core::save::map_core_sections(&nm_saved).is_ok());
+    let nm_reloaded = EditorSession::from_bytes(&nm_saved, "NightmareEntered-reloaded.d2s")
+        .expect("reload Nightmare session")
+        .project();
+    assert_eq!(nm_reloaded.stats.strength_base, nm_initial_str + 5);
+    assert!(nm_reloaded.progression.nightmare_waypoints_active.contains(&1));
+    assert!(nm_reloaded.items.iter().any(|c| c.code == pb.code && c.max_durability == Some(0)));
+
+    // 2. Non-empty mercenary preservation + item manufacturing
+    let merc_bytes = fixture_bytes(
+        "tests/fixtures/savegames/gameplay/normal/act3/TESTASSASSIN_Act3_ColdMercLvl21.d2s",
+    );
+    let mut merc_session = EditorSession::from_bytes(&merc_bytes, "ColdMercLvl21.d2s")
+        .expect("open ColdMercLvl21");
+    let orig_merc_count = merc_session.project().merc_items.len();
+    assert!(orig_merc_count > 0, "ColdMercLvl21 fixture must have equipped merc items");
+    let _ = manufacture_and_stash(
+        &mut merc_session,
+        ManufactureItemSpec {
+            code: "xrs".to_string(),
+            kind: ManufactureKind::ManufactureEthereal,
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: true,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    let merc_saved = merc_session.to_save_bytes().expect("export ColdMerc save");
+    let merc_reloaded = EditorSession::from_bytes(&merc_saved, "ColdMercLvl21-reloaded.d2s")
+        .expect("reload ColdMerc")
+        .project();
+    assert!(merc_reloaded.merc.hired);
+    assert_eq!(merc_reloaded.merc_items.len(), orig_merc_count);
+
+    // 3. Warlock Class 7 backend contract preserved
+    assert_eq!(d2r_core::domain::contracts::class_base_skill_id(7), Some(373));
+}
+
+#[test]
+fn forge_modal_draft_step_undo_redo_isolated_from_session_history() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/savegames/gameplay/normal/act3/TESTASSASSIN_Act3_ColdMercLvl21.d2s");
+    let bytes = std::fs::read(&fixture).expect("read fixture");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTASSASSIN_Act3_ColdMercLvl21.d2s")
+        .expect("load session");
+    let initial = session.project();
+    let target_item = initial
+        .items
+        .iter()
+        .find(|it| !it.detailed_properties.is_empty())
+        .expect("non-compact item");
+    let chosen_stat = initial
+        .stat_catalog
+        .iter()
+        .find(|s| {
+            s.param_bits == 0
+                && !target_item
+                    .detailed_properties
+                    .iter()
+                    .any(|p| p.stat_id == s.stat_id)
+                && s.max_value >= 25
+        })
+        .expect("unused stat");
+
+    let open_env = session.apply_intent(UiIntent::OpenItemForgeDraft {
+        item_index: target_item.index,
+    });
+    assert!(open_env.ok);
+    let open_draft = open_env.session.unwrap().active_item_draft.unwrap();
+    assert!(!open_draft.can_undo);
+    assert!(!open_draft.can_redo);
+
+    // Step 1: Add property (value 20)
+    let step1 = session.apply_intent(UiIntent::AddItemProperty {
+        item_index: target_item.index,
+        stat_id: chosen_stat.stat_id,
+        value: 20,
+        param: 0,
+    });
+    assert!(step1.ok);
+    let s1 = step1.session.unwrap();
+    assert!(!s1.can_undo, "session undo stack must remain empty during draft");
+    let d1 = s1.active_item_draft.unwrap();
+    assert!(d1.dirty);
+    assert!(d1.can_undo);
+    assert!(!d1.can_redo);
+
+    // Step 2: Mutate property (+5 -> 25)
+    let step2 = session.apply_intent(UiIntent::MutateItemProperty {
+        item_index: target_item.index,
+        stat_id: chosen_stat.stat_id,
+        delta: 5,
+    });
+    assert!(step2.ok);
+    let s2 = step2.session.unwrap();
+    let d2 = s2.active_item_draft.unwrap();
+    assert!(d2.card.detailed_properties.iter().any(|p| p.stat_id == chosen_stat.stat_id && p.value == 25));
+
+    // Draft Undo 1 -> reverts to step 1 (value 20), session.can_undo still false
+    let undo1 = session.apply_intent(UiIntent::Undo);
+    assert!(undo1.ok);
+    let su1 = undo1.session.unwrap();
+    assert!(!su1.can_undo);
+    let du1 = su1.active_item_draft.unwrap();
+    assert!(du1.dirty);
+    assert!(du1.can_undo);
+    assert!(du1.can_redo);
+    assert!(du1.card.detailed_properties.iter().any(|p| p.stat_id == chosen_stat.stat_id && p.value == 20));
+
+    // Draft Redo -> restores step 2 (value 25)
+    let redo1 = session.apply_intent(UiIntent::Redo);
+    assert!(redo1.ok);
+    let sr1 = redo1.session.unwrap();
+    let dr1 = sr1.active_item_draft.unwrap();
+    assert!(dr1.can_undo);
+    assert!(!dr1.can_redo);
+    assert!(dr1.card.detailed_properties.iter().any(|p| p.stat_id == chosen_stat.stat_id && p.value == 25));
+
+    // Draft Undo x2 -> restores initial clean draft state (dirty == false, can_undo == false)
+    let undo_a = session.apply_intent(UiIntent::Undo);
+    assert!(undo_a.ok);
+    let undo_b = session.apply_intent(UiIntent::Undo);
+    assert!(undo_b.ok);
+    let sub = undo_b.session.unwrap();
+    let dub = sub.active_item_draft.unwrap();
+    assert!(!dub.dirty);
+    assert!(!dub.can_undo);
+    assert!(dub.can_redo);
+    assert!(!dub.card.detailed_properties.iter().any(|p| p.stat_id == chosen_stat.stat_id));
+
+    // Third Draft Undo must be rejected with nothing_to_undo
+    let undo_empty = session.apply_intent(UiIntent::Undo);
+    assert!(!undo_empty.ok);
+    assert_eq!(
+        undo_empty.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("nothing_to_undo")
+    );
+}
+
+#[test]
+fn forge_affix_origin_missing_warning_and_attach_symmetry() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/savegames/gameplay/normal/act3/TESTASSASSIN_Act3_ColdMercLvl21.d2s");
+    let bytes = std::fs::read(&fixture).expect("read fixture");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTASSASSIN_Act3_ColdMercLvl21.d2s")
+        .expect("load session");
+    let initial = session.project();
+    let magic_item = initial
+        .items
+        .iter()
+        .find(|it| it.quality == ItemQualityKind::QualityMagic && !it.affix_slots.is_empty())
+        .or_else(|| {
+            initial
+                .items
+                .iter()
+                .find(|it| !it.affix_slots.is_empty())
+        })
+        .expect("item with affix_slots");
+    let item_index = magic_item.index;
+    let first_slot = magic_item.affix_slots[0].clone();
+    let candidate_affix = initial
+        .affix_catalog
+        .iter()
+        .find(|a| {
+            a.is_prefix == first_slot.is_prefix
+                && !a.stat_ids.is_empty()
+                && (magic_item.quality == ItemQualityKind::QualityMagic || a.rare)
+                && (a.include_types.is_empty()
+                    || a.include_types.iter().any(|t| magic_item.item_types.contains(t)))
+                && !a.exclude_types.iter().any(|t| magic_item.item_types.contains(t))
+                && !a
+                    .stat_ids
+                    .iter()
+                    .any(|sid| magic_item.detailed_properties.iter().any(|p| p.stat_id == *sid))
+        })
+        .expect("eligible non-overlapping affix");
+
+    // 1. Attach affix ID only (apply_effects = false) -> missing_options must be true
+    let id_only = session.apply_intent(UiIntent::SetItemAffixSlot {
+        item_index,
+        slot_index: first_slot.slot_index,
+        affix_id: Some(candidate_affix.id),
+        apply_effects: false,
+    });
+    assert!(id_only.ok);
+    let s_id_only = id_only.session.unwrap();
+    let card_id_only = s_id_only
+        .items
+        .iter()
+        .find(|it| it.index == item_index)
+        .unwrap();
+    let slot_id_only = card_id_only
+        .affix_slots
+        .iter()
+        .find(|s| s.slot_index == first_slot.slot_index)
+        .unwrap();
+    assert!(
+        slot_id_only.missing_options,
+        "affix attached without stats must report missing_options = true"
+    );
+
+    // 2. Fill options (apply_effects = true) -> missing_options becomes false and affix_source is populated
+    let filled = session.apply_intent(UiIntent::SetItemAffixSlot {
+        item_index,
+        slot_index: first_slot.slot_index,
+        affix_id: Some(candidate_affix.id),
+        apply_effects: true,
+    });
+    assert!(filled.ok);
+    let s_filled = filled.session.unwrap();
+    let card_filled = s_filled
+        .items
+        .iter()
+        .find(|it| it.index == item_index)
+        .unwrap();
+    let slot_filled = card_filled
+        .affix_slots
+        .iter()
+        .find(|s| s.slot_index == first_slot.slot_index)
+        .unwrap();
+    assert!(!slot_filled.missing_options);
+    assert!(
+        card_filled
+            .detailed_properties
+            .iter()
+            .any(|p| candidate_affix.stat_ids.contains(&p.stat_id) && p.affix_source.is_some()),
+        "stat granted by attached affix must report affix_source = Some(...)"
+    );
+}
+
+#[test]
+fn forge_rare_name_catalog_and_mutation_symmetry() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/savegames/gameplay/normal/act3/TESTASSASSIN_Act3_ColdMercLvl21.d2s");
+    let bytes = std::fs::read(&fixture).expect("read fixture");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTASSASSIN_Act3_ColdMercLvl21.d2s")
+        .expect("load session");
+    let initial = session.project();
+    assert!(!initial.rare_name_catalog.is_empty());
+    let first_prefix = initial
+        .rare_name_catalog
+        .iter()
+        .find(|e| e.is_prefix)
+        .expect("rare prefix entry");
+    let first_suffix = initial
+        .rare_name_catalog
+        .iter()
+        .find(|e| !e.is_prefix)
+        .expect("rare suffix entry");
+
+    // Manufacture a Rare item so rare_name_1 / rare_name_2 can be mutated cleanly
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
+    };
+    let mfg = session.apply_intent(UiIntent::ManufactureItem {
+        spec: ManufactureItemSpec {
+            code: "cap".to_string(),
+            kind: ManufactureKind::ManufactureRare {
+                prefix_ids: vec![144, 304],
+                suffix_ids: vec![740, 402],
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(mfg.ok);
+    let rare_card = mfg.session.unwrap().items.last().unwrap().clone();
+    assert_eq!(rare_card.quality, ItemQualityKind::QualityRare);
+    assert!(rare_card.rare_name_1.is_some());
+    assert!(rare_card.rare_name_2.is_some());
+
+    let alt_prefix = initial
+        .rare_name_catalog
+        .iter()
+        .find(|e| e.is_prefix && Some(e.id) != rare_card.rare_name_1)
+        .unwrap_or(first_prefix);
+    let alt_suffix = initial
+        .rare_name_catalog
+        .iter()
+        .find(|e| !e.is_prefix && Some(e.id) != rare_card.rare_name_2)
+        .unwrap_or(first_suffix);
+
+    let set_name = session.apply_intent(UiIntent::SetItemRareName {
+        item_index: rare_card.index,
+        rare_name_1: alt_prefix.id,
+        rare_name_2: alt_suffix.id,
+    });
+    assert!(set_name.ok);
+    let updated_card = set_name
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == rare_card.index)
+        .unwrap();
+    assert_eq!(updated_card.rare_name_1, Some(alt_prefix.id));
+    assert_eq!(updated_card.rare_name_2, Some(alt_suffix.id));
+    assert!(updated_card.name_en.contains(&alt_prefix.name_en));
+    assert!(updated_card.name_en.contains(&alt_suffix.name_en));
+
+    // Invalid ID must be rejected cleanly
+    let bad_name = session.apply_intent(UiIntent::SetItemRareName {
+        item_index: rare_card.index,
+        rare_name_1: 1,
+        rare_name_2: alt_suffix.id,
+    });
+    assert!(!bad_name.ok);
+}
+
+#[test]
+fn forge_affix_range_strict_and_free_override_symmetry() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/savegames/gameplay/normal/act3/TESTASSASSIN_Act3_ColdMercLvl21.d2s");
+    let bytes = std::fs::read(&fixture).expect("read fixture");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTASSASSIN_Act3_ColdMercLvl21.d2s")
+        .expect("load session");
+    let initial = session.project();
+    assert!(initial.affix_range_strict);
+
+    // Manufacture a Magic cap with Prefix #304 (Sturdy, ac% 20..30)
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
+    };
+    let mfg = session.apply_intent(UiIntent::ManufactureItem {
+        spec: ManufactureItemSpec {
+            code: "cap".to_string(),
+            kind: ManufactureKind::ManufactureMagic {
+                prefix_id: Some(304),
+                suffix_id: None,
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(mfg.ok);
+    let magic_card = mfg.session.unwrap().items.last().unwrap().clone();
+    let ac_prop = magic_card
+        .detailed_properties
+        .iter()
+        .find(|p| p.affix_source.is_some() && p.affix_min_value.is_some() && p.affix_max_value.is_some())
+        .expect("affix-backed property with bounds")
+        .clone();
+    let a_max = ac_prop.affix_max_value.unwrap();
+
+    // 1. Strict mode rejects exceeding affix max
+    let over_strict = session.apply_intent(UiIntent::MutateItemProperty {
+        item_index: magic_card.index,
+        stat_id: ac_prop.stat_id,
+        delta: (a_max - ac_prop.value) + 10,
+    });
+    assert!(!over_strict.ok);
+    assert_eq!(
+        over_strict.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("affix_stat_value_out_of_range")
+    );
+
+    // 2. Switching to Free Range allows exceeding affix max (within bit-width bounds)
+    let toggle = session.apply_intent(UiIntent::SetAffixRangeStrict { strict: false });
+    assert!(toggle.ok);
+    assert!(!toggle.session.unwrap().affix_range_strict);
+
+    let over_free = session.apply_intent(UiIntent::MutateItemProperty {
+        item_index: magic_card.index,
+        stat_id: ac_prop.stat_id,
+        delta: (a_max - ac_prop.value) + 10,
+    });
+    assert!(over_free.ok);
 }

@@ -559,10 +559,33 @@ test("Closed-loop scenario 4: Item Studio property inspector & stat mutation eng
     const sel = await driver.stepCommand({ kind: "SelectItem", index: 0 });
     assert.equal(sel.snap.selectedItemIndex, 0);
 
-    // 2. Mutate Base Stat (Ethereal flag toggle: false -> true)
-    const ethMutate = await driver.stepCommand({
+    // 2a. Verify V3 backend rejects illegal Ethereal transition on charm cm2
+    const ethReject = await driver.stepCommand({
       kind: "MutateItemBase",
       itemIndex: 0,
+      defense: null,
+      currentDurability: null,
+      maxDurability: null,
+      quantity: null,
+      isEthereal: true,
+    });
+    assert.equal(ethReject.resp.ok, false);
+    assert.equal(ethReject.snap.rejectionCode, "ethereal_transition");
+    assert.equal(ethReject.snap.hasToast, true);
+    await driver.stepCommand({ kind: "DismissToast" });
+
+    // 2b. Toggle Ethereal on a durable non-ethereal non-Set non-Low armor/weapon
+    const durableGear = loadRes.resp.envelope.session.items.find(
+      (it) =>
+        it.max_durability > 0 &&
+        !it.is_ethereal &&
+        it.quality !== "QualitySet" &&
+        it.quality !== "QualityLow"
+    );
+    assert.ok(durableGear, "fixture must contain a durable non-ethereal gear item for V3 Ethereal toggle");
+    const ethMutate = await driver.stepCommand({
+      kind: "MutateItemBase",
+      itemIndex: durableGear.index,
       defense: null,
       currentDurability: null,
       maxDurability: null,
@@ -573,7 +596,22 @@ test("Closed-loop scenario 4: Item Studio property inspector & stat mutation eng
     assert.equal(ethMutate.snap.dirty, true);
     assert.equal(ethMutate.snap.canUndo, true);
 
-    // 3. Mutate Item Property (+2 to Dexterity, stat_id = 2, delta = +3 -> 5)
+    // 3. Strict affix range blocks +3 beyond affix max, then Free Range allows MutateItemProperty (+2 -> 5)
+    const strictReject = await driver.stepCommand({
+      kind: "MutateItemProperty",
+      itemIndex: 0,
+      statId: 2,
+      delta: 3,
+    });
+    assert.equal(strictReject.resp.ok, false);
+    await driver.stepCommand({ kind: "DismissToast" });
+
+    const freeToggle = await driver.stepCommand({
+      kind: "SetAffixRangeStrict",
+      strict: false,
+    });
+    assert.equal(freeToggle.resp.ok, true);
+
     const propMutate = await driver.stepCommand({
       kind: "MutateItemProperty",
       itemIndex: 0,
@@ -1058,6 +1096,266 @@ test("Closed-loop scenario 10 (Cycle 25): StatMode Legit/Free, ResetStats, SyncS
 
     const { reloaded } = await driver.exportAndReload("scenario10-cycle25-roundtrip.d2s");
     assert.equal(reloaded.envelope.session.stats.strength_base, reloaded.envelope.session.schema.class_base_str);
+  } finally {
+    await driver.close();
+  }
+});
+
+test("Closed-loop scenario 11: Source-free V3 manufacturing, backend rejections, and V3 item editor symmetry", async () => {
+  const driver = createClosedLoopDriver();
+  try {
+    const loadRes = await driver.requestHost({
+      cmd: "load_fixture_path",
+      path: "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s",
+    });
+    assert.equal(loadRes.resp.ok, true);
+    await driver.stepCommand({ kind: "SwitchView", view: "ViewA" });
+
+    const moveToStashIfTemp = async (respEnvelope, itemIndex) => {
+      const card = respEnvelope.session.items
+        .concat(respEnvelope.session.temp_items || [])
+        .find((it) => it.index === itemIndex);
+      if (card && card.container === "TempInventory") {
+        await driver.stepCommand({ kind: "HoverItem", index: itemIndex });
+        const moved = await driver.stepCommand({
+          kind: "KeyShortcut",
+          key: "s",
+          code: "KeyS",
+          ctrlKey: false,
+          altKey: false,
+          metaKey: false,
+          isInput: false,
+        });
+        assert.equal(moved.resp.ok, true);
+        return moved.resp.envelope;
+      }
+      return respEnvelope;
+    };
+
+    // 1. SpawnShopItem + ManufactureItem across key quality families
+    const pbRes = await driver.stepCommand({
+      kind: "ManufactureItem",
+      spec: { code: "7cr", kind: "ManufactureNormal", roll: "RollMaximum" },
+      targetContainer: "SpawnAuto",
+    });
+    assert.equal(pbRes.resp.ok, true);
+    let lastEnv = pbRes.resp.envelope;
+    const pbCard = lastEnv.session.items.at(-1);
+    assert.equal(pbCard.code, "7cr");
+    assert.equal(pbCard.current_durability, null);
+    assert.equal(pbCard.max_durability, 0);
+    lastEnv = await moveToStashIfTemp(lastEnv, pbCard.index);
+
+    const ethXrsRes = await driver.stepCommand({
+      kind: "ManufactureItem",
+      spec: { code: "xrs", kind: "ManufactureEthereal", ethereal: true },
+      targetContainer: "SpawnAuto",
+    });
+    assert.equal(ethXrsRes.resp.ok, true);
+    const xrsIdx = ethXrsRes.resp.envelope.session.items.at(-1).index;
+    assert.equal(ethXrsRes.resp.envelope.session.items.at(-1).is_ethereal, true);
+    lastEnv = await moveToStashIfTemp(ethXrsRes.resp.envelope, xrsIdx);
+
+    const rwRes = await driver.stepCommand({ kind: "SpawnShopItem", catalogId: "rw:146:xrs" });
+    assert.equal(rwRes.resp.ok, true);
+    const rwCard = rwRes.resp.envelope.session.items.at(-1);
+    assert.equal(rwCard.quality, "QualityRuneword");
+    lastEnv = await moveToStashIfTemp(rwRes.resp.envelope, rwCard.index);
+
+    const uniqRes = await driver.stepCommand({ kind: "SpawnShopItem", catalogId: "uniq:129" });
+    assert.equal(uniqRes.resp.ok, true);
+    const uniqCard = uniqRes.resp.envelope.session.items.at(-1);
+    assert.equal(uniqCard.quality, "QualityUnique");
+    lastEnv = await moveToStashIfTemp(uniqRes.resp.envelope, uniqCard.index);
+
+    const craftRes = await driver.stepCommand({ kind: "SpawnShopItem", catalogId: "craft:64:fhl" });
+    assert.equal(craftRes.resp.ok, true);
+    const craftCard = craftRes.resp.envelope.session.items.at(-1);
+    assert.equal(craftCard.quality, "QualityCrafted");
+    lastEnv = await moveToStashIfTemp(craftRes.resp.envelope, craftCard.index);
+
+    // 2. Non-ethereal stackable jav & explicit backend rejections preserved verbatim
+    const nonEthStackRes = await driver.stepCommand({
+      kind: "ManufactureItem",
+      spec: { code: "jav", kind: "ManufactureNormal", quantity: 5 },
+      targetContainer: "SpawnAuto",
+    });
+    assert.equal(nonEthStackRes.resp.ok, true);
+    const nonEthJavCard = nonEthStackRes.resp.envelope.session.items.at(-1);
+    assert.equal(nonEthJavCard.code, "jav");
+    assert.equal(nonEthJavCard.is_ethereal, false);
+    assert.equal(nonEthJavCard.quantity, 5);
+    lastEnv = await moveToStashIfTemp(nonEthStackRes.resp.envelope, nonEthJavCard.index);
+
+    const unmappedRwReject = await driver.stepCommand({
+      kind: "ManufactureItem",
+      spec: { code: "xrs", kind: { ManufactureRuneword: { runewordId: 9999 } } },
+    });
+    assert.equal(unmappedRwReject.resp.ok, false);
+    assert.ok(unmappedRwReject.snap.rejectionCode.length > 0);
+    await driver.stepCommand({ kind: "DismissToast" });
+
+    const unsupportedUniqReject = await driver.stepCommand({
+      kind: "ManufactureItem",
+      spec: { code: "", kind: { ManufactureUnique: { uniqueId: 22 } } },
+    });
+    assert.equal(unsupportedUniqReject.resp.ok, false);
+    assert.ok(unsupportedUniqReject.snap.rejectionCode.length > 0);
+    await driver.stepCommand({ kind: "DismissToast" });
+
+    const ethSupReject = await driver.stepCommand({
+      kind: "ManufactureItem",
+      spec: { code: "xrs", kind: { ManufactureSuperior: { subtype: 2 } }, ethereal: true },
+    });
+    assert.equal(ethSupReject.resp.ok, false);
+    assert.equal(ethSupReject.snap.rejectionCode, "ethereal_quality_unsupported");
+    await driver.stepCommand({ kind: "DismissToast" });
+
+    // 3. Cycle 12 stored SetItemIdentified + unidentified property-edit guard
+    const unidentRes = await driver.stepCommand({
+      kind: "SetItemIdentified",
+      itemIndex: xrsIdx,
+      isIdentified: false,
+    });
+    assert.equal(unidentRes.resp.ok, true);
+    assert.equal(
+      unidentRes.resp.envelope.session.items.find((it) => it.index === xrsIdx).is_identified,
+      false
+    );
+
+    const blockedAdd = await driver.stepCommand({
+      kind: "AddItemProperty",
+      itemIndex: xrsIdx,
+      statId: 0,
+      value: 10,
+      param: 0,
+    });
+    assert.equal(blockedAdd.resp.ok, false);
+    assert.equal(blockedAdd.snap.rejectionCode, "unidentified_v3_item_immutable");
+    await driver.stepCommand({ kind: "DismissToast" });
+
+    const reidentRes = await driver.stepCommand({
+      kind: "SetItemIdentified",
+      itemIndex: xrsIdx,
+      isIdentified: true,
+    });
+    assert.equal(reidentRes.resp.ok, true);
+
+    const allowedAdd = await driver.stepCommand({
+      kind: "AddItemProperty",
+      itemIndex: xrsIdx,
+      statId: 0,
+      value: 10,
+      param: 0,
+    });
+    assert.equal(allowedAdd.resp.ok, true);
+
+    // 4. SetItemSockets, InsertSocketedRune, ClearSocketedItems
+    const sockRes = await driver.stepCommand({
+      kind: "SetItemSockets",
+      itemIndex: xrsIdx,
+      sockets: 3,
+    });
+    assert.equal(sockRes.resp.ok, true);
+
+    const insertRes = await driver.stepCommand({
+      kind: "InsertSocketedRune",
+      itemIndex: xrsIdx,
+      runeCode: "r08",
+    });
+    assert.equal(insertRes.resp.ok, true);
+    assert.equal(
+      insertRes.resp.envelope.session.items.find((it) => it.index === xrsIdx).socketed_items.length,
+      1
+    );
+
+    const clearRes = await driver.stepCommand({
+      kind: "ClearSocketedItems",
+      itemIndex: xrsIdx,
+    });
+    assert.equal(clearRes.resp.ok, true);
+    assert.equal(
+      clearRes.resp.envelope.session.items.find((it) => it.index === xrsIdx).socketed_items.length,
+      0
+    );
+
+    const reinsertRes = await driver.stepCommand({
+      kind: "InsertSocketedRune",
+      itemIndex: xrsIdx,
+      runeCode: "r08",
+    });
+    assert.equal(reinsertRes.resp.ok, true);
+
+    // 5. Staffmod SetItemSingleSkillBonus
+    const wndRes = await driver.stepCommand({
+      kind: "ManufactureItem",
+      spec: {
+        code: "wnd",
+        kind: "ManufactureNormal",
+        staffmods: [{ skillId: 66, bonus: 2 }],
+      },
+    });
+    assert.equal(wndRes.resp.ok, true);
+    const wndIdx = wndRes.resp.envelope.session.items.at(-1).index;
+    lastEnv = await moveToStashIfTemp(wndRes.resp.envelope, wndIdx);
+
+    const skillRes = await driver.stepCommand({
+      kind: "SetItemSingleSkillBonus",
+      itemIndex: wndIdx,
+      skillId: 66,
+      bonus: 3,
+    });
+    assert.equal(skillRes.resp.ok, true);
+    const wndAfter = skillRes.resp.envelope.session.items.find((it) => it.index === wndIdx);
+    assert.ok(wndAfter.detailed_properties.some((p) => p.stat_id === 107 && p.param === 66 && p.value === 3));
+
+    // 6. Charged skill SetItemSkillCharges (Nord's Tenderizer #384)
+    const nordsRes = await driver.stepCommand({
+      kind: "ManufactureItem",
+      spec: { code: "7cl", kind: { ManufactureUnique: { uniqueId: 384 } }, roll: "RollMaximum" },
+    });
+    assert.equal(nordsRes.resp.ok, true);
+    const nordsCard = nordsRes.resp.envelope.session.items.at(-1);
+    const chargeProp = nordsCard.detailed_properties.find((p) => p.stat_id === 204);
+    assert.ok(chargeProp, "Nord's Tenderizer must project stat 204 charge metadata");
+    lastEnv = await moveToStashIfTemp(nordsRes.resp.envelope, nordsCard.index);
+
+    const targetCur = Math.max(0, chargeProp.charge_max - 3);
+    const chargeRes = await driver.stepCommand({
+      kind: "SetItemSkillCharges",
+      itemIndex: nordsCard.index,
+      skillId: chargeProp.charge_skill_id,
+      level: chargeProp.charge_level,
+      current: targetCur,
+    });
+    assert.equal(chargeRes.resp.ok, true);
+    const nordsUpdated = chargeRes.resp.envelope.session.items.find((it) => it.index === nordsCard.index);
+    const updatedCharge = nordsUpdated.detailed_properties.find((p) => p.stat_id === 204);
+    assert.equal(updatedCharge.charge_current, targetCur);
+
+    // 7. Export .d2s and reload
+    const { reloaded } = await driver.exportAndReload("scenario11-v3-manufacture-roundtrip.d2s");
+    const reloadedXrs = reloaded.envelope.session.items.find(
+      (it) =>
+        it.code === "xrs" &&
+        it.is_ethereal &&
+        it.quality === "QualityNormal" &&
+        it.detailed_properties.some((p) => p.stat_id === 0 && p.value === 10)
+    );
+    const reloadedWnd = reloaded.envelope.session.items.find(
+      (it) =>
+        it.code === "wnd" &&
+        it.detailed_properties.some((p) => p.stat_id === 107 && p.param === 66 && p.value === 3)
+    );
+    const reloadedNords = reloaded.envelope.session.items.find(
+      (it) => it.code === "7cl" && it.quality === "QualityUnique"
+    );
+    assert.ok(reloadedXrs, "reloaded Ethereal Cuirass must survive roundtrip");
+    assert.equal(reloadedXrs.socket_count, 3);
+    assert.equal(reloadedXrs.socketed_items.length, 1);
+    assert.ok(reloadedWnd, "reloaded Wand with staffmod skill bonus 3 must survive roundtrip");
+    assert.ok(reloadedNords, "reloaded Nord's Tenderizer must survive roundtrip");
+    assert.equal(reloadedNords.detailed_properties.find((p) => p.stat_id === 204).charge_current, targetCur);
   } finally {
     await driver.close();
   }
