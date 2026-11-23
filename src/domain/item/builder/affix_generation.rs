@@ -14,6 +14,7 @@ use crate::domain::item::{ItemQuality, subdomains::affix::RareAffixSegment, type
 use crate::domain::stats::{ItemProperty, stat_cost};
 use std::collections::{BTreeMap, HashSet};
 
+mod automagic;
 mod crafted_template;
 mod runeword_template;
 mod staffmods;
@@ -27,6 +28,7 @@ enum CreationFamily {
     Unique,
     Runeword,
     Crafted,
+    AutoMagic,
 }
 
 /// A roll selects a modifier's scalar. For a fixed elemental tuple an explicit
@@ -271,13 +273,20 @@ fn add_effects(
         }
         if matches!(
             family,
-            CreationFamily::Unique | CreationFamily::Runeword | CreationFamily::Crafted
+            CreationFamily::Unique
+                | CreationFamily::Runeword
+                | CreationFamily::Crafted
+                | CreationFamily::AutoMagic
         ) && template_effects::apply(output, modifier, roll)?
         {
             continue;
         }
         if family == CreationFamily::Runeword
             && template_effects::apply_class_skill(output, modifier, roll)?
+        {
+            continue;
+        }
+        if family == CreationFamily::AutoMagic && automagic::apply_special(output, modifier, roll)?
         {
             continue;
         }
@@ -296,7 +305,7 @@ fn add_effects(
                 .iter()
                 .all(|stat| stat.set_function.is_none_or(|set| set == 0));
         let speed_properties = match family {
-            CreationFamily::Affix | CreationFamily::Runeword => &[][..],
+            CreationFamily::Affix | CreationFamily::Runeword | CreationFamily::AutoMagic => &[][..],
             CreationFamily::Set => &[policy::SET_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Unique => &[policy::UNIQUE_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Crafted => policy::CRAFTED_SPEED_PROPERTIES,
@@ -346,16 +355,25 @@ fn add_effects(
             effects.extend(modifier.stats.iter().map(|s| (s.stat_id, s.param)));
         }
         for key in effects {
+            let explicit_auto_channel = family == CreationFamily::AutoMagic
+                && policy::AUTOMAGIC_EXPLICIT_CHANNELS.contains(&(modifier.code, key.0))
+                && key.1 == 0
+                && template_effects::single_channel(modifier, 1, key.0);
             if policy::POISON_DAMAGE_CHANNELS
                 .iter()
                 .any(|&(_, id)| id == key.0)
+                && !explicit_auto_channel
             {
                 return Err(error("unsupported_poison_channel", modifier.code));
             }
             if (matches!(
                 family,
-                CreationFamily::Unique | CreationFamily::Runeword | CreationFamily::Crafted
-            ) && template_effects::reserved_channel(key.0))
+                CreationFamily::Unique
+                    | CreationFamily::Runeword
+                    | CreationFamily::Crafted
+                    | CreationFamily::AutoMagic
+            ) && template_effects::reserved_channel(key.0)
+                && !explicit_auto_channel)
                 || (family == CreationFamily::Runeword && key.0 == policy::CLASS_SKILL_PROPERTY.1)
             {
                 return Err(error(
@@ -418,6 +436,16 @@ fn selected_named_affixes(choices: &[Option<AffixChoice>; 6]) -> Vec<(&'static s
 
 impl ItemBuilder {
     fn affix_creation_context(&self) -> Result<Vec<&'static str>, AffixGenerationError> {
+        if self.item.has_class_specific_data || self.item.class_specific_bits.is_some() {
+            return Err(error(
+                "automatic_affix_order",
+                "Apply AutoMagic after generating the primary affixes",
+            ));
+        }
+        self.affix_augmentation_context()
+    }
+
+    fn affix_augmentation_context(&self) -> Result<Vec<&'static str>, AffixGenerationError> {
         let item = &self.item;
         if item.header.save_is_alpha
             || item.header.is_compact

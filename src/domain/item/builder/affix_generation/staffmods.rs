@@ -21,14 +21,14 @@ impl ItemBuilder {
         self,
         choices: &[StaffmodChoice],
     ) -> Result<Self, AffixGenerationError> {
-        self.affix_creation_context()?;
+        self.affix_augmentation_context()?;
         if !matches!(
             self.item.header.quality,
-            Some(ItemQuality::Normal | ItemQuality::Magic | ItemQuality::Rare)
+            Some(ItemQuality::Normal | ItemQuality::High | ItemQuality::Magic | ItemQuality::Rare)
         ) {
             return Err(error(
                 "unsupported_staffmod_quality",
-                "Expected a Normal, Magic or Rare item",
+                "Expected a Normal, Superior, Magic or Rare item",
             ));
         }
         if !(1..=policy::STAFFMOD_MAX_SKILLS).contains(&choices.len()) {
