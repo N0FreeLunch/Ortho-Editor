@@ -14,6 +14,7 @@ use crate::domain::item::{ItemQuality, subdomains::affix::RareAffixSegment, type
 use crate::domain::stats::{ItemProperty, stat_cost};
 use std::collections::{BTreeMap, HashSet};
 
+mod crafted_template;
 mod runeword_template;
 mod template_effects;
 
@@ -23,6 +24,7 @@ enum CreationFamily {
     Set,
     Unique,
     Runeword,
+    Crafted,
 }
 
 /// A roll selects a modifier's scalar. For a fixed elemental tuple an explicit
@@ -265,8 +267,10 @@ fn add_effects(
             add_poison_damage(output, modifier, roll)?;
             continue;
         }
-        if matches!(family, CreationFamily::Unique | CreationFamily::Runeword)
-            && template_effects::apply(output, modifier, roll)?
+        if matches!(
+            family,
+            CreationFamily::Unique | CreationFamily::Runeword | CreationFamily::Crafted
+        ) && template_effects::apply(output, modifier, roll)?
         {
             continue;
         }
@@ -289,17 +293,18 @@ fn add_effects(
                 .stats
                 .iter()
                 .all(|stat| stat.set_function.is_none_or(|set| set == 0));
-        let speed = match family {
-            CreationFamily::Affix | CreationFamily::Runeword => None,
-            CreationFamily::Set => Some(policy::SET_ATTACK_SPEED_PROPERTY),
-            CreationFamily::Unique => Some(policy::UNIQUE_ATTACK_SPEED_PROPERTY),
+        let speed_properties = match family {
+            CreationFamily::Affix | CreationFamily::Runeword => &[][..],
+            CreationFamily::Set => &[policy::SET_ATTACK_SPEED_PROPERTY][..],
+            CreationFamily::Unique => &[policy::UNIQUE_ATTACK_SPEED_PROPERTY][..],
+            CreationFamily::Crafted => policy::CRAFTED_SPEED_PROPERTIES,
         };
-        let attack_speed = speed.is_some_and(|(code, opcode, id)| {
+        let speed = speed_properties.iter().any(|&(code, opcode, id)| {
             modifier.code == code
                 && template_effects::single_channel(modifier, opcode, id)
                 && modifier.stats[0].param == 0
         });
-        if !ordinary && !jewel_minimum && !attack_speed {
+        if !ordinary && !jewel_minimum && !speed {
             return Err(error(
                 "unsupported_property_function",
                 format!("{owner} slot{} {}", modifier.slot, modifier.code),
@@ -345,8 +350,10 @@ fn add_effects(
             {
                 return Err(error("unsupported_poison_channel", modifier.code));
             }
-            if (matches!(family, CreationFamily::Unique | CreationFamily::Runeword)
-                && template_effects::reserved_channel(key.0))
+            if (matches!(
+                family,
+                CreationFamily::Unique | CreationFamily::Runeword | CreationFamily::Crafted
+            ) && template_effects::reserved_channel(key.0))
                 || (family == CreationFamily::Runeword && key.0 == policy::CLASS_SKILL_PROPERTY.1)
             {
                 return Err(error(
@@ -396,6 +403,17 @@ fn checked_template_id(id: u16) -> Result<u32, AffixGenerationError> {
     Ok(identity)
 }
 
+fn selected_named_affixes(choices: &[Option<AffixChoice>; 6]) -> Vec<(&'static str, &AffixChoice)> {
+    choices
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| {
+            a.as_ref()
+                .map(|a| (if i % 2 == 0 { "prefix" } else { "suffix" }, a))
+        })
+        .collect::<Vec<_>>()
+}
+
 impl ItemBuilder {
     fn affix_creation_context(&self) -> Result<Vec<&'static str>, AffixGenerationError> {
         let item = &self.item;
@@ -421,17 +439,17 @@ impl ItemBuilder {
         Ok(types)
     }
 
-    fn generate_affix_properties(
+    fn add_selected_affixes(
         &self,
+        output: &mut BTreeMap<(u32, u32), i32>,
+        types: &[&str],
         selected: &[(&str, &AffixChoice)],
         rare: bool,
-    ) -> Result<Vec<ItemProperty>, AffixGenerationError> {
-        let types = self.affix_creation_context()?;
+    ) -> Result<(), AffixGenerationError> {
         if selected.is_empty() {
             return Err(error("empty_selection", "Select at least one affix"));
         }
         let mut groups = HashSet::new();
-        let mut output = BTreeMap::new();
         for (kind, choice) in selected {
             let def = definition(kind, choice.id)?;
             if !def.spawnable {
@@ -456,14 +474,25 @@ impl ItemBuilder {
                 ));
             }
             add_effects(
-                &mut output,
+                output,
                 def.modifiers,
                 &format!("{kind}:{}", def.id),
                 &choice.roll,
-                &types,
+                types,
                 CreationFamily::Affix,
             )?;
         }
+        Ok(())
+    }
+
+    fn generate_affix_properties(
+        &self,
+        selected: &[(&str, &AffixChoice)],
+        rare: bool,
+    ) -> Result<Vec<ItemProperty>, AffixGenerationError> {
+        let types = self.affix_creation_context()?;
+        let mut output = BTreeMap::new();
+        self.add_selected_affixes(&mut output, &types, selected, rare)?;
         finish_properties(output)
     }
 
@@ -637,14 +666,7 @@ impl ItemBuilder {
         names: [u8; 2],
         choices: [Option<AffixChoice>; 6],
     ) -> Result<Self, AffixGenerationError> {
-        let selected = choices
-            .iter()
-            .enumerate()
-            .filter_map(|(i, a)| {
-                a.as_ref()
-                    .map(|a| (if i % 2 == 0 { "prefix" } else { "suffix" }, a))
-            })
-            .collect::<Vec<_>>();
+        let selected = selected_named_affixes(&choices);
         let properties = self.generate_affix_properties(&selected, true)?;
         let affixes = std::array::from_fn(|i| choices[i].as_ref().map(|a| a.id));
         Ok(self
