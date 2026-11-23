@@ -5,6 +5,7 @@ use super::{
     add_fixed_damage_values, encoded_property, error, policy, select_value,
 };
 use crate::data::generated::layout_policy::D2R_V3_PAIRED_STAT_IDS;
+use crate::data::generated::skills::SKILLS;
 use crate::domain::stats::semantics::{
     CHARGED_SKILL_STAT_ID, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, encode_skill_charges_value,
     encode_skill_param,
@@ -100,6 +101,49 @@ pub(super) fn apply_class_skill(
     let value = select_value(modifier, roll, min, max)?;
     encoded_property(stat_id, class, value)?;
     output.insert((stat_id, class), value);
+    Ok(true)
+}
+
+pub(super) fn apply_unique_parameterized_skill(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+) -> Result<bool, AffixGenerationError> {
+    let Some((code, opcode, id)) = [policy::SINGLE_SKILL_PROPERTY, policy::AUTOMAGIC_SKILL_TAB]
+        .into_iter()
+        .find(|&(code, _, _)| modifier.code == code)
+    else {
+        return Ok(false);
+    };
+    let invalid = || error("invalid_unique_skill_operands", code);
+    let (Some(min), Some(max), Some(param)) = (
+        modifier.source_min,
+        modifier.source_max,
+        modifier.resolved_parameter,
+    ) else {
+        return Err(invalid());
+    };
+    if !(1..=max).contains(&min)
+        || modifier.source_param != AffixParameter::Integer(i64::from(param))
+        || !single_channel(modifier, opcode, id)
+        || (
+            modifier.stats[0].min,
+            modifier.stats[0].max,
+            modifier.stats[0].param,
+        ) != (min, max, param)
+        || (id == policy::SINGLE_SKILL_PROPERTY.2
+            && !SKILLS
+                .iter()
+                .any(|skill| skill.id == param && !skill.charclass.is_empty()))
+    {
+        return Err(invalid());
+    }
+    if output.contains_key(&(id, param)) {
+        return Err(error("overlapping_unique_skill", code));
+    }
+    let bonus = select_value(modifier, roll, min, max)?;
+    encoded_property(id, param, bonus)?;
+    output.insert((id, param), bonus);
     Ok(true)
 }
 

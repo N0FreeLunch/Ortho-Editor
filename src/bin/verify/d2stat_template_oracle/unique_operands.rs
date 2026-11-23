@@ -4,16 +4,20 @@ use d2r_core::data::affix_construction::{
     AffixCreationModifier, AffixCreationStat, AffixParameter,
 };
 use d2r_core::data::affix_creation_policy::{
-    CHARGED_SKILL_PROPERTY, COLD_DAMAGE_CHANNELS, COLD_DAMAGE_PROPERTY_CODE,
+    AUTOMAGIC_SKILL_TAB, CHARGED_SKILL_PROPERTY, CLASS_SKILL_PROPERTY, COLD_DAMAGE_CHANNELS,
+    COLD_DAMAGE_PROPERTY_CODE, SINGLE_SKILL_PROPERTY,
 };
 use d2r_core::data::generated::unique_construction::UNIQUE_CREATION_TEMPLATES;
+use d2r_core::data::item_specs::ItemStatRange;
 use d2r_core::domain::stats::{ItemProperty, semantics::PropertySemantics};
+use std::collections::HashSet;
 
 const CHARGE_STAT: u32 = 204;
 
 pub(super) struct UniqueOperands {
     cold: Option<[i32; 3]>,
     charge: Option<FixedCharge>,
+    skills: Vec<ItemStatRange>,
 }
 
 struct FixedCharge {
@@ -30,7 +34,38 @@ impl UniqueOperands {
         Some(Self {
             cold: fixed_cold(source.primary),
             charge: fixed_charge(source.primary),
+            skills: [
+                CLASS_SKILL_PROPERTY.1,
+                SINGLE_SKILL_PROPERTY.2,
+                AUTOMAGIC_SKILL_TAB.2,
+            ]
+            .into_iter()
+            .filter_map(|id| skill_expectations(source.primary, id))
+            .flatten()
+            .collect(),
         })
+    }
+
+    pub(super) fn replace_skill_expectations(&self, expected: &mut Vec<ItemStatRange>) {
+        expected.retain(|stat| !self.owns_skill_stat(stat.stat_id));
+        expected.extend_from_slice(&self.skills);
+    }
+
+    pub(super) fn owns_skill_stat(&self, id: u32) -> bool {
+        self.skills.iter().any(|stat| stat.stat_id == id)
+    }
+
+    pub(super) fn skill_value(
+        expected: &ItemStatRange,
+        properties: &[ItemProperty],
+    ) -> Option<i32> {
+        exactly_one(properties.iter().filter(|property| {
+            (property.stat_id, property.param) == (expected.stat_id, expected.param)
+        }))
+        .filter(|property| {
+            property.is_verified() && !property.is_opaque && property.opaque_bits.is_none()
+        })
+        .map(|property| property.value)
     }
 
     pub(super) fn value_matches(&self, id: u32, properties: &[ItemProperty]) -> Option<bool> {
@@ -58,6 +93,65 @@ impl UniqueOperands {
         });
         Some(matches)
     }
+}
+
+fn skill_expectations(primary: &[AffixCreationModifier], id: u32) -> Option<Vec<ItemStatRange>> {
+    let rows = primary
+        .iter()
+        .filter(|modifier| modifier.stats.iter().any(|stat| stat.stat_id == id))
+        .map(|modifier| skill_expectation(modifier, id))
+        .collect::<Option<Vec<_>>>()?;
+    let mut keys = HashSet::new();
+    rows.iter()
+        .all(|row| keys.insert(row.param))
+        .then_some(rows)
+}
+
+fn skill_expectation(modifier: &AffixCreationModifier, id: u32) -> Option<ItemStatRange> {
+    let [func] = modifier.property_functions else {
+        return None;
+    };
+    let [stat] = modifier.stats else { return None };
+    let (min, max) = modifier.source_min.zip(modifier.source_max)?;
+    let (opcode, param, extracted_param) = if id == CLASS_SKILL_PROPERTY.1 {
+        let AffixParameter::Integer(class) = func.value else {
+            return None;
+        };
+        if modifier.resolved_parameter.is_some() {
+            return None;
+        }
+        (CLASS_SKILL_PROPERTY.0, u32::try_from(class).ok()?, 0)
+    } else {
+        let (code, opcode, _) = if id == SINGLE_SKILL_PROPERTY.2 {
+            SINGLE_SKILL_PROPERTY
+        } else {
+            AUTOMAGIC_SKILL_TAB
+        };
+        let param = modifier.resolved_parameter?;
+        if modifier.code != code
+            || func.value != AffixParameter::Missing
+            || modifier.source_param != AffixParameter::Integer(i64::from(param))
+        {
+            return None;
+        }
+        (opcode, param, param)
+    };
+    if !(1..=max).contains(&min)
+        || func.slot != 1
+        || func.function != Some(opcode)
+        || func.set_function.is_some_and(|set| set != 0)
+        || stat.set_function.is_some_and(|set| set != 0)
+        || (stat.stat_id, stat.function, stat.min, stat.max, stat.param)
+            != (id, Some(opcode), min, max, extracted_param)
+    {
+        return None;
+    }
+    Some(ItemStatRange {
+        stat_id: id,
+        min,
+        max,
+        param,
+    })
 }
 
 fn exactly_one<T>(mut values: impl Iterator<Item = T>) -> Option<T> {
@@ -145,6 +239,60 @@ mod tests {
     use super::super::{TemplateOracleReport, evaluate_item_against_template};
     use d2r_core::item::{HuffmanTree, Item};
     use std::path::Path;
+
+    #[test]
+    fn unique_skill_expectations_check_every_parameter_once() {
+        let native = include_bytes!(
+            "../../../../tests/fixtures/savegames/gameplay/items/verified_passed/NEC_ITEM_Unique_TheIronJangBong_wst.d2s"
+        );
+        let item = Item::read_player_items_d2r_v3(native, &HuffmanTree::new())
+            .unwrap()
+            .remove(0);
+        let check = |item: &Item| {
+            let mut report = TemplateOracleReport::default();
+            let mut semantic_view = item.clone();
+            semantic_view.properties.retain(|p| p.stat_id != 511);
+            evaluate_item_against_template(
+                &mut report,
+                Path::new("iron-jang-bong.d2s"),
+                0,
+                &semantic_view,
+                false,
+            );
+            assert_eq!(report.total_expected_stats, 8);
+            (
+                report.matched_expected_stats,
+                report.value_in_range_stats,
+                report.extra_unmatched_stats,
+            )
+        };
+        assert_eq!(check(&item), (8, 8, 0));
+
+        let index = item
+            .properties
+            .iter()
+            .position(|p| (p.stat_id, p.param) == (107, 46))
+            .unwrap();
+        let mut edited = item.clone();
+        edited.properties[index].value = 3;
+        edited.properties[index].raw_value = 3;
+        assert_eq!(check(&edited), (8, 7, 0));
+        edited.properties[index].param = 44;
+        assert_eq!(check(&edited), (6, 6, 0));
+        edited.properties[index].param = 45;
+        assert_eq!(check(&edited), (7, 7, 1));
+        edited.properties.remove(index);
+        assert_eq!(check(&edited), (7, 7, 0));
+
+        let mut wrong_class = item;
+        wrong_class
+            .properties
+            .iter_mut()
+            .find(|p| p.stat_id == 83)
+            .unwrap()
+            .param = 0;
+        assert_eq!(check(&wrong_class), (7, 7, 1));
+    }
 
     #[test]
     fn nord_fixed_operands_admit_native_and_reject_conflicting_values() {

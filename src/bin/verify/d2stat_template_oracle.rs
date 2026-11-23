@@ -361,7 +361,7 @@ fn is_alpha_v105(bytes: &[u8]) -> bool {
         .get(4..8)
         .and_then(|version| version.try_into().ok())
         .map(u32::from_le_bytes)
-        .is_some_and(|version| version == 105 || version == 0x69)
+        .is_some_and(|version| version == 105)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -942,7 +942,7 @@ fn evaluate_item_against_template(
         } else {
             None
         };
-    let (contextual_stats, superior_damage_expectation, conditional_diagnostics) =
+    let (mut contextual_stats, superior_damage_expectation, conditional_diagnostics) =
         if owned_v3 {
             match superior_template {
                 Some(quality) => superior_damage_expectations(item, quality),
@@ -951,6 +951,9 @@ fn evaluate_item_against_template(
         } else {
             (expected_stats.to_vec(), None, Vec::new())
         };
+    if let Some(operands) = &unique_operands {
+        operands.replace_skill_expectations(&mut contextual_stats);
+    }
     let expected_stats = contextual_stats.as_slice();
     if expectations_admitted && !conditional_diagnostics.is_empty() {
         report.conditional_template_mismatches += 1;
@@ -994,17 +997,25 @@ fn evaluate_item_against_template(
                 continue;
             }
 
-            if let Some((_, val)) = parsed_effective_stats
-                .iter()
-                .find(|(id, _)| stat_matches_expected(expected_id, *id))
-            {
+            let parameterized = unique_operands
+                .as_ref()
+                .is_some_and(|operands| operands.owns_skill_stat(expected_id));
+            let actual = if parameterized {
+                unique_operands::UniqueOperands::skill_value(expected, parsed_properties)
+            } else {
+                parsed_effective_stats
+                    .iter()
+                    .find(|(id, _)| stat_matches_expected(expected_id, *id))
+                    .map(|&(_, val)| val)
+            };
+            if let Some(val) = actual {
                 matched_stat_ids.push(expected_id);
                 report.matched_expected_stats += 1;
 
                 let in_range = unique_operands
                     .as_ref()
                     .and_then(|operands| operands.value_matches(expected_id, parsed_properties))
-                    .unwrap_or_else(|| (low..=high).contains(val));
+                    .unwrap_or_else(|| (low..=high).contains(&val));
                 if in_range {
                     report.value_in_range_stats += 1;
                 }
@@ -1022,9 +1033,13 @@ fn evaluate_item_against_template(
                 continue;
             }
             let parsed_id = axiom.map_alpha_id(property.stat_id);
-            let is_matched = expected_stats
-                .iter()
-                .any(|expected| stat_matches_expected(expected.stat_id, parsed_id));
+            let parameterized = unique_operands
+                .as_ref()
+                .is_some_and(|operands| operands.owns_skill_stat(parsed_id));
+            let is_matched = expected_stats.iter().any(|expected| {
+                stat_matches_expected(expected.stat_id, parsed_id)
+                    && (!parameterized || expected.param == property.param)
+            });
             let intrinsic_owned =
                 !owns_runeword_list && intrinsic_indices.contains(&property_index);
             if !is_matched && !intrinsic_owned {

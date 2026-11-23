@@ -327,9 +327,18 @@ fn add_effects(
         {
             continue;
         }
+        if matches!(family, CreationFamily::Unique | CreationFamily::Runeword)
+            && template_effects::apply_class_skill(output, modifier, roll)?
+        {
+            continue;
+        }
         if family == CreationFamily::Runeword
-            && (template_effects::apply_class_skill(output, modifier, roll)?
-                || template_effects::apply_runeword_aura(output, modifier, roll)?)
+            && template_effects::apply_runeword_aura(output, modifier, roll)?
+        {
+            continue;
+        }
+        if family == CreationFamily::Unique
+            && template_effects::apply_unique_parameterized_skill(output, modifier, roll)?
         {
             continue;
         }
@@ -358,6 +367,7 @@ fn add_effects(
             CreationFamily::Unique => &[
                 policy::UNIQUE_ATTACK_SPEED_PROPERTY,
                 policy::RUNEWORD_ATTACK_SPEED_PROPERTY,
+                policy::UNIQUE_CAST_SPEED_PROPERTY,
             ][..],
             CreationFamily::Crafted => policy::CRAFTED_SPEED_PROPERTIES,
         };
@@ -428,7 +438,11 @@ fn add_effects(
                     | CreationFamily::AutoMagic
             ) && template_effects::reserved_channel(key.0)
                 && !explicit_auto_channel)
-                || (family == CreationFamily::Runeword && key.0 == policy::CLASS_SKILL_PROPERTY.1)
+                || (matches!(family, CreationFamily::Runeword | CreationFamily::Unique)
+                    && key.0 == policy::CLASS_SKILL_PROPERTY.1)
+                || (family == CreationFamily::Unique
+                    && (key.0 == policy::SINGLE_SKILL_PROPERTY.2
+                        || key.0 == policy::AUTOMAGIC_SKILL_TAB.2))
             {
                 return Err(error(
                     "unsupported_paired_or_trigger_channel",

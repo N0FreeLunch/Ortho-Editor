@@ -91,7 +91,48 @@ impl<'a> ItemEditor<'a> {
             encode_skill_param,
         };
 
-        let item = &mut self.item;
+        let param = encode_skill_param(u32::from(skill), u32::from(level))
+            .filter(|&value| u16::try_from(value).is_ok())
+            .ok_or("Skill or level exceeds the charged skill field")?;
+        let index = self.primary_property_index(CHARGED_SKILL_STAT_ID, param)?;
+        let property = &self.item.properties[index];
+        if property.raw_value != property.value || u16::try_from(property.value).is_err() {
+            return Err("Primary charged skill value is inconsistent");
+        }
+        let (previous, maximum) = decode_skill_charges_value(property.value);
+        if maximum == 0 || previous > maximum || u32::from(current) > maximum {
+            return Err("Current charges exceed the stored maximum");
+        }
+        let value = encode_skill_charges_value(current, maximum as u8);
+        self.write_primary_property_value(index, value);
+        Ok(self)
+    }
+
+    /// Sets the positive bonus of one existing single-skill property in the V3 primary list.
+    pub fn set_primary_single_skill_bonus(
+        &mut self,
+        skill: u16,
+        bonus: u8,
+    ) -> Result<&mut Self, &'static str> {
+        let stat_id = crate::data::affix_creation_policy::SINGLE_SKILL_PROPERTY.2;
+        let width = crate::domain::stats::stat_save_bits(stat_id)
+            .ok_or("Missing single-skill bonus width")?;
+        let fits = |value: i32| value > 0 && (value as u32).checked_shr(width).unwrap_or(0) == 0;
+        let value = i32::from(bonus);
+        if !fits(value) {
+            return Err("Single-skill bonus exceeds the saved field");
+        }
+        let index = self.primary_property_index(stat_id, u32::from(skill))?;
+        let property = &self.item.properties[index];
+        if property.raw_value != property.value || !fits(property.value) {
+            return Err("Primary single-skill bonus is inconsistent");
+        }
+        self.write_primary_property_value(index, value);
+        Ok(self)
+    }
+
+    fn primary_property_index(&self, stat_id: u32, param: u32) -> Result<usize, &'static str> {
+        let item = &self.item;
         if !crate::engine::is_explicit_v105(item)
             || !item.header.is_identified
             || item.header.is_compact
@@ -104,42 +145,35 @@ impl<'a> ItemEditor<'a> {
         {
             return Err("Expected an identified V3 item with a resolved primary list");
         }
-        let param = encode_skill_param(u32::from(skill), u32::from(level))
-            .filter(|&value| u16::try_from(value).is_ok())
-            .ok_or("Skill or level exceeds the charged skill field")?;
-        let mirror = !item.stats.properties.is_empty();
-        if mirror && item.stats.properties != item.properties {
+        if !item.stats.properties.is_empty() && item.stats.properties != item.properties {
             return Err("Primary property representations disagree");
         }
-        let mut matches = item.properties.iter().enumerate().filter(|(_, property)| {
-            property.stat_id == CHARGED_SKILL_STAT_ID && property.param == param
-        });
-        let (index, property) = matches.next().ok_or("No matching primary charged skill")?;
+        let mut matches = item
+            .properties
+            .iter()
+            .enumerate()
+            .filter(|(_, property)| property.stat_id == stat_id && property.param == param);
+        let (index, property) = matches.next().ok_or("No matching primary property")?;
         if matches.next().is_some()
             || !property.is_verified()
             || property.is_opaque
             || property.opaque_bits.is_some()
         {
-            return Err("Primary charged skill ownership is unresolved");
+            return Err("Primary property ownership is unresolved");
         }
-        if property.raw_value != property.value || u16::try_from(property.value).is_err() {
-            return Err("Primary charged skill value is inconsistent");
-        }
-        let (previous, maximum) = decode_skill_charges_value(property.value);
-        if maximum == 0 || previous > maximum || u32::from(current) > maximum {
-            return Err("Current charges exceed the stored maximum");
-        }
-        if u32::from(current) != previous {
-            let value = encode_skill_charges_value(current, maximum as u8);
-            let property = &mut item.properties[index];
+        Ok(index)
+    }
+
+    fn write_primary_property_value(&mut self, index: usize, value: i32) {
+        let property = &mut self.item.properties[index];
+        if property.value != value {
             property.value = value;
             property.raw_value = value;
-            if mirror {
-                item.stats.properties[index] = property.clone();
+            if !self.item.stats.properties.is_empty() {
+                self.item.stats.properties[index] = property.clone();
             }
-            item.bits.clear();
+            self.item.bits.clear();
         }
-        Ok(self)
     }
 
     /// Configures the total number of sockets.

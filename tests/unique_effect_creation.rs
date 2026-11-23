@@ -13,6 +13,14 @@ const HELLCAST: &[u8] =
     include_bytes!("fixtures/savegames/gameplay/items/NEC_ITEM_Unique_Hellcast_hxb.d2s");
 const DJINN: &[u8] =
     include_bytes!("fixtures/savegames/gameplay/items/NEC_ITEM_Unique_DjinnSlayer_9tw.d2s");
+const KUKO: &[u8] =
+    include_bytes!("fixtures/savegames/gameplay/items/NEC_ITEM_Unique_KukoShakaku_8lb.d2s");
+const BLASTBARK: &[u8] = include_bytes!(
+    "fixtures/savegames/gameplay/items/verified_passed/NEC_ITEM_Unique_Blastbark_lwb.d2s"
+);
+const IRON_JANG_BONG: &[u8] = include_bytes!(
+    "fixtures/savegames/gameplay/items/verified_passed/NEC_ITEM_Unique_TheIronJangBong_wst.d2s"
+);
 
 fn base(code: &str, seed: u32, level: u8, current: u16) -> ItemBuilder {
     ItemBuilder::new()
@@ -197,6 +205,124 @@ fn natural_hellcast_restores_unequal_fire_endpoints_and_attack_speed() {
         ]
     );
     verify_manufacture(HELLCAST, authored, 7552, "hellcast");
+}
+
+#[invariant_test]
+fn natural_unique_skill_sources_restore_full_item_boundaries() {
+    let cases = [
+        (
+            "blastbark",
+            BLASTBARK,
+            7512,
+            66,
+            "lwb ",
+            2_590_532_954,
+            38,
+            53,
+            &[121, 5, 1, 3, 2][..],
+        ),
+        (
+            "kuko",
+            KUKO,
+            7552,
+            190,
+            "8lb ",
+            4_139_897_087,
+            49,
+            19,
+            &[3, 7, 158, 50, 40, 3][..],
+        ),
+        (
+            "iron-jang-bong",
+            IRON_JANG_BONG,
+            7576,
+            58,
+            "wst ",
+            3_177_031_577,
+            38,
+            44,
+            &[30, 20, 100, 50, 2, 2, 3, 2][..],
+        ),
+    ];
+    for (name, original, end, id, code, seed, level, wear, values) in cases {
+        let authored = base(code, seed, level, wear)
+            .generated_unique_template(id, &roll(values))
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"))
+            .build();
+        verify_manufacture(original, authored, end, name);
+    }
+}
+
+#[invariant_test]
+fn native_single_skill_edit_changes_only_the_selected_occurrence() {
+    let tree = HuffmanTree::new();
+    let mut item = read(IRON_JANG_BONG, &tree);
+    let mut expected = profile(&item);
+    let index = expected
+        .iter()
+        .position(|&(id, param, _)| (id, param) == (107, 46))
+        .unwrap();
+    let width = d2r_core::domain::stats::stat_save_bits(107).unwrap();
+    let value_bit = item.properties[index].range.end - u64::from(width);
+    assert_eq!(expected[index], (107, 46, 2));
+    expected[index].2 = 3;
+    item.edit().set_primary_single_skill_bonus(46, 3).unwrap();
+    let changed = rebuild_item_section(IRON_JANG_BONG, &[item], &tree, false).unwrap();
+    assert_eq!(
+        changed_bits_outside_checksum(IRON_JANG_BONG, &changed),
+        [value_bit]
+    );
+    let mut reopened = read(&changed, &tree);
+    assert_eq!(profile(&reopened), expected);
+    reopened
+        .edit()
+        .set_primary_single_skill_bonus(46, 3)
+        .unwrap();
+    assert_eq!(
+        rebuild_item_section(&changed, &[reopened.clone()], &tree, false).unwrap(),
+        changed
+    );
+    reopened
+        .edit()
+        .set_primary_single_skill_bonus(46, 2)
+        .unwrap();
+    assert_eq!(
+        rebuild_item_section(&changed, &[reopened], &tree, false).unwrap(),
+        IRON_JANG_BONG
+    );
+    write_proof("edited-iron-jang-bong-skill-46.d2s", &changed);
+}
+
+#[settled_contract_test]
+fn single_skill_edit_refuses_missing_ambiguous_and_invalid_occurrences() {
+    let tree = HuffmanTree::new();
+    let mut item = read(IRON_JANG_BONG, &tree);
+    let before = profile(&item);
+    for (skill, bonus) in [(45, 3), (46, 0), (46, 8)] {
+        assert!(
+            item.edit()
+                .set_primary_single_skill_bonus(skill, bonus)
+                .is_err()
+        );
+        assert_eq!(profile(&item), before);
+    }
+    let mut ambiguous = item.clone();
+    let duplicate = ambiguous
+        .properties
+        .iter()
+        .find(|p| (p.stat_id, p.param) == (107, 46))
+        .unwrap()
+        .clone();
+    ambiguous.properties.insert(0, duplicate);
+    ambiguous.stats.properties = ambiguous.properties.clone();
+    assert!(
+        ambiguous
+            .edit()
+            .set_primary_single_skill_bonus(46, 3)
+            .is_err()
+    );
+    item.edit().set_identified(false);
+    assert!(item.edit().set_primary_single_skill_bonus(46, 3).is_err());
 }
 
 fn assert_empty_socket_layout(item: &Item, capacity: u8) {
