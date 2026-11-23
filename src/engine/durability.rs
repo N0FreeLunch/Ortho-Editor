@@ -261,20 +261,7 @@ pub(crate) fn displayed_durability(
         if !item.is_completely_parsed() {
             return Err(DurabilityContextError::Incomplete);
         }
-        let mut modifiers = Modifiers::default();
-        modifiers.list(&item.properties)?;
-        if item.is_runeword {
-            modifiers.list(&item.runeword_attributes)?;
-        } else if item
-            .runeword_attributes
-            .iter()
-            .any(|p| p.is_opaque || p.opaque_bits.is_some() || matches!(p.stat_id, 73 | 75))
-        {
-            return Err(DurabilityContextError::Modifier);
-        }
-        modifiers.active_set(item, active_set_count)?;
-        modifiers.sockets(item)?;
-        modifiers.apply(base)
+        effective_maximum_at_base(item, base, active_set_count)
     };
     Some(match calculate() {
         Ok(maximum) => DurabilityDisplay::Final { current, maximum },
@@ -284,6 +271,23 @@ pub(crate) fn displayed_durability(
             reason,
         },
     })
+}
+
+pub(crate) fn effective_maximum_at_base(
+    item: &Item,
+    base: u32,
+    active_set_count: usize,
+) -> Result<u32, DurabilityContextError> {
+    let mut modifiers = Modifiers::default();
+    modifiers.list(&item.properties)?;
+    if item.is_runeword {
+        modifiers.list(&item.runeword_attributes)?;
+    } else if item.runeword_attributes.iter().any(|p| p.is_opaque || p.opaque_bits.is_some() || matches!(p.stat_id, 73 | 75)) {
+        return Err(DurabilityContextError::Modifier);
+    }
+    modifiers.active_set(item, active_set_count)?;
+    modifiers.sockets(item)?;
+    modifiers.apply(base)
 }
 
 #[cfg(test)]

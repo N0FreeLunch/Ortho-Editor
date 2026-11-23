@@ -13,6 +13,7 @@ mod bit_emitter;
 pub mod axiom_meta;
 pub mod scanner;
 pub mod editor;
+pub(crate) mod ethereal;
 pub mod subdomains;
 pub mod cache;
 pub mod opaque_probe;

@@ -312,6 +312,9 @@ impl ItemBoundaryValidator {
             .and_then(|item| crate::data::repository::legacy_item_template(item.code.trim()));
         let is_compact_item =
             current_item.is_some_and(|item| item.is_compact || item.header.is_compact);
+        let ethereal_transition = current_item.is_some_and(|item| {
+            crate::domain::item::ethereal::is_v3_transition(item, dto.is_ethereal)
+        });
 
         // 1. Defense Validation
         let evaluated_defense = if let Some(ref op) = dto.defense {
@@ -423,7 +426,7 @@ impl ItemBoundaryValidator {
                     *op,
                     current,
                     Self::MIN_DURABILITY,
-                    effective_max_durability,
+                    if ethereal_transition { Self::MAX_DURABILITY } else { effective_max_durability },
                 ) {
                     Ok(val) => Some(val),
                     Err(violation) => {
@@ -594,7 +597,7 @@ impl ItemBoundaryValidator {
                     .with_rejected_value(0),
                 );
             } else if let Some(cur) = evaluated_durability {
-                if cur < effective_max_durability {
+                if !ethereal_transition && cur < effective_max_durability {
                     errors.entry("item.durability".to_string()).or_default().push(
                         FieldViolation::new(
                             "invalid_state",

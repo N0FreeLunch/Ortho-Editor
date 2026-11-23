@@ -1,3 +1,4 @@
+use crate::domain::item::ethereal::{ethereal_defense, ethereal_maximum};
 use crate::domain::item::subdomains::affix::RareAffixSegment;
 use crate::domain::item::{
     Item, ItemEditorExt, ItemHeader, ItemQuality, entity::D2rV3AuxiliaryData,
@@ -151,11 +152,11 @@ impl ItemBuilder {
             return Err("Expected a durable armor or weapon base");
         }
         let maximum = if ethereal {
-            base_durability / 2 + 1
+            ethereal_maximum(u32::from(base_durability))
         } else {
-            base_durability
+            u32::from(base_durability)
         };
-        let current = current_durability.unwrap_or(maximum);
+        let current = current_durability.map_or(maximum, u32::from);
         if current > maximum {
             return Err("Current durability exceeds the base maximum");
         }
@@ -164,7 +165,11 @@ impl ItemBuilder {
                 .unwrap_or(BaseDefenseRoll::Maximum)
                 .within(u32::from(spec.min_ac), u32::from(spec.max_ac))
                 .ok_or("Defense roll is outside the base range")?;
-            Some(if ethereal { roll * 3 / 2 } else { roll })
+            Some(if ethereal {
+                ethereal_defense(roll)
+            } else {
+                roll
+            })
         } else {
             if defense.is_some() {
                 return Err("Weapon bases do not have a defense roll");
@@ -181,8 +186,8 @@ impl ItemBuilder {
             {
                 return Err("Expected an unaugmented Ethereal base");
             }
-            if !fits_unsigned_save_field(72, u32::from(current))
-                || !fits_unsigned_save_field(73, u32::from(maximum))
+            if !fits_unsigned_save_field(72, current)
+                || !fits_unsigned_save_field(73, maximum)
                 || defense.is_some_and(|value| !fits_unsigned_save_field(31, value))
             {
                 return Err("Ethereal physical fields exceed their saved widths");
@@ -211,8 +216,7 @@ impl ItemBuilder {
             self.item.properties_complete = true;
         }
         self.item.set_defense(defense);
-        self.item
-            .set_durability(Some(u32::from(current)), Some(u32::from(maximum)));
+        self.item.set_durability(Some(current), Some(maximum));
         Ok(self)
     }
 

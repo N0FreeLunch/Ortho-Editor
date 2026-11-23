@@ -2686,6 +2686,37 @@ impl EditorSession {
         let is_alpha_dialect = self.item_dialect == "alpha";
         self.mutate_forge_item(item_index, |item| {
 
+        use crate::domain::item::ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition};
+        let transition = is_ethereal.filter(|_| !is_alpha_dialect && is_v3_transition(item, is_ethereal));
+        let (defense, current_durability, max_durability) = if let Some(enabled) = transition {
+            let field = |value: Option<i32>, name: &str| {
+                value.map(u32::try_from).transpose().map_err(|_| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "ethereal_transition",
+                        "Physical fields cannot be negative.",
+                    ).with_target(format!("item_{name}"))
+                })
+            };
+            let requested = PhysicalFieldEdits {
+                defense: field(defense, "defense")?,
+                current_durability: field(current_durability, "durability")?,
+                max_durability: field(max_durability, "max_durability")?,
+            };
+            let resolved = resolve_v3_transition(item, item, enabled, requested).map_err(|error| {
+                ActionRejection::new(RejectionCode::RejectionStatOutOfRange, "ethereal_transition", error.message)
+                    .with_target(format!("item_{}", error.field))
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+            })?;
+            (
+                resolved.defense.map(|n| n as i32),
+                resolved.current_durability.map(|n| n as i32),
+                resolved.max_durability.map(|n| n as i32),
+            )
+        } else {
+            (defense, current_durability, max_durability)
+        };
+
         if let Some(def) = defense {
             if item.defense.is_none() {
                 return Err(ActionRejection::new(
@@ -2705,8 +2736,6 @@ impl EditorSession {
                 .with_target("item_defense")
                 .with_recovery(SuggestedRecovery::SuggestAdjustValue));
             }
-            item.defense = Some(def as u32);
-            item.body.defense = Some(def as u32);
         }
 
         if let Some(max_dur) = max_durability {
@@ -2729,16 +2758,6 @@ impl EditorSession {
                 .with_target("item_max_durability")
                 .with_recovery(SuggestedRecovery::SuggestAdjustValue));
             }
-            item.max_durability = Some(max_dur as u32);
-            item.body.max_durability = Some(max_dur as u32);
-            if current_durability.is_none() {
-                if let Some(cur) = item.current_durability {
-                    if cur > max_dur as u32 {
-                        item.current_durability = Some(max_dur as u32);
-                        item.body.current_durability = Some(max_dur as u32);
-                    }
-                }
-            }
         }
 
         if let Some(cur_dur) = current_durability {
@@ -2752,8 +2771,11 @@ impl EditorSession {
             }
             let cur_bits = crate::domain::stats::stat_save_bits(72).unwrap_or(8).min(31);
             let cur_bit_limit = ((1i64 << cur_bits) - 1) as i32;
-            let max_bound = (item.max_durability.unwrap_or(cur_bit_limit as u32) as i64)
-                .min(i64::from(cur_bit_limit)) as i32;
+            let max_bound = if transition.is_some() {
+                cur_bit_limit
+            } else {
+                max_durability.or(item.max_durability.map(|n| n as i32)).unwrap_or(cur_bit_limit).min(cur_bit_limit)
+            };
             if cur_dur < 0 || cur_dur > max_bound {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionStatOutOfRange,
@@ -2763,8 +2785,6 @@ impl EditorSession {
                 .with_target("item_durability")
                 .with_recovery(SuggestedRecovery::SuggestAdjustValue));
             }
-            item.current_durability = Some(cur_dur as u32);
-            item.body.current_durability = Some(cur_dur as u32);
         }
 
         if let Some(qty) = quantity {
@@ -2787,8 +2807,20 @@ impl EditorSession {
                 .with_target("item_quantity")
                 .with_recovery(SuggestedRecovery::SuggestAdjustValue));
             }
-            item.quantity = Some(qty as u32);
-            item.body.quantity = Some(qty as u32);
+        }
+
+        if let Some(def) = defense {
+            item.set_defense(Some(def as u32));
+        }
+        if current_durability.is_some() || max_durability.is_some() {
+            let maximum = max_durability.map(|n| n as u32).or(item.max_durability);
+            let current = current_durability.map(|n| n as u32).or_else(|| {
+                item.current_durability.map(|value| maximum.map_or(value, |limit| value.min(limit)))
+            });
+            item.set_durability(current, maximum);
+        }
+        if let Some(qty) = quantity {
+            item.set_quantity(Some(qty as u32));
         }
 
         if let Some(eth) = is_ethereal {

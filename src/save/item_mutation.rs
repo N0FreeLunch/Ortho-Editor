@@ -3,7 +3,9 @@
 
 use std::io;
 
+use crate::domain::contracts::{FieldViolation, ItemContractError};
 use crate::domain::header::axiom::read_save_version;
+use crate::domain::item::{ItemEditor, ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition}};
 use crate::item::{HuffmanTree, Item};
 
 use super::rebuild_item_section;
@@ -154,15 +156,45 @@ pub fn try_apply_item_mutation(
             .map(|p| axiom.map_alpha_id(p.stat_id))
             .collect();
 
-        let mut editor = crate::domain::item::editor::ItemEditor::new(item);
+        let apply_stats = |editor: &mut ItemEditor<'_>| {
+            for &(stat_id, value) in &contract.stats {
+                if existing_stats.contains(&stat_id) {
+                    editor.set_stat(stat_id, value);
+                } else {
+                    editor.add_property(stat_id, value);
+                }
+            }
+        };
+        let requested = PhysicalFieldEdits {
+            defense: contract.defense,
+            current_durability: contract.durability,
+            max_durability: contract.max_durability,
+        };
+        let physical = if let Some(enabled) = contract.is_ethereal.filter(|_| is_v3_transition(item, contract.is_ethereal)) {
+            let preview = if contract.stats.iter().any(|&(id, _)| matches!(id, 73 | 75 | 152)) {
+                let mut staged = item.clone();
+                apply_stats(&mut ItemEditor::new(&mut staged));
+                Some(staged)
+            } else {
+                None
+            };
+            resolve_v3_transition(item, preview.as_ref().unwrap_or(item), enabled, requested)
+                .map_err(|error| ItemContractError::FieldViolations(std::collections::HashMap::from([(
+                    format!("item.{}", error.field),
+                    vec![FieldViolation::new("ethereal_transition", error.message, "Check the item's resulting physical fields.")],
+                )])))?
+        } else {
+            requested
+        };
+        let mut editor = ItemEditor::new(item);
 
-        if let Some(defense) = contract.defense {
+        if let Some(defense) = physical.defense {
             editor.set_defense(defense);
         }
 
-        if contract.durability.is_some() || contract.max_durability.is_some() {
-            let cur = contract.durability.unwrap_or(original_cur_durability);
-            let max = contract.max_durability.unwrap_or(original_max_durability);
+        if physical.current_durability.is_some() || physical.max_durability.is_some() {
+            let cur = physical.current_durability.unwrap_or(original_cur_durability);
+            let max = physical.max_durability.unwrap_or(original_max_durability);
             editor.set_durability(cur, max);
         }
 
@@ -182,14 +214,7 @@ pub fn try_apply_item_mutation(
             editor.set_identified(identified);
         }
 
-        for &(stat_id, value) in &contract.stats {
-            let exists = existing_stats.contains(&stat_id);
-            if exists {
-                editor.set_stat(stat_id, value);
-            } else {
-                editor.add_property(stat_id, value);
-            }
-        }
+        apply_stats(&mut editor);
 
         editor.commit();
     }
