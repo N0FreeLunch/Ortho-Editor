@@ -4,8 +4,8 @@ use crate::domain::stats::ItemProperty;
 
 mod affix_generation;
 pub use affix_generation::{
-    AffixChoice, AffixGenerationError, AffixRoll, SetTemplateRoll, StaffmodChoice,
-    SuperiorPhysicalRoll,
+    AffixChoice, AffixGenerationError, AffixRoll, LowQualityDurability, LowQualityPhysicalFields,
+    SetTemplateRoll, StaffmodChoice, SuperiorPhysicalRoll,
 };
 
 #[cfg(test)]

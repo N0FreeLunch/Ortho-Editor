@@ -16,10 +16,12 @@ use std::collections::{BTreeMap, HashSet};
 
 mod automagic;
 mod crafted_template;
+mod low_quality;
 mod runeword_template;
 mod staffmods;
 mod superior;
 mod template_effects;
+pub use low_quality::{LowQualityDurability, LowQualityPhysicalFields};
 pub use staffmods::StaffmodChoice;
 pub use superior::SuperiorPhysicalRoll;
 
@@ -444,6 +446,53 @@ fn selected_named_affixes(choices: &[Option<AffixChoice>; 6]) -> Vec<(&'static s
 }
 
 impl ItemBuilder {
+    fn plain_quality_context(
+        &self,
+        context_error: &'static str,
+    ) -> Result<Vec<&'static str>, AffixGenerationError> {
+        use crate::data::generated::layout_policy::{
+            D2rV3ItemHeaderFlags, LEGACY_PROPERTY_STREAM_POLICY,
+        };
+
+        let types = self.affix_creation_context()?;
+        let item = &self.item;
+        let code = item.body.code.trim();
+        let term = (1 << LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits) - 1;
+        if item
+            .header
+            .quality
+            .is_some_and(|q| q != ItemQuality::Normal)
+            || item.header.is_ethereal
+            || item.header.flags & D2rV3ItemHeaderFlags::ETHEREAL != 0
+            || item.low_high_graphic_bits.is_some()
+            || item.magic_prefix.is_some()
+            || item.magic_suffix.is_some()
+            || item.unique_id.is_some()
+            || item.rare_name_1.is_some()
+            || item.rare_name_2.is_some()
+            || item.rare_affixes.iter().any(Option::is_some)
+            || item.defense.is_some()
+            || item.body.defense.is_some()
+            || item.current_durability.is_some()
+            || item.body.current_durability.is_some()
+            || item.max_durability.is_some()
+            || item.body.max_durability.is_some()
+            || item.quantity.is_some()
+            || item.body.quantity.is_some()
+            || !item.modules.is_empty()
+            || !item.socketed_items.is_empty()
+            || item.properties != item.stats.properties
+            || item.properties.len() > 1
+            || item
+                .properties
+                .iter()
+                .any(|p| p.stat_id != term || p.is_opaque)
+        {
+            return Err(error(context_error, code));
+        }
+        Ok(types)
+    }
+
     fn affix_creation_context(&self) -> Result<Vec<&'static str>, AffixGenerationError> {
         if self.item.has_class_specific_data || self.item.class_specific_bits.is_some() {
             return Err(error(

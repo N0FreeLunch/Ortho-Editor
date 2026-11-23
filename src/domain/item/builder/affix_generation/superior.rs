@@ -3,10 +3,7 @@ use super::{
     select_slot_value,
 };
 use crate::data::DataRepository;
-use crate::data::generated::layout_policy::{
-    D2rV3ExtendedPayloadWidths, D2rV3ItemHeaderFlags, ItemPayloadFieldWidths,
-    LEGACY_PROPERTY_STREAM_POLICY,
-};
+use crate::data::generated::layout_policy::{D2rV3ExtendedPayloadWidths, ItemPayloadFieldWidths};
 use crate::data::generated::quality_items::QUALITY_ITEMS;
 use crate::data::item_specs::{BaseItemSpec, QualityItem, get_base_item_spec};
 use crate::domain::item::builder::BaseDefenseRoll;
@@ -147,42 +144,8 @@ impl ItemBuilder {
         roll: &AffixRoll,
         physical: SuperiorPhysicalRoll,
     ) -> Result<Self, AffixGenerationError> {
-        let types = self.affix_creation_context()?;
-        let item = &self.item;
-        let code = item.body.code.trim();
-        let term = (1 << LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits) - 1;
-        if item
-            .header
-            .quality
-            .is_some_and(|q| q != ItemQuality::Normal)
-            || item.header.is_ethereal
-            || item.header.flags & D2rV3ItemHeaderFlags::ETHEREAL != 0
-            || item.low_high_graphic_bits.is_some()
-            || item.magic_prefix.is_some()
-            || item.magic_suffix.is_some()
-            || item.unique_id.is_some()
-            || item.rare_name_1.is_some()
-            || item.rare_name_2.is_some()
-            || item.rare_affixes.iter().any(Option::is_some)
-            || item.defense.is_some()
-            || item.body.defense.is_some()
-            || item.current_durability.is_some()
-            || item.body.current_durability.is_some()
-            || item.max_durability.is_some()
-            || item.body.max_durability.is_some()
-            || item.quantity.is_some()
-            || item.body.quantity.is_some()
-            || !item.modules.is_empty()
-            || !item.socketed_items.is_empty()
-            || item.properties != item.stats.properties
-            || item.properties.len() > 1
-            || item
-                .properties
-                .iter()
-                .any(|p| p.stat_id != term || p.is_opaque)
-        {
-            return Err(error("unsupported_superior_base_context", code));
-        }
+        let types = self.plain_quality_context("unsupported_superior_base_context")?;
+        let code = self.item.body.code.trim();
         let source = QUALITY_ITEMS
             .iter()
             .find(|entry| entry.id == u32::from(subtype))
