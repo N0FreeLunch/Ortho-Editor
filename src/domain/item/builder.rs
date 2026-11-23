@@ -3,7 +3,7 @@ use crate::domain::item::{Item, ItemHeader, ItemQuality, entity::D2rV3AuxiliaryD
 use crate::domain::stats::ItemProperty;
 
 mod affix_generation;
-pub use affix_generation::{AffixChoice, AffixRoll, AffixGenerationError};
+pub use affix_generation::{AffixChoice, AffixGenerationError, AffixRoll, SetTemplateRoll};
 
 #[cfg(test)]
 #[path = "builder/unique_set_manufacture_tests.rs"]

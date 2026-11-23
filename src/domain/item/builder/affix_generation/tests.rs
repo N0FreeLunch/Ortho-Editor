@@ -229,10 +229,115 @@ fn complex_source_functions_remain_explicit_errors() {
         .unwrap();
     let mut output = BTreeMap::new();
     assert_eq!(
-        add_effects(&mut output, def, &AffixRoll::Minimum, &["ring"])
-            .unwrap_err()
-            .code,
+        add_effects(
+            &mut output,
+            def.modifiers,
+            "test affix",
+            &AffixRoll::Minimum,
+            &["ring"],
+            false
+        )
+        .unwrap_err()
+        .code,
         "unsupported_property_function"
+    );
+}
+
+#[settled_contract_test]
+fn set_template_constructs_base_primary_and_numbered_bonuses() {
+    let rolls = SetTemplateRoll {
+        primary: AffixRoll::Values(vec![(1, 20), (2, 10)]),
+        bonuses: [
+            AffixRoll::Values(vec![(1, 50)]),
+            AffixRoll::Values(vec![(1, 10)]),
+            AffixRoll::Minimum,
+            AffixRoll::Minimum,
+            AffixRoll::Minimum,
+        ],
+    };
+    let item = base("").generated_set_template(57, &rolls).unwrap().build();
+    let values = |list: &[ItemProperty]| {
+        list.iter()
+            .map(|p| (p.stat_id, p.value))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(item.code, "tgl ");
+    assert_eq!(item.header.quality, Some(ItemQuality::Set));
+    assert_eq!(item.unique_id, Some(57));
+    assert_eq!(values(&item.properties), [(7, 20), (93, 10), (511, 0)]);
+    assert_eq!(item.stats.properties, item.properties);
+    assert_eq!(item.stats.set_attributes, item.set_attributes);
+    assert_eq!(item.set_list_count, 2);
+    assert_eq!(values(&item.set_attributes[0]), [(19, 50), (511, 0)]);
+    assert_eq!(values(&item.set_attributes[1]), [(2, 10), (511, 0)]);
+    assert_eq!(
+        item.body.d2r_v3_auxiliary.unwrap().set_property_flags,
+        Some([true, true, false, false, false])
+    );
+}
+
+#[settled_contract_test]
+fn set_template_rejects_unrelated_bases_activation_modes_and_unknown_effects() {
+    let rolls = SetTemplateRoll::default();
+    failure(
+        base("cap").generated_set_template(57, &rolls),
+        "template_base_mismatch",
+    );
+    failure(
+        base("").generated_set_template(4000, &rolls),
+        "unknown_set_template",
+    );
+    failure(
+        base("").generated_set_template(4096, &rolls),
+        "template_id_width",
+    );
+    for id in [0, 2, 88] {
+        failure(
+            base("").generated_set_template(id, &rolls),
+            "unsupported_set_activation",
+        );
+    }
+    failure(
+        base("").generated_set_template(134, &rolls),
+        "unsupported_property_function",
+    );
+    let mut item = base("").build();
+    item.header.is_identified = false;
+    failure(
+        ItemBuilder::with_item(item).generated_set_template(57, &rolls),
+        "unsupported_item_context",
+    );
+}
+
+#[settled_contract_test]
+fn set_template_validates_rolls_in_each_list() {
+    let mut rolls = SetTemplateRoll::default();
+    rolls.bonuses[0] = AffixRoll::Values(vec![(1, 49)]);
+    failure(
+        base("").generated_set_template(57, &rolls),
+        "roll_out_of_range",
+    );
+    rolls.bonuses[0] = AffixRoll::Minimum;
+    rolls.bonuses[2] = AffixRoll::Values(vec![(1, 10)]);
+    failure(
+        base("").generated_set_template(57, &rolls),
+        "invalid_roll_slots",
+    );
+}
+
+#[settled_contract_test]
+fn set_template_retains_sparse_source_slots_and_rejects_defaulted_effects() {
+    let rolls = SetTemplateRoll::default();
+    let sparse = base("").generated_set_template(89, &rolls).unwrap().build();
+    assert_eq!(sparse.set_list_count, 1);
+    assert_eq!(
+        sparse.body.d2r_v3_auxiliary.unwrap().set_property_flags,
+        Some([false, true, false, false, false])
+    );
+    // This source row provides an attack-rating parameter for a scalar function, with no bounds.
+    failure(
+        base("").generated_set_template(128, &rolls),
+        "missing_source_value",
     );
 }
 

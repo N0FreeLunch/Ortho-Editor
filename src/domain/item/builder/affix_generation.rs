@@ -6,6 +6,7 @@ use crate::data::affix_construction::{
     AffixCreationModifier, AffixParameter,
 };
 use crate::data::affix_creation_policy as policy;
+use crate::data::generated::set_construction::{SET_CREATION_REJECTIONS, SET_CREATION_TEMPLATES};
 use crate::domain::item::{ItemQuality, subdomains::affix::RareAffixSegment, type_hierarchy};
 use crate::domain::stats::{ItemProperty, stat_cost};
 use std::collections::{BTreeMap, HashSet};
@@ -18,6 +19,22 @@ pub enum AffixRoll {
     Maximum,
     /// Exactly one value for each source modifier slot, without duplicate slots.
     Values(Vec<(u32, i32)>),
+}
+
+/// Roll policies for the primary list and each numbered Set-item bonus list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetTemplateRoll {
+    pub primary: AffixRoll,
+    pub bonuses: [AffixRoll; 5],
+}
+
+impl Default for SetTemplateRoll {
+    fn default() -> Self {
+        Self {
+            primary: AffixRoll::Minimum,
+            bonuses: [const { AffixRoll::Minimum }; 5],
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,26 +215,22 @@ fn add_poison_damage(
 
 fn add_effects(
     output: &mut BTreeMap<(u32, u32), i32>,
-    definition: &AffixCreationDefinition,
+    modifiers: &[AffixCreationModifier],
+    owner: &str,
     roll: &AffixRoll,
     item_types: &[&str],
+    set_template: bool,
 ) -> Result<(), AffixGenerationError> {
     if let AffixRoll::Values(values) = roll {
         let slots: HashSet<_> = values.iter().map(|(slot, _)| *slot).collect();
         if slots.len() != values.len()
-            || slots.len() != definition.modifiers.len()
-            || definition
-                .modifiers
-                .iter()
-                .any(|m| !slots.contains(&m.slot))
+            || slots.len() != modifiers.len()
+            || modifiers.iter().any(|m| !slots.contains(&m.slot))
         {
-            return Err(error(
-                "invalid_roll_slots",
-                format!("{}:{}", definition.kind, definition.id),
-            ));
+            return Err(error("invalid_roll_slots", owner));
         }
     }
-    for modifier in definition.modifiers {
+    for modifier in modifiers {
         if modifier.code == policy::POISON_DAMAGE_PROPERTY_CODE {
             add_poison_damage(output, modifier, roll)?;
             continue;
@@ -236,14 +249,39 @@ fn add_effects(
                 .stats
                 .iter()
                 .all(|stat| stat.set_function.is_none_or(|set| set == 0));
-        if !ordinary && !jewel_minimum {
+        let (speed_code, speed_opcode, speed_stat) = policy::SET_ATTACK_SPEED_PROPERTY;
+        let set_attack_speed = set_template
+            && modifier.code == speed_code
+            && matches!(functions, [source] if source.function == Some(speed_opcode)
+                && source.set_function.is_none_or(|set| set == 0)
+                && source.value == AffixParameter::Missing)
+            && matches!(modifier.stats, [stat] if stat.stat_id == speed_stat
+                && stat.function == Some(speed_opcode)
+                && stat.set_function.is_none_or(|set| set == 0)
+                && stat.param == 0);
+        if !ordinary && !jewel_minimum && !set_attack_speed {
             return Err(error(
                 "unsupported_property_function",
-                format!(
-                    "{}:{} slot{} {}",
-                    definition.kind, definition.id, modifier.slot, modifier.code
-                ),
+                format!("{owner} slot{} {}", modifier.slot, modifier.code),
             ));
+        }
+        if set_template && modifier.source_min.is_none() {
+            let parameter_sets_value = modifier
+                .resolved_parameter
+                .and_then(|param| i32::try_from(param).ok())
+                .filter(|&param| param > 0)
+                .is_some_and(|param| {
+                    modifier.stats.iter().all(|stat| {
+                        stat.function == Some(policy::PARAMETER_VALUE_FUNCTION)
+                            && (stat.min, stat.max, stat.param) == (param, param, 0)
+                    })
+                });
+            if !parameter_sets_value {
+                return Err(error(
+                    "missing_source_value",
+                    format!("{owner} slot{} {}", modifier.slot, modifier.code),
+                ));
+            }
         }
         let value = modifier_value(modifier, roll)?;
         let mut effects = Vec::new();
@@ -278,6 +316,25 @@ fn add_effects(
         }
     }
     Ok(())
+}
+
+fn finish_properties(
+    output: BTreeMap<(u32, u32), i32>,
+) -> Result<Vec<ItemProperty>, AffixGenerationError> {
+    let mut properties = output
+        .into_iter()
+        .map(|((id, param), value)| encoded_property(id, param, value))
+        .collect::<Result<Vec<_>, _>>()?;
+    let width = crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits;
+    properties.push(ItemProperty::new(
+        (1_u32 << width) - 1,
+        "terminator".into(),
+        0,
+        0,
+        0,
+        Default::default(),
+    ));
+    Ok(properties)
 }
 
 impl ItemBuilder {
@@ -339,23 +396,97 @@ impl ItemBuilder {
                     format!("{kind}:{}", def.group),
                 ));
             }
-            add_effects(&mut output, def, &choice.roll, &types)?;
+            add_effects(
+                &mut output,
+                def.modifiers,
+                &format!("{kind}:{}", def.id),
+                &choice.roll,
+                &types,
+                false,
+            )?;
         }
-        let mut properties = output
-            .into_iter()
-            .map(|((id, param), value)| encoded_property(id, param, value))
-            .collect::<Result<Vec<_>, _>>()?;
-        let width =
-            crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits;
-        properties.push(ItemProperty::new(
-            (1_u32 << width) - 1,
-            "terminator".into(),
-            0,
-            0,
-            0,
-            Default::default(),
-        ));
-        Ok(properties)
+        finish_properties(output)
+    }
+
+    /// Creates an identified public V3 Set item using its source template.
+    /// The template supplies the base code when the builder has no code, and
+    /// supplies all primary properties and item-owned bonus lists.
+    pub fn generated_set_template(
+        self,
+        id: u16,
+        rolls: &SetTemplateRoll,
+    ) -> Result<Self, AffixGenerationError> {
+        use crate::data::generated::layout_policy::ItemAffixWireWidths;
+
+        let identity = u32::from(id);
+        if identity >= 1_u32 << ItemAffixWireWidths::UNIQUE_OR_SET_ID {
+            return Err(error("template_id_width", id.to_string()));
+        }
+        if let Some((_, reason)) = SET_CREATION_REJECTIONS
+            .iter()
+            .find(|(key, _)| *key == identity)
+        {
+            return Err(error("rejected_set_template", *reason));
+        }
+        let source = SET_CREATION_TEMPLATES
+            .iter()
+            .find(|row| row.id == identity)
+            .ok_or_else(|| error("unknown_set_template", id.to_string()))?;
+        if !source.spawnable {
+            return Err(error("disabled_set_template", id.to_string()));
+        }
+        let current = self.item.body.code.trim();
+        let builder = if current.is_empty() {
+            self.code(format!("{: <4}", source.code))
+        } else if current == source.code {
+            self
+        } else {
+            return Err(error(
+                "template_base_mismatch",
+                format!("{current} != {}", source.code),
+            ));
+        };
+        let types = builder.affix_creation_context()?;
+        let flags = source.bonuses.map(|list| !list.is_empty());
+        if source.add_func != Some(policy::SET_ITEM_BONUS_ADD_FUNCTION)
+            && (flags.contains(&true) || !matches!(source.add_func, None | Some(0)))
+        {
+            return Err(error(
+                "unsupported_set_activation",
+                format!("set:{id} add func {:?}", source.add_func),
+            ));
+        }
+        let generate = |list, roll, owner: String| {
+            let mut output = BTreeMap::new();
+            add_effects(&mut output, list, &owner, roll, &types, true)?;
+            finish_properties(output)
+        };
+        let primary = generate(source.primary, &rolls.primary, format!("set:{id} primary"))?;
+        let mut bonuses = Vec::new();
+        for (index, (list, roll)) in source.bonuses.iter().zip(&rolls.bonuses).enumerate() {
+            if !list.is_empty() {
+                bonuses.push(generate(
+                    list,
+                    roll,
+                    format!("set:{id} bonus {}", index + 1),
+                )?);
+            } else if matches!(roll, AffixRoll::Values(values) if !values.is_empty()) {
+                return Err(error(
+                    "invalid_roll_slots",
+                    format!("set:{id} bonus {}", index + 1),
+                ));
+            }
+        }
+        builder
+            .quality(ItemQuality::Set)
+            .unique_or_set_id(Some(id))
+            .magic_affixes(None, None)
+            .rare_affixes(RareAffixSegment::default())
+            .quality_subtype(None)
+            .properties(primary)
+            .properties_complete(true)
+            .d2r_v3_set_data(flags, bonuses)
+            .map_err(|detail| error("unsupported_item_context", detail))
     }
 
     /// Resolves effects and replaces the entire primary property list.

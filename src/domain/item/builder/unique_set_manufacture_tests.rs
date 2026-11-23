@@ -122,12 +122,9 @@ fn recipe_unique() -> Item {
     item
 }
 fn recipe_set() -> Item {
-    let mut item = base("tgl ", ItemQuality::Set)
-        .unique_or_set_id(Some(57))
-        .properties(vec![property(7, 0, 20), property(93, 0, 10), term()])
-        .properties_complete(true)
-        .d2r_v3_set_data([true, true, false, false, false], bonus_lists())
-        .unwrap()
+    let mut item = base("", ItemQuality::Set)
+        .generated_set_template(57, &Default::default())
+        .expect("source-defined Set template and item-local groups")
         .build();
     item.set_id(Some(456936841));
     item.set_level(Some(40));
