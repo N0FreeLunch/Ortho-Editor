@@ -1,9 +1,8 @@
-use d2r_core::data::generated::layout_policy::D2rV3ItemHeaderFlags;
-use d2r_core::domain::item::builder::AffixRoll;
+use d2r_core::domain::item::builder::{AffixRoll, BaseDefenseRoll};
 use d2r_core::domain::item::entity::D2rV3AuxiliaryData;
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::domain::item::{Item, ItemBuilder, ItemHeader, ItemQuality};
-use d2r_core::item::{HuffmanTree, ItemEditorExt};
+use d2r_core::item::HuffmanTree;
 use d2r_core::save::{Save, rebuild_item_section, recalculate_checksum};
 use d2r_macros::{invariant_test, settled_contract_test};
 
@@ -16,8 +15,9 @@ struct NaturalRuneword {
     seed: u32,
     level: u8,
     ethereal: bool,
+    defense_roll: Option<BaseDefenseRoll>,
     defense: Option<u32>,
-    wear: (u32, u32),
+    wear: (u16, u32),
     rolls: &'static [i32],
     properties: &'static [(u32, u32, i32)],
     runes: [&'static str; 3],
@@ -33,6 +33,7 @@ const CURE: NaturalRuneword = NaturalRuneword {
     seed: 3_168_602_427,
     level: 58,
     ethereal: true,
+    defense_roll: Some(BaseDefenseRoll::Exact(108)),
     defense: Some(162),
     wear: (26, 26),
     rolls: &[5, 77, 15, 50, 1],
@@ -56,6 +57,7 @@ const HUSTLE: NaturalRuneword = NaturalRuneword {
     seed: 2_504_809_440,
     level: 77,
     ethereal: false,
+    defense_roll: None,
     defense: None,
     wear: (28, 44),
     rolls: &[5, 10, 188, 1],
@@ -79,6 +81,7 @@ const TREACHERY: NaturalRuneword = NaturalRuneword {
     seed: 1_554_640_830,
     level: 76,
     ethereal: false,
+    defense_roll: Some(BaseDefenseRoll::Exact(380)),
     defense: Some(380),
     wear: (12, 24),
     rolls: &[25, 5, 2, 45],
@@ -88,15 +91,10 @@ const TREACHERY: NaturalRuneword = NaturalRuneword {
 };
 
 fn base(case: &NaturalRuneword) -> ItemBuilder {
-    let mut flags = 8_388_624;
-    if case.ethereal {
-        flags |= D2rV3ItemHeaderFlags::ETHEREAL;
-    }
     ItemBuilder::new()
         .header(ItemHeader {
-            flags,
+            flags: 8_388_624,
             is_identified: true,
-            is_ethereal: case.ethereal,
             ..Default::default()
         })
         .code(case.code)
@@ -113,16 +111,18 @@ fn base(case: &NaturalRuneword) -> ItemBuilder {
 
 fn manufacture(case: &NaturalRuneword, values: &[i32]) -> Item {
     let slots = AffixRoll::Values((1..).zip(values.iter().copied()).collect());
-    let mut item = base(case)
+    let blank = base(case);
+    let wear = Some(case.wear.0);
+    let physical = if case.ethereal {
+        blank.generated_ethereal_base_physical(case.defense_roll, wear, None)
+    } else {
+        blank.generated_base_physical(case.defense_roll, wear)
+    };
+    physical
+        .unwrap()
         .generated_runeword(case.recipe, &slots)
         .unwrap()
-        .build();
-    let mut editor = item.edit();
-    if let Some(defense) = case.defense {
-        editor.set_defense(defense);
-    }
-    editor.set_durability(case.wear.0, case.wear.1);
-    item
+        .build()
 }
 
 fn read(bytes: &[u8], tree: &HuffmanTree) -> PlayerItemStream {
@@ -142,7 +142,7 @@ fn assert_item(case: &NaturalRuneword, item: &Item) {
     assert_eq!(item.runeword_id, Some(case.saved_id));
     assert_eq!(item.header.is_ethereal, case.ethereal);
     assert_eq!(item.defense, case.defense);
-    assert_eq!(item.current_durability, Some(case.wear.0));
+    assert_eq!(item.current_durability, Some(u32::from(case.wear.0)));
     assert_eq!(item.max_durability, Some(case.wear.1));
     assert_eq!(item.quality, Some(ItemQuality::Normal));
     assert!(item.header.is_runeword && item.header.is_socketed && item.properties_complete);

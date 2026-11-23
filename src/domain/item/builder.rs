@@ -1,5 +1,7 @@
 use crate::domain::item::subdomains::affix::RareAffixSegment;
-use crate::domain::item::{Item, ItemHeader, ItemQuality, entity::D2rV3AuxiliaryData};
+use crate::domain::item::{
+    Item, ItemEditorExt, ItemHeader, ItemQuality, entity::D2rV3AuxiliaryData,
+};
 use crate::domain::stats::ItemProperty;
 
 mod affix_generation;
@@ -17,7 +19,7 @@ pub struct ItemBuilder {
     item: Item,
 }
 
-/// Selects the stored defense of an ordinary armor base from its source range.
+/// Selects an armor base's defense roll from its unmodified source range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BaseDefenseRoll {
     Minimum,
@@ -69,15 +71,38 @@ impl ItemBuilder {
     /// Omitted defense selects the armor's maximum roll. Weapons require omitted defense.
     /// Omitted wear starts at full durability.
     pub fn generated_base_physical(
-        mut self,
+        self,
         defense: Option<BaseDefenseRoll>,
         current_durability: Option<u16>,
     ) -> Result<Self, &'static str> {
+        self.generate_base_physical(defense, current_durability, false, None)
+    }
+
+    /// Authors an identified Ethereal V3 base before affixes or Runeword effects.
+    /// Defense selects the source roll before the Ethereal adjustment. Omitted wear
+    /// starts at the reduced maximum. On stackable bases quantity defaults to a full stack.
+    pub fn generated_ethereal_base_physical(
+        self,
+        defense: Option<BaseDefenseRoll>,
+        current_durability: Option<u16>,
+        quantity: Option<u32>,
+    ) -> Result<Self, &'static str> {
+        self.generate_base_physical(defense, current_durability, true, quantity)
+    }
+
+    fn generate_base_physical(
+        mut self,
+        defense: Option<BaseDefenseRoll>,
+        current_durability: Option<u16>,
+        ethereal: bool,
+        quantity: Option<u32>,
+    ) -> Result<Self, &'static str> {
         use crate::data::affix_creation_policy::AFFIX_CREATION_SAVE_VERSION;
         use crate::data::generated::layout_policy::{
-            D2rV3ItemHeaderFlags, LEGACY_PROPERTY_STREAM_POLICY,
+            D2rV3ExtendedPayloadWidths, D2rV3ItemHeaderFlags, LEGACY_PROPERTY_STREAM_POLICY,
         };
         use crate::data::{DataRepository, item_specs::get_base_item_spec};
+        use crate::domain::stats::fits_unsigned_save_field;
 
         let item = &self.item;
         if item.header.save_is_alpha
@@ -112,33 +137,82 @@ impl ItemBuilder {
         let code = item.body.code.trim();
         let template = DataRepository::get_item_template(code).ok_or("Unknown base item code")?;
         let spec = get_base_item_spec(code).ok_or("Missing base physical source data")?;
+        let base_durability = if ethereal {
+            spec.durability_without_modifiers()
+        } else {
+            spec.durability
+        };
         if !(template.is_armor || template.is_weapon)
-            || template.is_stackable
+            || (!ethereal && template.is_stackable)
             || !template.has_durability
-            || spec.durability == 0
+            || base_durability == 0
+            || (ethereal && template.has_quest_difficulty)
         {
             return Err("Expected a durable armor or weapon base");
         }
-        let current = current_durability.unwrap_or(spec.durability);
-        if current > spec.durability {
+        let maximum = if ethereal {
+            base_durability / 2 + 1
+        } else {
+            base_durability
+        };
+        let current = current_durability.unwrap_or(maximum);
+        if current > maximum {
             return Err("Current durability exceeds the base maximum");
         }
         let defense = if template.is_armor {
-            Some(
-                defense
-                    .unwrap_or(BaseDefenseRoll::Maximum)
-                    .within(u32::from(spec.min_ac), u32::from(spec.max_ac))
-                    .ok_or("Defense roll is outside the base range")?,
-            )
+            let roll = defense
+                .unwrap_or(BaseDefenseRoll::Maximum)
+                .within(u32::from(spec.min_ac), u32::from(spec.max_ac))
+                .ok_or("Defense roll is outside the base range")?;
+            Some(if ethereal { roll * 3 / 2 } else { roll })
         } else {
             if defense.is_some() {
                 return Err("Weapon bases do not have a defense roll");
             }
             None
         };
+
+        if ethereal {
+            if item.quantity.is_some()
+                || item.body.quantity.is_some()
+                || item.properties != item.stats.properties
+                || item.properties.len() > 1
+                || item.properties.iter().any(|property| property.is_opaque)
+            {
+                return Err("Expected an unaugmented Ethereal base");
+            }
+            if !fits_unsigned_save_field(72, u32::from(current))
+                || !fits_unsigned_save_field(73, u32::from(maximum))
+                || defense.is_some_and(|value| !fits_unsigned_save_field(31, value))
+            {
+                return Err("Ethereal physical fields exceed their saved widths");
+            }
+            let quantity = if template.is_stackable {
+                let limit = template.max_stack.ok_or("Missing base stack size")?;
+                let value = quantity.unwrap_or(limit);
+                if value > limit || value >= (1 << D2rV3ExtendedPayloadWidths::QUANTITY) {
+                    return Err("Quantity exceeds the base stack limit");
+                }
+                Some(value)
+            } else {
+                if quantity.is_some() {
+                    return Err("Expected a stackable base for quantity");
+                }
+                None
+            };
+            self.item.edit().set_ethereal(true);
+            self.item.set_quantity(quantity);
+            if let Some(auxiliary) = self.item.body.d2r_v3_auxiliary.as_mut() {
+                auxiliary.has_quantity = quantity.is_some();
+            }
+            if self.item.properties.is_empty() {
+                self = self.properties(vec![affix_generation::property_terminator()]);
+            }
+            self.item.properties_complete = true;
+        }
         self.item.set_defense(defense);
         self.item
-            .set_durability(Some(u32::from(current)), Some(u32::from(spec.durability)));
+            .set_durability(Some(u32::from(current)), Some(u32::from(maximum)));
         Ok(self)
     }
 

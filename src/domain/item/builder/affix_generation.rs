@@ -414,16 +414,20 @@ fn finish_properties(
         .into_iter()
         .map(|((id, param), value)| encoded_property(id, param, value))
         .collect::<Result<Vec<_>, _>>()?;
+    properties.push(property_terminator());
+    Ok(properties)
+}
+
+pub(super) fn property_terminator() -> ItemProperty {
     let width = crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits;
-    properties.push(ItemProperty::new(
+    ItemProperty::new(
         (1_u32 << width) - 1,
         "terminator".into(),
         0,
         0,
         0,
         Default::default(),
-    ));
-    Ok(properties)
+    )
 }
 
 fn checked_template_id(id: u16) -> Result<u32, AffixGenerationError> {
