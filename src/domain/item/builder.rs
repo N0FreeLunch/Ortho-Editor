@@ -70,13 +70,24 @@ impl ItemBuilder {
 
     /// Fills physical fields for a plain, identified V3 armor or weapon before applying effects.
     /// Omitted defense selects the armor's maximum roll. Weapons require omitted defense.
-    /// Omitted wear starts at full durability.
+    /// Omitted wear starts at full durability. Stackable weapons start at full quantity.
     pub fn generated_base_physical(
         self,
         defense: Option<BaseDefenseRoll>,
         current_durability: Option<u16>,
     ) -> Result<Self, &'static str> {
-        self.generate_base_physical(defense, current_durability, false, None)
+        self.generated_base_physical_with_quantity(defense, current_durability, None)
+    }
+
+    /// Fills ordinary V3 physical fields, with an optional explicit stack quantity.
+    /// Quantity is valid only on stackable equipment and may be zero.
+    pub fn generated_base_physical_with_quantity(
+        self,
+        defense: Option<BaseDefenseRoll>,
+        current_durability: Option<u16>,
+        quantity: Option<u32>,
+    ) -> Result<Self, &'static str> {
+        self.generate_base_physical(defense, current_durability, false, quantity)
     }
 
     /// Authors an identified Ethereal V3 base before affixes or Runeword effects.
@@ -144,7 +155,6 @@ impl ItemBuilder {
             spec.durability
         };
         if !(template.is_armor || template.is_weapon)
-            || (!ethereal && template.is_stackable)
             || (ethereal && (!template.has_durability || base_durability == 0))
             || (!template.has_durability && base_durability != 0)
             || (template.has_durability && base_durability == 0)
@@ -182,35 +192,55 @@ impl ItemBuilder {
             None
         };
 
-        if ethereal {
+        if ethereal || template.is_stackable {
             if item.quantity.is_some()
                 || item.body.quantity.is_some()
+                || item
+                    .body
+                    .d2r_v3_auxiliary
+                    .as_ref()
+                    .is_some_and(|aux| aux.has_quantity)
                 || item.properties != item.stats.properties
                 || item.properties.len() > 1
                 || item.properties.iter().any(|property| property.is_opaque)
             {
-                return Err("Expected an unaugmented Ethereal base");
+                return Err(if ethereal {
+                    "Expected an unaugmented Ethereal base"
+                } else {
+                    "Expected an unaugmented stackable base"
+                });
             }
             if !fits_unsigned_save_field(72, current)
                 || !fits_unsigned_save_field(73, maximum)
                 || defense.is_some_and(|value| !fits_unsigned_save_field(31, value))
             {
-                return Err("Ethereal physical fields exceed their saved widths");
+                return Err(if ethereal {
+                    "Ethereal physical fields exceed their saved widths"
+                } else {
+                    "Stackable physical fields exceed their saved widths"
+                });
             }
-            let quantity = if template.is_stackable {
-                let limit = template.max_stack.ok_or("Missing base stack size")?;
-                let value = quantity.unwrap_or(limit);
-                if value > limit || value >= (1 << D2rV3ExtendedPayloadWidths::QUANTITY) {
-                    return Err("Quantity exceeds the base stack limit");
-                }
-                Some(value)
-            } else {
-                if quantity.is_some() {
-                    return Err("Expected a stackable base for quantity");
-                }
-                None
-            };
+        }
+        let quantity = if template.is_stackable {
+            let limit = template
+                .max_stack
+                .filter(|&limit| limit > 0)
+                .ok_or("Missing base stack size")?;
+            let value = quantity.unwrap_or(limit);
+            if value > limit || value >= (1 << D2rV3ExtendedPayloadWidths::QUANTITY) {
+                return Err("Quantity exceeds the base stack limit");
+            }
+            Some(value)
+        } else {
+            if quantity.is_some() {
+                return Err("Expected a stackable base for quantity");
+            }
+            None
+        };
+        if ethereal {
             self.item.edit().set_ethereal(true);
+        }
+        if ethereal || quantity.is_some() {
             self.item.set_quantity(quantity);
             if let Some(auxiliary) = self.item.body.d2r_v3_auxiliary.as_mut() {
                 auxiliary.has_quantity = quantity.is_some();
