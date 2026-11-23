@@ -641,87 +641,6 @@ fn recipe_jewel_cap() -> Item {
     item
 }
 
-fn recipe_runeword_armor_child_0() -> Item {
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 10485776,
-            version: 101,
-            is_compact: true,
-            is_identified: true,
-            is_socketed: false,
-            ..Default::default()
-        })
-        .code("r15 ")
-        .placement(6, 0, 0, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(0),
-            advanced_stash_quantity: Some(0),
-            ..Default::default()
-        })
-        .properties(vec![])
-        .properties_complete(false)
-        .build();
-    item.set_id(None);
-    item.set_level(None);
-    ItemEditor::new(&mut item).set_identified(true);
-    item
-}
-
-fn recipe_runeword_armor_child_1() -> Item {
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 10485776,
-            version: 101,
-            is_compact: true,
-            is_identified: true,
-            is_socketed: false,
-            ..Default::default()
-        })
-        .code("r13 ")
-        .placement(6, 0, 1, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(0),
-            advanced_stash_quantity: Some(0),
-            ..Default::default()
-        })
-        .properties(vec![])
-        .properties_complete(false)
-        .build();
-    item.set_id(None);
-    item.set_level(None);
-    ItemEditor::new(&mut item).set_identified(true);
-    item
-}
-
-fn recipe_runeword_armor_child_2() -> Item {
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 10485776,
-            version: 101,
-            is_compact: true,
-            is_identified: true,
-            is_socketed: false,
-            ..Default::default()
-        })
-        .code("r08 ")
-        .placement(6, 0, 2, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(0),
-            advanced_stash_quantity: Some(0),
-            ..Default::default()
-        })
-        .properties(vec![])
-        .properties_complete(false)
-        .build();
-    item.set_id(None);
-    item.set_level(None);
-    ItemEditor::new(&mut item).set_identified(true);
-    item
-}
-
 fn recipe_runeword_armor() -> Item {
     let mut item = ItemBuilder::new()
         .header(ItemHeader {
@@ -744,27 +663,12 @@ fn recipe_runeword_armor() -> Item {
         .quality(ItemQuality::Normal)
         .properties(vec![term()])
         .properties_complete(true)
-        .d2r_v3_runeword_data(
-            20509,
-            None,
-            vec![
-                property(17, 0, 60),
-                property(18, 0, 60),
-                property(83, 7, 2),
-                property(198, 25551, 10),
-                property(201, 24778, 2),
-                term(),
-            ],
-        )
+        .identity(2770279653, 49)
+        .generated_runeword_template(2, 20509, &AffixRoll::Maximum)
+        .expect("source-defined Runeword effects and ordered rune children")
         .build();
-    item.set_id(Some(2770279653));
-    item.set_level(Some(49));
     ItemEditor::new(&mut item).set_identified(true);
     ItemEditor::new(&mut item).set_defense(202);
     ItemEditor::new(&mut item).set_durability(50, 50);
-    ItemEditor::new(&mut item).set_sockets(3);
-    ItemEditor::new(&mut item).add_socketed_item(recipe_runeword_armor_child_0());
-    ItemEditor::new(&mut item).add_socketed_item(recipe_runeword_armor_child_1());
-    ItemEditor::new(&mut item).add_socketed_item(recipe_runeword_armor_child_2());
     item
 }

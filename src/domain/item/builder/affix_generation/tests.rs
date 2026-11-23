@@ -18,6 +18,100 @@ fn base(code: &str) -> ItemBuilder {
             ..Default::default()
         })
 }
+
+#[settled_contract_test]
+fn runeword_template_builds_ordered_children_and_source_class_parameter() {
+    let item = base("xrs")
+        .identity(21, 49)
+        .quality(ItemQuality::Normal)
+        .generated_runeword_template(2, 20509, &AffixRoll::Maximum)
+        .unwrap()
+        .build();
+    let ordered: Vec<_> = item
+        .socketed_items
+        .iter()
+        .map(|rune| (rune.body.code.trim(), rune.header.mode, rune.header.x))
+        .collect();
+    assert_eq!(ordered, [("r15", 6, 0), ("r13", 6, 1), ("r08", 6, 2)]);
+    assert_eq!(item.runeword_id, Some(20509));
+    assert_eq!(item.sockets, Some(3));
+    assert_eq!(item.num_socketed_items, 3);
+    assert_eq!(
+        item.body.d2r_v3_auxiliary.as_ref().unwrap().filled_sockets,
+        3
+    );
+    assert!(item.properties_complete);
+    assert_eq!(
+        item.properties
+            .iter()
+            .map(|p| p.stat_id)
+            .collect::<Vec<_>>(),
+        [511]
+    );
+    assert_eq!(item.stats.runeword_attributes, item.runeword_attributes);
+    assert_eq!(
+        item.runeword_attributes
+            .iter()
+            .map(|p| (p.stat_id, p.param, p.value))
+            .collect::<Vec<_>>(),
+        [
+            (17, 0, 60),
+            (18, 0, 60),
+            (83, 7, 2),
+            (198, 25551, 10),
+            (201, 24778, 2),
+            (511, 0, 0)
+        ]
+    );
+}
+
+#[settled_contract_test]
+fn runeword_template_checks_id_namespaces_eligibility_and_capacity() {
+    let host = || base("xrs").identity(21, 49).quality(ItemQuality::Normal);
+    let min = AffixRoll::Minimum;
+    failure(
+        host().generated_runeword_template(2, 2, &min),
+        "runeword_saved_id_mismatch",
+    );
+    failure(
+        host().generated_runeword_template(0, 20509, &min),
+        "runeword_saved_id_mismatch",
+    );
+    failure(
+        host().generated_runeword_template(1, 1234, &min),
+        "rejected_runeword_template",
+    );
+    failure(
+        base("cap")
+            .identity(21, 49)
+            .quality(ItemQuality::Normal)
+            .generated_runeword_template(2, 20509, &min),
+        "ineligible_runeword_host",
+    );
+    failure(
+        host()
+            .quality(ItemQuality::Magic)
+            .generated_runeword_template(2, 20509, &min),
+        "unsupported_runeword_host",
+    );
+    failure(
+        base("xrs")
+            .quality(ItemQuality::Normal)
+            .generated_runeword_template(2, 20509, &min),
+        "runeword_socket_capacity",
+    );
+    let mut wrong_socket_count = host().build();
+    wrong_socket_count.set_sockets(2);
+    failure(
+        ItemBuilder::with_item(wrong_socket_count).generated_runeword_template(2, 20509, &min),
+        "runeword_socket_capacity",
+    );
+    let invalid_roll = AffixRoll::Values(vec![(1, 10), (2, 10), (3, 2), (4, 60)]);
+    failure(
+        host().generated_runeword_template(2, 20509, &invalid_roll),
+        "roll_out_of_range",
+    );
+}
 fn minimum(id: u16) -> AffixChoice {
     AffixChoice::new(id, AffixRoll::Minimum)
 }

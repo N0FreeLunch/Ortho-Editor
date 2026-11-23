@@ -27,6 +27,44 @@ pub(super) fn reserved_channel(id: u32) -> bool {
             .any(|&(_, stat)| stat == id)
 }
 
+pub(super) fn apply_class_skill(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+) -> Result<bool, AffixGenerationError> {
+    let (opcode, stat_id) = policy::CLASS_SKILL_PROPERTY;
+    let [source] = modifier.property_functions else {
+        return Ok(false);
+    };
+    if source.function != Some(opcode) {
+        return Ok(false);
+    }
+    let invalid = || error("invalid_class_skill_operands", modifier.code);
+    let (Some(min), Some(max), AffixParameter::Integer(class)) =
+        (modifier.source_min, modifier.source_max, source.value)
+    else {
+        return Err(invalid());
+    };
+    let class = u32::try_from(class).map_err(|_| invalid())?;
+    if min < 1
+        || min > max
+        || modifier.resolved_parameter.is_some()
+        || source.slot != 1
+        || source.set_function.is_some_and(|set| set != 0)
+        || !matches!(modifier.stats, [stat] if (stat.stat_id,stat.function,stat.param,stat.min,stat.max)==(stat_id,Some(opcode),0,min,max)
+            && stat.set_function.is_none_or(|set| set == 0))
+    {
+        return Err(invalid());
+    }
+    if output.contains_key(&(stat_id, class)) {
+        return Err(error("overlapping_class_skill", modifier.code));
+    }
+    let value = select_value(modifier, roll, min, max)?;
+    encoded_property(stat_id, class, value)?;
+    output.insert((stat_id, class), value);
+    Ok(true)
+}
+
 pub(super) fn apply(
     output: &mut BTreeMap<(u32, u32), i32>,
     modifier: &AffixCreationModifier,

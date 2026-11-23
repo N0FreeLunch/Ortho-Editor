@@ -14,6 +14,7 @@ use crate::domain::item::{ItemQuality, subdomains::affix::RareAffixSegment, type
 use crate::domain::stats::{ItemProperty, stat_cost};
 use std::collections::{BTreeMap, HashSet};
 
+mod runeword_template;
 mod template_effects;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -21,6 +22,7 @@ enum CreationFamily {
     Affix,
     Set,
     Unique,
+    Runeword,
 }
 
 /// A roll selects a modifier's scalar. For a fixed elemental tuple an explicit
@@ -263,7 +265,14 @@ fn add_effects(
             add_poison_damage(output, modifier, roll)?;
             continue;
         }
-        if family == CreationFamily::Unique && template_effects::apply(output, modifier, roll)? {
+        if matches!(family, CreationFamily::Unique | CreationFamily::Runeword)
+            && template_effects::apply(output, modifier, roll)?
+        {
+            continue;
+        }
+        if family == CreationFamily::Runeword
+            && template_effects::apply_class_skill(output, modifier, roll)?
+        {
             continue;
         }
         let functions = modifier.property_functions;
@@ -281,7 +290,7 @@ fn add_effects(
                 .iter()
                 .all(|stat| stat.set_function.is_none_or(|set| set == 0));
         let speed = match family {
-            CreationFamily::Affix => None,
+            CreationFamily::Affix | CreationFamily::Runeword => None,
             CreationFamily::Set => Some(policy::SET_ATTACK_SPEED_PROPERTY),
             CreationFamily::Unique => Some(policy::UNIQUE_ATTACK_SPEED_PROPERTY),
         };
@@ -336,7 +345,10 @@ fn add_effects(
             {
                 return Err(error("unsupported_poison_channel", modifier.code));
             }
-            if family == CreationFamily::Unique && template_effects::reserved_channel(key.0) {
+            if (matches!(family, CreationFamily::Unique | CreationFamily::Runeword)
+                && template_effects::reserved_channel(key.0))
+                || (family == CreationFamily::Runeword && key.0 == policy::CLASS_SKILL_PROPERTY.1)
+            {
                 return Err(error(
                     "unsupported_paired_or_trigger_channel",
                     modifier.code,
