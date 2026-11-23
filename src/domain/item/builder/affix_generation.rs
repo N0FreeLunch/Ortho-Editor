@@ -16,7 +16,9 @@ use std::collections::{BTreeMap, HashSet};
 
 mod crafted_template;
 mod runeword_template;
+mod staffmods;
 mod template_effects;
+pub use staffmods::StaffmodChoice;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum CreationFamily {
