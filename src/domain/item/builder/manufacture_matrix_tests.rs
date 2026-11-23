@@ -1,4 +1,4 @@
-use super::ItemBuilder;
+use super::{ItemBuilder, AffixChoice, AffixRoll};
 use crate::domain::item::{
     Item, ItemBitRange, ItemHeader, ItemQuality, RecordedBit,
     editor::ItemEditor,
@@ -407,18 +407,18 @@ fn recipe_rare_cap() -> Item {
             ..Default::default()
         })
         .quality(ItemQuality::Rare)
-        .rare_affixes(RareAffixSegment {
-            names: [Some(168), Some(61)],
-            affixes: [Some(144), Some(740), Some(304), Some(402), None, None],
-        })
-        .properties(vec![
-            property(1, 0, 1),
-            property(9, 0, 3),
-            property(16, 0, 27),
-            property(252, 0, 3),
-            term(),
-        ])
-        .properties_complete(true)
+        .generated_rare_affixes(
+            [168, 61],
+            [
+                Some(AffixChoice::new(144, AffixRoll::Values(vec![(1, 27)]))),
+                Some(AffixChoice::new(740, AffixRoll::Minimum)),
+                Some(AffixChoice::new(304, AffixRoll::Minimum)),
+                Some(AffixChoice::new(402, AffixRoll::Minimum)),
+                None,
+                None,
+            ],
+        )
+        .expect("source-defined rare affixes")
         .build();
     item.set_id(Some(3988250242));
     item.set_level(Some(4));
@@ -479,9 +479,8 @@ fn recipe_magic_ring() -> Item {
         })
         .quality(ItemQuality::Magic)
         .graphics(Some(0))
-        .magic_affixes(Some(0), Some(740))
-        .properties(vec![property(1, 0, 1), term()])
-        .properties_complete(true)
+        .generated_magic_affixes(None, Some(AffixChoice::new(740, AffixRoll::Minimum)))
+        .expect("source-defined energy suffix")
         .build();
     item.set_id(Some(454902033));
     item.set_level(Some(1));
@@ -568,15 +567,11 @@ fn recipe_jewel_cap_child_0() -> Item {
         })
         .quality(ItemQuality::Magic)
         .graphics(Some(0))
-        .magic_affixes(Some(415), Some(232))
-        .properties(vec![
-            property(21, 0, 3),
-            property(23, 0, 3),
-            property(45, 0, 13),
-            property(159, 0, 3),
-            term(),
-        ])
-        .properties_complete(true)
+        .generated_magic_affixes(
+            Some(AffixChoice::new(415, AffixRoll::Values(vec![(1, 13)]))),
+            Some(AffixChoice::new(232, AffixRoll::Values(vec![(1, 3)]))),
+        )
+        .expect("source-defined jewel prefix and suffix")
         .build();
     item.set_id(Some(1951013352));
     item.set_level(Some(5));

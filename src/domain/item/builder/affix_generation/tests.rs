@@ -1,0 +1,276 @@
+use super::*;
+use crate::domain::item::{ItemHeader, RecordedBit, entity::D2rV3AuxiliaryData};
+use d2r_macros::settled_contract_test;
+
+fn base(code: &str) -> ItemBuilder {
+    ItemBuilder::new()
+        .code(code)
+        .header(ItemHeader {
+            is_identified: true,
+            is_compact: false,
+            version: 101,
+            flags: 8388624,
+            ..Default::default()
+        })
+        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+            save_version: 105,
+            stored_in: Some(0),
+            ..Default::default()
+        })
+}
+fn minimum(id: u16) -> AffixChoice {
+    AffixChoice::new(id, AffixRoll::Minimum)
+}
+fn exact(id: u16, value: i32) -> AffixChoice {
+    AffixChoice::new(id, AffixRoll::Values(vec![(1, value)]))
+}
+fn scalar(builder: ItemBuilder, id: u32) -> i32 {
+    builder
+        .build()
+        .properties
+        .into_iter()
+        .find(|p| p.stat_id == id)
+        .unwrap()
+        .value
+}
+fn failure(result: Result<ItemBuilder, AffixGenerationError>, code: &str) {
+    assert_eq!(result.unwrap_err().code, code);
+}
+
+#[settled_contract_test]
+fn ordinary_affix_rolls_use_current_source_not_stale_affix_table() {
+    assert_eq!(
+        scalar(
+            base("cap")
+                .generated_magic_affixes(Some(minimum(304)), None)
+                .unwrap(),
+            9
+        ),
+        3
+    );
+    assert_eq!(
+        scalar(
+            base("cap")
+                .generated_magic_affixes(Some(AffixChoice::new(304, AffixRoll::Maximum)), None)
+                .unwrap(),
+            9
+        ),
+        5
+    );
+    assert_eq!(
+        scalar(
+            base("cap")
+                .generated_magic_affixes(Some(exact(304, 4)), None)
+                .unwrap(),
+            9
+        ),
+        4
+    );
+    let ring = base("rin")
+        .generated_magic_affixes(None, Some(minimum(740)))
+        .unwrap()
+        .build();
+    assert_eq!((ring.magic_prefix, ring.magic_suffix), (Some(0), Some(740)));
+    assert_eq!(
+        ring.properties
+            .iter()
+            .map(|p| (p.stat_id, p.value))
+            .collect::<Vec<_>>(),
+        vec![(1, 1), (511, 0)]
+    );
+}
+
+#[settled_contract_test]
+fn rare_affixes_generate_sorted_complete_properties_and_parameter_bound_repair() {
+    let item = base("cap")
+        .generated_rare_affixes(
+            [168, 61],
+            [
+                Some(exact(144, 27)),
+                Some(minimum(740)),
+                Some(minimum(304)),
+                Some(minimum(402)),
+                None,
+                None,
+            ],
+        )
+        .unwrap()
+        .build();
+    assert_eq!(
+        item.properties
+            .iter()
+            .map(|p| (p.stat_id, p.param, p.value))
+            .collect::<Vec<_>>(),
+        vec![(1, 0, 1), (9, 0, 3), (16, 0, 27), (252, 0, 3), (511, 0, 0)]
+    );
+    assert_eq!(item.properties, item.stats.properties);
+    assert!(item.properties_complete);
+    assert_eq!(
+        item.rare_affixes,
+        [Some(144), Some(740), Some(304), Some(402), None, None]
+    );
+}
+
+#[settled_contract_test]
+fn jewel_damage_dispatch_has_all_three_channels_and_correlated_roll() {
+    let item = base("jew")
+        .generated_magic_affixes(Some(exact(415, 13)), Some(exact(232, 3)))
+        .unwrap()
+        .build();
+    assert_eq!(
+        item.properties
+            .iter()
+            .map(|p| (p.stat_id, p.value))
+            .collect::<Vec<_>>(),
+        vec![(21, 3), (23, 3), (45, 13), (159, 3), (511, 0)]
+    );
+}
+
+#[settled_contract_test]
+fn exact_rolls_reject_missing_extra_duplicate_and_out_of_bounds_values() {
+    for roll in [
+        AffixRoll::Values(vec![]),
+        AffixRoll::Values(vec![(2, 3)]),
+        AffixRoll::Values(vec![(1, 3), (1, 4)]),
+        AffixRoll::Values(vec![(1, 3), (2, 3)]),
+    ] {
+        failure(
+            base("cap").generated_magic_affixes(Some(AffixChoice::new(304, roll)), None),
+            "invalid_roll_slots",
+        );
+    }
+    for value in [2, 6] {
+        failure(
+            base("cap").generated_magic_affixes(Some(exact(304, value)), None),
+            "roll_out_of_range",
+        );
+    }
+}
+
+#[settled_contract_test]
+fn unknown_rejected_empty_and_ineligible_selections_are_errors() {
+    failure(
+        base("rin").generated_magic_affixes(Some(minimum(u16::MAX)), None),
+        "unknown_affix",
+    );
+    failure(
+        base("rin").generated_magic_affixes(Some(minimum(0)), None),
+        "rejected_definition",
+    );
+    failure(
+        base("rin").generated_magic_affixes(None, None),
+        "empty_selection",
+    );
+    failure(
+        base("rin").generated_magic_affixes(Some(minimum(144)), None),
+        "ineligible_item_type",
+    );
+}
+
+#[settled_contract_test]
+fn rare_slots_reject_duplicate_groups_and_magic_only_definitions() {
+    failure(
+        base("cap").generated_rare_affixes(
+            [1, 1],
+            [
+                Some(minimum(144)),
+                None,
+                Some(minimum(144)),
+                None,
+                None,
+                None,
+            ],
+        ),
+        "duplicate_affix_group",
+    );
+    let id = AFFIX_CREATION_DEFINITIONS
+        .iter()
+        .find(|a| a.kind == "prefix" && a.spawnable && !a.rare)
+        .unwrap()
+        .id as u16;
+    failure(
+        base("cap")
+            .generated_rare_affixes([1, 1], [Some(minimum(id)), None, None, None, None, None]),
+        "not_rare_eligible",
+    );
+}
+
+#[settled_contract_test]
+fn unidentified_and_incompatible_owners_cannot_enter_generation() {
+    for change in 0..5 {
+        let mut item = base("rin").build();
+        match change {
+            0 => item.header.is_identified = false,
+            1 => item.header.is_compact = true,
+            2 => item.header.save_is_alpha = true,
+            3 => item.body.d2r_v3_auxiliary = None,
+            _ => item.header.is_runeword = true,
+        }
+        failure(
+            ItemBuilder::with_item(item).generated_magic_affixes(None, Some(minimum(740))),
+            "unsupported_item_context",
+        );
+    }
+    failure(
+        base("????").generated_magic_affixes(None, Some(minimum(740))),
+        "unknown_item_code",
+    );
+}
+
+#[settled_contract_test]
+fn complex_source_functions_remain_explicit_errors() {
+    let def = AFFIX_CREATION_DEFINITIONS
+        .iter()
+        .find(|a| {
+            a.modifiers
+                .iter()
+                .any(|m| m.property_functions.iter().any(|f| f.function == Some(19)))
+        })
+        .unwrap();
+    let mut output = BTreeMap::new();
+    assert_eq!(
+        add_effects(&mut output, def, &AffixRoll::Minimum, &["ring"])
+            .unwrap_err()
+            .code,
+        "unsupported_property_function"
+    );
+}
+
+#[settled_contract_test]
+fn encoded_values_and_parameters_cannot_overflow_or_be_truncated() {
+    assert_eq!(
+        encoded_property(1, 1, 1).unwrap_err().code,
+        "encoding_range"
+    );
+    assert_eq!(
+        encoded_property(1, 0, i32::MAX).unwrap_err().code,
+        "encoding_range"
+    );
+    assert_eq!(
+        encoded_property(u32::MAX, 0, 0).unwrap_err().code,
+        "unknown_stat"
+    );
+    assert_eq!(encoded_property(1, 0, 1).unwrap().raw_value, 33);
+}
+
+#[settled_contract_test]
+fn generation_clears_replay_and_synchronizes_aliases_with_repeatable_output() {
+    let mut old = base("rin").identity(123, 4).build();
+    old.bits.push(RecordedBit {
+        bit: true,
+        offset: 0,
+    });
+    let item = ItemBuilder::with_item(old)
+        .generated_magic_affixes(None, Some(minimum(740)))
+        .unwrap()
+        .build();
+    assert!(item.bits.is_empty());
+    assert_eq!((item.id, item.level), (Some(123), Some(4)));
+    assert_eq!(item.properties, item.stats.properties);
+    let again = ItemBuilder::with_item(item.clone())
+        .generated_magic_affixes(None, Some(minimum(740)))
+        .unwrap()
+        .build();
+    assert_eq!(again.properties, item.properties);
+    assert_eq!(again.header, item.header);
+}

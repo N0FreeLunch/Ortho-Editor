@@ -2,6 +2,9 @@ use crate::domain::item::subdomains::affix::RareAffixSegment;
 use crate::domain::item::{Item, ItemHeader, ItemQuality, entity::D2rV3AuxiliaryData};
 use crate::domain::stats::ItemProperty;
 
+mod affix_generation;
+pub use affix_generation::{AffixChoice, AffixRoll, AffixGenerationError};
+
 #[cfg(test)]
 #[path = "builder/unique_set_manufacture_tests.rs"]
 mod unique_set_manufacture_tests;
@@ -16,6 +19,13 @@ impl ItemBuilder {
         Self {
             item: Item::empty_for_tests(),
         }
+    }
+
+    /// Sets the independent item seed and item level through the domain setters.
+    pub fn identity(mut self, seed: u32, level: u8) -> Self {
+        self.item.set_id(Some(seed));
+        self.item.set_level(Some(level));
+        self
     }
 
     pub fn with_item(item: Item) -> Self {

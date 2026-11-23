@@ -1,5 +1,6 @@
 #[path = "../../d2r-data/mod.rs"]
 pub mod generated;
+pub use generated::{affix_construction, affix_creation_policy};
 
 pub mod bit_cursor;
 pub mod repository;
