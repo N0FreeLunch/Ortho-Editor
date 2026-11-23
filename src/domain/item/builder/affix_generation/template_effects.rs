@@ -4,8 +4,11 @@ use super::{
     AffixCreationModifier, AffixGenerationError, AffixParameter, AffixRoll, CreationFamily,
     add_fixed_damage, add_fixed_damage_values, encoded_property, error, policy, select_value,
 };
+use crate::data::DataRepository;
 use crate::data::generated::layout_policy::D2R_V3_PAIRED_STAT_IDS;
 use crate::data::generated::skills::SKILLS;
+use crate::data::item_specs::get_base_item_spec;
+use crate::data::item_types::THROWABLE_ITEM_TYPES;
 use crate::domain::stats::semantics::{
     CHARGED_SKILL_STAT_ID, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, encode_skill_charges_value,
     encode_skill_param,
@@ -21,6 +24,54 @@ pub(super) fn single_channel(modifier: &AffixCreationModifier, opcode: u32, id: 
         && matches!(modifier.stats, [stat] if stat.stat_id == id
             && stat.function == Some(opcode)
             && stat.set_function.is_none_or(|set| set == 0))
+}
+
+pub(super) fn flat_maximum_damage_channels(
+    modifier: &AffixCreationModifier,
+    item_code: &str,
+) -> Result<Vec<u32>, AffixGenerationError> {
+    let (_, opcode, stats) = policy::FLAT_MAXIMUM_DAMAGE_PROPERTY;
+    let invalid = || error("unsupported_damage_shape", modifier.code);
+    let (min, max) = modifier
+        .source_min
+        .zip(modifier.source_max)
+        .ok_or_else(invalid)?;
+    if min <= 0
+        || min > max
+        || modifier.source_param != AffixParameter::Missing
+        || modifier.resolved_parameter.is_some()
+        || !single_channel(modifier, opcode, stats[0])
+        || modifier.property_functions[0].stat_name.is_some()
+        || (
+            modifier.stats[0].min,
+            modifier.stats[0].max,
+            modifier.stats[0].param,
+        ) != (min, max, 0)
+    {
+        return Err(invalid());
+    }
+
+    let item_code = item_code.trim();
+    let template = DataRepository::get_item_template(item_code)
+        .ok_or_else(|| error("unknown_item_code", item_code))?;
+    if !template.is_weapon {
+        return Ok(stats.to_vec());
+    }
+    let base = get_base_item_spec(item_code)
+        .ok_or_else(|| error("unknown_base_damage_channels", item_code))?;
+    let primary_type = template
+        .item_type
+        .ok_or_else(|| error("unknown_base_damage_channels", item_code))?;
+    let include = [
+        base.max_dmg > 0 || base.max_dmg2h == 0,
+        base.max_dmg2h > 0 || base.max_dmg == 0,
+        THROWABLE_ITEM_TYPES.binary_search(&primary_type).is_ok(),
+    ];
+    Ok(stats
+        .into_iter()
+        .zip(include)
+        .filter_map(|(id, present)| present.then_some(id))
+        .collect())
 }
 
 pub(super) fn reserved_channel(id: u32) -> bool {
@@ -108,7 +159,7 @@ pub(super) fn apply_parameterized_skill(
     output: &mut BTreeMap<(u32, u32), i32>,
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
-    family: CreationFamily,
+    family: CreationFamily<'_>,
 ) -> Result<bool, AffixGenerationError> {
     let (code, opcode, id) = match modifier.code {
         code if code == policy::SKILL_TAB_PROPERTY.0 => policy::SKILL_TAB_PROPERTY,

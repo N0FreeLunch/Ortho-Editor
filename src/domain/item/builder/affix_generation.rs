@@ -28,8 +28,11 @@ pub use staffmods::StaffmodChoice;
 pub use superior::SuperiorPhysicalRoll;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum CreationFamily {
-    Affix(Option<u8>),
+enum CreationFamily<'a> {
+    Affix {
+        item_level: Option<u8>,
+        item_code: &'a str,
+    },
     Set,
     Unique,
     Runeword,
@@ -291,7 +294,7 @@ fn add_effects(
     owner: &str,
     roll: &AffixRoll,
     item_types: &[&str],
-    family: CreationFamily,
+    family: CreationFamily<'_>,
 ) -> Result<Option<u8>, AffixGenerationError> {
     if let AffixRoll::Values(values) = roll {
         let slots: HashSet<_> = values.iter().map(|(slot, _)| *slot).collect();
@@ -302,9 +305,12 @@ fn add_effects(
             return Err(error("invalid_roll_slots", owner));
         }
     }
-    let item_level = match family {
-        CreationFamily::Affix(level) => level,
-        _ => None,
+    let (item_level, affix_host) = match family {
+        CreationFamily::Affix {
+            item_level,
+            item_code,
+        } => (item_level, Some(item_code)),
+        _ => (None, None),
     };
     let mut socket_capacity = None;
     for modifier in modifiers {
@@ -349,6 +355,8 @@ fn add_effects(
         {
             continue;
         }
+        let flat_maximum_host =
+            affix_host.filter(|_| modifier.code == policy::FLAT_MAXIMUM_DAMAGE_PROPERTY.0);
         let functions = modifier.property_functions;
         let jewel_minimum = functions.len() == 1
             && functions[0].function == Some(policy::JEWEL_MINIMUM_DAMAGE_FUNCTION)
@@ -364,7 +372,7 @@ fn add_effects(
                 .iter()
                 .all(|stat| stat.set_function.is_none_or(|set| set == 0));
         let speed_properties = match family {
-            CreationFamily::Affix(_) | CreationFamily::AutoMagic => &[][..],
+            CreationFamily::Affix { .. } | CreationFamily::AutoMagic => &[][..],
             CreationFamily::Runeword => &[policy::RUNEWORD_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Set => &[policy::SET_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Unique => &[
@@ -379,13 +387,13 @@ fn add_effects(
                 && template_effects::single_channel(modifier, opcode, id)
                 && modifier.stats[0].param == 0
         });
-        if !ordinary && !jewel_minimum && !speed {
+        if !ordinary && !jewel_minimum && !speed && flat_maximum_host.is_none() {
             return Err(error(
                 "unsupported_property_function",
                 format!("{owner} slot{} {}", modifier.slot, modifier.code),
             ));
         }
-        if !matches!(family, CreationFamily::Affix(_)) && modifier.source_min.is_none() {
+        if !matches!(family, CreationFamily::Affix { .. }) && modifier.source_min.is_none() {
             let parameter_sets_value = modifier
                 .resolved_parameter
                 .and_then(|param| i32::try_from(param).ok())
@@ -405,7 +413,13 @@ fn add_effects(
         }
         let value = modifier_value(modifier, roll)?;
         let mut effects = Vec::new();
-        if jewel_minimum {
+        if let Some(item_code) = flat_maximum_host {
+            effects.extend(
+                template_effects::flat_maximum_damage_channels(modifier, item_code)?
+                    .into_iter()
+                    .map(|id| (id, 0)),
+            );
+        } else if jewel_minimum {
             if modifier.stats.len() != 1
                 || modifier.stats[0].stat_id != policy::JEWEL_MINIMUM_DAMAGE_STATS[0]
                 || modifier.stats[0].param != 0
@@ -644,7 +658,10 @@ impl ItemBuilder {
                 &format!("{kind}:{}", def.id),
                 &choice.roll,
                 types,
-                CreationFamily::Affix(self.item.header.level),
+                CreationFamily::Affix {
+                    item_level: self.item.header.level,
+                    item_code: &self.item.body.code,
+                },
             )?;
         }
         Ok(())
