@@ -11,6 +11,8 @@ const NORD: &[u8] =
     include_bytes!("fixtures/savegames/gameplay/items/NEC_ITEM_Unique_NordsTenderizer_7cl.d2s");
 const HELLCAST: &[u8] =
     include_bytes!("fixtures/savegames/gameplay/items/NEC_ITEM_Unique_Hellcast_hxb.d2s");
+const DJINN: &[u8] =
+    include_bytes!("fixtures/savegames/gameplay/items/NEC_ITEM_Unique_DjinnSlayer_9tw.d2s");
 
 fn base(code: &str, seed: u32, level: u8, current: u16) -> ItemBuilder {
     ItemBuilder::new()
@@ -44,6 +46,10 @@ fn nord_full() -> Item {
         .build()
 }
 
+fn djinn_base() -> ItemBuilder {
+    base("7sm ", 3_252_736_570, 82, 11)
+}
+
 fn read(bytes: &[u8], tree: &HuffmanTree) -> Item {
     let stream = PlayerItemStream::read(bytes, tree).unwrap();
     assert_eq!(stream.dialect, ItemStreamDialect::D2rV3);
@@ -54,6 +60,20 @@ fn read(bytes: &[u8], tree: &HuffmanTree) -> Item {
 fn bits(bytes: &[u8], item: &Item) -> Vec<bool> {
     (item.range.start..item.range.end)
         .map(|bit| bytes[bit as usize / 8] & (1 << (bit % 8)) != 0)
+        .collect()
+}
+
+fn changed_bits_outside_checksum(before: &[u8], after: &[u8]) -> Vec<u64> {
+    assert_eq!(before.len(), after.len());
+    before
+        .iter()
+        .zip(after)
+        .enumerate()
+        .flat_map(|(index, (a, b))| {
+            let xor = a ^ b;
+            (0..8).filter_map(move |bit| (xor & (1 << bit) != 0).then_some(index as u64 * 8 + bit))
+        })
+        .filter(|bit| !(96..128).contains(bit))
         .collect()
 }
 
@@ -98,10 +118,12 @@ fn verify_manufacture(original: &[u8], authored: Item, end: u64, name: &str) {
     assert_eq!(authored.current_durability, reference.current_durability);
     assert_eq!(authored.max_durability, reference.max_durability);
     assert_eq!(profile(&authored), profile(&reference));
-    assert_eq!(
-        authored.to_bits_d2r_v3(&tree).unwrap(),
-        bits(original, &reference)
-    );
+    let authored_bits = if authored.header.is_socketed {
+        authored.to_bits_d2r_v3_socket_host(&tree)
+    } else {
+        authored.to_bits_d2r_v3(&tree)
+    };
+    assert_eq!(authored_bits.unwrap(), bits(original, &reference));
 
     let empty = rebuild_item_section(original, &[], &tree, false).unwrap();
     let list_start = reference.range.start as usize / 8 - 4;
@@ -123,15 +145,19 @@ fn verify_manufacture(original: &[u8], authored: Item, end: u64, name: &str) {
         recalculate_checksum(&restored).unwrap()
     );
 
+    write_proof(&format!("manufactured-{name}.d2s"), &restored);
+}
+
+fn write_proof(name: &str, bytes: &[u8]) {
     if let Some(directory) = std::env::var_os("ORTHO_UNIQUE_EFFECT_PROOF_DIR") {
         use std::io::Write;
-        let path = std::path::PathBuf::from(directory).join(format!("manufactured-{name}.d2s"));
+        let path = std::path::PathBuf::from(directory).join(name);
         std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(path)
             .unwrap()
-            .write_all(&restored)
+            .write_all(bytes)
             .unwrap();
     }
 }
@@ -173,6 +199,98 @@ fn natural_hellcast_restores_unequal_fire_endpoints_and_attack_speed() {
     verify_manufacture(HELLCAST, authored, 7552, "hellcast");
 }
 
+fn assert_empty_socket_layout(item: &Item, capacity: u8) {
+    assert!(item.header.is_socketed);
+    assert_eq!(item.sockets, Some(capacity));
+    assert_eq!(item.num_socketed_items, 0);
+    assert_eq!(
+        item.body.d2r_v3_auxiliary.as_ref().unwrap().filled_sockets,
+        0
+    );
+    assert!(item.socketed_items.is_empty());
+    assert!(
+        item.properties
+            .iter()
+            .all(|property| property.stat_id != 194)
+    );
+}
+
+#[invariant_test]
+fn natural_djinn_restores_structural_capacity_and_fire_channels() {
+    let authored = djinn_base()
+        .generated_unique_template(290, &roll(&[214, 250, 131, 295, 4, 5, 1]))
+        .unwrap()
+        .build();
+    assert_empty_socket_layout(&authored, 1);
+    assert_empty_socket_layout(&read(DJINN, &HuffmanTree::new()), 1);
+    verify_manufacture(DJINN, authored, 7544, "djinn");
+}
+
+#[invariant_test]
+fn natural_djinn_capacity_edit_is_local_and_reversible() {
+    let tree = HuffmanTree::new();
+    let mut item = read(DJINN, &tree);
+    let properties = profile(&item);
+    let property_start = item.properties[0].range.start;
+    let capacity_start =
+        property_start - u64::from(d2r_core::domain::stats::stat_save_bits(194).unwrap());
+    item.edit().set_sockets(2);
+    let expanded = rebuild_item_section(DJINN, &[item], &tree, false).unwrap();
+    let mut reopened = read(&expanded, &tree);
+    assert_empty_socket_layout(&reopened, 2);
+    assert_eq!(profile(&reopened), properties);
+    assert_eq!(
+        changed_bits_outside_checksum(DJINN, &expanded),
+        [capacity_start, capacity_start + 1]
+    );
+    reopened.edit().set_sockets(2);
+    assert_eq!(
+        rebuild_item_section(&expanded, &[reopened.clone()], &tree, false).unwrap(),
+        expanded
+    );
+    reopened.edit().set_sockets(1);
+    assert_eq!(
+        rebuild_item_section(&expanded, &[reopened], &tree, false).unwrap(),
+        DJINN
+    );
+    write_proof("edited-djinn-capacity-two.d2s", &expanded);
+}
+
+#[settled_contract_test]
+fn unique_socket_source_roll_rejects_incompatible_hosts_and_invalid_counts() {
+    let mut host = djinn_base().build();
+    host.edit().set_sockets(2);
+    assert_eq!(
+        ItemBuilder::with_item(host.clone())
+            .generated_unique_template(290, &AffixRoll::Minimum)
+            .unwrap_err()
+            .code,
+        "unique_socket_capacity"
+    );
+    let authored = ItemBuilder::with_item(host.clone())
+        .generated_unique_template(290, &AffixRoll::Maximum)
+        .unwrap()
+        .build();
+    assert_empty_socket_layout(&authored, 2);
+    host.num_socketed_items = 1;
+    assert_eq!(
+        ItemBuilder::with_item(host)
+            .generated_unique_template(290, &AffixRoll::Maximum)
+            .unwrap_err()
+            .code,
+        "unique_socket_capacity"
+    );
+    for count in [0, 3] {
+        assert_eq!(
+            djinn_base()
+                .generated_unique_template(290, &roll(&[214, 250, 131, 295, 4, 5, count]))
+                .unwrap_err()
+                .code,
+            "roll_out_of_range"
+        );
+    }
+}
+
 #[invariant_test]
 fn natural_charge_edit_changes_one_bit_and_preserves_maximum_and_other_properties() {
     let tree = HuffmanTree::new();
@@ -187,18 +305,10 @@ fn natural_charge_edit_changes_one_bit_and_preserves_maximum_and_other_propertie
         .range;
     item.edit().set_primary_skill_charges(59, 16, 7).unwrap();
     let edited = rebuild_item_section(NORD, &[item], &tree, false).unwrap();
-    assert_eq!(edited.len(), NORD.len());
-    let region_changes: Vec<_> = NORD
-        .iter()
-        .zip(&edited)
-        .enumerate()
-        .flat_map(|(index, (a, b))| {
-            let xor = a ^ b;
-            (0..8).filter_map(move |bit| (xor & (1 << bit) != 0).then_some(index as u64 * 8 + bit))
-        })
-        .filter(|bit| !(96..128).contains(bit))
-        .collect();
-    assert_eq!(region_changes, [property_range.end - 16]);
+    assert_eq!(
+        changed_bits_outside_checksum(NORD, &edited),
+        [property_range.end - 16]
+    );
 
     let mut reopened = read(&edited, &tree);
     verify_charges(&reopened, 7);

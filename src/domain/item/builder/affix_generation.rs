@@ -10,7 +10,9 @@ use crate::data::generated::set_construction::{SET_CREATION_REJECTIONS, SET_CREA
 use crate::data::generated::unique_construction::{
     UNIQUE_CREATION_REJECTIONS, UNIQUE_CREATION_TEMPLATES,
 };
-use crate::domain::item::{ItemQuality, subdomains::affix::RareAffixSegment, type_hierarchy};
+use crate::domain::item::{
+    ItemEditorExt, ItemQuality, subdomains::affix::RareAffixSegment, type_hierarchy,
+};
 use crate::domain::stats::{ItemProperty, stat_cost};
 use std::collections::{BTreeMap, HashSet};
 
@@ -289,7 +291,7 @@ fn add_effects(
     roll: &AffixRoll,
     item_types: &[&str],
     family: CreationFamily,
-) -> Result<(), AffixGenerationError> {
+) -> Result<Option<u8>, AffixGenerationError> {
     if let AffixRoll::Values(values) = roll {
         let slots: HashSet<_> = values.iter().map(|(slot, _)| *slot).collect();
         if slots.len() != values.len()
@@ -299,7 +301,15 @@ fn add_effects(
             return Err(error("invalid_roll_slots", owner));
         }
     }
+    let mut socket_capacity = None;
     for modifier in modifiers {
+        if family == CreationFamily::Unique && modifier.code == policy::UNIQUE_SOCKET_PROPERTY.0 {
+            if socket_capacity.is_some() {
+                return Err(error("overlapping_socket_effects", owner));
+            }
+            socket_capacity = Some(template_effects::socket_capacity(modifier, roll)?);
+            continue;
+        }
         if modifier.code == policy::POISON_DAMAGE_PROPERTY_CODE {
             add_poison_damage(output, modifier, roll)?;
             continue;
@@ -396,6 +406,9 @@ fn add_effects(
             effects.extend(modifier.stats.iter().map(|s| (s.stat_id, s.param)));
         }
         for key in effects {
+            if family == CreationFamily::Unique && key.0 == policy::UNIQUE_SOCKET_PROPERTY.2 {
+                return Err(error("unsupported_socket_stat", modifier.code));
+            }
             let explicit_auto_channel = family == CreationFamily::AutoMagic
                 && policy::AUTOMAGIC_EXPLICIT_CHANNELS.contains(&(modifier.code, key.0))
                 && key.1 == 0
@@ -432,7 +445,7 @@ fn add_effects(
             output.insert(key, combined);
         }
     }
-    Ok(())
+    Ok(socket_capacity)
 }
 
 fn finish_properties(
@@ -632,7 +645,7 @@ impl ItemBuilder {
         }
     }
 
-    /// Creates the base code and primary effects of an identified public V3 Unique item.
+    /// Creates the base code, primary effects, and source socket capacity of a public V3 Unique.
     /// Physical base values, placement, identity and layout inputs belong to the caller.
     pub fn generated_unique_template(
         self,
@@ -653,7 +666,7 @@ impl ItemBuilder {
         if !source.spawnable {
             return Err(error("disabled_unique_template", id.to_string()));
         }
-        let builder = self.with_template_base(source.code)?;
+        let mut builder = self.with_template_base(source.code)?;
         let types = builder.affix_creation_context()?;
         if builder.item.set_list_count != 0
             || builder
@@ -671,7 +684,7 @@ impl ItemBuilder {
             ));
         }
         let mut output = BTreeMap::new();
-        add_effects(
+        let socket_capacity = add_effects(
             &mut output,
             source.primary,
             &format!("unique:{id}"),
@@ -679,6 +692,31 @@ impl ItemBuilder {
             &types,
             CreationFamily::Unique,
         )?;
+        if let Some(capacity) = socket_capacity {
+            let item = &mut builder.item;
+            let limit = item.header.level.and_then(|level| {
+                crate::domain::item::socket_policy::source_socket_limit(types, level)
+            });
+            let (width, height) = crate::domain::inventory::get_item_size(source.code);
+            if limit.is_none_or(|limit| capacity > limit)
+                || u16::from(capacity) > u16::from(width) * u16::from(height)
+                || item.sockets.is_some_and(|existing| existing != capacity)
+                || item.header.is_socketed != item.sockets.is_some()
+                || item.num_socketed_items != 0
+                || !item.socketed_items.is_empty()
+                || item
+                    .body
+                    .d2r_v3_auxiliary
+                    .as_ref()
+                    .is_some_and(|aux| aux.filled_sockets != 0)
+            {
+                return Err(error(
+                    "unique_socket_capacity",
+                    format!("unique:{id} capacity={capacity}"),
+                ));
+            }
+            item.edit().set_sockets(capacity);
+        }
         Ok(builder
             .quality(ItemQuality::Unique)
             .unique_or_set_id(Some(id))

@@ -9,6 +9,7 @@ use crate::domain::stats::semantics::{
     CHARGED_SKILL_STAT_ID, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, encode_skill_charges_value,
     encode_skill_param,
 };
+use crate::domain::stats::stat_save_bits;
 use std::collections::BTreeMap;
 
 pub(super) fn single_channel(modifier: &AffixCreationModifier, opcode: u32, id: u32) -> bool {
@@ -28,6 +29,40 @@ pub(super) fn reserved_channel(id: u32) -> bool {
         || policy::FIXED_TRIGGER_CHANNELS
             .iter()
             .any(|&(_, stat)| stat == id)
+}
+
+pub(super) fn socket_capacity(
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+) -> Result<u8, AffixGenerationError> {
+    let (_, opcode, id) = policy::UNIQUE_SOCKET_PROPERTY;
+    let invalid = || error("unsupported_socket_operands", modifier.code);
+    let (min, max) = modifier
+        .source_min
+        .zip(modifier.source_max)
+        .ok_or_else(invalid)?;
+    if min <= 0
+        || min > max
+        || !matches!(
+            modifier.source_param,
+            AffixParameter::Missing | AffixParameter::Integer(0)
+        )
+        || modifier.resolved_parameter.is_some_and(|param| param != 0)
+        || !single_channel(modifier, opcode, id)
+        || (
+            modifier.stats[0].min,
+            modifier.stats[0].max,
+            modifier.stats[0].param,
+        ) != (min, max, 0)
+    {
+        return Err(invalid());
+    }
+    let capacity = u8::try_from(select_value(modifier, roll, min, max)?).map_err(|_| invalid())?;
+    let width = stat_save_bits(id).ok_or_else(invalid)?;
+    if u32::from(capacity).checked_shr(width).unwrap_or(0) != 0 {
+        return Err(invalid());
+    }
+    Ok(capacity)
 }
 
 pub(super) fn apply_class_skill(
