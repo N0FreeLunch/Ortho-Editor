@@ -11,6 +11,7 @@ module State.UiState exposing
     , ThemeMode(..)
     , Toast
     , UiState
+    , UnidentifyConfirmMode(..)
     , ViewTab(..)
     , beginFocusInput
     , beginMarquee
@@ -23,6 +24,7 @@ module State.UiState exposing
     , closeItemEditorModal
     , closeMercNameDropdown
     , closeSkillDropdown
+    , closeUnidentifyConfirm
     , containerLabel
     , extendMarquee
     , focusedDraftValue
@@ -31,6 +33,7 @@ module State.UiState exposing
     , openActionPalette
     , openContextMenu
     , openItemEditorModal
+    , openUnidentifyConfirm
     , qualityLabel
     , resolveGridDropAnchor
     , resolveGridDropAnchorWithSub
@@ -95,6 +98,11 @@ type ThemeMode
 type ItemViewMode
     = ItemViewVectors
     | ItemViewText
+
+
+type UnidentifyConfirmMode
+    = UnidentifyLossless
+    | UnidentifyLossy
 
 
 type StashTab
@@ -186,6 +194,7 @@ type alias UiState =
     , itemViewMode : ItemViewMode
     , paperdollViewMode : ItemViewMode
     , paperdollViewOverride : Bool
+    , itemEditorUnidentifyConfirm : Maybe { itemIndex : Int, mode : UnidentifyConfirmMode }
     , itemEditorNotice : Maybe ModalNotice
     , selectedQuestTarget : Maybe { difficulty : DifficultyMode, key : String }
     , mercNameSearch : String
@@ -230,6 +239,7 @@ init =
     , itemViewMode = ItemViewVectors
     , paperdollViewMode = ItemViewVectors
     , paperdollViewOverride = False
+    , itemEditorUnidentifyConfirm = Nothing
     , itemEditorNotice = Nothing
     , selectedQuestTarget = Nothing
     , mercNameSearch = ""
@@ -275,6 +285,7 @@ openItemEditorModal idx ui =
         , itemEditorInjectValue = 10
         , itemEditorInjectParam = 0
         , itemEditorSocketRuneCode = "r01"
+        , itemEditorUnidentifyConfirm = Nothing
         , itemEditorNotice = Nothing
     , selectedQuestTarget = Nothing
     , mercNameSearch = ""
@@ -284,7 +295,17 @@ openItemEditorModal idx ui =
 
 closeItemEditorModal : UiState -> UiState
 closeItemEditorModal ui =
-    { ui | itemEditorModalIndex = Nothing, itemEditorNotice = Nothing, itemEditorSkillQueries = Dict.empty, openSkillDropdown = Nothing }
+    { ui | itemEditorModalIndex = Nothing, itemEditorUnidentifyConfirm = Nothing, itemEditorNotice = Nothing, itemEditorSkillQueries = Dict.empty, openSkillDropdown = Nothing }
+
+
+openUnidentifyConfirm : Int -> UnidentifyConfirmMode -> UiState -> UiState
+openUnidentifyConfirm itemIndex mode ui =
+    { ui | itemEditorUnidentifyConfirm = Just { itemIndex = itemIndex, mode = mode } }
+
+
+closeUnidentifyConfirm : UiState -> UiState
+closeUnidentifyConfirm ui =
+    { ui | itemEditorUnidentifyConfirm = Nothing }
 
 
 setItemEditorNotice : Maybe ModalNotice -> UiState -> UiState

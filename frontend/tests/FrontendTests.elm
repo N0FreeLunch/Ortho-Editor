@@ -3732,7 +3732,7 @@ suite =
                                     >> Query.has [ Selector.text "Unidentified V3" ]
                                 , Query.find [ testId "modal-identified-toggle" ]
                                     >> Event.simulate Event.click
-                                    >> Event.expect (SetItemIdentified 0 True)
+                                    >> Event.expect (SetItemIdentified 0 True False)
                                 , Query.find [ testId "modal-sockets-dec" ]
                                     >> Event.simulate Event.click
                                     >> Event.expect (SetItemSockets 0 1)
@@ -4322,6 +4322,97 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "paperdoll-view-toggle" ]
                             >> Query.has [ Selector.class "is-synced-global" ]
+                    ]
+                    ()
+        , test "ForgeModal Lossless/Lossy unidentify buttons open confirmation dialogs that switch modes before executing" <|
+            \_ ->
+                let
+                    modalModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    ( lossyConfirmModel, _ ) =
+                        modalModel |> Update.update (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossy)
+
+                    ( switchedToLosslessModel, _ ) =
+                        lossyConfirmModel |> Update.update (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossless)
+
+                    normalModalModel =
+                        { modalModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it | quality = QualityNormal }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    modalModel.session
+                        }
+                            |> Update.update (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossy)
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view modalModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-identified-status" ]
+                                    >> Query.has [ Selector.text "Yes" ]
+                                , Query.find [ testId "modal-unidentify-lossless-btn" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossless)
+                                , Query.find [ testId "modal-unidentify-lossy-btn" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossy)
+                                , Query.findAll [ testId "modal-unidentify-confirm" ]
+                                    >> Query.count (Expect.equal 0)
+                                ]
+                    , \_ ->
+                        Workspace.view lossyConfirmModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-unidentify-confirm" ]
+                            |> Expect.all
+                                [ Query.has [ Selector.text "Game Domain Rules" ]
+                                , Query.find [ testId "modal-unidentify-switch-mode" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossless)
+                                , Query.find [ testId "modal-unidentify-confirm-apply" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemIdentified 0 False True)
+                                , Query.find [ testId "modal-unidentify-confirm-cancel" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect CloseUnidentifyConfirm
+                                ]
+                    , \_ ->
+                        Workspace.view switchedToLosslessModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-unidentify-confirm" ]
+                            |> Expect.all
+                                [ Query.has [ Selector.text "Keep Item Info" ]
+                                , Query.find [ testId "modal-unidentify-switch-mode" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossy)
+                                , Query.find [ testId "modal-unidentify-confirm-apply" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemIdentified 0 False False)
+                                ]
+                    , \_ ->
+                        Workspace.view normalModalModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-unidentify-confirm-apply" ]
+                            |> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
                     ]
                     ()
         ]

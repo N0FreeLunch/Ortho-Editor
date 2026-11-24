@@ -28,7 +28,7 @@ import Generated.Protocol as Protocol
         , sessionEnvelopeDecoder
         )
 import Json.Decode
-import State.UiState as UiState exposing (DragKind(..), ItemViewMode(..), PaintMode(..), StashTab, UiState, ViewTab)
+import State.UiState as UiState exposing (DragKind(..), ItemViewMode(..), PaintMode(..), StashTab, UiState, UnidentifyConfirmMode(..), ViewTab)
 
 
 type alias KeyShortcutPayload =
@@ -136,7 +136,9 @@ type Msg
     | SetItemPropertyParam Int Int Int
     | RemoveItemProperty Int Int
     | ManufactureItem Protocol.ManufactureItemSpec Protocol.ShopSpawnTarget
-    | SetItemIdentified Int Bool
+    | SetItemIdentified Int Bool Bool
+    | OpenUnidentifyConfirm Int UnidentifyConfirmMode
+    | CloseUnidentifyConfirm
     | SetItemSockets Int Int
     | SetItemEditorSocketRuneCode String
     | InsertSocketedRune Int String
@@ -1160,15 +1162,22 @@ update msg model =
                 )
             )
 
-        SetItemIdentified itemIndex isIdentified ->
-            ( model
+        SetItemIdentified itemIndex isIdentified lossy ->
+            ( { model | ui = UiState.closeUnidentifyConfirm model.ui }
             , EmitIntent
                 (Protocol.SetItemIdentified
                     { itemIndex = itemIndex
                     , isIdentified = isIdentified
+                    , lossy = lossy
                     }
                 )
             )
+
+        OpenUnidentifyConfirm itemIndex mode ->
+            ( { model | ui = UiState.openUnidentifyConfirm itemIndex mode model.ui }, NoOut )
+
+        CloseUnidentifyConfirm ->
+            ( { model | ui = UiState.closeUnidentifyConfirm model.ui }, NoOut )
 
         SetItemSockets itemIndex sockets ->
             ( model

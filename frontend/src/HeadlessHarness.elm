@@ -382,9 +382,14 @@ commandDecoder =
                             )
 
                     "SetItemIdentified" ->
-                        Json.Decode.map2 SetItemIdentified
+                        Json.Decode.map3 SetItemIdentified
                             (Json.Decode.field "itemIndex" Json.Decode.int)
                             (Json.Decode.field "isIdentified" Json.Decode.bool)
+                            (Json.Decode.oneOf
+                                [ Json.Decode.field "lossy" Json.Decode.bool
+                                , Json.Decode.succeed False
+                                ]
+                            )
 
                     "SetItemSockets" ->
                         Json.Decode.map2 SetItemSockets
