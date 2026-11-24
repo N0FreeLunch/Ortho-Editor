@@ -40,7 +40,6 @@ sampleSessionJson =
         "res_difficulty": "Normal",
         "skill_mode": "Legit",
         "stat_mode": "Legit",
-        "affix_range_strict": true,
         "revision": 1,
         "dirty": false,
         "schema": {
@@ -2361,7 +2360,7 @@ suite =
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
                                                                           , chargeMax = Nothing
-                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
                                                                           }
                                                                         ]
                                                                 }
@@ -2466,7 +2465,7 @@ suite =
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
                                                                           , chargeMax = Nothing
-                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
                                                                           }
                                                                         ]
                                                                 }
@@ -2696,7 +2695,7 @@ suite =
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
                                                                           , chargeMax = Nothing
-                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
                                                                           }
                                                                         , { statId = 22
                                                                           , name = "monster_test"
@@ -2713,7 +2712,7 @@ suite =
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
                                                                           , chargeMax = Nothing
-                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
                                                                           }
                                                                         ]
                                                                 }
@@ -2804,7 +2803,7 @@ suite =
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
                                                                           , chargeMax = Nothing
-                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
                                                                           }
                                                                         ]
                                                                 }
@@ -2914,7 +2913,7 @@ suite =
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
                                                                           , chargeMax = Nothing
-                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                                          , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
                                                                           }
                                                                         ]
                                                                 }
@@ -3667,7 +3666,7 @@ suite =
                                                                       , chargeLevel = Nothing
                                                                       , chargeCurrent = Nothing
                                                                       , chargeMax = Nothing
-                                                    , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                    , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
                                                                       }
                                                                     , { statId = 204
                                                                       , name = "item_skill_charges"
@@ -3684,7 +3683,7 @@ suite =
                                                                       , chargeLevel = Just 5
                                                                       , chargeCurrent = Just 12
                                                                       , chargeMax = Just 25
-                                                    , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing
+                                                    , affixSource = Nothing, affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
                                                                       }
                                                                     ]
                                                             }
@@ -3964,6 +3963,7 @@ suite =
                         , affixSource = affixSrc
                         , affixMinValue = Nothing
                         , affixMaxValue = Nothing
+                        , affixRangeStrict = False
                         }
 
                     model =
@@ -4109,6 +4109,7 @@ suite =
                         , affixSource = Just "Prefix #304 Sturdy"
                         , affixMinValue = Just 20
                         , affixMaxValue = Just 30
+                        , affixRangeStrict = True
                         }
 
                     strictModel =
@@ -4117,8 +4118,7 @@ suite =
                                 Maybe.map
                                     (\s ->
                                         { s
-                                            | affixRangeStrict = True
-                                            , items =
+                                            | items =
                                                 List.map
                                                     (\it ->
                                                         if it.index == 0 then
@@ -4150,12 +4150,12 @@ suite =
                             >> Query.has [ Selector.text "Value (20..30 · Affix)" ]
                         , Query.find [ testId "modal-prop-row-16" ]
                             >> Query.findAll [ Selector.tag "button" ]
-                            >> Query.index 4
+                            >> Query.index 5
                             >> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
-                        , Query.find [ testId "modal-affix-range-toggle" ]
-                            >> Query.has [ Selector.text "🔒 Affix Range" ]
-                        , Query.find [ testId "modal-affix-range-toggle" ]
+                        , Query.find [ testId "modal-prop-affix-range-toggle-16" ]
+                            >> Query.has [ Selector.text "🔒 Fix" ]
+                        , Query.find [ testId "modal-prop-affix-range-toggle-16" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (SetAffixRangeStrict False)
+                            >> Event.expect (SetAffixRangeStrict 0 16 0 False)
                         ]
         ]

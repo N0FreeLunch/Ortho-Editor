@@ -13,7 +13,6 @@
   "res_difficulty": "Normal",
   "skill_mode": "Legit",
   "stat_mode": "Legit",
-  "affix_range_strict": true,
   "dirty": false,
   "schema": {
     "name_min_len": 2,
@@ -1102,7 +1101,8 @@
           "charge_max": null,
           "affix_source": "Suffix #256 of Dexterity",
           "affix_min_value": 2,
-          "affix_max_value": 3
+          "affix_max_value": 3,
+          "affix_range_strict": true
         },
         {
           "stat_id": 11,
@@ -1122,7 +1122,8 @@
           "charge_max": null,
           "affix_source": "Prefix #208 Rugged",
           "affix_min_value": 17,
-          "affix_max_value": 25
+          "affix_max_value": 25,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -1204,7 +1205,8 @@
           "charge_max": null,
           "affix_source": "Prefix #362 Crimson",
           "affix_min_value": 4,
-          "affix_max_value": 7
+          "affix_max_value": 7,
+          "affix_range_strict": true
         },
         {
           "stat_id": 50,
@@ -1224,7 +1226,8 @@
           "charge_max": null,
           "affix_source": "Suffix #722 of Shock",
           "affix_min_value": 1,
-          "affix_max_value": 1
+          "affix_max_value": 1,
+          "affix_range_strict": true
         },
         {
           "stat_id": 51,
@@ -1244,7 +1247,8 @@
           "charge_max": null,
           "affix_source": "Suffix #722 of Shock",
           "affix_min_value": 3,
-          "affix_max_value": 5
+          "affix_max_value": 5,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -1325,7 +1329,8 @@
           "charge_max": null,
           "affix_source": "Suffix #174 of the Apprentice",
           "affix_min_value": 10,
-          "affix_max_value": 10
+          "affix_max_value": 10,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -1406,7 +1411,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 60,
@@ -1426,7 +1432,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         }
       ],
       "defense": null,
@@ -1534,7 +1541,8 @@
           "charge_max": null,
           "affix_source": "Suffix #285 of Avarice",
           "affix_min_value": 10,
-          "affix_max_value": 30
+          "affix_max_value": 30,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -1616,7 +1624,8 @@
           "charge_max": null,
           "affix_source": "Suffix #350 of Spirit",
           "affix_min_value": 3,
-          "affix_max_value": 8
+          "affix_max_value": 8,
+          "affix_range_strict": true
         },
         {
           "stat_id": 31,
@@ -1636,7 +1645,8 @@
           "charge_max": null,
           "affix_source": "Prefix #139 Blanched",
           "affix_min_value": 5,
-          "affix_max_value": 8
+          "affix_max_value": 8,
+          "affix_range_strict": true
         },
         {
           "stat_id": 57,
@@ -1656,7 +1666,8 @@
           "charge_max": null,
           "affix_source": "Suffix #239 of Envy",
           "affix_min_value": 103,
-          "affix_max_value": 103
+          "affix_max_value": 103,
+          "affix_range_strict": true
         },
         {
           "stat_id": 58,
@@ -1676,7 +1687,8 @@
           "charge_max": null,
           "affix_source": "Suffix #239 of Envy",
           "affix_min_value": 103,
-          "affix_max_value": 103
+          "affix_max_value": 103,
+          "affix_range_strict": true
         },
         {
           "stat_id": 59,
@@ -1696,7 +1708,8 @@
           "charge_max": null,
           "affix_source": "Suffix #239 of Envy",
           "affix_min_value": 50,
-          "affix_max_value": 50
+          "affix_max_value": 50,
+          "affix_range_strict": true
         },
         {
           "stat_id": 91,
@@ -1716,7 +1729,8 @@
           "charge_max": null,
           "affix_source": "Suffix #371 of Freedom",
           "affix_min_value": -15,
-          "affix_max_value": -15
+          "affix_max_value": -15,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -1825,7 +1839,8 @@
           "charge_max": null,
           "affix_source": "Prefix #367 Russet",
           "affix_min_value": 6,
-          "affix_max_value": 7
+          "affix_max_value": 7,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -1906,7 +1921,8 @@
           "charge_max": null,
           "affix_source": "Prefix #367 Russet",
           "affix_min_value": 6,
-          "affix_max_value": 7
+          "affix_max_value": 7,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -2073,7 +2089,8 @@
           "charge_max": null,
           "affix_source": "Suffix #174 of the Apprentice",
           "affix_min_value": 10,
-          "affix_max_value": 10
+          "affix_max_value": 10,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -2153,7 +2170,8 @@
           "charge_max": null,
           "affix_source": "Prefix #367 Russet",
           "affix_min_value": 6,
-          "affix_max_value": 7
+          "affix_max_value": 7,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -2243,7 +2261,8 @@
           "charge_max": null,
           "affix_source": "Suffix #306 of Brilliance",
           "affix_min_value": 7,
-          "affix_max_value": 10
+          "affix_max_value": 10,
+          "affix_range_strict": true
         },
         {
           "stat_id": 16,
@@ -2263,7 +2282,8 @@
           "charge_max": null,
           "affix_source": "Prefix #144 Sturdy",
           "affix_min_value": 21,
-          "affix_max_value": 30
+          "affix_max_value": 30,
+          "affix_range_strict": true
         },
         {
           "stat_id": 39,
@@ -2283,7 +2303,8 @@
           "charge_max": null,
           "affix_source": "Prefix #370 Russet",
           "affix_min_value": 11,
-          "affix_max_value": 20
+          "affix_max_value": 20,
+          "affix_range_strict": true
         },
         {
           "stat_id": 89,
@@ -2303,7 +2324,8 @@
           "charge_max": null,
           "affix_source": "Prefix #267 Glowing",
           "affix_min_value": 2,
-          "affix_max_value": 2
+          "affix_max_value": 2,
+          "affix_range_strict": true
         },
         {
           "stat_id": 110,
@@ -2323,7 +2345,8 @@
           "charge_max": null,
           "affix_source": "Suffix #368 of Remedy",
           "affix_min_value": 25,
-          "affix_max_value": 25
+          "affix_max_value": 25,
+          "affix_range_strict": true
         },
         {
           "stat_id": 252,
@@ -2343,7 +2366,8 @@
           "charge_max": null,
           "affix_source": "Suffix #402 of Self-Repair",
           "affix_min_value": 3,
-          "affix_max_value": 3
+          "affix_max_value": 3,
+          "affix_range_strict": true
         }
       ],
       "defense": 42,
@@ -2452,7 +2476,8 @@
           "charge_max": null,
           "affix_source": "Suffix #295 of Brilliance",
           "affix_min_value": 7,
-          "affix_max_value": 10
+          "affix_max_value": 10,
+          "affix_range_strict": true
         },
         {
           "stat_id": 41,
@@ -2472,7 +2497,8 @@
           "charge_max": null,
           "affix_source": "Prefix #392 Coral",
           "affix_min_value": 21,
-          "affix_max_value": 30
+          "affix_max_value": 30,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -2555,7 +2581,8 @@
           "charge_max": null,
           "affix_source": "Suffix #379 of Might",
           "affix_min_value": 3,
-          "affix_max_value": 5
+          "affix_max_value": 5,
+          "affix_range_strict": true
         },
         {
           "stat_id": 1,
@@ -2575,7 +2602,8 @@
           "charge_max": null,
           "affix_source": "Suffix #300 of the Mind",
           "affix_min_value": 4,
-          "affix_max_value": 6
+          "affix_max_value": 6,
+          "affix_range_strict": true
         },
         {
           "stat_id": 41,
@@ -2595,7 +2623,8 @@
           "charge_max": null,
           "affix_source": "Prefix #389 Tangerine",
           "affix_min_value": 5,
-          "affix_max_value": 10
+          "affix_max_value": 10,
+          "affix_range_strict": true
         },
         {
           "stat_id": 118,
@@ -2615,7 +2644,8 @@
           "charge_max": null,
           "affix_source": "Suffix #182 of Warmth",
           "affix_min_value": 1,
-          "affix_max_value": 1
+          "affix_max_value": 1,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -2724,7 +2754,8 @@
           "charge_max": null,
           "affix_source": "Prefix #390 Ocher",
           "affix_min_value": 11,
-          "affix_max_value": 20
+          "affix_max_value": 20,
+          "affix_range_strict": true
         },
         {
           "stat_id": 79,
@@ -2744,7 +2775,8 @@
           "charge_max": null,
           "affix_source": "Suffix #277 of Greed",
           "affix_min_value": 25,
-          "affix_max_value": 40
+          "affix_max_value": 40,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -2833,7 +2865,8 @@
           "charge_max": null,
           "affix_source": "Prefix #213 Rugged",
           "affix_min_value": 11,
-          "affix_max_value": 20
+          "affix_max_value": 20,
+          "affix_range_strict": true
         },
         {
           "stat_id": 16,
@@ -2853,7 +2886,8 @@
           "charge_max": null,
           "affix_source": "Prefix #143 Sturdy",
           "affix_min_value": 10,
-          "affix_max_value": 20
+          "affix_max_value": 20,
+          "affix_range_strict": true
         },
         {
           "stat_id": 43,
@@ -2873,7 +2907,8 @@
           "charge_max": null,
           "affix_source": "Prefix #351 Lapis",
           "affix_min_value": 11,
-          "affix_max_value": 20
+          "affix_max_value": 20,
+          "affix_range_strict": true
         },
         {
           "stat_id": 118,
@@ -2893,7 +2928,8 @@
           "charge_max": null,
           "affix_source": "Suffix #182 of Warmth",
           "affix_min_value": 1,
-          "affix_max_value": 1
+          "affix_max_value": 1,
+          "affix_range_strict": true
         },
         {
           "stat_id": 201,
@@ -2913,7 +2949,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 252,
@@ -2933,7 +2970,8 @@
           "charge_max": null,
           "affix_source": "Suffix #402 of Self-Repair",
           "affix_min_value": 3,
-          "affix_max_value": 3
+          "affix_max_value": 3,
+          "affix_range_strict": true
         }
       ],
       "defense": 7,
@@ -3048,7 +3086,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 16,
@@ -3068,7 +3107,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 21,
@@ -3088,7 +3128,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 23,
@@ -3108,7 +3149,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 31,
@@ -3128,7 +3170,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 93,
@@ -3148,7 +3191,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 99,
@@ -3168,7 +3212,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 159,
@@ -3188,7 +3233,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         }
       ],
       "defense": 7,
@@ -3260,7 +3306,8 @@
           "charge_max": null,
           "affix_source": "Prefix #353 Cobalt",
           "affix_min_value": 21,
-          "affix_max_value": 30
+          "affix_max_value": 30,
+          "affix_range_strict": true
         },
         {
           "stat_id": 45,
@@ -3280,7 +3327,8 @@
           "charge_max": null,
           "affix_source": "Prefix #410 Viridian",
           "affix_min_value": 11,
-          "affix_max_value": 20
+          "affix_max_value": 20,
+          "affix_range_strict": true
         },
         {
           "stat_id": 78,
@@ -3300,7 +3348,8 @@
           "charge_max": null,
           "affix_source": "Suffix #161 of Thorns",
           "affix_min_value": 1,
-          "affix_max_value": 3
+          "affix_max_value": 3,
+          "affix_range_strict": true
         },
         {
           "stat_id": 99,
@@ -3320,7 +3369,8 @@
           "charge_max": null,
           "affix_source": "Suffix #263 of Equilibrium",
           "affix_min_value": 17,
-          "affix_max_value": 17
+          "affix_max_value": 17,
+          "affix_range_strict": true
         },
         {
           "stat_id": 110,
@@ -3340,7 +3390,8 @@
           "charge_max": null,
           "affix_source": "Suffix #368 of Remedy",
           "affix_min_value": 25,
-          "affix_max_value": 25
+          "affix_max_value": 25,
+          "affix_range_strict": true
         }
       ],
       "defense": 9,
@@ -3675,7 +3726,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 2,
@@ -3695,7 +3747,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 17,
@@ -3715,7 +3768,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 18,
@@ -3735,7 +3789,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 93,
@@ -3755,7 +3810,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 116,
@@ -3775,7 +3831,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 150,
@@ -3795,7 +3852,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         }
       ],
       "defense": null,
@@ -3871,7 +3929,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 45,
@@ -3891,7 +3950,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 46,
@@ -3911,7 +3971,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 89,
@@ -3931,7 +3992,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 110,
@@ -3951,7 +4013,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         }
       ],
       "defense": 69,
@@ -4700,7 +4763,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 17,
@@ -4720,7 +4784,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 18,
@@ -4740,7 +4805,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 39,
@@ -4760,7 +4826,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 81,
@@ -4780,7 +4847,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 89,
@@ -4800,7 +4868,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         },
         {
           "stat_id": 136,
@@ -4820,7 +4889,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         }
       ],
       "defense": null,
@@ -4897,7 +4967,8 @@
           "charge_max": null,
           "affix_source": "Prefix #147 Blessed",
           "affix_min_value": 51,
-          "affix_max_value": 65
+          "affix_max_value": 65,
+          "affix_range_strict": true
         },
         {
           "stat_id": 34,
@@ -4917,7 +4988,8 @@
           "charge_max": null,
           "affix_source": "Suffix #120 of Protection",
           "affix_min_value": 2,
-          "affix_max_value": 2
+          "affix_max_value": 2,
+          "affix_range_strict": true
         },
         {
           "stat_id": 35,
@@ -4937,7 +5009,8 @@
           "charge_max": null,
           "affix_source": "Suffix #124 of Warding",
           "affix_min_value": 1,
-          "affix_max_value": 1
+          "affix_max_value": 1,
+          "affix_range_strict": true
         },
         {
           "stat_id": 39,
@@ -4957,7 +5030,8 @@
           "charge_max": null,
           "affix_source": "Prefix #370 Russet",
           "affix_min_value": 11,
-          "affix_max_value": 20
+          "affix_max_value": 20,
+          "affix_range_strict": true
         },
         {
           "stat_id": 41,
@@ -4977,7 +5051,8 @@
           "charge_max": null,
           "affix_source": "Prefix #390 Ocher",
           "affix_min_value": 11,
-          "affix_max_value": 20
+          "affix_max_value": 20,
+          "affix_range_strict": true
         },
         {
           "stat_id": 78,
@@ -4997,7 +5072,8 @@
           "charge_max": null,
           "affix_source": "Suffix #161 of Thorns",
           "affix_min_value": 1,
-          "affix_max_value": 3
+          "affix_max_value": 3,
+          "affix_range_strict": true
         }
       ],
       "defense": 26,
@@ -5112,7 +5188,8 @@
           "charge_max": null,
           "affix_source": "Prefix #145 Strong",
           "affix_min_value": 31,
-          "affix_max_value": 40
+          "affix_max_value": 40,
+          "affix_range_strict": true
         }
       ],
       "defense": 76,
@@ -5244,7 +5321,8 @@
           "charge_max": null,
           "affix_source": "Prefix #187 Deadly",
           "affix_min_value": 42,
-          "affix_max_value": 60
+          "affix_max_value": 60,
+          "affix_range_strict": true
         },
         {
           "stat_id": 18,
@@ -5264,7 +5342,8 @@
           "charge_max": null,
           "affix_source": "Prefix #187 Deadly",
           "affix_min_value": 42,
-          "affix_max_value": 60
+          "affix_max_value": 60,
+          "affix_range_strict": true
         },
         {
           "stat_id": 19,
@@ -5284,7 +5363,8 @@
           "charge_max": null,
           "affix_source": "Prefix #258 Fine",
           "affix_min_value": 21,
-          "affix_max_value": 40
+          "affix_max_value": 40,
+          "affix_range_strict": true
         },
         {
           "stat_id": 198,
@@ -5304,7 +5384,8 @@
           "charge_max": null,
           "affix_source": null,
           "affix_min_value": null,
-          "affix_max_value": null
+          "affix_max_value": null,
+          "affix_range_strict": false
         }
       ],
       "defense": null,

@@ -13,7 +13,6 @@
   "res_difficulty": "Normal",
   "skill_mode": "Legit",
   "stat_mode": "Legit",
-  "affix_range_strict": true,
   "dirty": false,
   "schema": {
     "name_min_len": 2,

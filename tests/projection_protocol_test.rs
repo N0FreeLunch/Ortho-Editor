@@ -2897,8 +2897,6 @@ fn forge_affix_range_strict_and_free_override_symmetry() {
     let bytes = std::fs::read(&fixture).expect("read fixture");
     let mut session = EditorSession::from_bytes(&bytes, "TESTASSASSIN_Act3_ColdMercLvl21.d2s")
         .expect("load session");
-    let initial = session.project();
-    assert!(initial.affix_range_strict);
 
     // Manufacture a Magic cap with Prefix #304 (Sturdy, ac% 20..30)
     use d2r_core::projection::manufacture::{
@@ -2930,6 +2928,7 @@ fn forge_affix_range_strict_and_free_override_symmetry() {
         .expect("affix-backed property with bounds")
         .clone();
     let a_max = ac_prop.affix_max_value.unwrap();
+    assert!(ac_prop.affix_range_strict);
 
     // 1. Strict mode rejects exceeding affix max
     let over_strict = session.apply_intent(UiIntent::MutateItemProperty {
@@ -2943,10 +2942,27 @@ fn forge_affix_range_strict_and_free_override_symmetry() {
         Some("affix_stat_value_out_of_range")
     );
 
-    // 2. Switching to Free Range allows exceeding affix max (within bit-width bounds)
-    let toggle = session.apply_intent(UiIntent::SetAffixRangeStrict { strict: false });
+    // 2. Switching this option to Free Range allows exceeding affix max (within bit-width bounds)
+    let toggle = session.apply_intent(UiIntent::SetAffixRangeStrict {
+        item_index: magic_card.index,
+        stat_id: ac_prop.stat_id,
+        param: ac_prop.param,
+        strict: false,
+    });
     assert!(toggle.ok);
-    assert!(!toggle.session.unwrap().affix_range_strict);
+    let toggled_card = toggle
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == magic_card.index)
+        .unwrap();
+    let toggled_prop = toggled_card
+        .detailed_properties
+        .iter()
+        .find(|p| p.stat_id == ac_prop.stat_id)
+        .unwrap();
+    assert!(!toggled_prop.affix_range_strict);
 
     let over_free = session.apply_intent(UiIntent::MutateItemProperty {
         item_index: magic_card.index,

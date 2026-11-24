@@ -608,6 +608,9 @@ test("Closed-loop scenario 4: Item Studio property inspector & stat mutation eng
 
     const freeToggle = await driver.stepCommand({
       kind: "SetAffixRangeStrict",
+      itemIndex: 0,
+      statId: 2,
+      param: 0,
       strict: false,
     });
     assert.equal(freeToggle.resp.ok, true);
