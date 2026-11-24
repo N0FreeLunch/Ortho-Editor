@@ -3,6 +3,8 @@
 use crate::data::merc_subtypes::{MercSubtypeEntry, default_merc_subtype, resolve_merc_subtype};
 use crate::domain::forensic::v105::mercenary::MercenaryState;
 
+pub const FRENZY_WEAPON_REJECTION: &str = "merc_frenzy_requires_one_handed_sword";
+
 /// Returns the minimum experience required for the given mercenary level (`1..=98`).
 pub fn exp_for_merc_level(level: i32) -> u32 {
     MercenaryState::min_experience_for_level(level.clamp(1, 98) as u8)
@@ -83,16 +85,25 @@ pub fn merc_slot_label(body_loc: i32) -> Option<&'static str> {
     }
 }
 
-/// Validates whether `item_code` can be equipped in mercenary `body_loc` for `act_index`.
+/// Validates a mercenary slot against its Act and verified V3 subtype.
 pub fn item_fits_merc_slot(
     item_code: &str,
     body_loc: i32,
     act_index: i32,
+    subtype: Option<&MercSubtypeEntry>,
 ) -> Result<(), &'static str> {
     if act_index == 0 {
         return Err("merc_not_hired");
     }
     let types = crate::engine::validation::get_all_item_types(item_code);
+    if matches!(body_loc, 4 | 5)
+        && subtype.is_some_and(MercSubtypeEntry::requires_one_handed_swords)
+        && (!types.contains(&"swor")
+            || !crate::data::item_specs::get_base_item_spec(item_code.trim())
+                .is_some_and(|spec| spec.max_dmg2h == 0))
+    {
+        return Err(FRENZY_WEAPON_REJECTION);
+    }
     if types.is_empty() {
         return match body_loc {
             1 | 3 | 4 | 5 => Ok(()),

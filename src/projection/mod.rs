@@ -2147,6 +2147,29 @@ impl EditorSession {
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 };
                 let current_act = self.active_merc_act();
+                if self.merc_hired
+                    && current_act == act_index
+                    && self.merc_state.d2r_v3_identity.is_some()
+                    && entry.requires_one_handed_swords()
+                {
+                    for card in self.item_cards.iter().filter(|card| {
+                        card.container == ContainerKind::MercEquipment && matches!(card.x, 4 | 5)
+                    }) {
+                        if let Err(code) =
+                            merc::item_fits_merc_slot(&card.code, card.x, act_index, Some(entry))
+                        {
+                            return Err(ActionRejection::new(
+                                RejectionCode::RejectionInvalidPlacement,
+                                code,
+                                format!(
+                                    "Move '{}' to storage before selecting Frenzy. Frenzy can equip only one-handed swords.",
+                                    card.code.trim()
+                                ),
+                            )
+                            .with_target("merc_subtype"));
+                        }
+                    }
+                }
                 if !self.merc_hired || current_act != act_index {
                     if self.merc_hired {
                         self.dismissed_merc =
@@ -4536,31 +4559,24 @@ impl EditorSession {
                 .with_target(target_container.as_label())
                 .with_recovery(SuggestedRecovery::SuggestUndo));
             };
-            let has_merc_items = self
-                .item_cards
-                .iter()
-                .any(|c| c.container == ContainerKind::MercEquipment);
-            let current_act = self
-                .merc_act_override
-                .unwrap_or_else(|| merc::inferred_merc_act(&self.merc_state, has_merc_items));
-            let target_act = if is_replaced {
-                self.dismissed_merc
-                    .as_ref()
-                    .map(|(_, _, act)| *act)
-                    .unwrap_or(current_act)
-            } else {
-                current_act
-            };
-            if let Err(err_code) = merc::item_fits_merc_slot(&item_code, x, target_act) {
+            let (target_act, target_state) = self
+                .dismissed_merc
+                .as_ref()
+                .filter(|_| is_replaced)
+                .map(|(state, _, act)| (*act, state))
+                .unwrap_or_else(|| (self.active_merc_act(), &self.merc_state));
+            if let Err(err_code) =
+                merc::item_fits_merc_slot(&item_code, x, target_act, target_state.d2r_v3_subtype())
+            {
+                let message = if err_code == merc::FRENZY_WEAPON_REJECTION {
+                    format!("Frenzy can equip only one-handed swords. '{}' cannot be equipped.", item_code.trim())
+                } else {
+                    format!("Item '{}' cannot be equipped in mercenary {slot_name} slot (Act {target_act}).", item_code.trim())
+                };
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     err_code,
-                    format!(
-                        "Item '{}' cannot be equipped in mercenary {} slot (Act {}).",
-                        item_code.trim(),
-                        slot_name,
-                        target_act
-                    ),
+                    message,
                 )
                 .with_target(slot_name)
                 .with_recovery(SuggestedRecovery::SuggestUndo));
@@ -4751,13 +4767,14 @@ impl EditorSession {
                 target_container,
                 ContainerKind::MercEquipment | ContainerKind::MercReplaced
             ) {
+                let v3 = self.item_dialect == "d2r-v3";
                 (
                     x as u8,
                     0u8,
                     0u8,
+                    if v3 { x as u8 } else { 1 },
                     1u8,
-                    1u8,
-                    None,
+                    v3.then_some(0),
                     merc::merc_slot_label(x).map(str::to_string),
                     x,
                     0,
@@ -4837,7 +4854,7 @@ impl EditorSession {
                     first_swap = Some((slot_loc, 0));
                 }
                 Err(e) => {
-                    if last_err.is_none() {
+                    if last_err.is_none() || e.raw_code == merc::FRENZY_WEAPON_REJECTION {
                         last_err = Some(e);
                     }
                 }

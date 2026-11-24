@@ -16,6 +16,7 @@ const DESERT: &[u8] =
 const WOLF: &[u8] =
     include_bytes!("fixtures/savegames/gameplay/normal/act3/TESTASSASSIN_Act3_ColdMercLvl21.d2s");
 const SUBTYPE_BYTE: usize = 169;
+const FRENZY_WEAPON_REJECTION: &str = "merc_frenzy_requires_one_handed_sword";
 
 fn select(act_index: i32, subtype_id: i32) -> UiIntent {
     UiIntent::SelectMercSubtype {
@@ -68,12 +69,20 @@ fn native_mercenary_subtype_choices_keep_the_exact_saved_id() {
 #[invariant_test]
 fn mercenary_subtype_edit_changes_only_the_saved_type_and_undo_restores_it() {
     let mut setup = EditorSession::from_bytes(GUSLAV, "guslav.d2s").unwrap();
-    let great_sword = setup
-        .project()
+    let native = setup.project();
+    let great_sword = native
         .merc_items
-        .into_iter()
+        .iter()
         .find(|item| item.code.trim() == "gsd")
         .unwrap();
+    assert!(setup.apply_intent(select(5, 25)).ok);
+    for subtype in [36, 37] {
+        let blocked = setup.apply_intent(select(5, subtype));
+        assert_eq!(blocked.rejection.unwrap().raw_code, FRENZY_WEAPON_REJECTION);
+        assert_eq!(setup.project().merc_items, native.merc_items);
+        assert!(!setup.project().can_undo);
+        assert_eq!(setup.to_save_bytes().unwrap(), GUSLAV);
+    }
     let moved = setup.apply_intent(UiIntent::QuickMoveItem {
         item_index: great_sword.index,
         target_container: ContainerKind::Stash,
@@ -154,4 +163,99 @@ fn mercenary_subtype_edit_changes_only_the_saved_type_and_undo_restores_it() {
                 .unwrap();
         }
     }
+}
+
+#[invariant_test]
+fn frenzy_weapon_gates_cover_both_slots_quick_move_and_replaced_staging() {
+    let mut session = EditorSession::from_bytes(GUSLAV, "guslav.d2s").unwrap();
+    let sword = session
+        .project()
+        .merc_items
+        .iter()
+        .find(|item| item.code.trim() == "gsd")
+        .unwrap()
+        .index;
+    let stash = UiIntent::QuickMoveItem {
+        item_index: sword,
+        target_container: ContainerKind::Stash,
+    };
+    assert!(session.apply_intent(stash.clone()).ok);
+    let equip = |target_container, x| UiIntent::MoveItem {
+        item_index: sword,
+        target_container,
+        x,
+        y: 0,
+    };
+    assert!(
+        session
+            .apply_intent(equip(ContainerKind::MercEquipment, 4))
+            .ok
+    );
+    assert_eq!(session.to_save_bytes().unwrap(), GUSLAV);
+    assert!(session.apply_intent(stash).ok);
+    assert!(session.apply_intent(select(5, 38)).ok);
+    let frenzy = session.to_save_bytes().unwrap();
+    let selection = session.apply_intent(UiIntent::SelectItemForMove {
+        item_index: Some(sword),
+    });
+    let allowed = selection.session.unwrap().allowed_move_targets;
+    assert!(
+        !allowed
+            .iter()
+            .any(|target| target.container == ContainerKind::MercEquipment)
+    );
+    for intent in [
+        equip(ContainerKind::MercEquipment, 4),
+        equip(ContainerKind::MercEquipment, 5),
+        UiIntent::QuickMoveItem {
+            item_index: sword,
+            target_container: ContainerKind::MercEquipment,
+        },
+    ] {
+        let blocked = session.apply_intent(intent);
+        assert_eq!(blocked.rejection.unwrap().raw_code, FRENZY_WEAPON_REJECTION);
+        assert_eq!(session.to_save_bytes().unwrap(), frenzy);
+    }
+
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectMercAct { act_index: 2 })
+            .ok
+    );
+    let staged = session.project();
+    assert_eq!(staged.merc_replaced_items.len(), 2);
+    let blocked = session.apply_intent(equip(ContainerKind::MercReplaced, 4));
+    assert_eq!(blocked.rejection.unwrap().raw_code, FRENZY_WEAPON_REJECTION);
+    assert_eq!(session.project(), staged);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(session.to_save_bytes().unwrap(), frenzy);
+}
+
+#[invariant_test]
+fn native_frenzy_long_sword_can_be_quick_equipped_and_restored() {
+    let mut session = EditorSession::from_bytes(BARAYA, "baraya.d2s").unwrap();
+    let original = session.project();
+    assert_eq!(original.merc.subtype_id, 36);
+    let offhand = original
+        .merc_items
+        .iter()
+        .find(|item| item.code.trim() == "lsd" && item.x == 5)
+        .unwrap();
+    let move_to = |target_container| UiIntent::QuickMoveItem {
+        item_index: offhand.index,
+        target_container,
+    };
+    assert!(session.apply_intent(move_to(ContainerKind::Stash)).ok);
+    let unequipped = session.to_save_bytes().unwrap();
+    assert_eq!(session.project().merc_items.len(), 3);
+    let equipped = session.apply_intent(move_to(ContainerKind::MercEquipment));
+    assert!(equipped.ok, "{:?}", equipped.rejection);
+    let reequipped = session.to_save_bytes().unwrap();
+    let reopened = EditorSession::from_bytes(&reequipped, "baraya-reequipped.d2s").unwrap();
+    assert_eq!(reopened.project().merc_items, original.merc_items);
+    assert_eq!(reequipped, BARAYA);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(session.to_save_bytes().unwrap(), unequipped);
+    assert!(session.apply_intent(UiIntent::Redo).ok);
+    assert_eq!(session.to_save_bytes().unwrap(), BARAYA);
 }
