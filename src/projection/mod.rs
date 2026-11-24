@@ -4762,12 +4762,12 @@ impl EditorSession {
             ContainerKind::from_item_container(target)
         };
 
+        let v3 = self.item_dialect == "d2r-v3";
         let (raw_x, raw_y, page, location, mode, stored_in, new_slot_label, card_x, card_y) =
             if matches!(
                 target_container,
                 ContainerKind::MercEquipment | ContainerKind::MercReplaced
             ) {
-                let v3 = self.item_dialect == "d2r-v3";
                 (
                     x as u8,
                     0u8,
@@ -4784,14 +4784,24 @@ impl EditorSession {
                     ItemContainer::Inventory => (x as u8, y as u8, 0u8, 0u8, 0u8, Some(1u8), None, x, y),
                     ItemContainer::Cube => (x as u8, y as u8, 3u8, 0u8, 0u8, Some(4u8), None, x, y),
                     ItemContainer::Stash => (x as u8, y as u8, 4u8, 0u8, 0u8, Some(5u8), None, x, y),
-                    ItemContainer::Belt => ((y * 4 + x) as u8, 0u8, 0u8, 0u8, 2u8, None, None, x, y),
-                    ItemContainer::Equipment => (
+                    ItemContainer::Belt => (
+                        (y * 4 + x) as u8,
                         0u8,
+                        0u8,
+                        0u8,
+                        2u8,
+                        v3.then_some(0),
+                        None,
+                        x,
+                        y,
+                    ),
+                    ItemContainer::Equipment => (
+                        if v3 { x as u8 } else { 0 },
                         0u8,
                         0u8,
                         x as u8,
                         1u8,
-                        None,
+                        v3.then_some(0),
                         equipment_slot_label(x).map(str::to_string),
                         0,
                         0,
