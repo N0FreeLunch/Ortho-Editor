@@ -596,12 +596,16 @@ test("Closed-loop scenario 4: Item Studio property inspector & stat mutation eng
     assert.equal(ethMutate.snap.dirty, true);
     assert.equal(ethMutate.snap.canUndo, true);
 
-    // 3. Strict affix range blocks +3 beyond affix max, then Free Range allows MutateItemProperty (+2 -> 5)
-    const strictReject = await driver.stepCommand({
-      kind: "MutateItemProperty",
-      itemIndex: 0,
-      statId: 2,
-      delta: 3,
+    // 3. Strict affix range blocks +3 beyond affix max on Rust backend, then Free Range allows MutateItemProperty (+2 -> 5)
+    const strictReject = await driver.requestHost({
+      cmd: "dispatch_intent",
+      intent: {
+        MutateItemProperty: {
+          item_index: 0,
+          stat_id: 2,
+          delta: 3,
+        },
+      },
     });
     assert.equal(strictReject.resp.ok, false);
     await driver.stepCommand({ kind: "DismissToast" });

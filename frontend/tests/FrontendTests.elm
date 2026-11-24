@@ -4168,6 +4168,14 @@ suite =
                             |> Update.update (EditFocusedInput "100")
                             |> Tuple.first
                             |> Update.update CommitFocusedInput
+
+                    ( stepWithinAffixModel, _ ) =
+                        strictModel
+                            |> Update.update (MutateItemProperty 0 16 1)
+
+                    ( stepBoundaryAffixModel, stepBoundaryOut ) =
+                        strictModel
+                            |> Update.update (MutateItemProperty 0 16 10)
                 in
                 Expect.all
                     [ \_ ->
@@ -4200,6 +4208,20 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "item-editor-notice" ]
                             |> Query.has [ Selector.text "20..30" ]
+                    , \_ ->
+                        Workspace.view stepWithinAffixModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "item-editor-notice" ]
+                            |> Query.has [ Selector.text "(allowed 20..30)" ]
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.MutateItemProperty { itemIndex = 0, statId = 16, delta = 5 }))
+                            stepBoundaryOut
+                    , \_ ->
+                        Workspace.view stepBoundaryAffixModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "item-editor-notice" ]
+                            |> Query.has [ Selector.text "(allowed 20..30)" ]
                     ]
                     ()
         , test "Global and Paperdoll-local SVG/Text item view toggles switch containers and honor override sync rules" <|

@@ -862,11 +862,14 @@ update msg model =
             case maybeProp of
                 Just prop ->
                     let
+                        ( effMin, effMax ) =
+                            effectivePropBounds prop
+
                         rawNext =
                             prop.value + delta
 
                         clampedNext =
-                            clamp prop.minValue prop.maxValue rawNext
+                            clamp effMin effMax rawNext
 
                         actualDelta =
                             clampedNext - prop.value
@@ -874,8 +877,8 @@ update msg model =
                         notice =
                             rangeNotice
                                 ("#" ++ String.fromInt prop.statId ++ " " ++ prop.name)
-                                prop.minValue
-                                prop.maxValue
+                                effMin
+                                effMax
                                 rawNext
                                 clampedNext
                                 (actualDelta == 0)
@@ -1588,6 +1591,31 @@ findSessionItem maybeSession idx =
         |> List.head
 
 
+effectivePropBounds : { a | minValue : Int, maxValue : Int, affixMinValue : Maybe Int, affixMaxValue : Maybe Int, affixRangeStrict : Bool } -> ( Int, Int )
+effectivePropBounds prop =
+    if prop.affixRangeStrict then
+        case ( prop.affixMinValue, prop.affixMaxValue ) of
+            ( Just aMin, Just aMax ) ->
+                let
+                    lo =
+                        max prop.minValue aMin
+
+                    hi =
+                        min prop.maxValue aMax
+                in
+                if lo <= hi then
+                    ( lo, hi )
+
+                else
+                    ( prop.minValue, prop.maxValue )
+
+            _ ->
+                ( prop.minValue, prop.maxValue )
+
+    else
+        ( prop.minValue, prop.maxValue )
+
+
 rangeNotice : String -> Int -> Int -> Int -> Int -> Bool -> UiState.ModalNotice
 rangeNotice label minVal maxVal rawVal clampedVal atBoundary =
     if rawVal /= clampedVal || atBoundary then
@@ -1999,27 +2027,7 @@ commitItemFocusedInput model key trimmed nextUi =
                                     (\p ->
                                         let
                                             ( eMin, eMax ) =
-                                                if p.affixRangeStrict then
-                                                    case ( p.affixMinValue, p.affixMaxValue ) of
-                                                        ( Just aMin, Just aMax ) ->
-                                                            let
-                                                                lo =
-                                                                    max p.minValue aMin
-
-                                                                hi =
-                                                                    min p.maxValue aMax
-                                                            in
-                                                            if lo <= hi then
-                                                                ( lo, hi )
-
-                                                            else
-                                                                ( p.minValue, p.maxValue )
-
-                                                        _ ->
-                                                            ( p.minValue, p.maxValue )
-
-                                                else
-                                                    ( p.minValue, p.maxValue )
+                                                effectivePropBounds p
                                         in
                                         ( "#" ++ String.fromInt statId ++ " " ++ p.name, eMin, eMax )
                                     )
