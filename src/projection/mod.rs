@@ -21,6 +21,7 @@ use self::manufacture::{
     ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, ManufactureStaffmodView,
     compute_item_max_sockets, sync_item_legacy_mirrors,
 };
+use crate::data::item_specs::{DEFAULT_BELT_ROWS, get_equipped_belt_rows};
 use crate::domain::character::skills::{SKILL_SECTION_LEN, SkillSection, parse_skill_section};
 use crate::domain::contracts::NumericOp;
 use crate::domain::contracts::character::{
@@ -974,6 +975,8 @@ pub enum UiIntent {
     SetItemIdentified {
         item_index: i32,
         is_identified: bool,
+        #[serde(default)]
+        lossy: bool,
     },
     SetItemSockets {
         item_index: i32,
@@ -2735,7 +2738,8 @@ impl EditorSession {
             UiIntent::SetItemIdentified {
                 item_index,
                 is_identified,
-            } => self.apply_set_item_identified(item_index, is_identified),
+                lossy,
+            } => self.apply_set_item_identified(item_index, is_identified, lossy),
             UiIntent::SetItemSockets {
                 item_index,
                 sockets,
@@ -3016,7 +3020,10 @@ fn compute_skill_damage(
 impl EditorSession {
 
     fn dispose_item_by_index(&mut self, item_index: i32) -> Result<(), ActionRejection> {
-        self.validate_player_item_idx(item_index)?;
+        let idx = self.validate_player_item_idx(item_index)?;
+        if self.item_dialect == "d2r-v3" && self.is_worn_belt(idx) {
+            self.validate_belt_contents(i32::from(DEFAULT_BELT_ROWS))?;
+        }
         self.remove_player_items(|card| card.index == item_index);
         self.selected_move_item_index = None;
         self.has_item_edits = true;
@@ -3203,6 +3210,7 @@ impl EditorSession {
         &mut self,
         item_index: i32,
         is_identified: bool,
+        lossy: bool,
     ) -> Result<(), ActionRejection> {
         let idx = self.validate_player_item_idx(item_index)?;
         let container_kind = self.item_cards[idx].container;
@@ -3242,6 +3250,41 @@ impl EditorSession {
                 .with_recovery(SuggestedRecovery::SuggestUndo));
             }
             let mut candidate = item.clone();
+            if !is_identified && lossy {
+                let effective_quality = candidate.quality.or(candidate.header.quality);
+                let is_domain_identifiable_quality = matches!(
+                    effective_quality,
+                    Some(
+                        crate::domain::item::ItemQuality::Magic
+                            | crate::domain::item::ItemQuality::Set
+                            | crate::domain::item::ItemQuality::Rare
+                            | crate::domain::item::ItemQuality::Unique
+                            | crate::domain::item::ItemQuality::Crafted
+                    )
+                );
+                if candidate.is_runeword
+                    || candidate.header.is_runeword
+                    || !is_domain_identifiable_quality
+                {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "lossy_unidentified_requires_magic_or_higher",
+                        "Normal, Low, Superior, and Runeword items cannot be unidentified under game domain rules. Use Lossless mode instead.",
+                    )
+                    .with_target(format!("item_{item_index}")));
+                }
+                if !candidate.socketed_items.is_empty() {
+                    let mut editor = candidate.edit();
+                    let _removed = editor.remove_socketed_items();
+                    editor.commit();
+                }
+                if candidate.header.is_personalized || candidate.is_personalized {
+                    candidate.is_personalized = false;
+                    candidate.header.is_personalized = false;
+                    candidate.header.flags &= !(1 << 24);
+                    candidate.personalized_player_name = None;
+                }
+            }
             if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
                 aux.alignment_padding = None;
             }
@@ -4474,6 +4517,11 @@ impl EditorSession {
             (card.code.clone(), card.width.max(1), card.height.max(1))
         };
 
+        let targets_waist = target_container == ContainerKind::Equipment && x == WAIST_SLOT;
+        if self.item_dialect == "d2r-v3" && self.is_worn_belt(idx) && !targets_waist {
+            self.validate_belt_contents(i32::from(DEFAULT_BELT_ROWS))?;
+        }
+
         if target_container == ContainerKind::Equipment {
             let slot_name = equipment_slot_label(x)
                 .filter(|_| y == 0)
@@ -4498,6 +4546,9 @@ impl EditorSession {
                 )
                 .with_target(slot_name)
                 .with_recovery(SuggestedRecovery::SuggestUndo));
+            }
+            if self.item_dialect == "d2r-v3" && targets_waist && !self.is_worn_belt(idx) {
+                self.validate_belt_contents(belt_rows_for_code(&item_code))?;
             }
             let occupied: Vec<usize> = self
                 .item_cards
@@ -4612,7 +4663,12 @@ impl EditorSession {
             ContainerKind::Inventory => (ItemContainer::Inventory, 10i32, 4i32, ContainerKind::Inventory),
             ContainerKind::Stash => (ItemContainer::Stash, 10i32, 10i32, ContainerKind::Stash),
             ContainerKind::Cube => (ItemContainer::Cube, 3i32, 4i32, ContainerKind::Cube),
-            ContainerKind::Belt => (ItemContainer::Belt, 4i32, 4i32, ContainerKind::Belt),
+            ContainerKind::Belt => (
+                ItemContainer::Belt,
+                4i32,
+                self.belt_grid_rows(),
+                ContainerKind::Belt,
+            ),
             ContainerKind::TempInventory => (ItemContainer::Unknown, 9i32, 4i32, ContainerKind::TempInventory),
             other => {
                 return Err(ActionRejection::new(
@@ -4694,7 +4750,7 @@ impl EditorSession {
             (ContainerKind::Inventory, 10i32, 4i32),
             (ContainerKind::Stash, 10i32, 10i32),
             (ContainerKind::Cube, 3i32, 4i32),
-            (ContainerKind::Belt, 4i32, 4i32),
+            (ContainerKind::Belt, 4i32, self.belt_grid_rows()),
             (ContainerKind::TempInventory, 9i32, 4i32),
         ] {
             for y in 0..max_h {
@@ -4832,13 +4888,46 @@ impl EditorSession {
         Ok(())
     }
 
-    fn container_grid_dims(container_kind: ContainerKind) -> Option<(i32, i32)> {
+    fn is_worn_belt(&self, index: usize) -> bool {
+        self.item_cards[index].container == ContainerKind::Equipment
+            && i32::from(self.player_items_with_container[index].0.location) == WAIST_SLOT
+    }
+
+    fn belt_grid_rows(&self) -> i32 {
+        if self.item_dialect != "d2r-v3" {
+            return 4;
+        }
+        self.item_cards
+            .iter()
+            .enumerate()
+            .find(|(index, _)| self.is_worn_belt(*index))
+            .map_or(i32::from(DEFAULT_BELT_ROWS), |(_, card)| belt_rows_for_code(&card.code))
+    }
+
+    fn validate_belt_contents(&self, rows: i32) -> Result<(), ActionRejection> {
+        if self
+            .item_cards
+            .iter()
+            .any(|card| card.container == ContainerKind::Belt && card.y >= rows)
+        {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "belt_capacity_occupied",
+                format!("Clear occupied cells above the first {rows} belt rows before changing the equipped belt."),
+            )
+            .with_target("belt")
+            .with_recovery(SuggestedRecovery::SuggestClearSlot));
+        }
+        Ok(())
+    }
+
+    fn container_grid_dims(&self, container_kind: ContainerKind) -> Option<(i32, i32)> {
         match container_kind {
             ContainerKind::Inventory => Some((10, 4)),
             ContainerKind::Stash => Some((10, 10)),
             ContainerKind::Cube => Some((3, 4)),
             ContainerKind::TempInventory => Some((9, 4)),
-            ContainerKind::Belt => Some((4, 4)),
+            ContainerKind::Belt => Some((4, self.belt_grid_rows())),
             _ => None,
         }
     }
@@ -4929,7 +5018,7 @@ impl EditorSession {
             | ContainerKind::Cube
             | ContainerKind::TempInventory
             | ContainerKind::Belt => {
-                let (max_w, max_h) = Self::container_grid_dims(target_container).unwrap_or((10, 4));
+                let (max_w, max_h) = self.container_grid_dims(target_container).unwrap_or((10, 4));
                 let (req_w, req_h) = if target_container == ContainerKind::Belt {
                     self.validate_move_target(item_index, ContainerKind::Belt, 0, 0)?;
                     (1, 1)
@@ -4988,7 +5077,7 @@ impl EditorSession {
             (ContainerKind::TempInventory, ItemContainer::Unknown, 0u8, None),
         ];
         let placement = candidates.into_iter().find_map(|(kind, enum_val, page, stored_in)| {
-            let (mw, mh) = Self::container_grid_dims(kind)?;
+            let (mw, mh) = self.container_grid_dims(kind)?;
             self.find_free_grid_slot(kind, mw, mh, width, height)
                 .map(|(x, y)| (kind, enum_val, page, stored_in, x, y))
         });
@@ -5421,6 +5510,12 @@ impl EditorSession {
     }
 }
 
+const WAIST_SLOT: i32 = 8;
+
+fn belt_rows_for_code(code: &str) -> i32 {
+    i32::from(get_equipped_belt_rows(code.trim()).unwrap_or(DEFAULT_BELT_ROWS))
+}
+
 fn equipment_slot_label(body_loc: i32) -> Option<&'static str> {
     match body_loc {
         1 => Some("Head"),
@@ -5430,7 +5525,7 @@ fn equipment_slot_label(body_loc: i32) -> Option<&'static str> {
         5 => Some("Weapon2"),
         6 => Some("Ring1"),
         7 => Some("Ring2"),
-        8 => Some("Belt"),
+        WAIST_SLOT => Some("Belt"),
         9 => Some("Boots"),
         10 => Some("Gloves"),
         11 => Some("Weapon1Swap"),

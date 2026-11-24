@@ -2191,6 +2191,7 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
     let equip_ident_reject = session.apply_intent(UiIntent::SetItemIdentified {
         item_index: equipped_gear.index,
         is_identified: false,
+        lossy: false,
     });
     assert!(!equip_ident_reject.ok);
     assert_eq!(
@@ -2198,7 +2199,7 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
         Some("identification_requires_stored_item")
     );
 
-    // Stored armor: toggle unidentified -> guard property/socket edits -> re-identify
+    // Stored armor: toggle unidentified (lossless) -> guard property/socket edits -> re-identify
     let armor = manufacture_and_stash(
         &mut session,
         ManufactureItemSpec {
@@ -2214,10 +2215,24 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
         },
     );
     let armor_idx = armor.index;
+    let lossy_normal_reject = session.apply_intent(UiIntent::SetItemIdentified {
+        item_index: armor_idx,
+        is_identified: false,
+        lossy: true,
+    });
+    assert!(!lossy_normal_reject.ok);
+    assert_eq!(
+        lossy_normal_reject
+            .rejection
+            .as_ref()
+            .map(|r| r.raw_code.as_str()),
+        Some("lossy_unidentified_requires_magic_or_higher")
+    );
     assert!(session
         .apply_intent(UiIntent::SetItemIdentified {
             item_index: armor_idx,
             is_identified: false,
+            lossy: false,
         })
         .ok);
     let add_while_unident = session.apply_intent(UiIntent::AddItemProperty {
@@ -2244,8 +2259,63 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
         .apply_intent(UiIntent::SetItemIdentified {
             item_index: armor_idx,
             is_identified: true,
+            lossy: false,
         })
         .ok);
+
+    // Lossy unidentify on Magic socketed armor strips socketed runes, keeps properties, and supports Undo
+    let magic_armor = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".to_string(),
+            kind: ManufactureKind::ManufactureMagic {
+                prefix_id: Some(304),
+                suffix_id: None,
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: Some(2),
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+    );
+    let magic_idx = magic_armor.index;
+    assert!(session
+        .apply_intent(UiIntent::InsertSocketedRune {
+            item_index: magic_idx,
+            rune_code: "r08".to_string(),
+        })
+        .ok);
+    let lossy_env = session.apply_intent(UiIntent::SetItemIdentified {
+        item_index: magic_idx,
+        is_identified: false,
+        lossy: true,
+    });
+    assert!(lossy_env.ok, "lossy unidentify on Magic socketed armor should succeed: {:?}", lossy_env.rejection);
+    let magic_after = lossy_env
+        .session
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .find(|c| c.index == magic_idx)
+        .unwrap();
+    assert!(!magic_after.is_identified);
+    assert!(magic_after.socketed_items.is_empty());
+    let undo_env = session.apply_intent(UiIntent::Undo);
+    assert!(undo_env.ok);
+    let magic_undone = undo_env
+        .session
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .find(|c| c.index == magic_idx)
+        .unwrap();
+    assert!(magic_undone.is_identified);
+    assert_eq!(magic_undone.socketed_items.len(), 1);
 
     // Sockets + runes + clear + overflow rejection
     assert!(session

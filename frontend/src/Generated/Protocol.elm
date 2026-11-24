@@ -325,7 +325,7 @@ type UiIntent
     | ResetSkills
     | SpawnShopItem { catalogId : String, targetContainer : ShopSpawnTarget }
     | ManufactureItem { spec : ManufactureItemSpec, targetContainer : ShopSpawnTarget }
-    | SetItemIdentified { itemIndex : Int, isIdentified : Bool }
+    | SetItemIdentified { itemIndex : Int, isIdentified : Bool, lossy : Bool }
     | SetItemSockets { itemIndex : Int, sockets : Int }
     | InsertSocketedRune { itemIndex : Int, runeCode : String }
     | ClearSocketedItems { itemIndex : Int }
@@ -413,8 +413,8 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "SpawnShopItem", Json.Encode.object [ ( "catalog_id", (Json.Encode.string) catalogId ), ( "target_container", (shopSpawnTargetEncoder) targetContainer ) ] ) ]
         ManufactureItem { spec, targetContainer } ->
             Json.Encode.object [ ( "ManufactureItem", Json.Encode.object [ ( "spec", (manufactureItemSpecEncoder) spec ), ( "target_container", (shopSpawnTargetEncoder) targetContainer ) ] ) ]
-        SetItemIdentified { itemIndex, isIdentified } ->
-            Json.Encode.object [ ( "SetItemIdentified", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "is_identified", (Json.Encode.bool) isIdentified ) ] ) ]
+        SetItemIdentified { itemIndex, isIdentified, lossy } ->
+            Json.Encode.object [ ( "SetItemIdentified", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "is_identified", (Json.Encode.bool) isIdentified ), ( "lossy", (Json.Encode.bool) lossy ) ] ) ]
         SetItemSockets { itemIndex, sockets } ->
             Json.Encode.object [ ( "SetItemSockets", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "sockets", (Json.Encode.int) sockets ) ] ) ]
         InsertSocketedRune { itemIndex, runeCode } ->
