@@ -791,6 +791,20 @@ impl ItemBuilder {
         let types = self.affix_creation_context()?;
         let mut output = BTreeMap::new();
         self.add_selected_affixes(&mut output, &types, selected, rare)?;
+        if let Some(source) = self.generated_armor_defense {
+            let percent_bonus = output
+                .get(&(policy::SUPERIOR_DEFENSE_PERCENT.1, 0))
+                .is_some_and(|&value| value > 0);
+            let defense = if percent_bonus {
+                source.with_percent_bonus
+            } else {
+                source.ordinary
+            };
+            if !crate::domain::stats::fits_unsigned_save_field(31, defense) {
+                return Err(error("affix_defense_width", &self.item.body.code));
+            }
+            self.item.set_defense(Some(defense));
+        }
         finish_properties(output)
     }
 

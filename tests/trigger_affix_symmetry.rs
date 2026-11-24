@@ -87,14 +87,14 @@ fn native_rare_belt_recreates_packed_trigger_and_reverses_the_length_change() {
     assert_eq!(witness.defense, Some(7));
     assert_trigger(witness, 201, 44, 3, 5);
 
-    let mut authored = base("vbt", 3_932_178_661, 18, 0, 0x0080_2010)
+    let authored = base("vbt", 3_932_178_661, 18, 0, 0x0080_2010)
         .placement(1, 9, 9, 0, 0)
         .generated_base_physical(Some(BaseDefenseRoll::Maximum), Some(14))
         .unwrap()
         .generated_rare_affixes([168, 110], belt_affixes(exact(428, 5)))
         .unwrap()
         .build();
-    authored.edit().set_defense(7).commit();
+    assert_eq!(authored.defense, Some(7));
     assert!(authored.bits.is_empty() && authored.segments.is_empty());
     assert_trigger(&authored, 201, 44, 3, 5);
     assert_eq!(

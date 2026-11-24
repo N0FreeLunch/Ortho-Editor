@@ -18,6 +18,13 @@ mod unique_set_manufacture_tests;
 #[derive(Debug, Clone)]
 pub struct ItemBuilder {
     item: Item,
+    generated_armor_defense: Option<GeneratedArmorDefense>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct GeneratedArmorDefense {
+    ordinary: u32,
+    with_percent_bonus: u32,
 }
 
 /// Selects an armor base's defense roll from its unmodified source range.
@@ -41,9 +48,7 @@ impl BaseDefenseRoll {
 
 impl ItemBuilder {
     pub fn new() -> Self {
-        Self {
-            item: Item::empty_for_tests(),
-        }
+        Self::with_item(Item::empty_for_tests())
     }
 
     /// Sets the independent item seed and item level through the domain setters.
@@ -54,11 +59,17 @@ impl ItemBuilder {
     }
 
     pub fn with_item(item: Item) -> Self {
-        Self { item }
+        Self {
+            item,
+            generated_armor_defense: None,
+        }
     }
 
     pub fn code(mut self, code: impl Into<String>) -> Self {
         let code = code.into();
+        if self.item.body.code.trim() != code.trim() {
+            self.generated_armor_defense = None;
+        }
         if self.item.body.code != code || self.item.code != code {
             self.item.bits.clear();
             self.item.body.alpha_code_bits.clear();
@@ -250,6 +261,19 @@ impl ItemBuilder {
             }
             self.item.properties_complete = true;
         }
+        self.generated_armor_defense = defense.map(|ordinary| {
+            let with_percent_bonus = if spec.max_ac == 0 {
+                ordinary
+            } else if ethereal {
+                ethereal_defense(u32::from(spec.max_ac) + 1)
+            } else {
+                u32::from(spec.max_ac) + 1
+            };
+            GeneratedArmorDefense {
+                ordinary,
+                with_percent_bonus,
+            }
+        });
         self.item.set_defense(defense);
         if no_durability {
             self.item.set_durability(None, Some(0));
@@ -429,6 +453,9 @@ impl ItemBuilder {
     pub fn header(mut self, header: ItemHeader) -> Self {
         if self.item.header != header {
             self.item.bits.clear();
+        }
+        if self.item.header.is_ethereal != header.is_ethereal {
+            self.generated_armor_defense = None;
         }
         self.item.header = header;
         self
