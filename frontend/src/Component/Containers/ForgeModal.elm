@@ -362,25 +362,7 @@ viewItemEditorModal ui session =
                                         viewAffixSlotsEditor ui session.affixCatalog item
                                      , div [ class "item-editor-col-title" ]
                                         [ span [] [ text ("Existing Properties (" ++ String.fromInt (List.length item.detailedProperties) ++ ")") ]
-                                        , if List.isEmpty item.affixSlots then
-                                            span [ class "meta-line" ] [ text "COL 2" ]
-
-                                          else
-                                            button
-                                                [ type_ "button"
-                                                , class "mini-btn"
-                                                , attribute "data-testid" "modal-affix-range-toggle"
-                                                , title "Toggle between strict affix min/max bounds and free stat range"
-                                                , onClick (SetAffixRangeStrict (not session.affixRangeStrict))
-                                                ]
-                                                [ text
-                                                    (if session.affixRangeStrict then
-                                                        "🔒 Affix Range"
-
-                                                     else
-                                                        "🔓 Free Range"
-                                                    )
-                                                ]
+                                        , span [ class "meta-line" ] [ text "COL 2" ]
                                         ]
                                      , if item.isIdentified then
                                         text ""
@@ -500,7 +482,7 @@ viewItemEditorModal ui session =
                                                                                 _ ->
                                                                                     let
                                                                                         ( effMin, effMax, isAffixClamped ) =
-                                                                                            if session.affixRangeStrict then
+                                                                                            if prop.affixRangeStrict then
                                                                                                 case ( prop.affixMinValue, prop.affixMaxValue ) of
                                                                                                     ( Just aMin, Just aMax ) ->
                                                                                                         ( aMin, aMax, True )
@@ -514,12 +496,12 @@ viewItemEditorModal ui session =
                                                                                     [ div [ class "item-editor-prop-controls" ]
                                                                                         [ div [ class "stepper-stack" ]
                                                                                             [ div [ class "stepper-input-row" ]
-                                                                                                [ viewInlineIntInput ui
+                                                                                                ([ viewInlineIntInput ui
                                                                                                     "item-editor-input item-editor-prop-num"
                                                                                                     ("item_prop:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
                                                                                                     prop.value
                                                                                                     ("modal-prop-input-" ++ String.fromInt prop.statId)
-                                                                                                , span [ class "item-editor-param-label" ]
+                                                                                                 , span [ class "item-editor-param-label" ]
                                                                                                     [ text
                                                                                                         (prop.valueLabel
                                                                                                             ++ " ("
@@ -535,7 +517,36 @@ viewItemEditorModal ui session =
                                                                                                             ++ ")"
                                                                                                         )
                                                                                                     ]
-                                                                                                ]
+                                                                                                 ]
+                                                                                                    ++ (case ( prop.affixMinValue, prop.affixMaxValue ) of
+                                                                                                            ( Just _, Just _ ) ->
+                                                                                                                [ button
+                                                                                                                    [ type_ "button"
+                                                                                                                    , class "mini-btn"
+                                                                                                                    , attribute "data-testid" ("modal-prop-affix-range-toggle-" ++ String.fromInt prop.statId)
+                                                                                                                    , title
+                                                                                                                        (if prop.affixRangeStrict then
+                                                                                                                            "Affix range locked (click for Free)"
+
+                                                                                                                         else
+                                                                                                                            "Free range (click to lock to Affix min/max)"
+                                                                                                                        )
+                                                                                                                    , onClick (SetAffixRangeStrict item.index prop.statId prop.param (not prop.affixRangeStrict))
+                                                                                                                    ]
+                                                                                                                    [ text
+                                                                                                                        (if prop.affixRangeStrict then
+                                                                                                                            "🔒 Fix"
+
+                                                                                                                         else
+                                                                                                                            "🔓 Free"
+                                                                                                                        )
+                                                                                                                    ]
+                                                                                                                ]
+
+                                                                                                            _ ->
+                                                                                                                []
+                                                                                                       )
+                                                                                                )
                                                                                             , div [ class "stepper-btn-row" ]
                                                                                                 [ button [ class "mini-btn", disabled (isAffixClamped && prop.value - 1 < effMin), onClick (MutateItemProperty item.index prop.statId -1) ] [ text "-1" ]
                                                                                                 , button [ class "mini-btn", disabled (isAffixClamped && prop.value + 1 > effMax), onClick (MutateItemProperty item.index prop.statId 1) ] [ text "+1" ]

@@ -425,8 +425,15 @@ commandDecoder =
                             )
 
                     "SetAffixRangeStrict" ->
-                        Json.Decode.field "strict" Json.Decode.bool
-                            |> Json.Decode.map SetAffixRangeStrict
+                        Json.Decode.map4 SetAffixRangeStrict
+                            (Json.Decode.field "itemIndex" Json.Decode.int)
+                            (Json.Decode.field "statId" Json.Decode.int)
+                            (Json.Decode.oneOf
+                                [ Json.Decode.field "param" Json.Decode.int
+                                , Json.Decode.succeed 0
+                                ]
+                            )
+                            (Json.Decode.field "strict" Json.Decode.bool)
 
                     other ->
                         Json.Decode.fail ("Unknown harness command: " ++ other)

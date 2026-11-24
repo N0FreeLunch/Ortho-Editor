@@ -145,7 +145,7 @@ type Msg
     | SetItemSkillCharges Int Int Int Int
     | SetItemAffixSlot Int Int (Maybe Int) Bool
     | SetItemRareName Int Int Int
-    | SetAffixRangeStrict Bool
+    | SetAffixRangeStrict Int Int Int Bool
     | ToggleItemEditorAffixApplyEffects
     | ApplyItemForgeDraft
     | DiscardItemForgeDraft
@@ -1246,8 +1246,17 @@ update msg model =
                 )
             )
 
-        SetAffixRangeStrict strict ->
-            ( model, EmitIntent (Protocol.SetAffixRangeStrict { strict = strict }) )
+        SetAffixRangeStrict itemIndex statId param strict ->
+            ( model
+            , EmitIntent
+                (Protocol.SetAffixRangeStrict
+                    { itemIndex = itemIndex
+                    , statId = statId
+                    , param = param
+                    , strict = strict
+                    }
+                )
+            )
 
         ToggleItemEditorAffixApplyEffects ->
             ( { model | ui = UiState.toggleItemEditorAffixApplyEffects model.ui }, NoOut )

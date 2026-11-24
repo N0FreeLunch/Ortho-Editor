@@ -296,7 +296,7 @@ type UiIntent
     = SelectResDifficulty { difficulty : DifficultyMode }
     | SelectSkillMode { mode : EditMode }
     | SelectStatMode { mode : EditMode }
-    | SetAffixRangeStrict { strict : Bool }
+    | SetAffixRangeStrict { itemIndex : Int, statId : Int, param : Int, strict : Bool }
     | ResetStats
     | SyncStatPointsToRules
     | SetMercLevel { level : Int }
@@ -355,8 +355,8 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "SelectSkillMode", Json.Encode.object [ ( "mode", (editModeEncoder) mode ) ] ) ]
         SelectStatMode { mode } ->
             Json.Encode.object [ ( "SelectStatMode", Json.Encode.object [ ( "mode", (editModeEncoder) mode ) ] ) ]
-        SetAffixRangeStrict { strict } ->
-            Json.Encode.object [ ( "SetAffixRangeStrict", Json.Encode.object [ ( "strict", (Json.Encode.bool) strict ) ] ) ]
+        SetAffixRangeStrict { itemIndex, statId, param, strict } ->
+            Json.Encode.object [ ( "SetAffixRangeStrict", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "stat_id", (Json.Encode.int) statId ), ( "param", (Json.Encode.int) param ), ( "strict", (Json.Encode.bool) strict ) ] ) ]
         ResetStats ->
             Json.Encode.string "ResetStats"
         SyncStatPointsToRules ->
@@ -1216,6 +1216,7 @@ type alias ItemPropertyView =
     , affixSource : Maybe (String)
     , affixMinValue : Maybe (Int)
     , affixMaxValue : Maybe (Int)
+    , affixRangeStrict : Bool
     }
 
 
@@ -1240,6 +1241,7 @@ itemPropertyViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_source" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_min_value" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_max_value" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_range_strict" (Json.Decode.bool)))
 
 
 type alias SocketedItemView =
@@ -1726,7 +1728,6 @@ type alias SessionView =
     , resDifficulty : DifficultyMode
     , skillMode : EditMode
     , statMode : EditMode
-    , affixRangeStrict : Bool
     , dirty : Bool
     , schema : CharacterSchemaView
     , stats : CharacterStatsView
@@ -1772,7 +1773,6 @@ sessionViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "res_difficulty" (difficultyModeDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skill_mode" (editModeDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stat_mode" (editModeDecoder)))
-        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_range_strict" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "dirty" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "schema" (characterSchemaViewDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stats" (characterStatsViewDecoder)))
