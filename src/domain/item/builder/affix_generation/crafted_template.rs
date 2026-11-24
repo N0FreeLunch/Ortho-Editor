@@ -10,7 +10,7 @@ impl ItemBuilder {
     /// Builds a selected Craft recipe outcome on an explicitly configured base.
     /// The fixed recipe and each alternating prefix/suffix slot have independent rolls.
     pub fn generated_crafted_template(
-        self,
+        mut self,
         recipe_id: u32,
         fixed_roll: &AffixRoll,
         names: [u8; 2],

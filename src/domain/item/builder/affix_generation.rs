@@ -314,11 +314,13 @@ fn add_effects(
     };
     let mut socket_capacity = None;
     for modifier in modifiers {
-        if family == CreationFamily::Unique && modifier.code == policy::UNIQUE_SOCKET_PROPERTY.0 {
+        let has_structural_sockets =
+            family == CreationFamily::Unique || matches!(family, CreationFamily::Affix { .. });
+        if has_structural_sockets && modifier.code == policy::UNIQUE_SOCKET_PROPERTY.0 {
             if socket_capacity.is_some() {
                 return Err(error("overlapping_socket_effects", owner));
             }
-            socket_capacity = Some(template_effects::socket_capacity(modifier, roll)?);
+            socket_capacity = Some(template_effects::socket_capacity(modifier, roll, family)?);
             continue;
         }
         if modifier.code == policy::POISON_DAMAGE_PROPERTY_CODE {
@@ -459,7 +461,7 @@ fn add_effects(
             }));
         }
         for key in effects {
-            if family == CreationFamily::Unique && key.0 == policy::UNIQUE_SOCKET_PROPERTY.2 {
+            if has_structural_sockets && key.0 == policy::UNIQUE_SOCKET_PROPERTY.2 {
                 return Err(error("unsupported_socket_stat", modifier.code));
             }
             let explicit_auto_channel = family == CreationFamily::AutoMagic
@@ -631,7 +633,7 @@ impl ItemBuilder {
     }
 
     fn add_selected_affixes(
-        &self,
+        &mut self,
         output: &mut BTreeMap<(u32, u32), i32>,
         types: &[&str],
         selected: &[(&str, &AffixChoice)],
@@ -641,6 +643,7 @@ impl ItemBuilder {
             return Err(error("empty_selection", "Select at least one affix"));
         }
         let mut groups = HashSet::new();
+        let mut socket_roll = None;
         for (kind, choice) in selected {
             let def = definition(kind, choice.id)?;
             if !def.spawnable {
@@ -664,7 +667,7 @@ impl ItemBuilder {
                     format!("{kind}:{}", def.group),
                 ));
             }
-            add_effects(
+            if let Some(roll) = add_effects(
                 output,
                 def.modifiers,
                 &format!("{kind}:{}", def.id),
@@ -674,13 +677,58 @@ impl ItemBuilder {
                     item_level: self.item.header.level,
                     item_code: &self.item.body.code,
                 },
-            )?;
+            )? {
+                if socket_roll.replace(roll).is_some() {
+                    return Err(error("overlapping_socket_effects", &self.item.body.code));
+                }
+            }
+        }
+        if let Some(roll) = socket_roll {
+            self.apply_selected_socket_capacity(types, roll)?;
+        }
+        Ok(())
+    }
+
+    fn apply_selected_socket_capacity(
+        &mut self,
+        types: &[&str],
+        roll: u8,
+    ) -> Result<(), AffixGenerationError> {
+        use crate::data::item_specs::get_base_socket_capacity;
+        use crate::domain::inventory::get_item_size;
+        use crate::domain::item::socket_policy::source_socket_limit;
+
+        let code = self.item.body.code.trim();
+        let invalid = || error("affix_socket_capacity", code);
+        let level = self.item.header.level.ok_or_else(invalid)?;
+        let type_limit = source_socket_limit(types.to_vec(), level).ok_or_else(invalid)?;
+        let base_limit = get_base_socket_capacity(code).ok_or_else(invalid)?;
+        let (width, height) = get_item_size(code);
+        let capacity = roll.min(type_limit).min(base_limit);
+        let capacity = u32::from(capacity).min(u32::from(width) * u32::from(height)) as u8;
+        let item = &mut self.item;
+        let filled = item.socketed_items.len();
+        if capacity == 0
+            || item.header.is_socketed != item.sockets.is_some()
+            || item.sockets.is_some_and(|existing| existing != capacity)
+            || filled > usize::from(item.sockets.unwrap_or(0))
+            || usize::from(item.num_socketed_items) != filled
+            || item
+                .body
+                .d2r_v3_auxiliary
+                .as_ref()
+                .is_some_and(|aux| usize::from(aux.filled_sockets) != filled)
+        {
+            return Err(error("affix_socket_capacity", &item.body.code));
+        }
+        if item.sockets.is_none() {
+            item.edit().set_sockets(capacity).commit();
         }
         Ok(())
     }
 
     fn generate_affix_properties(
-        &self,
+        &mut self,
         selected: &[(&str, &AffixChoice)],
         rare: bool,
     ) -> Result<Vec<ItemProperty>, AffixGenerationError> {
@@ -855,7 +903,7 @@ impl ItemBuilder {
     /// Resolves effects and replaces the entire primary property list.
     /// This is deterministic construction, independent of random affix selection.
     pub fn generated_magic_affixes(
-        self,
+        mut self,
         prefix: Option<AffixChoice>,
         suffix: Option<AffixChoice>,
     ) -> Result<Self, AffixGenerationError> {
@@ -881,7 +929,7 @@ impl ItemBuilder {
 
     /// Alternating prefix/suffix slots; replaces the entire primary property list.
     pub fn generated_rare_affixes(
-        self,
+        mut self,
         names: [u8; 2],
         choices: [Option<AffixChoice>; 6],
     ) -> Result<Self, AffixGenerationError> {

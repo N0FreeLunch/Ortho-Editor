@@ -86,29 +86,39 @@ pub(super) fn reserved_channel(id: u32) -> bool {
 pub(super) fn socket_capacity(
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
+    family: CreationFamily<'_>,
 ) -> Result<u8, AffixGenerationError> {
     let (_, opcode, id) = policy::UNIQUE_SOCKET_PROPERTY;
     let invalid = || error("unsupported_socket_operands", modifier.code);
-    let (min, max) = modifier
-        .source_min
-        .zip(modifier.source_max)
-        .ok_or_else(invalid)?;
-    if min <= 0
-        || min > max
-        || !matches!(
-            modifier.source_param,
-            AffixParameter::Missing | AffixParameter::Integer(0)
-        )
-        || modifier.resolved_parameter.is_some_and(|param| param != 0)
-        || !single_channel(modifier, opcode, id)
-        || (
-            modifier.stats[0].min,
-            modifier.stats[0].max,
-            modifier.stats[0].param,
-        ) != (min, max, 0)
-    {
+    if !single_channel(modifier, opcode, id) {
         return Err(invalid());
     }
+    let stat = &modifier.stats[0];
+    let (min, max) = match (
+        modifier.source_min,
+        modifier.source_max,
+        modifier.source_param,
+        modifier.resolved_parameter,
+    ) {
+        (
+            Some(min),
+            Some(max),
+            AffixParameter::Missing | AffixParameter::Integer(0),
+            None | Some(0),
+        ) if min > 0 && min <= max && (stat.min, stat.max, stat.param) == (min, max, 0) => {
+            (min, max)
+        }
+        (None, None, AffixParameter::Integer(layer), Some(param))
+            if matches!(family, CreationFamily::Affix { .. })
+                && layer == i64::from(param)
+                && param > 0
+                && (stat.min, stat.max, stat.param) == (0, 0, param) =>
+        {
+            let value = i32::try_from(param).map_err(|_| invalid())?;
+            (value, value)
+        }
+        _ => return Err(invalid()),
+    };
     let capacity = u8::try_from(select_value(modifier, roll, min, max)?).map_err(|_| invalid())?;
     let width = stat_save_bits(id).ok_or_else(invalid)?;
     if u32::from(capacity).checked_shr(width).unwrap_or(0) != 0 {
