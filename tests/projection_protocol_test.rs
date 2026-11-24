@@ -1008,11 +1008,11 @@ fn cycle_18_merc_item_move_act_swap_replaced_staging_and_d2s_roundtrip() {
     assert_eq!(act2_view.merc.available_subtypes.len(), 6);
     let holy_freeze = session.apply_intent(UiIntent::SelectMercSubtype {
         act_index: 2,
-        subtype_id: 11,
+        subtype_id: 10,
     });
     assert!(holy_freeze.ok);
     let hf_view = holy_freeze.session.unwrap();
-    assert_eq!(hf_view.merc.subtype_id, 11);
+    assert_eq!(hf_view.merc.subtype_id, 10);
     assert!(hf_view.merc.subtype_name.contains("Holy Freeze"));
     assert_eq!(hf_view.merc_replaced_items.len(), 2);
     assert_eq!(act2_view.merc.available_names.len(), 21);

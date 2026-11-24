@@ -1,5 +1,6 @@
 //! Mercenary domain helpers for projection, slot compatibility, and `.d2s` writeback.
 
+use crate::data::merc_subtypes::{MercSubtypeEntry, default_merc_subtype, resolve_merc_subtype};
 use crate::domain::forensic::v105::mercenary::MercenaryState;
 
 /// Returns the minimum experience required for the given mercenary level (`1..=98`).
@@ -19,7 +20,7 @@ pub fn inferred_merc_act(state: &MercenaryState, has_items: bool) -> i32 {
         5
     } else if state.class_id == 1 {
         3
-    } else if state.hireling_id >= 7 {
+    } else if resolve_merc_subtype(2, state.subtype_id).is_some() || state.hireling_id >= 7 {
         2
     } else {
         1
@@ -46,48 +47,28 @@ pub fn random_merc_name_id(act_index: i32, seed_hint: u32) -> u16 {
 /// Updates `MercenaryState` identity fields (`class_id`, `subtype_id`, `hireling_id`, `name_id`)
 /// to match the requested Act (`1`, `2`, `3`, or `5`), picking a random Act-appropriate name.
 pub fn apply_merc_act_preset(state: &mut MercenaryState, act_index: i32) {
+    let Some(entry) = default_merc_subtype(act_index) else {
+        return;
+    };
     let seed_hint = state.experience ^ u32::from(state.name_id);
-    match act_index {
-        1 => {
-            state.class_id = 0;
-            state.subtype_id = 1;
-        }
-        2 => {
-            state.class_id = 0;
-            state.subtype_id = 8;
-        }
-        3 => {
-            state.class_id = 1;
-            if !matches!(state.subtype_id, 15..=17) {
-                state.subtype_id = 16; // Cold Iron Wolf default
-            }
-        }
-        5 => {
-            state.class_id = 9;
-            state.subtype_id = 0;
-        }
-        _ => {}
-    }
+    apply_merc_subtype_preset(state, entry, entry.subtype_id);
     state.name_id = random_merc_name_id(act_index, seed_hint);
+}
+
+/// Applies an admitted saved ID within its skill family while retaining the name.
+pub fn apply_merc_subtype_preset(
+    state: &mut MercenaryState,
+    entry: &MercSubtypeEntry,
+    subtype_id: u8,
+) {
+    debug_assert!(entry.accepts_wire_id(subtype_id));
+    state.class_id = entry.class_id;
+    state.subtype_id = subtype_id;
     state.hireling_id = if state.class_id == 0 {
-        state.subtype_id
+        subtype_id
     } else {
         state.class_id
     };
-}
-
-/// Applies a specific `(act_index, subtype_id)` skill variant to `MercenaryState`
-/// without altering `name_id`.
-pub fn apply_merc_subtype_preset(state: &mut MercenaryState, act_index: i32, subtype_id: u8) {
-    if let Some(entry) = crate::data::merc_subtypes::resolve_merc_subtype(act_index, subtype_id) {
-        state.class_id = entry.class_id;
-        state.subtype_id = entry.subtype_id;
-        state.hireling_id = if state.class_id == 0 {
-            state.subtype_id
-        } else {
-            state.class_id
-        };
-    }
 }
 
 /// Maps a mercenary `body_loc` (`1, 3, 4, 5`) to its canonical slot label.

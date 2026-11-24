@@ -1898,6 +1898,22 @@ impl EditorSession {
         self.active_item_draft = None;
     }
 
+    fn active_merc_act(&self) -> i32 {
+        self.merc_act_override.unwrap_or_else(|| {
+            let has_equipment = self
+                .item_cards
+                .iter()
+                .any(|card| card.container == ContainerKind::MercEquipment);
+            merc::inferred_merc_act(&self.merc_state, has_equipment)
+        })
+    }
+
+    fn is_current_merc_subtype(&self, act_index: i32, subtype_id: i32) -> bool {
+        self.merc_hired
+            && subtype_id == i32::from(self.merc_state.subtype_id)
+            && act_index == self.active_merc_act()
+    }
+
     /// Applies one `UiIntent` in Rust and returns a `SessionEnvelope`.
     pub fn apply_intent(&mut self, intent: UiIntent) -> SessionEnvelope {
         let draft_item_idx = self.active_item_draft.as_ref().map(|d| d.item_index);
@@ -1924,6 +1940,7 @@ impl EditorSession {
                 intent,
                 UiIntent::SetMercLevel { .. }
                     | UiIntent::SelectMercAct { .. }
+                    | UiIntent::SelectMercSubtype { .. }
                     | UiIntent::RestoreReplacedMerc
                     | UiIntent::ClearReplacedMerc { .. }
                     | UiIntent::ToggleQuest { .. }
@@ -1965,6 +1982,11 @@ impl EditorSession {
             && !matches!(
                 intent,
                 UiIntent::ApplyItemForgeDraft if self.active_item_draft.is_none()
+            )
+            && !matches!(
+                intent,
+                UiIntent::SelectMercSubtype { act_index, subtype_id }
+                    if self.is_current_merc_subtype(act_index, subtype_id)
             );
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
@@ -2062,13 +2084,7 @@ impl EditorSession {
                     .with_target("merc_act")
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 }
-                let has_merc_items = self
-                    .item_cards
-                    .iter()
-                    .any(|c| c.container == ContainerKind::MercEquipment);
-                let current_act = self
-                    .merc_act_override
-                    .unwrap_or_else(|| merc::inferred_merc_act(&self.merc_state, has_merc_items));
+                let current_act = self.active_merc_act();
                 if self.merc_hired && current_act == act_index {
                     return Ok(());
                 }
@@ -2106,12 +2122,14 @@ impl EditorSession {
                     .with_target("merc_act")
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 }
-                let valid_subtype = u8::try_from(subtype_id).ok().and_then(|sid| {
-                    crate::data::merc_subtypes::merc_subtypes_for_act(act_index)
-                        .iter()
-                        .find(|e| e.subtype_id == sid)
+                if self.is_current_merc_subtype(act_index, subtype_id) {
+                    return Ok(());
+                }
+                let valid_subtype = u8::try_from(subtype_id).ok().and_then(|id| {
+                    crate::data::merc_subtypes::resolve_merc_subtype(act_index, id)
+                        .map(|entry| (id, entry))
                 });
-                let Some(entry) = valid_subtype else {
+                let Some((wire_id, entry)) = valid_subtype else {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionStatOutOfRange,
                         "invalid_merc_subtype",
@@ -2122,13 +2140,7 @@ impl EditorSession {
                     .with_target("merc_subtype")
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 };
-                let has_merc_items = self
-                    .item_cards
-                    .iter()
-                    .any(|c| c.container == ContainerKind::MercEquipment);
-                let current_act = self
-                    .merc_act_override
-                    .unwrap_or_else(|| merc::inferred_merc_act(&self.merc_state, has_merc_items));
+                let current_act = self.active_merc_act();
                 if !self.merc_hired || current_act != act_index {
                     if self.merc_hired {
                         self.dismissed_merc =
@@ -2148,11 +2160,7 @@ impl EditorSession {
                         self.merc_state.experience = merc::exp_for_merc_level(target_lvl);
                     }
                 }
-                merc::apply_merc_subtype_preset(
-                    &mut self.merc_state,
-                    act_index,
-                    entry.subtype_id,
-                );
+                merc::apply_merc_subtype_preset(&mut self.merc_state, entry, wire_id);
                 self.has_merc_edits = true;
                 self.dirty = true;
                 Ok(())
@@ -2167,13 +2175,7 @@ impl EditorSession {
                     .with_target("merc_name")
                     .with_recovery(SuggestedRecovery::SuggestUndo));
                 }
-                let has_merc_items = self
-                    .item_cards
-                    .iter()
-                    .any(|c| c.container == ContainerKind::MercEquipment);
-                let current_act = self
-                    .merc_act_override
-                    .unwrap_or_else(|| merc::inferred_merc_act(&self.merc_state, has_merc_items));
+                let current_act = self.active_merc_act();
                 let valid_entry = u16::try_from(name_id)
                     .ok()
                     .and_then(|id| {
@@ -5892,16 +5894,18 @@ fn project_mercenary(
     };
 
     let (resolved_subtype_id, resolved_subtype_name, available_subtypes) = if hired && act_index != 0 {
-        let sid = resolved_subtype
-            .map(|s| i32::from(s.subtype_id))
-            .unwrap_or_else(|| i32::from(state.subtype_id));
+        let sid = i32::from(state.subtype_id);
         let sname = resolved_subtype
             .map(|s| format!("{} ({})", s.label_en, s.label_ko))
             .unwrap_or_else(|| state.subtype_name());
         let opts = crate::data::merc_subtypes::merc_subtypes_for_act(act_index)
             .iter()
             .map(|s| MercSubtypeOptionView {
-                subtype_id: i32::from(s.subtype_id),
+                subtype_id: if s.accepts_wire_id(state.subtype_id) {
+                    sid
+                } else {
+                    i32::from(s.subtype_id)
+                },
                 label: s.label_en.to_string(),
                 label_ko: s.label_ko.to_string(),
                 skill: s.skill_en.to_string(),
