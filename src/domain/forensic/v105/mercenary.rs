@@ -4,8 +4,11 @@ use std::ops::Range;
 use crate::data::mercenary::{
     mercenary_class_name, mercenary_identity_label, mercenary_subtype_name,
 };
+use crate::data::generated::layout_policy::D2rV3MercenaryHeaderLayout as V3Header;
+use crate::data::merc_subtypes::{MercSubtypeEntry, merc_subtype_by_wire_id};
 use crate::domain::forensic::v105::axioms::V105SectionMarkerAxiom;
 use crate::domain::header::axiom::read_header_u32;
+use crate::domain::item::stream::ItemStreamDialect;
 
 const HEADER_PRESENCE_RANGE: Range<usize> = 164..168;
 const HEADER_HIRED_DEFAULT: [u8; 4] = [0x09, 0x19, 0x01, 0x04];
@@ -15,29 +18,23 @@ const HEADER_EXPERIENCE_END: usize = HEADER_EXPERIENCE_OFFSET + size_of::<u32>()
 const W4_NAME_PAYLOAD_OFFSET: usize = 3;
 const W4_CLASS_PAYLOAD_OFFSET: usize = 4;
 
-/// Alpha v105 Mercenary State (Hybrid priority decoding).
-///
-/// Experience and subtype come from the fixed header. The hireling ID uses the
-/// class from the w4 payload when present and falls back to the header subtype.
+/// Mercenary identity, including the captured writeback layout when read as D2R v3.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MercenaryState {
     /// Generic Hireling ID.
     /// Legacy: Equal to subtype_id or w4_id.
     pub hireling_id: u8,
 
-    /// Hireling Class ID four bytes into the w4 payload.
-    /// Iron Wolf: 9.
+    /// Normalized class. Derived from the hireling record for D2R v3.
     pub class_id: u8,
 
-    /// Persistent Subtype/Element ID from Header[169].
-    /// Fire: 15, Cold: 16, Lightning: 17.
+    /// Low byte of the subtype ID. Use `wire_subtype_id` to include the V3 high byte.
     pub subtype_id: u8,
     
     /// Mercenary Experience (at Header Offset 171, 32-bit LE).
     pub experience: u32,
     
-    /// Mercenary Name ID (tentative).
-    /// Note: w4[27] often contains HP data (e.g. 248) in Alpha v105.
+    /// Name index within the mercenary's Act.
     pub name_id: u16,
 
     /// Raw w4 bytes for forensic preservation.
@@ -45,6 +42,15 @@ pub struct MercenaryState {
 
     /// Mercenary equipped items (Slice 4).
     pub equipment: MercenaryEquipment,
+
+    #[serde(skip)]
+    pub d2r_v3_identity: Option<D2rV3MercenaryIdentity>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct D2rV3MercenaryIdentity {
+    control_seed: [u8; 4],
+    subtype_high: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -107,10 +113,87 @@ impl MercenaryState {
             name_id,
             raw_w4: w4.unwrap_or_default().to_vec(),
             equipment: MercenaryEquipment::default(),
+            d2r_v3_identity: None,
+        }
+    }
+
+    pub fn from_save(header: &[u8], w4: Option<&[u8]>, dialect: ItemStreamDialect) -> Self {
+        if dialect != ItemStreamDialect::D2rV3 {
+            return Self::from_hybrid(header, w4);
+        }
+
+        let read_word = |range| {
+            header
+                .get(range)
+                .and_then(|bytes: &[u8]| bytes.try_into().ok())
+                .map(u16::from_le_bytes)
+                .unwrap_or(0)
+        };
+        let subtype = read_word(V3Header::SUBTYPE);
+        let [subtype_id, subtype_high] = subtype.to_le_bytes();
+        let class_id = merc_subtype_by_wire_id(subtype).map_or(0, |entry| entry.class_id);
+        let identity = D2rV3MercenaryIdentity {
+            control_seed: header
+                .get(V3Header::CONTROL_SEED)
+                .and_then(|bytes| bytes.try_into().ok())
+                .unwrap_or_default(),
+            subtype_high,
+        };
+        Self {
+            hireling_id: if class_id == 0 { subtype_id } else { class_id },
+            class_id,
+            subtype_id,
+            experience: header
+                .get(V3Header::EXPERIENCE)
+                .and_then(|bytes| bytes.try_into().ok())
+                .map(u32::from_le_bytes)
+                .unwrap_or(0),
+            name_id: read_word(V3Header::NAME),
+            raw_w4: w4.unwrap_or_default().to_vec(),
+            d2r_v3_identity: Some(identity),
+            ..Self::default()
+        }
+    }
+
+    pub fn wire_subtype_id(&self) -> u16 {
+        let high = self.d2r_v3_identity.map_or(0, |identity| identity.subtype_high);
+        u16::from_le_bytes([self.subtype_id, high])
+    }
+
+    pub fn d2r_v3_subtype(&self) -> Option<&'static MercSubtypeEntry> {
+        self.d2r_v3_identity?;
+        merc_subtype_by_wire_id(self.wire_subtype_id())
+    }
+
+    pub(crate) fn set_known_subtype_id(&mut self, id: u8) {
+        self.subtype_id = id;
+        if let Some(identity) = self.d2r_v3_identity.as_mut() {
+            identity.subtype_high = 0;
         }
     }
 
     pub(crate) fn write_header_identity(&self, header: &mut [u8], hired: bool) {
+        if let Some(identity) = self.d2r_v3_identity {
+            if header.len() < V3Header::BLOCK.end {
+                return;
+            }
+            if !hired {
+                header[V3Header::BLOCK].fill(0);
+                return;
+            }
+            if header[V3Header::CONTROL_SEED] == [0; 4] {
+                let seed = if identity.control_seed == [0; 4] {
+                    HEADER_HIRED_DEFAULT
+                } else {
+                    identity.control_seed
+                };
+                header[V3Header::CONTROL_SEED].copy_from_slice(&seed);
+            }
+            header[V3Header::NAME].copy_from_slice(&self.name_id.to_le_bytes());
+            header[V3Header::SUBTYPE].copy_from_slice(&self.wire_subtype_id().to_le_bytes());
+            header[V3Header::EXPERIENCE].copy_from_slice(&self.experience.to_le_bytes());
+            return;
+        }
         if header.len() < HEADER_EXPERIENCE_END {
             return;
         }
@@ -128,7 +211,7 @@ impl MercenaryState {
 
     pub(crate) fn write_marked_w4_identity(&self, w4: &mut [u8], hired: bool) {
         let marker = V105SectionMarkerAxiom::MARKER_W4;
-        if !w4.starts_with(&marker) {
+        if self.d2r_v3_identity.is_some() || !w4.starts_with(&marker) {
             return;
         }
         let payload = &mut w4[marker.len()..];
@@ -146,11 +229,27 @@ impl MercenaryState {
 
     /// Returns the localized class name from the mercenary bridge.
     pub fn class_name(&self) -> String {
+        if self.d2r_v3_identity.is_some() {
+            return match self.d2r_v3_subtype().map(|entry| entry.act_index) {
+                Some(1) => "Rogue (Act 1)",
+                Some(2) => "Desert Warrior (Act 2)",
+                Some(3) => "Iron Wolf",
+                Some(5) => "Barbarian",
+                _ => "Unknown Mercenary",
+            }
+            .to_string();
+        }
         mercenary_class_name(self.class_id, self.hireling_id).to_string()
     }
 
     /// Returns the subtype name (e.g. element for Act 3 Iron Wolves).
     pub fn subtype_name(&self) -> String {
+        if self.d2r_v3_identity.is_some() {
+            return self.d2r_v3_subtype().map_or_else(
+                || format!("Unknown subtype ({})", self.wire_subtype_id()),
+                |entry| entry.label_en.to_string(),
+            );
+        }
         mercenary_subtype_name(self.class_id, self.subtype_id)
     }
 
@@ -234,13 +333,59 @@ impl MercenaryState {
 
     /// Returns true if the mercenary exists/is active based on forensic signals.
     pub fn exists(&self) -> bool {
-        self.experience > 0 || self.subtype_id > 0 || self.class_id > 0
+        self.experience > 0
+            || self.wire_subtype_id() > 0
+            || self.class_id > 0
+            || self.d2r_v3_identity.is_some_and(|identity| identity.control_seed != [0; 4])
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::MercenaryState;
+    use super::{ItemStreamDialect, MercenaryState, V3Header};
+
+    #[test]
+    fn alpha_name_still_uses_w4_and_never_writes_the_v3_name_word() {
+        let mut header = [0; 175];
+        header[163..169].copy_from_slice(&[10, 20, 30, 40, 12, 0]);
+        header[169] = 16;
+        let mut w4 = [b'w', b'4', 0, 0, 0, 4, 1];
+        let mut merc = MercenaryState::from_save(&header, Some(&w4), ItemStreamDialect::Alpha);
+        assert_eq!(merc.name_id, 4);
+        assert_eq!(merc.class_id, 1);
+        assert!(merc.d2r_v3_identity.is_none());
+        merc.name_id = 7;
+        merc.write_header_identity(&mut header, true);
+        merc.write_marked_w4_identity(&mut w4, true);
+        assert_eq!(header[167..169], [12, 0]);
+        assert_eq!(w4, [b'w', b'4', 0, 0, 0, 7, 1]);
+    }
+
+    #[test]
+    fn v3_seed_and_unmapped_subtype_keep_their_complete_wire_width() {
+        let mut header = [0; 175];
+        header[V3Header::CONTROL_SEED.start] = 1;
+        let rogue = MercenaryState::from_save(&header, None, ItemStreamDialect::D2rV3);
+        assert!(rogue.exists());
+        assert_eq!(rogue.wire_subtype_id(), 0);
+
+        header[V3Header::SUBTYPE].copy_from_slice(&0x0110_u16.to_le_bytes());
+        let mut w4 = [b'w', b'4', 0, 0, 0, 0xA5, 9];
+        let mut merc = MercenaryState::from_save(&header, Some(&w4), ItemStreamDialect::D2rV3);
+        assert_eq!(merc.wire_subtype_id(), 0x0110);
+        assert!(merc.d2r_v3_subtype().is_none());
+        merc.name_id = 26;
+        merc.write_header_identity(&mut header, true);
+        merc.write_marked_w4_identity(&mut w4, true);
+        assert_eq!(header[V3Header::CONTROL_SEED], [1, 0, 0, 0]);
+        assert_eq!(header[V3Header::NAME], [26, 0]);
+        assert_eq!(header[V3Header::SUBTYPE], [16, 1]);
+        assert_eq!(w4, [b'w', b'4', 0, 0, 0, 0xA5, 9]);
+
+        merc.set_known_subtype_id(16);
+        merc.write_header_identity(&mut header, true);
+        assert_eq!(header[V3Header::SUBTYPE], [16, 0]);
+    }
 
     #[test]
     fn mercenary_class_name_matches_alpha_v105_mapping() {

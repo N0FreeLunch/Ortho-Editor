@@ -74,11 +74,14 @@ fn test_cycle21_v3_mercenary_eight_fixture_roundtrip_symmetry() {
         assert!(MercenaryFooter::from_bytes(&orig[kf_pos..]).is_standard());
         assert_eq!(lf_pos, kf_pos + 5);
 
-        let merc_state = MercenaryState::from_hybrid(&orig, Some(&orig[w4_pos..map_o.gf_pos]));
-        assert!(merc_state.exists(), "{rel}: mercenary must exist");
-
         let player_stream = PlayerItemStream::read(&orig, &h).expect("player stream");
         assert_eq!(player_stream.dialect, ItemStreamDialect::D2rV3);
+        let merc_state = MercenaryState::from_save(
+            &orig,
+            Some(&orig[w4_pos..map_o.gf_pos]),
+            player_stream.dialect,
+        );
+        assert!(merc_state.exists(), "{rel}: mercenary must exist");
 
         let merc_stream = collect_mercenary_items(&orig, &map_o, &h, &player_stream);
         assert_eq!(merc_stream.items.len(), expected_count, "{rel}: item count");
@@ -226,8 +229,12 @@ fn test_cycle21_mercenary_item_mutation_and_remove_restore_symmetry() {
     ] {
         let orig = read_fixture(rel);
         let m_o = map_core_sections(&orig).unwrap();
-        let ms_o = MercenaryState::from_hybrid(&orig, Some(&orig[m_o.w4_pos.unwrap()..m_o.gf_pos]));
         let s_o = PlayerItemStream::read(&orig, &h).unwrap();
+        let ms_o = MercenaryState::from_save(
+            &orig,
+            Some(&orig[m_o.w4_pos.unwrap()..m_o.gf_pos]),
+            s_o.dialect,
+        );
         let merc_o = collect_mercenary_items(&orig, &m_o, &h, &s_o);
 
         let idx = merc_o
@@ -277,11 +284,12 @@ fn test_cycle21_mercenary_item_mutation_and_remove_restore_symmetry() {
     let merc2_rel = "tests/fixtures/savegames/gameplay/normal/act2/TESTDRUID_Act2_MercHired.d2s";
     let merc2_orig = read_fixture(merc2_rel);
     let m2_o = map_core_sections(&merc2_orig).unwrap();
-    let ms2_o = MercenaryState::from_hybrid(
+    let s2_o = PlayerItemStream::read(&merc2_orig, &h).unwrap();
+    let ms2_o = MercenaryState::from_save(
         &merc2_orig,
         Some(&merc2_orig[m2_o.w4_pos.unwrap()..m2_o.gf_pos]),
+        s2_o.dialect,
     );
-    let s2_o = PlayerItemStream::read(&merc2_orig, &h).unwrap();
     let merc2_items_o = collect_mercenary_items(&merc2_orig, &m2_o, &h, &s2_o);
     assert_eq!(merc2_items_o.items.len(), 1);
     let orig_cur_dur = merc2_items_o.items[0].current_durability.unwrap();
@@ -320,11 +328,12 @@ fn test_cycle21_mercenary_item_mutation_and_remove_restore_symmetry() {
         "tests/fixtures/savegames/gameplay/normal/act1/TESTASSASSIN_Act1_Rogue_CapBowArmor.d2s",
     );
     let cap_m = map_core_sections(&cap_orig).unwrap();
-    let cap_ms = MercenaryState::from_hybrid(
+    let cap_s = PlayerItemStream::read(&cap_orig, &h).unwrap();
+    let cap_ms = MercenaryState::from_save(
         &cap_orig,
         Some(&cap_orig[cap_m.w4_pos.unwrap()..cap_m.gf_pos]),
+        cap_s.dialect,
     );
-    let cap_s = PlayerItemStream::read(&cap_orig, &h).unwrap();
     let cap_merc = collect_mercenary_items(&cap_orig, &cap_m, &h, &cap_s);
     assert_eq!(cap_merc.items.len(), 3);
 

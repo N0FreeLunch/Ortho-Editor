@@ -230,17 +230,21 @@ fn run() -> Result<(), ProducerFailure> {
     } else {
         None
     };
-    let merc_state =
-        d2r_core::domain::forensic::v105::mercenary::MercenaryState::from_hybrid(header, w4_bytes);
     let huffman = HuffmanTree::new();
     let player_stream = PlayerItemStream::read(&bytes, &huffman)
         .map_err(|error| ProducerFailure::product("player_items", error))?;
+    let merc_state = d2r_core::domain::forensic::v105::mercenary::MercenaryState::from_save(
+        header,
+        w4_bytes,
+        player_stream.dialect,
+    );
     let merc_export = parse_mercenary_equipped_items(&bytes, &map, &huffman, &player_stream);
 
     let merc_json = json!({
         "class_name": merc_state.class_name(),
         "hireling_id": merc_state.hireling_id,
-        "subtype_id": merc_state.subtype_id,
+        "subtype_id": merc_state.wire_subtype_id(),
+        "name_id": merc_state.name_id,
         "experience": merc_state.experience,
         "equipped_items": merc_export.items,
         "item_stream": merc_export.evidence

@@ -1132,7 +1132,11 @@ fn rep_axis6_socket_child_remove_and_restore_symmetry() {
     // 2. Mercenary 2-rune socketed helm (`fhl` on ColdMercLvl21)
     let cold = read_fixture(FIXTURE_COLD_MERC);
     let m_c = map_core_sections(&cold).unwrap();
-    let ms_c = MercenaryState::from_hybrid(&cold, Some(&cold[m_c.w4_pos.unwrap()..m_c.gf_pos]));
+    let ms_c = MercenaryState::from_save(
+        &cold,
+        Some(&cold[m_c.w4_pos.unwrap()..m_c.gf_pos]),
+        ItemStreamDialect::D2rV3,
+    );
     let s_c = PlayerItemStream::read(&cold, &h).unwrap();
     let merc_c = collect_mercenary_items(&cold, &m_c, &h, &s_c);
     let helm_idx = merc_c
@@ -1176,8 +1180,8 @@ fn rep_axis7_mercenary_section_edit_and_anchored_discovery_symmetry() {
         let w4_pos = m_o.w4_pos.unwrap();
         let kf_pos = m_o.kf_pos.unwrap();
         assert!(MercenaryFooter::from_bytes(&orig[kf_pos..]).is_standard());
-        let ms = MercenaryState::from_hybrid(&orig, Some(&orig[w4_pos..m_o.gf_pos]));
         let s_o = PlayerItemStream::read(&orig, &h).unwrap();
+        let ms = MercenaryState::from_save(&orig, Some(&orig[w4_pos..m_o.gf_pos]), s_o.dialect);
         let merc = collect_mercenary_items(&orig, &m_o, &h, &s_o);
         assert_eq!(merc.evidence.status, "ok");
         assert_eq!(merc.items.len(), expected_count);
@@ -1190,7 +1194,11 @@ fn rep_axis7_mercenary_section_edit_and_anchored_discovery_symmetry() {
     for rel in [FIXTURE_ROGUE_CAP_BOW_ARMOR, FIXTURE_DUAL_BARB] {
         let orig = read_fixture(rel);
         let m_o = map_core_sections(&orig).unwrap();
-        let ms = MercenaryState::from_hybrid(&orig, Some(&orig[m_o.w4_pos.unwrap()..m_o.gf_pos]));
+        let ms = MercenaryState::from_save(
+            &orig,
+            Some(&orig[m_o.w4_pos.unwrap()..m_o.gf_pos]),
+            ItemStreamDialect::D2rV3,
+        );
         let s_o = PlayerItemStream::read(&orig, &h).unwrap();
         let merc = collect_mercenary_items(&orig, &m_o, &h, &s_o);
         let idx = merc

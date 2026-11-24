@@ -1,4 +1,5 @@
 use d2r_core::domain::forensic::v105::{MercenaryEquipmentItem, MercenaryFooter, MercenaryState};
+use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::item::{HuffmanTree, Item};
 use d2r_core::save::map_core_sections;
 use d2r_core::verify::OutputManager;
@@ -18,7 +19,7 @@ struct MercenaryJson {
     hireling_id: u8,
     class_id: u8,
     class_name: String,
-    subtype_id: u8,
+    subtype_id: u16,
     subtype_name: String,
     experience: u32,
     expected_level: u8,
@@ -182,18 +183,23 @@ fn audit_mercenary(
         let w4_end = map.jf_pos.unwrap_or(bytes.len());
         &bytes[pos..w4_end]
     });
+    let huffman = HuffmanTree::new();
+    let v3_stream = PlayerItemStream::read(bytes, &huffman)
+        .ok()
+        .filter(|stream| stream.dialect == ItemStreamDialect::D2rV3);
+    let dialect = v3_stream.as_ref().map_or(ItemStreamDialect::Alpha, |stream| stream.dialect);
 
     let mut issues = Vec::new();
 
     let (merc, raw_w4_present) = if let Some(w4) = w4_data {
-        let merc = MercenaryState::from_hybrid(bytes, Some(w4));
+        let merc = MercenaryState::from_save(bytes, Some(w4), dialect);
         if merc.exists() {
             (Some(merc), true)
         } else {
             (None, false)
         }
     } else {
-        let merc_header = MercenaryState::from_hybrid(bytes, None);
+        let merc_header = MercenaryState::from_save(bytes, None, dialect);
         if merc_header.exists() {
             issues.push(ForensicIssue::new(
                 "SectionMissing",
@@ -241,20 +247,12 @@ fn audit_mercenary(
                     );
                 }
 
-                let huffman = HuffmanTree::new();
-                let v3_stream =
-                    d2r_core::domain::item::stream::PlayerItemStream::read(bytes, &huffman)
-                        .ok()
-                        .filter(|s| {
-                            s.dialect == d2r_core::domain::item::stream::ItemStreamDialect::D2rV3
-                        });
-
-                if let Some(player_stream) = v3_stream {
+                if let Some(player_stream) = &v3_stream {
                     let merc_stream = d2r_core::engine::mercenary_items::collect_mercenary_items(
                         bytes,
                         &map,
                         &huffman,
-                        &player_stream,
+                        player_stream,
                     );
                     for it in &merc_stream.items {
                         if it.is_residue() {
@@ -362,7 +360,7 @@ fn audit_mercenary(
         let class_name = merc.class_name();
         let subtype_name = merc.subtype_name();
 
-        if raw_w4_present {
+        if raw_w4_present && dialect != ItemStreamDialect::D2rV3 {
             if let Some(w4) = w4_data {
                 let has_marker = w4.starts_with(b"w4");
                 let c_off = if has_marker { 6 } else { 4 };
@@ -383,7 +381,7 @@ fn audit_mercenary(
             hireling_id: merc.hireling_id,
             class_id: merc.class_id,
             class_name,
-            subtype_id: merc.subtype_id,
+            subtype_id: merc.wire_subtype_id(),
             subtype_name,
             experience: merc.experience,
             expected_level: merc.expected_level(),

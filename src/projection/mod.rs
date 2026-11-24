@@ -1374,7 +1374,7 @@ impl EditorSession {
             .w4_pos
             .and_then(|pos| bytes.get(pos..))
             .or_else(|| bytes.get(V105_NPC_OFFSET..));
-        let merc_state = MercenaryState::from_hybrid(header, w4_bytes);
+        let merc_state = MercenaryState::from_save(header, w4_bytes, stream.dialect);
         let collected_merc = collect_mercenary_items(bytes, &map, &huffman, &stream);
         let merc_level = i32::from(merc_state.expected_level().clamp(1, 98));
         let mut merc_item_count = 0usize;
@@ -1406,7 +1406,7 @@ impl EditorSession {
             player_items_with_container.push((item, ItemContainer::Equipment));
             merc_item_count += 1;
         }
-        let merc_hired = merc::inferred_merc_act(&merc_state, merc_item_count > 0) != 0;
+        let merc_hired = merc_state.exists() || merc_item_count > 0;
 
         Ok(Self {
             revision: 1,
@@ -1910,7 +1910,7 @@ impl EditorSession {
 
     fn is_current_merc_subtype(&self, act_index: i32, subtype_id: i32) -> bool {
         self.merc_hired
-            && subtype_id == i32::from(self.merc_state.subtype_id)
+            && subtype_id == i32::from(self.merc_state.wire_subtype_id())
             && act_index == self.active_merc_act()
     }
 
@@ -1941,6 +1941,7 @@ impl EditorSession {
                 UiIntent::SetMercLevel { .. }
                     | UiIntent::SelectMercAct { .. }
                     | UiIntent::SelectMercSubtype { .. }
+                    | UiIntent::SelectMercName { .. }
                     | UiIntent::RestoreReplacedMerc
                     | UiIntent::ClearReplacedMerc { .. }
                     | UiIntent::ToggleQuest { .. }
@@ -1987,6 +1988,11 @@ impl EditorSession {
                 intent,
                 UiIntent::SelectMercSubtype { act_index, subtype_id }
                     if self.is_current_merc_subtype(act_index, subtype_id)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SelectMercName { name_id }
+                    if self.merc_hired && name_id == i32::from(self.merc_state.name_id)
             );
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
@@ -2174,6 +2180,9 @@ impl EditorSession {
                     )
                     .with_target("merc_name")
                     .with_recovery(SuggestedRecovery::SuggestUndo));
+                }
+                if name_id == i32::from(self.merc_state.name_id) {
+                    return Ok(());
                 }
                 let current_act = self.active_merc_act();
                 let valid_entry = u16::try_from(name_id)
@@ -5772,7 +5781,11 @@ fn project_mercenary(
     };
 
     let resolved_subtype = if hired && act_index != 0 {
-        crate::data::merc_subtypes::resolve_merc_subtype(act_index, state.subtype_id)
+        if state.d2r_v3_identity.is_some() {
+            state.d2r_v3_subtype()
+        } else {
+            crate::data::merc_subtypes::resolve_merc_subtype(act_index, state.subtype_id)
+        }
     } else {
         None
     };
@@ -5875,7 +5888,11 @@ fn project_mercenary(
 
     let (resolved_name_id, resolved_name, resolved_name_ko, available_names) = if hired && act_index != 0 {
         let entries = crate::data::merc_names::merc_names_for_act(act_index);
-        let active_entry = crate::data::merc_names::resolve_merc_name(act_index, state.name_id);
+        let active_entry = if state.d2r_v3_identity.is_some() {
+            entries.iter().find(|entry| entry.id == state.name_id)
+        } else {
+            crate::data::merc_names::resolve_merc_name(act_index, state.name_id)
+        };
         let (nid, nen, nko) = match active_entry {
             Some(e) => (i32::from(e.id), e.en.to_string(), e.ko.to_string()),
             None => (i32::from(state.name_id), String::new(), String::new()),
@@ -5890,18 +5907,19 @@ fn project_mercenary(
             .collect();
         (nid, nen, nko, opts)
     } else {
-        (0, String::new(), String::new(), Vec::new())
+        let name_id = if hired { i32::from(state.name_id) } else { 0 };
+        (name_id, String::new(), String::new(), Vec::new())
     };
 
     let (resolved_subtype_id, resolved_subtype_name, available_subtypes) = if hired && act_index != 0 {
-        let sid = i32::from(state.subtype_id);
+        let sid = i32::from(state.wire_subtype_id());
         let sname = resolved_subtype
             .map(|s| format!("{} ({})", s.label_en, s.label_ko))
             .unwrap_or_else(|| state.subtype_name());
         let opts = crate::data::merc_subtypes::merc_subtypes_for_act(act_index)
             .iter()
             .map(|s| MercSubtypeOptionView {
-                subtype_id: if s.accepts_wire_id(state.subtype_id) {
+                subtype_id: if resolved_subtype == Some(s) {
                     sid
                 } else {
                     i32::from(s.subtype_id)
@@ -5914,7 +5932,8 @@ fn project_mercenary(
             .collect();
         (sid, sname, opts)
     } else {
-        (0, state.subtype_name(), Vec::new())
+        let subtype_id = if hired { i32::from(state.wire_subtype_id()) } else { 0 };
+        (subtype_id, state.subtype_name(), Vec::new())
     };
 
     MercSummaryView {

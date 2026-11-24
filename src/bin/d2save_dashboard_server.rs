@@ -652,8 +652,11 @@ fn mercenary_payload(
     let header =
         &bytes[..d2r_core::domain::progression::axiom::V105_WAYPOINT_OFFSET.min(bytes.len())];
     let w4_bytes = bytes.get(d2r_core::domain::progression::axiom::V105_NPC_OFFSET..);
-    let state =
-        d2r_core::domain::forensic::v105::mercenary::MercenaryState::from_hybrid(header, w4_bytes);
+    let state = d2r_core::domain::forensic::v105::mercenary::MercenaryState::from_save(
+        header,
+        w4_bytes,
+        player_stream.dialect,
+    );
     let collected = collect_mercenary_items(bytes, map, huffman, player_stream);
     let mut evidence = collected.evidence;
     let dialect = evidence.dialect;
@@ -681,7 +684,8 @@ fn mercenary_payload(
     json!({
         "class_name": state.class_name(),
         "hireling_id": state.hireling_id,
-        "subtype_id": state.subtype_id,
+        "subtype_id": state.wire_subtype_id(),
+        "name_id": state.name_id,
         "experience": state.experience,
         "equipped_items": equipped_items,
         "item_stream": evidence,

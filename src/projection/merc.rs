@@ -11,11 +11,12 @@ pub fn exp_for_merc_level(level: i32) -> u32 {
 /// Infers the canonical D2R mercenary act (`0` = unhired, `1 | 2 | 3 | 5`) from `MercenaryState`.
 pub fn inferred_merc_act(state: &MercenaryState, has_items: bool) -> i32 {
     let hired = state.hireling_id != 0
-        || state.class_id != 0
-        || state.experience > 0
+        || state.exists()
         || has_items;
     if !hired {
         0
+    } else if state.d2r_v3_identity.is_some() {
+        state.d2r_v3_subtype().map_or(0, |entry| entry.act_index)
     } else if state.class_id == 9 {
         5
     } else if state.class_id == 1 {
@@ -63,7 +64,7 @@ pub fn apply_merc_subtype_preset(
 ) {
     debug_assert!(entry.accepts_wire_id(subtype_id));
     state.class_id = entry.class_id;
-    state.subtype_id = subtype_id;
+    state.set_known_subtype_id(subtype_id);
     state.hireling_id = if state.class_id == 0 {
         subtype_id
     } else {
