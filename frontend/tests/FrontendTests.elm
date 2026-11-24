@@ -13,7 +13,7 @@ import Generated.Protocol as Protocol
 import Html.Attributes
 import Json.Decode
 import Json.Encode
-import State.UiState exposing (DragKind(..), PaintMode(..), ViewTab(..))
+import State.UiState exposing (DragKind(..), ItemViewMode(..), PaintMode(..), ViewTab(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -1047,7 +1047,8 @@ suite =
                             ()
 
                     ( viewAModel, _ ) =
-                        Update.update (SwitchView ViewA) loadedModel
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
                 in
                 Expect.all
                     (List.map checkCharInput charInputs
@@ -1072,9 +1073,15 @@ suite =
                            , \_ ->
                                 Workspace.view viewAModel
                                     |> Query.fromHtml
-                                    |> Query.find [ testId "container-filter-equipment" ]
+                                    |> Query.find [ testId "btn-global-view-text" ]
                                     |> Event.simulate Event.click
-                                    |> Event.expect (SelectContainerFilter (Just Equipment))
+                                    |> Event.expect (SetGlobalItemViewMode ItemViewText)
+                           , \_ ->
+                                Workspace.view viewAModel
+                                    |> Query.fromHtml
+                                    |> Query.find [ testId "btn-doll-view-text" ]
+                                    |> Event.simulate Event.click
+                                    |> Event.expect (SetPaperdollItemViewMode ItemViewText)
                            , \_ ->
                                 Workspace.view viewAModel
                                     |> Query.fromHtml
@@ -1119,8 +1126,15 @@ suite =
                             >> Query.has [ Selector.text "Mercenary Station (Zone 4)" ]
                         , Query.find [ testId "temp-inventory-panel" ]
                             >> Query.has [ Selector.text "El Rune" ]
-                        , Query.find [ testId "selected-item-inspector" ]
-                            >> Query.has [ Selector.text "Nagelring", Selector.text "Better Chance" ]
+                        , Query.findAll [ testId "selected-item-inspector" ]
+                            >> Query.count (Expect.equal 0)
+                        , Query.find [ testId "global-item-view-toggle" ]
+                            >> Query.has [ Selector.text "SVG", Selector.text "Text" ]
+                        , Query.find [ testId "paperdoll-view-toggle" ]
+                            >> Query.has [ Selector.text "SVG", Selector.text "Text" ]
+                        , Query.find [ testId "btn-global-view-text" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SetGlobalItemViewMode ItemViewText)
                         ]
         , test "Cycle 10 View B 4-Col .spec-grid renders vitals gauges, skill tree, 3-diff compact quest dots, 5-act waypoints, and combat lab accordion" <|
             \_ ->
@@ -2250,7 +2264,9 @@ suite =
                                                 Nothing ->
                                                     s
                                         )
-                            , ui = State.UiState.setSelectedItem (Just 99) viewAModel.ui
+                            , ui =
+                                viewAModel.ui
+                                    |> State.UiState.openItemEditorModal 99
                         }
                 in
                 Workspace.view socketedViewAModel
@@ -4158,4 +4174,154 @@ suite =
                             >> Event.simulate Event.click
                             >> Event.expect (SetAffixRangeStrict 0 16 0 False)
                         ]
+        , test "Global and Paperdoll-local SVG/Text item view toggles switch containers and honor override sync rules" <|
+            \_ ->
+                let
+                    baseItemsWithImg s =
+                        case List.head s.items of
+                            Just ring ->
+                                let
+                                    invArmor =
+                                        { ring
+                                            | index = 1
+                                            , code = "uui"
+                                            , nameEn = "Test Armor"
+                                            , container = Inventory
+                                            , slotLabel = Nothing
+                                            , x = 0
+                                            , y = 0
+                                            , width = 2
+                                            , height = 3
+                                            , baseAttributes = [ "Defense: 100" ]
+                                            , properties = [ "+1 to All Skills", "+20% Faster Cast Rate" ]
+                                            , imageUrl = Just "/assets/items/test.svg"
+                                        }
+                                in
+                                [ ring, invArmor ]
+
+                            Nothing ->
+                                s.items
+
+                    vectorViewModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | items = baseItemsWithImg s
+                                            , mercItems = List.map (\it -> { it | imageUrl = Just "/assets/items/merc.svg" }) s.mercItems
+                                            , shopCatalog = List.map (\c -> { c | imageUrl = Just "/assets/items/shop.svg" }) s.shopCatalog
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    ( globalTextModel, _ ) =
+                        vectorViewModel |> Update.update (SetGlobalItemViewMode ItemViewText)
+
+                    ( paperdollOverrideVectorsModel, _ ) =
+                        globalTextModel |> Update.update (SetPaperdollItemViewMode ItemViewVectors)
+
+                    ( resyncedGlobalVectorsModel, _ ) =
+                        paperdollOverrideVectorsModel |> Update.update (SetGlobalItemViewMode ItemViewVectors)
+                in
+                Expect.all
+                    [ \_ -> Expect.equal ItemViewVectors vectorViewModel.ui.itemViewMode
+                    , \_ -> Expect.equal ItemViewVectors vectorViewModel.ui.paperdollViewMode
+                    , \_ -> Expect.equal False vectorViewModel.ui.paperdollViewOverride
+                    , \_ ->
+                        Workspace.view vectorViewModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "btn-global-view-vectors" ]
+                                    >> Query.has [ Selector.class "active" ]
+                                , Query.find [ testId "paperdoll-view-toggle" ]
+                                    >> Query.has [ Selector.class "is-synced-global" ]
+                                , Query.find [ testId "paperdoll-panel" ]
+                                    >> Query.find [ testId "equip-slot-6" ]
+                                    >> Expect.all
+                                        [ Query.has [ Selector.class "pure-svg" ]
+                                        , Query.findAll [ Selector.tag "img" ] >> Query.count (Expect.greaterThan 0)
+                                        ]
+                                , Query.find [ testId "spatial-grid-inventory" ]
+                                    >> Query.findAll [ Selector.tag "img" ]
+                                    >> Query.count (Expect.greaterThan 0)
+                                , Query.find [ testId "item-shop-preview" ]
+                                    >> Query.findAll [ Selector.tag "img" ]
+                                    >> Query.count (Expect.greaterThan 0)
+                                , Query.find [ testId "view-a-merc-panel" ]
+                                    >> Query.find [ testId "merc-slot-4" ]
+                                    >> Expect.all
+                                        [ Query.has [ Selector.class "pure-svg" ]
+                                        , Query.findAll [ Selector.tag "img" ] >> Query.count (Expect.greaterThan 0)
+                                        ]
+                                ]
+                    , \_ -> Expect.equal ItemViewText globalTextModel.ui.itemViewMode
+                    , \_ -> Expect.equal ItemViewText globalTextModel.ui.paperdollViewMode
+                    , \_ -> Expect.equal False globalTextModel.ui.paperdollViewOverride
+                    , \_ ->
+                        Workspace.view globalTextModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "btn-global-view-text" ]
+                                    >> Query.has [ Selector.class "active" ]
+                                , Query.find [ testId "paperdoll-view-toggle" ]
+                                    >> Query.has [ Selector.class "is-synced-global" ]
+                                , Query.find [ testId "paperdoll-panel" ]
+                                    >> Expect.all
+                                        [ Query.findAll [ Selector.tag "img" ] >> Query.count (Expect.equal 0)
+                                        , Query.has [ Selector.text "Nagelring" ]
+                                        ]
+                                , Query.find [ testId "spatial-grid-inventory" ]
+                                    >> Expect.all
+                                        [ Query.findAll [ Selector.tag "img" ] >> Query.count (Expect.equal 0)
+                                        , Query.has [ Selector.text "Test Armor" ]
+                                        ]
+                                , Query.find [ testId "item-shop-preview" ]
+                                    >> Expect.all
+                                        [ Query.findAll [ Selector.tag "img" ] >> Query.count (Expect.equal 0)
+                                        , Query.has [ Selector.text "Andariel's Visage" ]
+                                        ]
+                                , Query.find [ testId "view-a-merc-panel" ]
+                                    >> Expect.all
+                                        [ Query.findAll [ Selector.tag "img" ] >> Query.count (Expect.equal 0)
+                                        , Query.has [ Selector.text "Insight" ]
+                                        ]
+                                ]
+                    , \_ -> Expect.equal ItemViewText paperdollOverrideVectorsModel.ui.itemViewMode
+                    , \_ -> Expect.equal ItemViewVectors paperdollOverrideVectorsModel.ui.paperdollViewMode
+                    , \_ -> Expect.equal True paperdollOverrideVectorsModel.ui.paperdollViewOverride
+                    , \_ ->
+                        Workspace.view paperdollOverrideVectorsModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "paperdoll-view-toggle" ]
+                                    >> Query.hasNot [ Selector.class "is-synced-global" ]
+                                , Query.find [ testId "btn-doll-view-vectors" ]
+                                    >> Query.has [ Selector.class "active" ]
+                                , Query.find [ testId "paperdoll-panel" ]
+                                    >> Query.find [ testId "equip-slot-6" ]
+                                    >> Expect.all
+                                        [ Query.has [ Selector.class "pure-svg" ]
+                                        , Query.findAll [ Selector.tag "img" ] >> Query.count (Expect.greaterThan 0)
+                                        ]
+                                , Query.find [ testId "item-shop-preview" ]
+                                    >> Query.findAll [ Selector.tag "img" ]
+                                    >> Query.count (Expect.equal 0)
+                                , Query.find [ testId "view-a-merc-panel" ]
+                                    >> Query.findAll [ Selector.tag "img" ]
+                                    >> Query.count (Expect.equal 0)
+                                ]
+                    , \_ -> Expect.equal ItemViewVectors resyncedGlobalVectorsModel.ui.itemViewMode
+                    , \_ -> Expect.equal ItemViewVectors resyncedGlobalVectorsModel.ui.paperdollViewMode
+                    , \_ -> Expect.equal False resyncedGlobalVectorsModel.ui.paperdollViewOverride
+                    , \_ ->
+                        Workspace.view resyncedGlobalVectorsModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "paperdoll-view-toggle" ]
+                            >> Query.has [ Selector.class "is-synced-global" ]
+                    ]
+                    ()
         ]

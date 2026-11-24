@@ -348,9 +348,11 @@ button:disabled {
 
 .header-center {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .view-tabs {
@@ -1065,6 +1067,7 @@ button:disabled {
 }
 
 .merc-slot {
+  position: relative;
   background: var(--slot-bg);
   border: 1px dashed var(--slot-border);
   border-radius: 6px;
@@ -3781,6 +3784,212 @@ body.is-drag-painting * {
   font-weight: 700;
   color: var(--text-muted, #94a3b8);
 }
+
+/* ==========================================================
+   PROTOTYPE PARITY: GLOBAL & PAPERDOLL SVG / TEXT VIEW TOGGLE
+   ========================================================== */
+.amulet-view-toggle {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 2px 4px;
+  box-sizing: border-box;
+}
+
+.amulet-view-toggle.global-item-view-toggle {
+  width: auto;
+  height: 32px;
+  padding: 2px 5px;
+  gap: 4px;
+}
+
+.amulet-view-btn {
+  flex: 1;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 4px;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.amulet-view-toggle.global-item-view-toggle .amulet-view-btn {
+  height: 26px;
+  font-size: 10.5px;
+  padding: 0 8px;
+}
+
+.amulet-view-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+}
+
+.theme-light .amulet-view-btn:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--text-main);
+}
+
+.amulet-view-btn.active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  font-weight: 700;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
+}
+
+.theme-light .amulet-view-btn.active {
+  background: rgba(2, 132, 199, 0.14);
+  border-color: #0284c7;
+  color: #0369a1;
+  box-shadow: 0 0 6px rgba(2, 132, 199, 0.22);
+}
+
+/* Synced Paperdoll toggle stays clickable & hoverable without active border/glow */
+.amulet-view-toggle.is-synced-global .amulet-view-btn {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--text-muted);
+  font-weight: 600;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.amulet-view-toggle.is-synced-global .amulet-view-btn:hover {
+  background: rgba(255, 255, 255, 0.10) !important;
+  color: var(--text-main);
+  opacity: 1;
+}
+
+.theme-light .amulet-view-toggle.is-synced-global .amulet-view-btn:hover {
+  background: rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Pure SVG vs Text layout inside Paperdoll & Merc slots */
+.item-slot-inner {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 2px;
+  box-sizing: border-box;
+}
+
+.doll-slot.slot-size-2x1 .item-slot-inner {
+  flex-direction: row;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.doll-item-text-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.doll-slot.pure-svg .doll-slot-tag {
+  opacity: 0.35;
+}
+
+.doll-item-name {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.12;
+  word-break: keep-all;
+  max-width: 100%;
+}
+
+.doll-slot.slot-size-1x1 .doll-item-name {
+  font-size: 8px;
+  line-height: 1.05;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.doll-slot.slot-size-2x1 .doll-item-name {
+  font-size: 9px;
+  text-align: left;
+  line-height: 1.1;
+}
+
+.doll-item-basestat {
+  font-size: 8.5px;
+  color: var(--text-muted);
+  margin-top: 1px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doll-slot.slot-size-2x1 .doll-item-basestat {
+  font-size: 7.5px;
+  text-align: left;
+}
+
+.doll-item-summary {
+  font-size: 8px;
+  color: var(--q-magic);
+  line-height: 1.15;
+  margin-top: 3px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.merc-slot .doll-item-name {
+  font-size: 8.5px;
+  line-height: 1.08;
+}
+
+.merc-slot .doll-item-basestat {
+  font-size: 7.5px;
+}
+
+.merc-slot .doll-item-summary {
+  font-size: 7px;
+  line-height: 1.1;
+}
+
+.item-tile-name.is-compact-1x1 {
+  font-size: 8px;
+  line-height: 1.05;
+}
+
+.shop-catalog-tile .item-tile-name {
+  font-size: 8px;
+  line-height: 1.05;
+}
+
+.shop-catalog-tile .item-tile-name.is-compact-1x1 {
+  font-size: 7px;
+  line-height: 1.0;
+}
+
+.shop-catalog-tile .item-tile-type {
+  font-size: 6.5px;
+}
+
 
 
 

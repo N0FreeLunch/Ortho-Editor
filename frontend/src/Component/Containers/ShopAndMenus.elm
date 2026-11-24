@@ -6,7 +6,7 @@ import Html exposing (Html, button, div, h2, h3, img, input, li, option, section
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
 import Json.Decode as Decode
-import State.UiState as UiState exposing (ItemMenuState(..), ModalNotice(..), StashTab(..), UiState)
+import State.UiState as UiState exposing (ItemMenuState(..), ItemViewMode(..), ModalNotice(..), StashTab(..), UiState)
 import Update exposing (Msg(..))
 
 
@@ -273,7 +273,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                        )
                 )
                 (gridBackgroundCells 10 6
-                    ++ List.map (viewShopCatalogTile isHolding) currentPageItems
+                    ++ List.map (viewShopCatalogTile ui.itemViewMode isHolding) currentPageItems
                     ++ (if isHolding then
                             [ div [ class "shop-sell-overlay", attribute "data-testid" "shop-sell-overlay" ]
                                 [ text "Drop Held Item Here to Dispose / Sell (Undo Supported)" ]
@@ -373,23 +373,35 @@ findShopFreeSlot w h placed =
     coords |> List.filter fits |> List.head
 
 
-viewShopCatalogTile : Bool -> PlacedShopTile -> Html Msg
-viewShopCatalogTile isHolding { item, x, y } =
+viewShopCatalogTile : ItemViewMode -> Bool -> PlacedShopTile -> Html Msg
+viewShopCatalogTile viewMode isHolding { item, x, y } =
     let
         cellPx =
             26
 
-        tileContent =
-            case item.imageUrl of
-                Just url ->
-                    [ img [ class "item-tile-img", src url, alt item.nameEn ] []
-                    , span [ class "item-tile-code-badge" ] [ text item.code ]
-                    ]
+        tileTextContent =
+            if item.width <= 1 && item.height <= 1 then
+                [ div [ class "item-tile-name is-compact-1x1" ] [ text item.nameEn ] ]
 
-                Nothing ->
-                    [ div [ class "item-tile-title" ] [ text item.nameEn ]
-                    , div [ class "item-tile-code" ] [ text item.code ]
-                    ]
+            else
+                [ div [ class "item-tile-name" ] [ text item.nameEn ]
+                , div [ class "item-tile-type" ] [ text item.code ]
+                ]
+
+        tileContent =
+            case viewMode of
+                ItemViewText ->
+                    tileTextContent
+
+                ItemViewVectors ->
+                    case item.imageUrl of
+                        Just url ->
+                            [ img [ class "item-tile-img", src url, alt item.nameEn ] []
+                            , span [ class "item-tile-code-badge" ] [ text item.code ]
+                            ]
+
+                        Nothing ->
+                            tileTextContent
     in
     div
         ([ classList

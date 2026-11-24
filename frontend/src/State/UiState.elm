@@ -2,6 +2,7 @@ module State.UiState exposing
     ( DragKind(..)
     , FocusedInput
     , ItemMenuState(..)
+    , ItemViewMode(..)
     , MarqueeSelection
     , ModalNotice(..)
     , PaintMode(..)
@@ -35,6 +36,7 @@ module State.UiState exposing
     , resolveGridDropAnchorWithSub
     , selectItemEditorInjectStat
     , setContainerFilter
+    , setGlobalItemViewMode
     , setHoverMousePos
     , setHoveredDropTarget
     , setHoveredDropTargetSub
@@ -48,6 +50,7 @@ module State.UiState exposing
     , setItemEditorSocketRuneCode
     , setMercNameSearch
     , setPaintMode
+    , setPaperdollItemViewMode
     , setProgressionDifficulty
     , setQuickMoveOrigin
     , setSelectedItem
@@ -87,6 +90,11 @@ type ViewTab
 type ThemeMode
     = Dark
     | Light
+
+
+type ItemViewMode
+    = ItemViewVectors
+    | ItemViewText
 
 
 type StashTab
@@ -175,6 +183,9 @@ type alias UiState =
     , itemEditorInjectParam : Int
     , itemEditorSocketRuneCode : String
     , itemEditorAffixApplyEffects : Bool
+    , itemViewMode : ItemViewMode
+    , paperdollViewMode : ItemViewMode
+    , paperdollViewOverride : Bool
     , itemEditorNotice : Maybe ModalNotice
     , selectedQuestTarget : Maybe { difficulty : DifficultyMode, key : String }
     , mercNameSearch : String
@@ -216,6 +227,9 @@ init =
     , itemEditorInjectParam = 0
     , itemEditorSocketRuneCode = "r01"
     , itemEditorAffixApplyEffects = True
+    , itemViewMode = ItemViewVectors
+    , paperdollViewMode = ItemViewVectors
+    , paperdollViewOverride = False
     , itemEditorNotice = Nothing
     , selectedQuestTarget = Nothing
     , mercNameSearch = ""
@@ -352,6 +366,23 @@ setItemEditorSocketRuneCode code ui =
 toggleItemEditorAffixApplyEffects : UiState -> UiState
 toggleItemEditorAffixApplyEffects ui =
     { ui | itemEditorAffixApplyEffects = not ui.itemEditorAffixApplyEffects }
+
+
+setGlobalItemViewMode : ItemViewMode -> UiState -> UiState
+setGlobalItemViewMode mode ui =
+    { ui
+        | itemViewMode = mode
+        , paperdollViewMode = mode
+        , paperdollViewOverride = False
+    }
+
+
+setPaperdollItemViewMode : ItemViewMode -> UiState -> UiState
+setPaperdollItemViewMode mode ui =
+    { ui
+        | paperdollViewMode = mode
+        , paperdollViewOverride = True
+    }
 
 
 setProgressionDifficulty : DifficultyMode -> UiState -> UiState

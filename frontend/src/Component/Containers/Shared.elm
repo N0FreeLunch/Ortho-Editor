@@ -5,7 +5,7 @@ import Html exposing (Html, button, div, h2, h3, img, input, li, option, section
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
 import Json.Decode as Decode
-import State.UiState as UiState exposing (ItemMenuState(..), ModalNotice(..), StashTab(..), UiState)
+import State.UiState as UiState exposing (ItemMenuState(..), ItemViewMode(..), ModalNotice(..), StashTab(..), UiState)
 import Update exposing (Msg(..))
 
 
@@ -62,65 +62,27 @@ itemMenuTriggerAttrs itemIndex =
 
 
 
-countBadge : String -> Int -> Html Msg
-countBadge label count =
-    div [ class "stat-chip" ]
-        [ span [ class "stat-label" ] [ text label ]
-        , span [ class "stat-val" ] [ text (String.fromInt count) ]
-        ]
+type EquipSlotSize
+    = Slot1x1
+    | Slot2x1
+    | Slot2x2
+    | Slot2x4
 
 
-filterButton : Maybe ContainerKind -> Maybe ContainerKind -> String -> String -> Html Msg
-filterButton active target label testSlug =
-    button
-        [ classList [ ( "seg-btn", True ), ( "is-active", active == target ) ]
-        , attribute "data-testid" ("container-filter-" ++ testSlug)
-        , onClick (SelectContainerFilter target)
-        ]
-        [ text label ]
+slotSizeClass : EquipSlotSize -> String
+slotSizeClass size =
+    case size of
+        Slot1x1 ->
+            "slot-size-1x1"
 
+        Slot2x1 ->
+            "slot-size-2x1"
 
-viewIndexTile : Maybe Int -> ItemCardView -> Html Msg
-viewIndexTile selectedIdx item =
-    let
-        isSelected =
-            selectedIdx == Just item.index
-    in
-    div
-        [ classList
-            [ ( "item-tile", True )
-            , ( "is-selected", isSelected )
-            , ( qualityClass item.quality, True )
-            ]
-        , attribute "data-testid" ("item-tile-" ++ String.fromInt item.index)
-        , onClick (SelectItem (Just item.index))
-        , onMouseEnter (HoverItem (Just item.index))
-        , onMouseLeave (HoverItem Nothing)
-        ]
-        [ div [ class "item-tile-head" ]
-            [ case item.imageUrl of
-                Just url ->
-                    img [ class "item-tile-thumb", src url, alt item.nameEn ] []
+        Slot2x2 ->
+            "slot-size-2x2"
 
-                Nothing ->
-                    text ""
-            , span [ class "item-name" ] [ text item.nameEn ]
-            , span [ class "item-quality-pill" ] [ text (UiState.qualityLabel item.quality) ]
-            ]
-        , div [ class "meta-line" ]
-            [ text
-                (UiState.containerLabel item.container
-                    ++ " ("
-                    ++ String.fromInt item.x
-                    ++ ","
-                    ++ String.fromInt item.y
-                    ++ ") "
-                    ++ String.fromInt item.width
-                    ++ "x"
-                    ++ String.fromInt item.height
-                )
-            ]
-        ]
+        Slot2x4 ->
+            "slot-size-2x4"
 
 
 qualityClass : ItemQualityKind -> String
@@ -157,44 +119,118 @@ qualityClass quality =
             "q-normal"
 
 
-viewSizedEquipGraphic : Int -> Int -> ItemCardView -> Html Msg
-viewSizedEquipGraphic cellW cellH item =
-    let
-        wPx =
-            max 1 item.width * cellW - 4
+viewSizedEquipGraphic : ItemViewMode -> EquipSlotSize -> Int -> Int -> ItemCardView -> Html Msg
+viewSizedEquipGraphic viewMode slotSize cellW cellH item =
+    case viewMode of
+        ItemViewVectors ->
+            let
+                wPx =
+                    max 1 item.width * cellW - 4
 
-        hPx =
-            max 1 item.height * cellH - 4
-    in
-    div
-        [ class "equip-item-box"
-        , style "width" (String.fromInt wPx ++ "px")
-        , style "height" (String.fromInt hPx ++ "px")
-        ]
-        (viewItemTileGraphic item)
+                hPx =
+                    max 1 item.height * cellH - 4
 
+                graphicBody =
+                    case item.imageUrl of
+                        Just url ->
+                            [ img
+                                [ class "item-tile-img"
+                                , src url
+                                , alt item.nameEn
+                                , title (item.nameEn ++ " (" ++ UiState.qualityLabel item.quality ++ ")")
+                                ]
+                                []
+                            ]
 
-viewItemTileGraphic : ItemCardView -> List (Html Msg)
-viewItemTileGraphic item =
-    case item.imageUrl of
-        Just url ->
-            [ img
-                [ class "item-tile-img"
-                , src url
-                , alt item.nameEn
-                , title (item.nameEn ++ " (" ++ UiState.qualityLabel item.quality ++ ")")
+                        Nothing ->
+                            [ div [ class "doll-item-name" ] [ text item.nameEn ] ]
+            in
+            div
+                [ class "equip-item-box"
+                , style "width" (String.fromInt wPx ++ "px")
+                , style "height" (String.fromInt hPx ++ "px")
                 ]
-                []
-            ]
+                graphicBody
 
-        Nothing ->
-            [ span [ class "item-tile-name" ] [ text item.nameEn ]
-            , span [ class "item-tile-type" ] [ text (UiState.qualityLabel item.quality) ]
-            ]
+        ItemViewText ->
+            let
+                baseStatText =
+                    List.head item.baseAttributes
+                        |> Maybe.withDefault (UiState.qualityLabel item.quality)
+
+                summaryNodes =
+                    if List.isEmpty item.properties then
+                        []
+
+                    else
+                        [ div [ class "doll-item-summary" ]
+                            (item.properties
+                                |> List.take 2
+                                |> List.map (\line -> div [] [ text line ])
+                            )
+                        ]
+
+                innerNodes =
+                    case slotSize of
+                        Slot1x1 ->
+                            [ div [ class "doll-item-name" ] [ text item.nameEn ] ]
+
+                        Slot2x1 ->
+                            [ div [ class "doll-item-text-col" ]
+                                [ div [ class "doll-item-name" ] [ text item.nameEn ]
+                                , div [ class "doll-item-basestat" ] [ text baseStatText ]
+                                ]
+                            ]
+
+                        Slot2x2 ->
+                            [ div [ class "doll-item-name" ] [ text item.nameEn ]
+                            , div [ class "doll-item-basestat" ] [ text baseStatText ]
+                            ]
+
+                        Slot2x4 ->
+                            [ div [ class "doll-item-name" ] [ text item.nameEn ]
+                            , div [ class "doll-item-basestat" ] [ text baseStatText ]
+                            ]
+                                ++ summaryNodes
+            in
+            div [ class "item-slot-inner" ] innerNodes
 
 
-viewHeldItemGhost : Maybe ItemCardView -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> Html Msg
-viewHeldItemGhost maybeItem maybePos =
+viewItemTileText : ItemCardView -> List (Html Msg)
+viewItemTileText item =
+    if item.width <= 1 && item.height <= 1 then
+        [ div [ class "item-tile-name is-compact-1x1" ] [ text item.nameEn ] ]
+
+    else
+        [ div [ class "item-tile-name" ] [ text item.nameEn ]
+        , div [ class "item-tile-type" ] [ text (UiState.qualityLabel item.quality) ]
+        ]
+
+
+viewItemTileGraphic : ItemViewMode -> ItemCardView -> List (Html Msg)
+viewItemTileGraphic viewMode item =
+    case viewMode of
+        ItemViewText ->
+            viewItemTileText item
+
+        ItemViewVectors ->
+            case item.imageUrl of
+                Just url ->
+                    [ img
+                        [ class "item-tile-img"
+                        , src url
+                        , alt item.nameEn
+                        , title (item.nameEn ++ " (" ++ UiState.qualityLabel item.quality ++ ")")
+                        ]
+                        []
+                    ]
+
+                Nothing ->
+                    viewItemTileText item
+
+
+viewHeldItemGhost : ItemViewMode -> Maybe ItemCardView -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> Html Msg
+viewHeldItemGhost viewMode maybeItem maybePos =
     case ( maybeItem, maybePos ) of
         ( Just item, Just pos ) ->
             let
@@ -215,7 +251,7 @@ viewHeldItemGhost maybeItem maybePos =
                 , style "width" (String.fromInt wPx ++ "px")
                 , style "height" (String.fromInt hPx ++ "px")
                 ]
-                (viewItemTileGraphic item)
+                (viewItemTileGraphic viewMode item)
 
         _ ->
             text ""

@@ -6,9 +6,9 @@ import Component.MercenaryPanel as MercenaryPanel
 import Component.ProgressionPanel as ProgressionPanel
 import Generated.Protocol exposing (RejectionCode(..), SessionView, SuggestedRecovery(..))
 import Html exposing (Html, button, div, h1, h2, p, section, span, text)
-import Html.Attributes exposing (attribute, class, classList, disabled, title)
+import Html.Attributes exposing (attribute, class, classList, disabled, title, type_)
 import Html.Events exposing (onClick)
-import State.UiState exposing (ThemeMode(..), Toast, ViewTab(..))
+import State.UiState exposing (ItemViewMode(..), ThemeMode(..), Toast, ViewTab(..))
 import Update exposing (Model, Msg(..))
 
 
@@ -143,6 +143,49 @@ viewTopHeader model =
                     , onClick (SwitchView ViewB)
                     ]
                     [ text "View B · Character & Progression" ]
+                ]
+            , div
+                [ class "amulet-view-toggle global-item-view-toggle"
+                , attribute "data-testid" "global-item-view-toggle"
+                , attribute "role" "group"
+                , attribute "aria-label" "Global item display mode"
+                ]
+                [ button
+                    [ type_ "button"
+                    , classList
+                        [ ( "amulet-view-btn", True )
+                        , ( "active", model.ui.itemViewMode == ItemViewVectors )
+                        ]
+                    , attribute "data-testid" "btn-global-view-vectors"
+                    , attribute "aria-pressed"
+                        (if model.ui.itemViewMode == ItemViewVectors then
+                            "true"
+
+                         else
+                            "false"
+                        )
+                    , title "Switch all item containers to SVG/image mode (syncs Paperdoll)"
+                    , onClick (SetGlobalItemViewMode ItemViewVectors)
+                    ]
+                    [ text "🎨 SVG" ]
+                , button
+                    [ type_ "button"
+                    , classList
+                        [ ( "amulet-view-btn", True )
+                        , ( "active", model.ui.itemViewMode == ItemViewText )
+                        ]
+                    , attribute "data-testid" "btn-global-view-text"
+                    , attribute "aria-pressed"
+                        (if model.ui.itemViewMode == ItemViewText then
+                            "true"
+
+                         else
+                            "false"
+                        )
+                    , title "Switch all item containers to text-first mode (syncs Paperdoll)"
+                    , onClick (SetGlobalItemViewMode ItemViewText)
+                    ]
+                    [ text "📝 Text" ]
                 ]
             ]
         , div [ class "header-right" ]

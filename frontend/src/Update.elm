@@ -28,7 +28,7 @@ import Generated.Protocol as Protocol
         , sessionEnvelopeDecoder
         )
 import Json.Decode
-import State.UiState as UiState exposing (DragKind(..), PaintMode(..), StashTab, UiState, ViewTab)
+import State.UiState as UiState exposing (DragKind(..), ItemViewMode(..), PaintMode(..), StashTab, UiState, ViewTab)
 
 
 type alias KeyShortcutPayload =
@@ -146,6 +146,8 @@ type Msg
     | SetItemAffixSlot Int Int (Maybe Int) Bool
     | SetItemRareName Int Int Int
     | SetAffixRangeStrict Int Int Int Bool
+    | SetGlobalItemViewMode ItemViewMode
+    | SetPaperdollItemViewMode ItemViewMode
     | ToggleItemEditorAffixApplyEffects
     | ApplyItemForgeDraft
     | DiscardItemForgeDraft
@@ -1260,6 +1262,12 @@ update msg model =
 
         ToggleItemEditorAffixApplyEffects ->
             ( { model | ui = UiState.toggleItemEditorAffixApplyEffects model.ui }, NoOut )
+
+        SetGlobalItemViewMode mode ->
+            ( { model | ui = UiState.setGlobalItemViewMode mode model.ui }, NoOut )
+
+        SetPaperdollItemViewMode mode ->
+            ( { model | ui = UiState.setPaperdollItemViewMode mode model.ui }, NoOut )
 
         ContextDuplicateItem itemIndex ->
             ( { model | ui = UiState.closeItemMenu model.ui }

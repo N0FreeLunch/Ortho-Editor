@@ -1,7 +1,6 @@
 module Component.ContainersPanel exposing (view)
 
 import Component.Containers.ForgeModal exposing (viewItemEditorModal)
-import Component.Containers.Inspector exposing (viewSelectedItemInspectorAndBrowser)
 import Component.Containers.Shared exposing (..)
 import Component.Containers.ShopAndMenus exposing (stashTabBtn, viewItemMenuOverlay, viewShopBody)
 import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
@@ -9,7 +8,7 @@ import Html exposing (Html, button, div, h2, h3, img, input, li, option, section
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
 import Json.Decode as Decode
-import State.UiState as UiState exposing (ItemMenuState(..), ModalNotice(..), StashTab(..), UiState)
+import State.UiState as UiState exposing (ItemMenuState(..), ItemViewMode(..), ModalNotice(..), StashTab(..), UiState)
 import Update exposing (Msg(..))
 
 
@@ -97,8 +96,7 @@ view ui session =
             , viewZone2CenterStack ui session equippedItems tempInventoryItems
             , viewZone3RightStack ui session inventoryItems cubeItems beltItems
             ]
-        , viewSelectedItemInspectorAndBrowser ui session
-        , viewHeldItemGhost selectedMoveItem ui.hoverMousePos
+        , viewHeldItemGhost ui.itemViewMode selectedMoveItem ui.hoverMousePos
         , if isHolding || ui.itemMenu /= NoItemMenu then
             text ""
 
@@ -143,8 +141,10 @@ viewMoveModeBar maybeSelected beltRestrictedReason =
                         Nothing ->
                             text ""
                     ]
-                , button [ class "btn-ghost", attribute "data-testid" "cancel-move-btn", onClick (SelectItem Nothing) ]
-                    [ text "Cancel" ]
+                , div [ class "row-actions" ]
+                    [ button [ class "btn-ghost", attribute "data-testid" "cancel-move-btn", onClick (SelectItem Nothing) ]
+                        [ text "Cancel" ]
+                    ]
                 ]
 
 
@@ -199,7 +199,7 @@ viewZone2CenterStack ui session equippedItems tempInventoryItems =
 
         tempGridView =
             if List.isEmpty tempInventoryItems && not (List.isEmpty session.tempItems) then
-                viewTempSpatialGrid ui.selectedItemIndex session.tempItems
+                viewTempSpatialGrid ui.itemViewMode ui.selectedItemIndex session.tempItems
 
             else
                 viewSpatialGrid TempInventory 9 4 "grid-9x4" ui session tempInventoryItems
@@ -277,37 +277,92 @@ viewPaperdollGrid ui session equippedItems =
                     ]
                 ]
             ]
-        , slotCard 1 "3 / span 2" "1 / span 2" "Head (2x2)" [ "Head", "Helm" ]
+        , slotCard Slot2x2 1 "3 / span 2" "1 / span 2" "Head (2x2)" [ "Head", "Helm" ]
         , div
             [ style "grid-column" "5 / span 2"
             , style "grid-row" "1 / span 1"
-            , style "display" "flex"
-            , style "align-items" "center"
-            , style "justify-content" "center"
             ]
-            [ span [ class "preview-only-pill" ] [ text "2D Cards" ] ]
-        , slotCard 2 "5 / span 1" "2 / span 1" "Amulet" [ "Amulet", "Neck" ]
+            [ div
+                [ classList
+                    [ ( "amulet-view-toggle", True )
+                    , ( "is-synced-global", not ui.paperdollViewOverride )
+                    ]
+                , attribute "data-testid" "paperdoll-view-toggle"
+                , attribute "role" "group"
+                , attribute "aria-label" "Equipped gear item display mode"
+                ]
+                [ button
+                    [ type_ "button"
+                    , classList
+                        [ ( "amulet-view-btn", True )
+                        , ( "active", ui.paperdollViewOverride && ui.paperdollViewMode == ItemViewVectors )
+                        ]
+                    , attribute "data-testid" "btn-doll-view-vectors"
+                    , attribute "aria-pressed"
+                        (if ui.paperdollViewOverride && ui.paperdollViewMode == ItemViewVectors then
+                            "true"
+
+                         else
+                            "false"
+                        )
+                    , title
+                        (if ui.paperdollViewOverride then
+                            "Equipped Gear only: pure SVG mode (local override active)"
+
+                         else
+                            "Synced with global mode · Click to override Equipped Gear to SVG mode"
+                        )
+                    , onClick (SetPaperdollItemViewMode ItemViewVectors)
+                    ]
+                    [ text "🎨 SVG" ]
+                , button
+                    [ type_ "button"
+                    , classList
+                        [ ( "amulet-view-btn", True )
+                        , ( "active", ui.paperdollViewOverride && ui.paperdollViewMode == ItemViewText )
+                        ]
+                    , attribute "data-testid" "btn-doll-view-text"
+                    , attribute "aria-pressed"
+                        (if ui.paperdollViewOverride && ui.paperdollViewMode == ItemViewText then
+                            "true"
+
+                         else
+                            "false"
+                        )
+                    , title
+                        (if ui.paperdollViewOverride then
+                            "Equipped Gear only: text mode (local override active)"
+
+                         else
+                            "Synced with global mode · Click to override Equipped Gear to text mode"
+                        )
+                    , onClick (SetPaperdollItemViewMode ItemViewText)
+                    ]
+                    [ text "📝 Text" ]
+                ]
+            ]
+        , slotCard Slot1x1 2 "5 / span 1" "2 / span 1" "Amulet" [ "Amulet", "Neck" ]
         , if session.activeWeaponSet == 2 then
-            slotCard 11 "1 / span 2" "3 / span 4" "Weapon II (2x4)" [ "Weapon1Swap" ]
+            slotCard Slot2x4 11 "1 / span 2" "3 / span 4" "Weapon II (2x4)" [ "Weapon1Swap" ]
 
           else
-            slotCard 4 "1 / span 2" "3 / span 4" "Weapon (2x4)" [ "Weapon1", "Right Hand" ]
-        , slotCard 3 "3 / span 2" "3 / span 4" "Armor (2x4)" [ "Armor", "Torso", "Body" ]
+            slotCard Slot2x4 4 "1 / span 2" "3 / span 4" "Weapon (2x4)" [ "Weapon1", "Right Hand" ]
+        , slotCard Slot2x4 3 "3 / span 2" "3 / span 4" "Armor (2x4)" [ "Armor", "Torso", "Body" ]
         , if session.activeWeaponSet == 2 then
-            slotCard 12 "5 / span 2" "3 / span 4" "Off-Hand II (2x4)" [ "Weapon2Swap" ]
+            slotCard Slot2x4 12 "5 / span 2" "3 / span 4" "Off-Hand II (2x4)" [ "Weapon2Swap" ]
 
           else
-            slotCard 5 "5 / span 2" "3 / span 4" "Off-Hand (2x4)" [ "Weapon2", "Left Hand", "Shield" ]
-        , slotCard 10 "1 / span 2" "7 / span 2" "Gloves (2x2)" [ "Gloves", "Hands" ]
-        , slotCard 8 "3 / span 2" "7 / span 1" "Belt (2x1)" [ "Belt", "Waist" ]
-        , slotCard 6 "3 / span 1" "8 / span 1" "Ring 1" [ "Ring1", "Left Finger" ]
-        , slotCard 7 "4 / span 1" "8 / span 1" "Ring 2" [ "Ring2", "Right Finger" ]
-        , slotCard 9 "5 / span 2" "7 / span 2" "Boots (2x2)" [ "Boots", "Feet" ]
+            slotCard Slot2x4 5 "5 / span 2" "3 / span 4" "Off-Hand (2x4)" [ "Weapon2", "Left Hand", "Shield" ]
+        , slotCard Slot2x2 10 "1 / span 2" "7 / span 2" "Gloves (2x2)" [ "Gloves", "Hands" ]
+        , slotCard Slot2x1 8 "3 / span 2" "7 / span 1" "Belt (2x1)" [ "Belt", "Waist" ]
+        , slotCard Slot1x1 6 "3 / span 1" "8 / span 1" "Ring 1" [ "Ring1", "Left Finger" ]
+        , slotCard Slot1x1 7 "4 / span 1" "8 / span 1" "Ring 2" [ "Ring2", "Right Finger" ]
+        , slotCard Slot2x2 9 "5 / span 2" "7 / span 2" "Boots (2x2)" [ "Boots", "Feet" ]
         ]
 
 
-paperdollSlot : UiState -> SessionView -> List ItemCardView -> Int -> String -> String -> String -> List String -> Html Msg
-paperdollSlot ui session items bodyLoc colSpec rowSpec emptyLabel acceptedLabels =
+paperdollSlot : UiState -> SessionView -> List ItemCardView -> EquipSlotSize -> Int -> String -> String -> String -> List String -> Html Msg
+paperdollSlot ui session items slotSize bodyLoc colSpec rowSpec emptyLabel acceptedLabels =
     let
         selectedIdx =
             ui.selectedItemIndex
@@ -354,6 +409,7 @@ paperdollSlot ui session items bodyLoc colSpec rowSpec emptyLabel acceptedLabels
             div
                 ([ classList
                     [ ( "doll-slot", True )
+                    , ( slotSizeClass slotSize, True )
                     , ( "footprint-valid", isHoveredEquipSlot && isValidEquipTarget )
                     , ( "footprint-invalid", moveActive && isHoveredEquipSlot && not isValidEquipTarget )
                     ]
@@ -393,7 +449,9 @@ paperdollSlot ui session items bodyLoc colSpec rowSpec emptyLabel acceptedLabels
             div
                 ([ classList
                     [ ( "doll-slot", True )
+                    , ( slotSizeClass slotSize, True )
                     , ( "filled", True )
+                    , ( "pure-svg", ui.paperdollViewMode == ItemViewVectors )
                     , ( "is-selected", isSelected )
                     , ( "is-held-source", isHeldSource )
                     , ( "footprint-valid", isHoveredEquipSlot && isValidEquipTarget )
@@ -414,7 +472,7 @@ paperdollSlot ui session items bodyLoc colSpec rowSpec emptyLabel acceptedLabels
                             ]
                        )
                 )
-                (span [ class "doll-slot-tag" ] [ text emptyLabel ] :: [ viewSizedEquipGraphic 40 40 item ])
+                (span [ class "doll-slot-tag" ] [ text emptyLabel ] :: [ viewSizedEquipGraphic ui.paperdollViewMode slotSize 40 40 item ])
 
 
 viewGearSummaryBar : CharacterStatsView -> ContainerCountsView -> Html Msg
@@ -654,7 +712,7 @@ viewMercGridProportional ui session isReplaced items =
             else
                 MercEquipment
 
-        mercSlot bodyLoc colSpec rowSpec emptyLabel acceptedLabels =
+        mercSlot slotSize bodyLoc colSpec rowSpec emptyLabel acceptedLabels =
             let
                 matched =
                     items
@@ -689,6 +747,7 @@ viewMercGridProportional ui session isReplaced items =
                     div
                         ([ classList
                             [ ( "merc-slot", True )
+                            , ( slotSizeClass slotSize, True )
                             , ( "footprint-valid", isHolding && isAllowedTarget )
                             , ( "footprint-invalid", isHolding && not isAllowedTarget && isHovered )
                             ]
@@ -735,7 +794,9 @@ viewMercGridProportional ui session isReplaced items =
                     div
                         ([ classList
                             [ ( "merc-slot", True )
+                            , ( slotSizeClass slotSize, True )
                             , ( "filled", True )
+                            , ( "pure-svg", ui.itemViewMode == ItemViewVectors )
                             , ( qualityClass item.quality, True )
                             , ( "is-held-source", isSelected )
                             , ( "footprint-valid", isHolding && not isSelected && isAllowedTarget )
@@ -748,7 +809,7 @@ viewMercGridProportional ui session isReplaced items =
                             ++ filledActionAttrs
                             ++ filledHoverAttrs
                         )
-                        [ viewSizedEquipGraphic 36 28 item ]
+                        [ viewSizedEquipGraphic ui.itemViewMode slotSize 36 28 item ]
     in
     div
         ([ class "merc-grid-proportional" ]
@@ -759,15 +820,15 @@ viewMercGridProportional ui session isReplaced items =
                     []
                )
         )
-        [ mercSlot 1 "1 / span 2" "1 / span 2" "Helm" [ "Helm", "Head" ]
-        , mercSlot 4 "1 / span 2" "3 / span 4" "Weapon" [ "Weapon1", "Right Hand" ]
-        , mercSlot 3 "3 / span 2" "1 / span 4" "Armor" [ "Armor", "Torso", "Body" ]
-        , mercSlot 5 "3 / span 2" "5 / span 4" "Off-Hand" [ "Weapon2", "Left Hand", "Shield" ]
+        [ mercSlot Slot2x2 1 "1 / span 2" "1 / span 2" "Helm" [ "Helm", "Head" ]
+        , mercSlot Slot2x4 4 "1 / span 2" "3 / span 4" "Weapon" [ "Weapon1", "Right Hand" ]
+        , mercSlot Slot2x4 3 "3 / span 2" "1 / span 4" "Armor" [ "Armor", "Torso", "Body" ]
+        , mercSlot Slot2x4 5 "3 / span 2" "5 / span 4" "Off-Hand" [ "Weapon2", "Left Hand", "Shield" ]
         ]
 
 
-viewTempSpatialGrid : Maybe Int -> List ItemCardView -> Html Msg
-viewTempSpatialGrid selectedIdx items =
+viewTempSpatialGrid : ItemViewMode -> Maybe Int -> List ItemCardView -> Html Msg
+viewTempSpatialGrid viewMode selectedIdx items =
     let
         renderAt i item =
             let
@@ -809,7 +870,7 @@ viewTempSpatialGrid selectedIdx items =
                 , onMouseEnter (HoverItem (Just item.index))
                 , onMouseLeave (HoverItem Nothing)
                 ]
-                (viewItemTileGraphic item)
+                (viewItemTileGraphic viewMode item)
     in
     div [ class "d2-grid-wrap" ]
         [ div [ class "d2-grid grid-9x4" ]
@@ -1050,7 +1111,7 @@ viewSpatialGrid containerTag cols rows gridClass ui session items =
                  ]
                     ++ itemActionAttrs
                 )
-                (viewItemTileGraphic item)
+                (viewItemTileGraphic ui.itemViewMode item)
     in
     div [ class "d2-grid-wrap" ]
         [ div
