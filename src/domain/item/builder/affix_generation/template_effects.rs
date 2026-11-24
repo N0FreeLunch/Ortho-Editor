@@ -13,7 +13,7 @@ use crate::domain::stats::semantics::{
     CHARGED_SKILL_STAT_ID, SKILL_LEVEL_MAX, SKILL_LEVEL_MIN, encode_skill_charges_value,
     encode_skill_param,
 };
-use crate::domain::stats::stat_save_bits;
+use crate::domain::stats::{ItemProperty, stat_save_bits};
 use std::collections::BTreeMap;
 
 pub(super) fn single_channel(modifier: &AffixCreationModifier, opcode: u32, id: u32) -> bool {
@@ -315,14 +315,25 @@ pub(super) fn apply(
         )?;
     } else if modifier.code.eq_ignore_ascii_case(enhanced_damage_code) {
         add_enhanced_damage(output, modifier, roll, opcode, channels)?;
-    } else if let Some((_, id)) = policy::FIXED_TRIGGER_CHANNELS
-        .iter()
-        .find(|(code, _)| modifier.code.eq_ignore_ascii_case(code))
-    {
-        add_trigger(output, modifier, roll, *id)?;
     } else {
-        return Ok(false);
+        return apply_trigger(output, modifier, roll);
     }
+    Ok(true)
+}
+
+pub(super) fn apply_trigger(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+) -> Result<bool, AffixGenerationError> {
+    let Some(property) = trigger_property(modifier, roll)? else {
+        return Ok(false);
+    };
+    let key = (property.stat_id, property.param);
+    if output.contains_key(&key) {
+        return Err(error("overlapping_trigger", modifier.code));
+    }
+    output.insert(key, property.value);
     Ok(true)
 }
 
@@ -423,12 +434,16 @@ fn add_enhanced_damage(
     Ok(())
 }
 
-fn add_trigger(
-    output: &mut BTreeMap<(u32, u32), i32>,
+pub(super) fn trigger_property(
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
-    id: u32,
-) -> Result<(), AffixGenerationError> {
+) -> Result<Option<ItemProperty>, AffixGenerationError> {
+    let Some(&(_, id)) = policy::FIXED_TRIGGER_CHANNELS
+        .iter()
+        .find(|(code, _)| modifier.code.eq_ignore_ascii_case(code))
+    else {
+        return Ok(None);
+    };
     let invalid = || error("invalid_trigger_operands", modifier.code);
     let (Some(chance), Some(level), Some(skill)) = (
         modifier.source_min,
@@ -454,12 +469,6 @@ fn add_trigger(
         select_value(modifier, roll, chance, chance)?;
         level
     };
-    let value = chance;
     let param = encode_skill_param(skill, effective_level as u32).ok_or_else(invalid)?;
-    if output.contains_key(&(id, param)) {
-        return Err(error("overlapping_trigger", modifier.code));
-    }
-    encoded_property(id, param, value)?;
-    output.insert((id, param), value);
-    Ok(())
+    encoded_property(id, param, chance).map(Some)
 }

@@ -11,7 +11,9 @@ use elm_rs::{Elm, ElmDecode, ElmEncode};
 use serde::{Deserialize, Serialize};
 
 use crate::data::DataRepository;
-use crate::data::affix_construction::{AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS};
+use crate::data::affix_construction::{
+    AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationModifier,
+};
 use crate::data::affix_creation_policy as policy;
 use crate::data::crafted_construction::CRAFTED_CREATION_TEMPLATES;
 use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
@@ -1353,13 +1355,19 @@ fn lookup_affix_name(is_prefix: bool, id: u16) -> Option<String> {
         .map(|d| d.name.to_string())
 }
 
-fn uses_structural_affix_sockets(item: &Item) -> bool {
+fn uses_v3_affix_effects(item: &Item) -> bool {
     !item.header.save_is_alpha
         && item
             .body
             .d2r_v3_auxiliary
             .as_ref()
             .is_some_and(|aux| aux.save_version == policy::AFFIX_CREATION_SAVE_VERSION)
+}
+
+fn is_trigger_modifier(modifier: &AffixCreationModifier) -> bool {
+    policy::FIXED_TRIGGER_CHANNELS
+        .iter()
+        .any(|&(code, _)| modifier.code.eq_ignore_ascii_case(code))
 }
 
 fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> bool {
@@ -1373,7 +1381,7 @@ fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> b
     else {
         return false;
     };
-    let structural = uses_structural_affix_sockets(item);
+    let structural = uses_v3_affix_effects(item);
     for modifier in def
         .modifiers
         .iter()
@@ -1392,10 +1400,30 @@ fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> b
             return true;
         }
     }
+    for modifier in def
+        .modifiers
+        .iter()
+        .filter(|m| structural && is_trigger_modifier(m))
+    {
+        let Ok(Some(expected)) =
+            ItemBuilder::selected_trigger_property(modifier, &AffixRoll::Maximum)
+        else {
+            return true;
+        };
+        if !item
+            .properties
+            .iter()
+            .any(|p| (p.stat_id, p.param) == (expected.stat_id, expected.param))
+        {
+            return true;
+        }
+    }
     let expected_stats: Vec<(u32, u32)> = def
         .modifiers
         .iter()
-        .filter(|m| !structural || m.code != policy::UNIQUE_SOCKET_PROPERTY.0)
+        .filter(|m| {
+            !structural || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0 && !is_trigger_modifier(m))
+        })
         .flat_map(|m| m.stats.iter().map(|s| (s.stat_id, s.param)))
         .collect();
     if expected_stats.is_empty() {
@@ -1427,7 +1455,7 @@ pub(crate) fn resolve_property_affix_info(
         }
         _ => return None,
     };
-    let structural = uses_structural_affix_sockets(item);
+    let structural = uses_v3_affix_effects(item);
     let mut matched_label: Option<String> = None;
     let mut sum_min: i32 = 0;
     let mut sum_max: i32 = 0;
@@ -1442,21 +1470,31 @@ pub(crate) fn resolve_property_affix_info(
         else {
             continue;
         };
-        for m in def
-            .modifiers
-            .iter()
-            .filter(|m| !structural || m.code != policy::UNIQUE_SOCKET_PROPERTY.0)
-        {
-            for s in m.stats {
-                if s.stat_id == stat_id && (s.param == 0 || s.param == param) {
-                    if matched_label.is_none() {
-                        let kind_label = if is_prefix { "Prefix" } else { "Suffix" };
-                        matched_label = Some(format!("{kind_label} #{uid} {}", def.name));
-                    }
-                    let lo = s.min.min(s.max);
-                    let hi = s.min.max(s.max);
-                    sum_min = sum_min.saturating_add(lo);
-                    sum_max = sum_max.saturating_add(hi);
+        let mut add_bounds = |minimum, maximum| {
+            matched_label.get_or_insert_with(|| {
+                let kind_label = if is_prefix { "Prefix" } else { "Suffix" };
+                format!("{kind_label} #{uid} {}", def.name)
+            });
+            sum_min = sum_min.saturating_add(minimum);
+            sum_max = sum_max.saturating_add(maximum);
+        };
+        for modifier in def.modifiers {
+            if structural && is_trigger_modifier(modifier) {
+                if modifier.stats.iter().any(|s| s.stat_id == stat_id)
+                    && let Ok(Some(trigger)) =
+                        ItemBuilder::selected_trigger_property(modifier, &AffixRoll::Maximum)
+                    && (trigger.stat_id, trigger.param) == (stat_id, param)
+                {
+                    add_bounds(trigger.value, trigger.value);
+                }
+                continue;
+            }
+            if structural && modifier.code == policy::UNIQUE_SOCKET_PROPERTY.0 {
+                continue;
+            }
+            for stat in modifier.stats {
+                if stat.stat_id == stat_id && (stat.param == 0 || stat.param == param) {
+                    add_bounds(stat.min.min(stat.max), stat.min.max(stat.max));
                 }
             }
         }
@@ -1505,6 +1543,18 @@ pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+fn append_affix_property(item: &mut Item, property: ItemProperty) {
+    if item
+        .properties
+        .iter()
+        .any(|p| (p.stat_id, p.param) == (property.stat_id, property.param))
+    {
+        return;
+    }
+    insert_property_before_terminator(&mut item.properties, property.clone());
+    insert_property_before_terminator(&mut item.stats.properties, property);
 }
 
 /// Mutates one Magic or Rare/Crafted affix slot and optionally applies its source effects.
@@ -1633,7 +1683,7 @@ pub(crate) fn apply_affix_slot_to_item(
             .with_target(format!("affix_slot_{slot_index}")));
         }
 
-        let structural = uses_structural_affix_sockets(candidate);
+        let structural = uses_v3_affix_effects(candidate);
         if apply_effects
             && structural
             && let Some(modifier) = def
@@ -1713,6 +1763,24 @@ pub(crate) fn apply_affix_slot_to_item(
                 .iter()
                 .filter(|m| !structural || m.code != policy::UNIQUE_SOCKET_PROPERTY.0)
             {
+                if structural
+                    && let Some(trigger) =
+                        ItemBuilder::selected_trigger_property(modifier, &AffixRoll::Maximum)
+                            .map_err(|failure| {
+                                ActionRejection::new(
+                                    RejectionCode::RejectionStatOutOfRange,
+                                    failure.code,
+                                    format!(
+                                        "Cannot apply trigger for '{}' (#{uid}): {}",
+                                        def.name, failure.detail
+                                    ),
+                                )
+                                .with_target(format!("affix_slot_{slot_index}"))
+                            })?
+                {
+                    append_affix_property(candidate, trigger);
+                    continue;
+                }
                 for stat in modifier.stats {
                     let Some((min_v, max_v, save_add)) = stat_value_bounds(stat.stat_id) else {
                         continue;
@@ -1723,28 +1791,17 @@ pub(crate) fn apply_affix_slot_to_item(
                         .find(|s| s.id == stat.stat_id)
                         .map(|s| s.name.to_string())
                         .unwrap_or_else(|| format!("stat_{}", stat.stat_id));
-                    let exists = candidate
-                        .properties
-                        .iter()
-                        .any(|p| p.stat_id == stat.stat_id && p.param == stat.param);
-                    if !exists {
-                        let new_prop = ItemProperty::new(
+                    append_affix_property(
+                        candidate,
+                        ItemProperty::new(
                             stat.stat_id,
                             stat_name,
                             stat.param,
                             val + save_add,
                             val,
                             Default::default(),
-                        );
-                        insert_property_before_terminator(
-                            &mut candidate.properties,
-                            new_prop.clone(),
-                        );
-                        insert_property_before_terminator(
-                            &mut candidate.stats.properties,
-                            new_prop,
-                        );
-                    }
+                        ),
+                    );
                 }
             }
         }

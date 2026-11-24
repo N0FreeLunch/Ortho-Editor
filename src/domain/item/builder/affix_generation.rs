@@ -340,6 +340,11 @@ fn add_effects(
         {
             continue;
         }
+        if matches!(family, CreationFamily::Affix { .. })
+            && template_effects::apply_trigger(output, modifier, roll)?
+        {
+            continue;
+        }
         if matches!(family, CreationFamily::Unique | CreationFamily::Runeword)
             && template_effects::apply_class_skill(output, modifier, roll)?
         {
@@ -769,6 +774,13 @@ impl ItemBuilder {
         let raw_min = template_effects::socket_capacity(modifier, &AffixRoll::Minimum, family)?;
         let raw_max = template_effects::socket_capacity(modifier, &AffixRoll::Maximum, family)?;
         Ok(raw_min.min(limit)..=raw_max.min(limit))
+    }
+
+    pub(crate) fn selected_trigger_property(
+        modifier: &AffixCreationModifier,
+        roll: &AffixRoll,
+    ) -> Result<Option<ItemProperty>, AffixGenerationError> {
+        template_effects::trigger_property(modifier, roll)
     }
 
     fn generate_affix_properties(
