@@ -372,7 +372,8 @@ fn add_effects(
                 .iter()
                 .all(|stat| stat.set_function.is_none_or(|set| set == 0));
         let speed_properties = match family {
-            CreationFamily::Affix { .. } | CreationFamily::AutoMagic => &[][..],
+            CreationFamily::Affix { .. } => policy::AFFIX_SPEED_PROPERTIES,
+            CreationFamily::AutoMagic => &[][..],
             CreationFamily::Runeword => &[policy::RUNEWORD_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Set => &[policy::SET_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Unique => &[
@@ -383,9 +384,20 @@ fn add_effects(
             CreationFamily::Crafted => policy::CRAFTED_SPEED_PROPERTIES,
         };
         let speed = speed_properties.iter().any(|&(code, opcode, id)| {
-            modifier.code == code
-                && template_effects::single_channel(modifier, opcode, id)
-                && modifier.stats[0].param == 0
+            if modifier.code != code || !template_effects::single_channel(modifier, opcode, id) {
+                return false;
+            }
+            let stat = &modifier.stats[0];
+            stat.param == 0
+                && (affix_host.is_none()
+                    || (modifier.source_param == AffixParameter::Missing
+                        && modifier.resolved_parameter.is_none()
+                        && stat.min > 0
+                        && modifier.source_min == Some(stat.min)
+                        && modifier.source_max == Some(stat.max)
+                        && stat_cost(id).is_some_and(|cost| {
+                            modifier.property_functions[0].stat_name == Some(cost.name)
+                        })))
         });
         if !ordinary && !jewel_minimum && !speed && flat_maximum_host.is_none() {
             return Err(error(
