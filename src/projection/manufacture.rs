@@ -1353,6 +1353,15 @@ fn lookup_affix_name(is_prefix: bool, id: u16) -> Option<String> {
         .map(|d| d.name.to_string())
 }
 
+fn uses_structural_affix_sockets(item: &Item) -> bool {
+    !item.header.save_is_alpha
+        && item
+            .body
+            .d2r_v3_auxiliary
+            .as_ref()
+            .is_some_and(|aux| aux.save_version == policy::AFFIX_CREATION_SAVE_VERSION)
+}
+
 fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> bool {
     let Some(uid) = id.filter(|&v| v > 0) else {
         return false;
@@ -1364,9 +1373,29 @@ fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> b
     else {
         return false;
     };
+    let structural = uses_structural_affix_sockets(item);
+    for modifier in def
+        .modifiers
+        .iter()
+        .filter(|m| structural && m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
+    {
+        let Some(capacity) = item
+            .sockets
+            .filter(|count| *count > 0 && item.header.is_socketed)
+        else {
+            return true;
+        };
+        let types = type_hierarchy::get_all_item_types(&item.body.code);
+        if !ItemBuilder::socket_affix_capacity_range(item, &types, modifier)
+            .is_ok_and(|allowed| allowed.contains(&capacity))
+        {
+            return true;
+        }
+    }
     let expected_stats: Vec<(u32, u32)> = def
         .modifiers
         .iter()
+        .filter(|m| !structural || m.code != policy::UNIQUE_SOCKET_PROPERTY.0)
         .flat_map(|m| m.stats.iter().map(|s| (s.stat_id, s.param)))
         .collect();
     if expected_stats.is_empty() {
@@ -1393,11 +1422,12 @@ pub(crate) fn resolve_property_affix_info(
         Some(ItemQuality::Magic) => {
             vec![(true, item.magic_prefix), (false, item.magic_suffix)]
         }
-        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted) => (0..6)
-            .map(|i| (i % 2 == 0, item.rare_affixes[i]))
-            .collect(),
+        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted) => {
+            (0..6).map(|i| (i % 2 == 0, item.rare_affixes[i])).collect()
+        }
         _ => return None,
     };
+    let structural = uses_structural_affix_sockets(item);
     let mut matched_label: Option<String> = None;
     let mut sum_min: i32 = 0;
     let mut sum_max: i32 = 0;
@@ -1412,7 +1442,11 @@ pub(crate) fn resolve_property_affix_info(
         else {
             continue;
         };
-        for m in def.modifiers {
+        for m in def
+            .modifiers
+            .iter()
+            .filter(|m| !structural || m.code != policy::UNIQUE_SOCKET_PROPERTY.0)
+        {
             for s in m.stats {
                 if s.stat_id == stat_id && (s.param == 0 || s.param == param) {
                     if matched_label.is_none() {
@@ -1473,7 +1507,7 @@ pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
     }
 }
 
-/// Mutates one Magic or Rare/Crafted affix slot and optionally appends its source modifier stats.
+/// Mutates one Magic or Rare/Crafted affix slot and optionally applies its source effects.
 pub(crate) fn apply_affix_slot_to_item(
     candidate: &mut Item,
     slot_index: i32,
@@ -1575,7 +1609,10 @@ pub(crate) fn apply_affix_slot_to_item(
             return Err(ActionRejection::new(
                 RejectionCode::RejectionStatOutOfRange,
                 "affix_not_rare_eligible",
-                format!("Affix '{}' (#{uid}) cannot spawn on Rare/Crafted items.", def.name),
+                format!(
+                    "Affix '{}' (#{uid}) cannot spawn on Rare/Crafted items.",
+                    def.name
+                ),
             )
             .with_target(format!("affix_slot_{slot_index}")));
         }
@@ -1596,6 +1633,64 @@ pub(crate) fn apply_affix_slot_to_item(
             .with_target(format!("affix_slot_{slot_index}")));
         }
 
+        let structural = uses_structural_affix_sockets(candidate);
+        if apply_effects
+            && structural
+            && let Some(modifier) = def
+                .modifiers
+                .iter()
+                .find(|m| m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
+        {
+            let reapplying = if is_magic {
+                let previous = if is_prefix {
+                    candidate.magic_prefix
+                } else {
+                    candidate.magic_suffix
+                };
+                previous == Some(uid)
+            } else {
+                let duplicate = candidate
+                    .rare_affixes
+                    .iter()
+                    .enumerate()
+                    .any(|(index, id)| {
+                        index != slot_index as usize
+                            && id.is_some_and(|id| {
+                                let kind = if index % 2 == 0 { "prefix" } else { "suffix" };
+                                AFFIX_CREATION_DEFINITIONS.iter().any(|def| {
+                                    def.kind == kind
+                                        && def.id == u32::from(id)
+                                        && def
+                                            .modifiers
+                                            .iter()
+                                            .any(|m| m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
+                                })
+                            })
+                    });
+                if duplicate {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "overlapping_socket_effects",
+                        "Another prefix slot already owns a socket effect.",
+                    )
+                    .with_target(format!("affix_slot_{slot_index}")));
+                }
+                candidate.rare_affixes[slot_index as usize] == Some(uid)
+            };
+            ItemBuilder::apply_socket_affix_effect(candidate, &item_types, modifier, reapplying)
+                .map_err(|failure| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        failure.code,
+                        format!(
+                            "Cannot apply socket effect for '{}' (#{uid}): {}",
+                            def.name, failure.detail
+                        ),
+                    )
+                    .with_target(format!("affix_slot_{slot_index}"))
+                })?;
+        }
+
         if is_magic {
             if is_prefix {
                 candidate.magic_prefix = Some(uid);
@@ -1613,7 +1708,11 @@ pub(crate) fn apply_affix_slot_to_item(
         }
 
         if apply_effects {
-            for modifier in def.modifiers {
+            for modifier in def
+                .modifiers
+                .iter()
+                .filter(|m| !structural || m.code != policy::UNIQUE_SOCKET_PROPERTY.0)
+            {
                 for stat in modifier.stats {
                     let Some((min_v, max_v, save_add)) = stat_value_bounds(stat.stat_id) else {
                         continue;
@@ -1637,8 +1736,14 @@ pub(crate) fn apply_affix_slot_to_item(
                             val,
                             Default::default(),
                         );
-                        insert_property_before_terminator(&mut candidate.properties, new_prop.clone());
-                        insert_property_before_terminator(&mut candidate.stats.properties, new_prop);
+                        insert_property_before_terminator(
+                            &mut candidate.properties,
+                            new_prop.clone(),
+                        );
+                        insert_property_before_terminator(
+                            &mut candidate.stats.properties,
+                            new_prop,
+                        );
                     }
                 }
             }

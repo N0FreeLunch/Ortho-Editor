@@ -11,7 +11,7 @@ use crate::data::generated::unique_construction::{
     UNIQUE_CREATION_REJECTIONS, UNIQUE_CREATION_TEMPLATES,
 };
 use crate::domain::item::{
-    ItemEditorExt, ItemQuality, subdomains::affix::RareAffixSegment, type_hierarchy,
+    Item, ItemEditorExt, ItemQuality, subdomains::affix::RareAffixSegment, type_hierarchy,
 };
 use crate::domain::stats::{ItemProperty, stat_cost};
 use std::collections::{BTreeMap, HashSet};
@@ -312,10 +312,10 @@ fn add_effects(
         } => (item_level, Some(item_code)),
         _ => (None, None),
     };
+    let has_structural_sockets =
+        family == CreationFamily::Unique || matches!(family, CreationFamily::Affix { .. });
     let mut socket_capacity = None;
     for modifier in modifiers {
-        let has_structural_sockets =
-            family == CreationFamily::Unique || matches!(family, CreationFamily::Affix { .. });
         if has_structural_sockets && modifier.code == policy::UNIQUE_SOCKET_PROPERTY.0 {
             if socket_capacity.is_some() {
                 return Err(error("overlapping_socket_effects", owner));
@@ -608,8 +608,7 @@ impl ItemBuilder {
         self.affix_augmentation_context()
     }
 
-    fn affix_augmentation_context(&self) -> Result<Vec<&'static str>, AffixGenerationError> {
-        let item = &self.item;
+    fn validate_affix_augmentation_context(item: &Item) -> Result<(), AffixGenerationError> {
         if item.header.save_is_alpha
             || item.header.is_compact
             || !item.header.is_identified
@@ -625,9 +624,14 @@ impl ItemBuilder {
                 "Expected an identified noncompact public V3 item with no Set/runeword owner",
             ));
         }
-        let types = type_hierarchy::get_all_item_types(&item.body.code);
+        Ok(())
+    }
+
+    fn affix_augmentation_context(&self) -> Result<Vec<&'static str>, AffixGenerationError> {
+        Self::validate_affix_augmentation_context(&self.item)?;
+        let types = type_hierarchy::get_all_item_types(&self.item.body.code);
         if types.is_empty() {
-            return Err(error("unknown_item_code", &item.body.code));
+            return Err(error("unknown_item_code", &self.item.body.code));
         }
         Ok(types)
     }
@@ -684,29 +688,30 @@ impl ItemBuilder {
             }
         }
         if let Some(roll) = socket_roll {
-            self.apply_selected_socket_capacity(types, roll)?;
+            let limit = Self::socket_affix_host_limit(&self.item, types)?;
+            Self::set_affix_socket_capacity(&mut self.item, roll.min(limit))?;
         }
         Ok(())
     }
 
-    fn apply_selected_socket_capacity(
-        &mut self,
-        types: &[&str],
-        roll: u8,
-    ) -> Result<(), AffixGenerationError> {
+    fn socket_affix_host_limit(item: &Item, types: &[&str]) -> Result<u8, AffixGenerationError> {
         use crate::data::item_specs::get_base_socket_capacity;
         use crate::domain::inventory::get_item_size;
         use crate::domain::item::socket_policy::source_socket_limit;
 
-        let code = self.item.body.code.trim();
+        let code = item.body.code.trim();
         let invalid = || error("affix_socket_capacity", code);
-        let level = self.item.header.level.ok_or_else(invalid)?;
+        let level = item.header.level.ok_or_else(invalid)?;
         let type_limit = source_socket_limit(types.to_vec(), level).ok_or_else(invalid)?;
         let base_limit = get_base_socket_capacity(code).ok_or_else(invalid)?;
         let (width, height) = get_item_size(code);
-        let capacity = roll.min(type_limit).min(base_limit);
-        let capacity = u32::from(capacity).min(u32::from(width) * u32::from(height)) as u8;
-        let item = &mut self.item;
+        Ok(type_limit.min(base_limit).min(width.saturating_mul(height)))
+    }
+
+    fn set_affix_socket_capacity(
+        item: &mut Item,
+        capacity: u8,
+    ) -> Result<(), AffixGenerationError> {
         let filled = item.socketed_items.len();
         if capacity == 0
             || item.header.is_socketed != item.sockets.is_some()
@@ -725,6 +730,49 @@ impl ItemBuilder {
             item.edit().set_sockets(capacity).commit();
         }
         Ok(())
+    }
+
+    /// Applies a selected socket modifier to an existing item without replacing its properties.
+    pub(crate) fn apply_socket_affix_effect(
+        item: &mut Item,
+        types: &[&str],
+        modifier: &AffixCreationModifier,
+        reapplying: bool,
+    ) -> Result<(), AffixGenerationError> {
+        Self::validate_affix_augmentation_context(item)?;
+        if item
+            .properties
+            .iter()
+            .chain(&item.stats.properties)
+            .any(|property| property.stat_id == policy::UNIQUE_SOCKET_PROPERTY.2)
+        {
+            return Err(error("affix_socket_property_conflict", &item.body.code));
+        }
+        let allowed = Self::socket_affix_capacity_range(item, types, modifier)?;
+        let capacity = if let Some(existing) = item.sockets.filter(|_| reapplying) {
+            if !allowed.contains(&existing) {
+                return Err(error("affix_socket_capacity", &item.body.code));
+            }
+            existing
+        } else {
+            *allowed.end()
+        };
+        Self::set_affix_socket_capacity(item, capacity)
+    }
+
+    pub(crate) fn socket_affix_capacity_range(
+        item: &Item,
+        types: &[&str],
+        modifier: &AffixCreationModifier,
+    ) -> Result<std::ops::RangeInclusive<u8>, AffixGenerationError> {
+        let limit = Self::socket_affix_host_limit(item, types)?;
+        let family = CreationFamily::Affix {
+            item_level: item.header.level,
+            item_code: &item.body.code,
+        };
+        let raw_min = template_effects::socket_capacity(modifier, &AffixRoll::Minimum, family)?;
+        let raw_max = template_effects::socket_capacity(modifier, &AffixRoll::Maximum, family)?;
+        Ok(raw_min.min(limit)..=raw_max.min(limit))
     }
 
     fn generate_affix_properties(
