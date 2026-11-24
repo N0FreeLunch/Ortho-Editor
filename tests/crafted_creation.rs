@@ -1,6 +1,6 @@
 use d2r_core::domain::header::axiom::{CHECKSUM_OFFSET, FILE_SIZE_OFFSET};
 use d2r_core::domain::inventory::{InventoryGrid, get_item_size};
-use d2r_core::domain::item::builder::{AffixChoice, AffixRoll};
+use d2r_core::domain::item::builder::{AffixChoice, AffixRoll, BaseDefenseRoll};
 use d2r_core::domain::item::editor::ItemEditor;
 use d2r_core::domain::item::entity::D2rV3AuxiliaryData;
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
@@ -8,6 +8,9 @@ use d2r_core::domain::item::subdomains::affix::RareAffixSegment;
 use d2r_core::domain::item::{Item, ItemBuilder, ItemHeader, ItemQuality};
 use d2r_core::domain::stats::ItemProperty;
 use d2r_core::item::HuffmanTree;
+use d2r_core::projection::manufacture::{
+    ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, manufacture_v3_item,
+};
 use d2r_core::save::{Save, map_core_sections, rebuild_item_section, recalculate_checksum};
 use d2r_macros::{invariant_test, settled_contract_test};
 
@@ -83,6 +86,165 @@ fn profile(item: &Item) -> Vec<(u32, u32, i32, i32)> {
         .iter()
         .map(|p| (p.stat_id, p.param, p.raw_value, p.value))
         .collect()
+}
+
+fn sturdy_and_self_repair() -> [Option<AffixChoice>; 6] {
+    let mut choices = suffix(402);
+    choices[0] = Some(AffixChoice::new(143, AffixRoll::Values(vec![(1, 17)])));
+    choices
+}
+
+#[settled_contract_test]
+fn crafted_defense_counts_fixed_and_selected_sources_independently() {
+    for (code, recipe, choices, defense, bonus) in [
+        ("hbt", 92, suffix(402), 16, Some(10)),
+        ("hbt", 92, sturdy_and_self_repair(), 17, Some(27)),
+        ("lbt", 83, sturdy_and_self_repair(), 4, Some(17)),
+        ("lbt", 83, suffix(402), 2, None),
+    ] {
+        let huffman = HuffmanTree::new();
+        let made = base(code)
+            .quality(ItemQuality::Normal)
+            .generated_base_physical(Some(BaseDefenseRoll::Minimum), None)
+            .unwrap()
+            .generated_crafted_template(recipe, &AffixRoll::Minimum, NAMES, choices)
+            .unwrap()
+            .build();
+        let save = rebuild_item_section(CARRIER, &[made], &huffman, false).unwrap();
+        let parsed = PlayerItemStream::read(&save, &huffman).unwrap();
+        assert_eq!(parsed.dialect, ItemStreamDialect::D2rV3);
+        let item = &parsed.items[0];
+        assert_eq!(item.quality, Some(ItemQuality::Crafted));
+        assert_eq!(item.defense, Some(defense), "{code} recipe {recipe}");
+        assert_eq!(
+            item.properties
+                .iter()
+                .find(|p| p.stat_id == 16)
+                .map(|p| p.value),
+            bonus
+        );
+    }
+
+    let generated = base("hbt")
+        .quality(ItemQuality::Normal)
+        .generated_base_physical(None, None)
+        .unwrap();
+    let craft = |host: ItemBuilder, choices| {
+        host.generated_crafted_template(92, &AffixRoll::Minimum, NAMES, choices)
+            .unwrap()
+    };
+    let crafted = craft(generated.clone(), sturdy_and_self_repair());
+    assert_eq!(
+        craft(crafted.clone(), sturdy_and_self_repair())
+            .build()
+            .defense,
+        Some(17)
+    );
+    assert_eq!(craft(crafted, suffix(402)).build().defense, Some(16));
+    let explicit = ItemBuilder::with_item(generated.build());
+    assert_eq!(
+        craft(explicit, sturdy_and_self_repair()).build().defense,
+        Some(15)
+    );
+
+    let ethereal = base("hbt")
+        .quality(ItemQuality::Normal)
+        .generated_ethereal_base_physical(None, None, None)
+        .unwrap();
+    assert_eq!(
+        craft(ethereal.clone(), suffix(402)).build().defense,
+        Some(23)
+    );
+    assert_eq!(
+        craft(ethereal, sturdy_and_self_repair()).build().defense,
+        Some(25)
+    );
+}
+
+#[invariant_test]
+fn forge_crafted_defense_matches_the_source_order_item_and_keeps_the_carrier() {
+    let huffman = HuffmanTree::new();
+    let spec = ManufactureItemSpec {
+        code: "hbt".into(),
+        kind: ManufactureKind::ManufactureCrafted {
+            recipe_id: 92,
+            prefix_ids: vec![143],
+            suffix_ids: vec![402],
+        },
+        roll: ManufactureRollPolicy::RollMinimum,
+        item_level: Some(20),
+        quantity: None,
+        ethereal: false,
+        sockets: None,
+        staffmods: Vec::new(),
+        automagic_row_id: None,
+    };
+    let mut generated = manufacture_v3_item(&spec, ID).unwrap();
+    generated.set_owner_bucket(4, 0, 0);
+    assert!(generated.bits.is_empty() && generated.segments.is_empty());
+
+    // Recipe 92 and prefix 143 both use function 2. The saved defense is 15 + 2.
+    let mut expected = base("hbt")
+        .quality(ItemQuality::Normal)
+        .generated_base_physical(None, None)
+        .unwrap()
+        .quality(ItemQuality::Crafted)
+        .rare_affixes(RareAffixSegment {
+            names: NAMES.map(Some),
+            affixes: [Some(143), Some(402), None, None, None, None],
+        })
+        .properties(
+            [
+                (16, "item_armor_percent", 20, 20),
+                (34, "normal_damage_reduction", 1, 1),
+                (35, "magic_damage_reduction", 1, 1),
+                (39, "fireresist", 205, 5),
+                (252, "item_replenish_durability", 3, 3),
+                (511, "terminator", 0, 0),
+            ]
+            .into_iter()
+            .map(|(id, name, raw, value)| {
+                ItemProperty::new(id, name.into(), 0, raw, value, Default::default())
+            })
+            .collect(),
+        )
+        .properties_complete(true)
+        .build();
+    expected.set_defense(Some(17));
+    let expected_bits = expected.to_bits_d2r_v3(&huffman).unwrap();
+    let mut wrong = expected.clone();
+    wrong.set_defense(Some(16));
+    let wrong_bits = wrong.to_bits_d2r_v3(&huffman).unwrap();
+    assert_eq!(wrong_bits.len(), expected_bits.len());
+    assert_eq!(
+        wrong_bits
+            .iter()
+            .zip(&expected_bits)
+            .filter(|(a, b)| a != b)
+            .count(),
+        1
+    );
+
+    let before = PlayerItemStream::read(CARRIER, &huffman).unwrap().items;
+    let mut items = before.clone();
+    items.push(generated);
+    let save = rebuild_item_section(CARRIER, &items, &huffman, false).unwrap();
+    let mut after = PlayerItemStream::read(&save, &huffman).unwrap().items;
+    assert_eq!(after.len(), before.len() + 1);
+    let armor = after.pop().unwrap();
+    assert_eq!(armor.id, Some(ID));
+    assert_eq!(armor.quality, Some(ItemQuality::Crafted));
+    assert_eq!(armor.rare_affixes, expected.rare_affixes);
+    assert_eq!(armor.defense, expected.defense);
+    assert_eq!(profile(&armor), profile(&expected));
+    assert_eq!(bits_at(&save, &armor), expected_bits);
+    for (old, current) in before.iter().zip(&after) {
+        assert_eq!(bits_at(CARRIER, old), bits_at(&save, current));
+    }
+    assert_eq!(
+        rebuild_item_section(&save, &after, &huffman, false).unwrap(),
+        CARRIER
+    );
 }
 
 #[invariant_test]

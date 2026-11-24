@@ -24,7 +24,7 @@ pub struct ItemBuilder {
 #[derive(Debug, Clone, Copy)]
 struct GeneratedArmorDefense {
     ordinary: u32,
-    with_percent_bonus: u32,
+    maximum: u32,
 }
 
 /// Selects an armor base's defense roll from its unmodified source range.
@@ -261,18 +261,9 @@ impl ItemBuilder {
             }
             self.item.properties_complete = true;
         }
-        self.generated_armor_defense = defense.map(|ordinary| {
-            let with_percent_bonus = if spec.max_ac == 0 {
-                ordinary
-            } else if ethereal {
-                ethereal_defense(u32::from(spec.max_ac) + 1)
-            } else {
-                u32::from(spec.max_ac) + 1
-            };
-            GeneratedArmorDefense {
-                ordinary,
-                with_percent_bonus,
-            }
+        self.generated_armor_defense = defense.map(|ordinary| GeneratedArmorDefense {
+            ordinary,
+            maximum: u32::from(spec.max_ac),
         });
         self.item.set_defense(defense);
         if no_durability {

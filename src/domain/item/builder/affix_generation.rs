@@ -288,6 +288,12 @@ fn add_fixed_damage_values(
     Ok(())
 }
 
+#[derive(Default)]
+struct AppliedEffects {
+    socket_capacity: Option<u8>,
+    armor_defense_applications: u32,
+}
+
 fn add_effects(
     output: &mut BTreeMap<(u32, u32), i32>,
     modifiers: &[AffixCreationModifier],
@@ -295,7 +301,7 @@ fn add_effects(
     roll: &AffixRoll,
     item_types: &[&str],
     family: CreationFamily<'_>,
-) -> Result<Option<u8>, AffixGenerationError> {
+) -> Result<AppliedEffects, AffixGenerationError> {
     if let AffixRoll::Values(values) = roll {
         let slots: HashSet<_> = values.iter().map(|(slot, _)| *slot).collect();
         if slots.len() != values.len()
@@ -314,13 +320,14 @@ fn add_effects(
     };
     let has_structural_sockets =
         family == CreationFamily::Unique || matches!(family, CreationFamily::Affix { .. });
-    let mut socket_capacity = None;
+    let mut applied = AppliedEffects::default();
     for modifier in modifiers {
         if has_structural_sockets && modifier.code == policy::UNIQUE_SOCKET_PROPERTY.0 {
-            if socket_capacity.is_some() {
+            if applied.socket_capacity.is_some() {
                 return Err(error("overlapping_socket_effects", owner));
             }
-            socket_capacity = Some(template_effects::socket_capacity(modifier, roll, family)?);
+            applied.socket_capacity =
+                Some(template_effects::socket_capacity(modifier, roll, family)?);
             continue;
         }
         if modifier.code == policy::POISON_DAMAGE_PROPERTY_CODE {
@@ -431,6 +438,14 @@ fn add_effects(
             }
         }
         let value = modifier_value(modifier, roll)?;
+        let (defense_code, defense_stat) = policy::SUPERIOR_DEFENSE_PERCENT;
+        if modifier.code == defense_code
+            && value > 0
+            && template_effects::single_channel(modifier, 2, defense_stat)
+            && modifier.stats[0].param == 0
+        {
+            applied.armor_defense_applications += 1;
+        }
         let mut effects = Vec::new();
         if let Some(item_code) = flat_maximum_host {
             effects.extend(
@@ -508,7 +523,7 @@ fn add_effects(
             output.insert(key, combined);
         }
     }
-    Ok(socket_capacity)
+    Ok(applied)
 }
 
 fn finish_properties(
@@ -647,12 +662,13 @@ impl ItemBuilder {
         types: &[&str],
         selected: &[(&str, &AffixChoice)],
         rare: bool,
-    ) -> Result<(), AffixGenerationError> {
+    ) -> Result<u32, AffixGenerationError> {
         if selected.is_empty() {
             return Err(error("empty_selection", "Select at least one affix"));
         }
         let mut groups = HashSet::new();
         let mut socket_roll = None;
+        let mut armor_defense_applications = 0;
         for (kind, choice) in selected {
             let def = definition(kind, choice.id)?;
             if !def.spawnable {
@@ -676,7 +692,7 @@ impl ItemBuilder {
                     format!("{kind}:{}", def.group),
                 ));
             }
-            if let Some(roll) = add_effects(
+            let applied = add_effects(
                 output,
                 def.modifiers,
                 &format!("{kind}:{}", def.id),
@@ -686,17 +702,19 @@ impl ItemBuilder {
                     item_level: self.item.header.level,
                     item_code: &self.item.body.code,
                 },
-            )? {
-                if socket_roll.replace(roll).is_some() {
-                    return Err(error("overlapping_socket_effects", &self.item.body.code));
-                }
+            )?;
+            armor_defense_applications += applied.armor_defense_applications;
+            if let Some(roll) = applied.socket_capacity
+                && socket_roll.replace(roll).is_some()
+            {
+                return Err(error("overlapping_socket_effects", &self.item.body.code));
             }
         }
         if let Some(roll) = socket_roll {
             let limit = Self::socket_affix_host_limit(&self.item, types)?;
             Self::set_affix_socket_capacity(&mut self.item, roll.min(limit))?;
         }
-        Ok(())
+        Ok(armor_defense_applications)
     }
 
     fn socket_affix_host_limit(item: &Item, types: &[&str]) -> Result<u8, AffixGenerationError> {
@@ -790,22 +808,39 @@ impl ItemBuilder {
     ) -> Result<Vec<ItemProperty>, AffixGenerationError> {
         let types = self.affix_creation_context()?;
         let mut output = BTreeMap::new();
-        self.add_selected_affixes(&mut output, &types, selected, rare)?;
-        if let Some(source) = self.generated_armor_defense {
-            let percent_bonus = output
-                .get(&(policy::SUPERIOR_DEFENSE_PERCENT.1, 0))
-                .is_some_and(|&value| value > 0);
-            let defense = if percent_bonus {
-                source.with_percent_bonus
-            } else {
-                source.ordinary
-            };
-            if !crate::domain::stats::fits_unsigned_save_field(31, defense) {
-                return Err(error("affix_defense_width", &self.item.body.code));
-            }
-            self.item.set_defense(Some(defense));
-        }
+        let selected_defense = self.add_selected_affixes(&mut output, &types, selected, rare)?;
+        self.apply_generated_armor_defense(selected_defense, 0)?;
         finish_properties(output)
+    }
+
+    fn apply_generated_armor_defense(
+        &mut self,
+        selected_applications: u32,
+        recipe_applications: u32,
+    ) -> Result<(), AffixGenerationError> {
+        let Some(source) = self.generated_armor_defense else {
+            return Ok(());
+        };
+
+        let mut defense = source.ordinary;
+        if source.maximum != 0 {
+            // A selected modifier raises the ordinary defense before Ethereal conversion.
+            if selected_applications != 0 {
+                defense = source.maximum + selected_applications;
+                if self.item.header.is_ethereal {
+                    defense = super::ethereal_defense(defense);
+                }
+            }
+            // Cube modifiers are applied to the resulting item, one increase per effect.
+            if recipe_applications != 0 {
+                defense = defense.max(source.maximum) + recipe_applications;
+            }
+        }
+        if !crate::domain::stats::fits_unsigned_save_field(31, defense) {
+            return Err(error("affix_defense_width", &self.item.body.code));
+        }
+        self.item.set_defense(Some(defense));
+        Ok(())
     }
 
     fn with_template_base(self, source_code: &str) -> Result<Self, AffixGenerationError> {
@@ -868,7 +903,8 @@ impl ItemBuilder {
             roll,
             &types,
             CreationFamily::Unique,
-        )?;
+        )?
+        .socket_capacity;
         if let Some(capacity) = socket_capacity {
             let item = &mut builder.item;
             let limit = item.header.level.and_then(|level| {

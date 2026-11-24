@@ -50,7 +50,7 @@ impl ItemBuilder {
         }
 
         let mut output = BTreeMap::new();
-        add_effects(
+        let fixed = add_effects(
             &mut output,
             recipe.effects,
             &format!("Crafted:{recipe_id}"),
@@ -58,7 +58,8 @@ impl ItemBuilder {
             &types,
             CreationFamily::Crafted,
         )?;
-        self.add_selected_affixes(&mut output, &types, &selected, true)?;
+        let selected_defense = self.add_selected_affixes(&mut output, &types, &selected, true)?;
+        self.apply_generated_armor_defense(selected_defense, fixed.armor_defense_applications)?;
         let properties = finish_properties(output)?;
         let affixes = choices.map(|choice| choice.map(|a| a.id));
         Ok(self
