@@ -695,17 +695,13 @@ impl ItemBuilder {
     }
 
     fn socket_affix_host_limit(item: &Item, types: &[&str]) -> Result<u8, AffixGenerationError> {
-        use crate::data::item_specs::get_base_socket_capacity;
-        use crate::domain::inventory::get_item_size;
-        use crate::domain::item::socket_policy::source_socket_limit;
-
         let code = item.body.code.trim();
-        let invalid = || error("affix_socket_capacity", code);
-        let level = item.header.level.ok_or_else(invalid)?;
-        let type_limit = source_socket_limit(types.to_vec(), level).ok_or_else(invalid)?;
-        let base_limit = get_base_socket_capacity(code).ok_or_else(invalid)?;
-        let (width, height) = get_item_size(code);
-        Ok(type_limit.min(base_limit).min(width.saturating_mul(height)))
+        item.header
+            .level
+            .and_then(|level| {
+                crate::domain::item::socket_policy::v3_socket_limit(code, types.to_vec(), level)
+            })
+            .ok_or_else(|| error("affix_socket_capacity", code))
     }
 
     fn set_affix_socket_capacity(
@@ -850,11 +846,9 @@ impl ItemBuilder {
         if let Some(capacity) = socket_capacity {
             let item = &mut builder.item;
             let limit = item.header.level.and_then(|level| {
-                crate::domain::item::socket_policy::source_socket_limit(types, level)
+                crate::domain::item::socket_policy::v3_socket_limit(source.code, types, level)
             });
-            let (width, height) = crate::domain::inventory::get_item_size(source.code);
             if limit.is_none_or(|limit| capacity > limit)
-                || u16::from(capacity) > u16::from(width) * u16::from(height)
                 || item.sockets.is_some_and(|existing| existing != capacity)
                 || item.header.is_socketed != item.sockets.is_some()
                 || item.num_socketed_items != 0

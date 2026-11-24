@@ -86,10 +86,9 @@ impl ItemBuilder {
         }
         let count = u8::try_from(source.runes.len())
             .map_err(|_| error("runeword_socket_capacity", source_id.to_string()))?;
-        let limit = item
-            .header
-            .level
-            .and_then(|ilvl| socket_policy::source_socket_limit(types.clone(), ilvl));
+        let limit = item.header.level.and_then(|ilvl| {
+            socket_policy::v3_socket_limit(item.body.code.trim(), types.clone(), ilvl)
+        });
         if count == 0
             || limit.is_none_or(|max| count > max)
             || item.sockets.is_some_and(|value| value != count)

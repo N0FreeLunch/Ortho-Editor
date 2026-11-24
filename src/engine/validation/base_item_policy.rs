@@ -22,8 +22,7 @@ pub fn check_socket_legitimacy(item: &Item) -> Vec<String> {
         None => return warnings,
     };
 
-    let types = get_all_item_types(&item.code);
-    let max_sockets = crate::domain::item::socket_policy::source_socket_limit(types, ilvl);
+    let max_sockets = crate::domain::item::socket_policy::item_socket_limit(item, ilvl);
 
     if let Some(max) = max_sockets {
         if let Some(actual) = item.sockets {

@@ -144,7 +144,7 @@ pub(crate) fn sync_item_legacy_mirrors(item: &mut Item) {
     }
 }
 
-/// Computes bounded socket capacity (`min(source_socket_limit, w * h)`), or `0` if unsocketable.
+/// Returns the physical socket limit or zero for an unsupported host.
 pub(crate) fn compute_item_max_sockets(item: &Item) -> i32 {
     if item.is_compact || item.header.is_compact {
         return 0;
@@ -160,11 +160,11 @@ pub(crate) fn compute_item_max_sockets(item: &Item) -> i32 {
     if !(template.is_weapon || (template.is_armor && template.has_durability)) {
         return 0;
     }
-    let types = type_hierarchy::get_all_item_types(code);
     let ilvl = item.header.level.or(item.level).unwrap_or(85);
-    let Some(limit) = socket_policy::source_socket_limit(types, ilvl) else {
-        return 0;
-    };
+    let limit = socket_policy::item_socket_limit(item, ilvl).unwrap_or(0);
+    if item.body.d2r_v3_auxiliary.is_some() {
+        return i32::from(limit);
+    }
     let (w, h) = get_item_size(code);
     let area = u16::from(w.max(1)).saturating_mul(u16::from(h.max(1)));
     i32::from(u16::from(limit).min(area))

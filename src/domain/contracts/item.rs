@@ -450,17 +450,12 @@ impl ItemBoundaryValidator {
             None
         };
 
-        // 5. Dynamic Sockets Validation based on Item Type and ilvl
-        let source_max_sockets = if let Some(item) = current_item {
-            let types = crate::domain::item::type_hierarchy::get_all_item_types(&item.code);
-            let ilvl = item.header.level.unwrap_or(99);
-            crate::domain::item::socket_policy::source_socket_limit(types, ilvl)
-        } else {
-            None
-        };
-        let effective_max_sockets = source_max_sockets.unwrap_or(Self::MAX_SOCKETS);
-
+        // 5. Dynamic socket validation for the current host.
         let evaluated_sockets = if let Some(sockets) = dto.sockets {
+            let source_max_sockets = current_item.and_then(|item| {
+                crate::domain::item::socket_policy::item_socket_limit(item, item.header.level.unwrap_or(99))
+            });
+            let effective_max_sockets = source_max_sockets.unwrap_or(Self::MAX_SOCKETS);
             let filled_sockets = current_item.map_or(0, |item| {
                 item.num_socketed_items
                     .max(item.socketed_items.len() as u8)

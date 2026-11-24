@@ -3,7 +3,7 @@
 
 use std::io;
 
-use crate::domain::contracts::{FieldViolation, ItemBoundaryValidator, ItemContractError};
+use crate::domain::contracts::{FieldViolation, ItemBoundaryValidator, ItemContractError, ItemWireDto};
 use crate::domain::header::axiom::read_save_version;
 use crate::domain::item::{ItemEditor, ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition}};
 use crate::item::{HuffmanTree, Item};
@@ -94,9 +94,8 @@ pub fn try_apply_batch_item_mutation(
                     )
                 );
             if !is_compact && socketable_kind && supported_quality {
-                let types = crate::domain::item::type_hierarchy::get_all_item_types(&item.code);
                 let ilvl = item.header.level.unwrap_or(99);
-                let limit = crate::domain::item::socket_policy::source_socket_limit(types, ilvl);
+                let limit = crate::domain::item::socket_policy::item_socket_limit(item, ilvl);
                 if let Some(max_sockets) = limit.filter(|&limit| limit > 0) {
                     editor.set_sockets(target_sockets.min(max_sockets));
                 }
@@ -138,6 +137,18 @@ pub fn try_apply_item_mutation(
     // Mutate the target item using ItemEditor
     {
         let item = &mut items[target_idx];
+        if item.body.d2r_v3_auxiliary.is_some()
+            && let Some(sockets) = contract.sockets
+        {
+            // A contract can be reused with a different save. Validate against the actual host.
+            ItemBoundaryValidator::validate(
+                &ItemWireDto {
+                    sockets: Some(sockets),
+                    ..Default::default()
+                },
+                Some(item),
+            )?;
+        }
         let original_cur_durability = item.current_durability.unwrap_or(0);
         let original_max_durability = item.max_durability.unwrap_or(original_cur_durability);
         let axiom = crate::domain::stats::axiom::StatsAxiom::new(
