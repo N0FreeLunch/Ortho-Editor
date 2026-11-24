@@ -644,6 +644,8 @@ pub struct ItemPropertyView {
     pub affix_min_value: Option<i32>,
     #[serde(default)]
     pub affix_max_value: Option<i32>,
+    #[serde(default)]
+    pub affix_range_strict: bool,
 }
 
 /// Projected gem, rune, or jewel socketed inside a parent item.
@@ -827,8 +829,6 @@ pub struct SessionView {
     pub skill_mode: EditMode,
     #[serde(default)]
     pub stat_mode: EditMode,
-    #[serde(default)]
-    pub affix_range_strict: bool,
     pub dirty: bool,
     pub schema: CharacterSchemaView,
     pub stats: CharacterStatsView,
@@ -884,6 +884,9 @@ pub enum UiIntent {
         mode: EditMode,
     },
     SetAffixRangeStrict {
+        item_index: i32,
+        stat_id: i32,
+        param: i32,
         strict: bool,
     },
     ResetStats,
@@ -1151,7 +1154,7 @@ pub struct EditorSession {
     res_difficulty: DifficultyMode,
     skill_mode: EditMode,
     stat_mode: EditMode,
-    affix_range_strict: bool,
+    free_affix_range_stats: BTreeMap<usize, BTreeSet<(u32, u32)>>,
     attributes: AttributeSection,
     progression: Progression,
     waypoints_by_diff: [WaypointSet; 3],
@@ -1233,7 +1236,7 @@ struct SessionSnapshot {
     res_difficulty: DifficultyMode,
     skill_mode: EditMode,
     stat_mode: EditMode,
-    affix_range_strict: bool,
+    free_affix_range_stats: BTreeMap<usize, BTreeSet<(u32, u32)>>,
     attributes: AttributeSection,
     progression: Progression,
     waypoints_by_diff: [WaypointSet; 3],
@@ -1421,7 +1424,7 @@ impl EditorSession {
             res_difficulty: DifficultyMode::Normal,
             skill_mode: EditMode::Legit,
             stat_mode: EditMode::Legit,
-            affix_range_strict: true,
+            free_affix_range_stats: BTreeMap::new(),
             attributes,
             progression,
             waypoints_by_diff,
@@ -1698,7 +1701,11 @@ impl EditorSession {
                     ContainerKind::MercEquipment | ContainerKind::MercReplaced
                 )
             })
-            .cloned()
+            .map(|card| {
+                let mut projected = card.clone();
+                self.project_affix_range_flags(&mut projected);
+                projected
+            })
             .collect();
         let merc_cards: Vec<ItemCardView> = self
             .item_cards
@@ -1735,7 +1742,6 @@ impl EditorSession {
             res_difficulty: self.res_difficulty,
             skill_mode: self.skill_mode,
             stat_mode: self.stat_mode,
-            affix_range_strict: self.affix_range_strict,
             dirty: self.dirty,
             schema,
             stats,
@@ -1798,7 +1804,7 @@ impl EditorSession {
                 let idx = usize::try_from(draft.item_index).ok()?;
                 let (_, container) = self.player_items_with_container.get(idx)?;
                 let container_kind = ContainerKind::from_item_container(*container);
-                let card = build_item_card(
+                let mut card = build_item_card(
                     draft.item_index,
                     &draft.item,
                     self.char_level,
@@ -1808,6 +1814,7 @@ impl EditorSession {
                     self.item_cards.get(idx).map_or(0, |c| c.x),
                     self.item_cards.get(idx).map_or(0, |c| c.y),
                 );
+                self.project_affix_range_flags(&mut card);
                 Some(ItemForgeDraftView {
                     item_index: draft.item_index,
                     dirty: draft.dirty,
@@ -1819,13 +1826,26 @@ impl EditorSession {
         }
     }
 
+    fn project_affix_range_flags(&self, card: &mut ItemCardView) {
+        let Ok(index) = usize::try_from(card.index) else {
+            return;
+        };
+        if let Some(free) = self.free_affix_range_stats.get(&index) {
+            for property in &mut card.detailed_properties {
+                if free.contains(&(property.stat_id as u32, property.param as u32)) {
+                    property.affix_range_strict = false;
+                }
+            }
+        }
+    }
+
     fn capture_snapshot(&self) -> SessionSnapshot {
         SessionSnapshot {
             dirty: self.dirty,
             res_difficulty: self.res_difficulty,
             skill_mode: self.skill_mode,
             stat_mode: self.stat_mode,
-            affix_range_strict: self.affix_range_strict,
+            free_affix_range_stats: self.free_affix_range_stats.clone(),
             attributes: self.attributes.clone(),
             progression: self.progression.clone(),
             waypoints_by_diff: self.waypoints_by_diff.clone(),
@@ -1854,6 +1874,7 @@ impl EditorSession {
         self.res_difficulty = snap.res_difficulty;
         self.skill_mode = snap.skill_mode;
         self.stat_mode = snap.stat_mode;
+        self.free_affix_range_stats = snap.free_affix_range_stats;
         self.attributes = snap.attributes;
         self.progression = snap.progression;
         self.waypoints_by_diff = snap.waypoints_by_diff;
@@ -1985,8 +2006,32 @@ impl EditorSession {
                 self.stat_mode = mode;
                 Ok(())
             }
-            UiIntent::SetAffixRangeStrict { strict } => {
-                self.affix_range_strict = strict;
+            UiIntent::SetAffixRangeStrict {
+                item_index,
+                stat_id,
+                param,
+                strict,
+            } => {
+                let index = self.validate_player_item_idx(item_index)?;
+                let (Ok(stat), Ok(param)) = (u32::try_from(stat_id), u32::try_from(param)) else {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "invalid_affix_range_property",
+                        format!("Invalid property identity ({stat_id}, {param}) for item {item_index}."),
+                    )
+                    .with_target(format!("stat_{stat_id}")));
+                };
+                let key = (stat, param);
+                if !strict {
+                    self.free_affix_range_stats.entry(index).or_default().insert(key);
+                } else if let std::collections::btree_map::Entry::Occupied(mut entry) =
+                    self.free_affix_range_stats.entry(index)
+                {
+                    entry.get_mut().remove(&key);
+                    if entry.get().is_empty() {
+                        entry.remove();
+                    }
+                }
                 Ok(())
             }
             UiIntent::ResetStats => self.apply_reset_stats(),
@@ -2235,21 +2280,7 @@ impl EditorSession {
                         }
                     }
                 }
-                let mut kept_items = Vec::with_capacity(self.player_items_with_container.len());
-                let mut kept_cards = Vec::with_capacity(self.item_cards.len());
-                for (item_pair, mut card) in self
-                    .player_items_with_container
-                    .drain(..)
-                    .zip(self.item_cards.drain(..))
-                {
-                    if card.container != ContainerKind::MercReplaced {
-                        card.index = kept_cards.len() as i32;
-                        kept_items.push(item_pair);
-                        kept_cards.push(card);
-                    }
-                }
-                self.player_items_with_container = kept_items;
-                self.item_cards = kept_cards;
+                self.remove_player_items(|card| card.container == ContainerKind::MercReplaced);
                 self.dismissed_merc = None;
                 self.has_merc_edits = true;
                 self.dirty = true;
@@ -2634,19 +2665,9 @@ impl EditorSession {
             }
             UiIntent::ClearTempInventory => {
                 self.temp_items.clear();
-                let mut idx = 0;
-                while idx < self.item_cards.len() {
-                    if self.item_cards[idx].container == ContainerKind::TempInventory {
-                        self.player_items_with_container.remove(idx);
-                        self.item_cards.remove(idx);
-                        self.has_item_edits = true;
-                        self.dirty = true;
-                    } else {
-                        idx += 1;
-                    }
-                }
-                for (new_i, card) in self.item_cards.iter_mut().enumerate() {
-                    card.index = new_i as i32;
+                if self.remove_player_items(|card| card.container == ContainerKind::TempInventory) {
+                    self.has_item_edits = true;
+                    self.dirty = true;
                 }
                 self.selected_move_item_index = None;
                 Ok(())
@@ -2961,26 +2982,59 @@ fn compute_skill_damage(
 impl EditorSession {
 
     fn dispose_item_by_index(&mut self, item_index: i32) -> Result<(), ActionRejection> {
-        let idx = usize::try_from(item_index)
-            .ok()
-            .filter(|&i| i < self.player_items_with_container.len())
-            .ok_or_else(|| {
-                ActionRejection::new(
-                    RejectionCode::RejectionUnknown,
-                    "item_not_found",
-                    format!("Item index {item_index} was not found in the player stream."),
-                )
-                .with_target(format!("item_{item_index}"))
-            })?;
-        self.player_items_with_container.remove(idx);
-        self.item_cards.remove(idx);
-        for (new_i, card) in self.item_cards.iter_mut().enumerate() {
-            card.index = new_i as i32;
-        }
+        self.validate_player_item_idx(item_index)?;
+        self.remove_player_items(|card| card.index == item_index);
         self.selected_move_item_index = None;
         self.has_item_edits = true;
         self.dirty = true;
         Ok(())
+    }
+
+    fn remove_player_items(&mut self, should_remove: impl Fn(&ItemCardView) -> bool) -> bool {
+        let mut next_index = 0;
+        let new_indices: Vec<_> = self.item_cards.iter().map(|card| {
+            if should_remove(card) {
+                None
+            } else {
+                let index = next_index;
+                next_index += 1;
+                Some(index)
+            }
+        }).collect();
+        if next_index == self.item_cards.len() {
+            return false;
+        }
+
+        // Change all position-indexed state with the same old-to-new mapping.
+        debug_assert_eq!(self.player_items_with_container.len(), self.item_cards.len());
+        let mut indices = new_indices.iter().copied();
+        self.player_items_with_container.retain(|_| indices.next().flatten().is_some());
+        let mut indices = new_indices.iter().copied();
+        self.item_cards.retain_mut(|card| {
+            let Some(index) = indices.next().flatten() else {
+                return false;
+            };
+            card.index = index as i32;
+            true
+        });
+
+        self.free_affix_range_stats = std::mem::take(&mut self.free_affix_range_stats)
+            .into_iter()
+            .filter_map(|(old, free)| new_indices.get(old).copied().flatten().map(|new| (new, free)))
+            .collect();
+        let remap = |old| {
+            let index = usize::try_from(old).ok()?;
+            new_indices.get(index).copied().flatten().map(|new| new as i32)
+        };
+        self.selected_move_item_index = self.selected_move_item_index.and_then(remap);
+        if let Some(draft) = self.active_item_draft.as_mut() {
+            if let Some(index) = remap(draft.item_index) {
+                draft.item_index = index;
+            } else {
+                self.active_item_draft = None;
+            }
+        }
+        true
     }
 
     fn validate_player_item_idx(&self, item_index: i32) -> Result<usize, ActionRejection> {
@@ -3779,7 +3833,8 @@ impl EditorSession {
         stat_id: i32,
         delta: i32,
     ) -> Result<(), ActionRejection> {
-        let affix_range_strict = self.affix_range_strict;
+        let index = self.validate_player_item_idx(item_index)?;
+        let free_affix_range_stats = self.free_affix_range_stats.get(&index).cloned();
         self.mutate_forge_item(item_index, |item| {
         Self::guard_identified_v3_property_edit(item, item_index)?;
 
@@ -3830,7 +3885,7 @@ impl EditorSession {
             .with_target(format!("stat_{stat_id}"))
             .with_recovery(SuggestedRecovery::SuggestAdjustValue));
         }
-        if affix_range_strict {
+        if !free_affix_range_stats.as_ref().is_some_and(|free| free.contains(&(stat_u32, prop_param))) {
             if let Some((src, a_min, a_max)) =
                 manufacture::resolve_property_affix_info(item, stat_u32, prop_param)
             {
@@ -3987,10 +4042,12 @@ impl EditorSession {
             None
         };
 
-        let affix_range_strict = self.affix_range_strict;
+        let index = self.validate_player_item_idx(item_index)?;
+        let free = self.free_affix_range_stats.get(&index)
+            .is_some_and(|stats| stats.contains(&(stat_u32, param_u32)));
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            if affix_range_strict {
+            if !free {
                 if let Some((src, a_min, a_max)) =
                     manufacture::resolve_property_affix_info(item, stat_u32, param_u32)
                 {
@@ -5555,6 +5612,7 @@ fn build_item_card(
                 affix_source,
                 affix_min_value,
                 affix_max_value,
+                affix_range_strict: affix_min_value.is_some(),
             }
         })
         .collect();
