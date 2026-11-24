@@ -1130,6 +1130,30 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                                         )
                                     |> Maybe.map
                                         (\p ->
+                                            let
+                                                ( effMin, effMax, affixSuffix ) =
+                                                    if p.affixRangeStrict then
+                                                        case ( p.affixMinValue, p.affixMaxValue ) of
+                                                            ( Just aMin, Just aMax ) ->
+                                                                let
+                                                                    lo =
+                                                                        max p.minValue aMin
+
+                                                                    hi =
+                                                                        min p.maxValue aMax
+                                                                in
+                                                                if lo <= hi then
+                                                                    ( lo, hi, " (Affix)" )
+
+                                                                else
+                                                                    ( p.minValue, p.maxValue, "" )
+
+                                                            _ ->
+                                                                ( p.minValue, p.maxValue, "" )
+
+                                                    else
+                                                        ( p.minValue, p.maxValue, "" )
+                                            in
                                             "#"
                                                 ++ String.fromInt p.statId
                                                 ++ " "
@@ -1137,9 +1161,10 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                                                 ++ " ("
                                                 ++ p.valueLabel
                                                 ++ "): allowed range "
-                                                ++ String.fromInt p.minValue
+                                                ++ String.fromInt effMin
                                                 ++ " .. "
-                                                ++ String.fromInt p.maxValue
+                                                ++ String.fromInt effMax
+                                                ++ affixSuffix
                                         )
 
                             [ "item_param", _, statIdStr ] ->

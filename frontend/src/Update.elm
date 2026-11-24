@@ -1995,7 +1995,34 @@ commitItemFocusedInput model key trimmed nextUi =
 
                         ( label, minVal, maxVal ) =
                             maybeProp
-                                |> Maybe.map (\p -> ( "#" ++ String.fromInt statId ++ " " ++ p.name, p.minValue, p.maxValue ))
+                                |> Maybe.map
+                                    (\p ->
+                                        let
+                                            ( eMin, eMax ) =
+                                                if p.affixRangeStrict then
+                                                    case ( p.affixMinValue, p.affixMaxValue ) of
+                                                        ( Just aMin, Just aMax ) ->
+                                                            let
+                                                                lo =
+                                                                    max p.minValue aMin
+
+                                                                hi =
+                                                                    min p.maxValue aMax
+                                                            in
+                                                            if lo <= hi then
+                                                                ( lo, hi )
+
+                                                            else
+                                                                ( p.minValue, p.maxValue )
+
+                                                        _ ->
+                                                            ( p.minValue, p.maxValue )
+
+                                                else
+                                                    ( p.minValue, p.maxValue )
+                                        in
+                                        ( "#" ++ String.fromInt statId ++ " " ++ p.name, eMin, eMax )
+                                    )
                                 |> Maybe.withDefault ( "Property #" ++ String.fromInt statId, -32768, 32767 )
 
                         currentVal =

@@ -4158,22 +4158,50 @@ suite =
                             |> Tuple.first
                             |> Update.update (OpenItemEditorModal 0)
                             |> Tuple.first
+                    strictFocusedModel =
+                        strictModel
+                            |> Update.update (FocusField "item_prop:0:16" "25")
+                            |> Tuple.first
+
+                    ( clampedCommitModel, clampedCommitOut ) =
+                        strictFocusedModel
+                            |> Update.update (EditFocusedInput "100")
+                            |> Tuple.first
+                            |> Update.update CommitFocusedInput
                 in
-                Workspace.view strictModel
-                    |> Query.fromHtml
-                    |> Expect.all
-                        [ Query.find [ testId "modal-prop-row-16" ]
-                            >> Query.has [ Selector.text "Value (20..30 · Affix)" ]
-                        , Query.find [ testId "modal-prop-row-16" ]
-                            >> Query.findAll [ Selector.tag "button" ]
-                            >> Query.index 5
-                            >> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
-                        , Query.find [ testId "modal-prop-affix-range-toggle-16" ]
-                            >> Query.has [ Selector.text "🔒 Fix" ]
-                        , Query.find [ testId "modal-prop-affix-range-toggle-16" ]
-                            >> Event.simulate Event.click
-                            >> Event.expect (SetAffixRangeStrict 0 16 0 False)
-                        ]
+                Expect.all
+                    [ \_ ->
+                        Workspace.view strictModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-prop-row-16" ]
+                                    >> Query.has [ Selector.text "Value (20..30 · Affix)" ]
+                                , Query.find [ testId "modal-prop-row-16" ]
+                                    >> Query.findAll [ Selector.tag "button" ]
+                                    >> Query.index 5
+                                    >> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
+                                , Query.find [ testId "modal-prop-affix-range-toggle-16" ]
+                                    >> Query.has [ Selector.text "🔒 Fix" ]
+                                , Query.find [ testId "modal-prop-affix-range-toggle-16" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetAffixRangeStrict 0 16 0 False)
+                                ]
+                    , \_ ->
+                        Workspace.view strictFocusedModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "item-editor-notice" ]
+                            |> Query.has [ Selector.text "allowed range 20 .. 30 (Affix)" ]
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.MutateItemProperty { itemIndex = 0, statId = 16, delta = 5 }))
+                            clampedCommitOut
+                    , \_ ->
+                        Workspace.view clampedCommitModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "item-editor-notice" ]
+                            |> Query.has [ Selector.text "20..30" ]
+                    ]
+                    ()
         , test "Global and Paperdoll-local SVG/Text item view toggles switch containers and honor override sync rules" <|
             \_ ->
                 let
