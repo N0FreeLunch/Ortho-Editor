@@ -1,0 +1,581 @@
+module Domain.FocusedInput exposing
+    ( InputTarget(..)
+    , characterFieldFromKey
+    , commitFocusedInput
+    , parseInputTarget
+    , stepCharacterField
+    )
+
+{-| Ephemeral focused-input draft & typed field commit domain (ADR-0026 §2.2).
+
+Parses raw DOM input keys into an explicit `InputTarget` ADT in one authoritative place
+(`parseInputTarget`), eliminating scattered string-prefix parsing across `Update.elm`.
+Also owns character field stepping (`Legit` vs `Free` stat mode floor/ceiling rules).
+-}
+
+import Domain.ItemForge as ItemForge
+import Domain.SpatialPlacement as Spatial
+import Generated.Protocol as Protocol
+    exposing
+        ( CharacterField(..)
+        , SessionView
+        , UiIntent
+        )
+import State.UiState as UiState exposing (UiState)
+
+
+{-| Strongly-typed target for every editable text/numeric input in the editor. -}
+type InputTarget
+    = CharNameTarget
+    | CharFieldTarget CharacterField
+    | ItemPropertyValueTarget { itemIndex : Int, statId : Int }
+    | ItemPropertyParamTarget { itemIndex : Int, statId : Int }
+    | ItemPropertySkillLevelTarget { itemIndex : Int, statId : Int }
+    | InjectStatValueTarget { statId : Int }
+    | InjectStatParamTarget { statId : Int }
+    | InjectStatSkillLevelTarget { statId : Int }
+    | ItemDefenseTarget { itemIndex : Int }
+    | ItemDurabilityTarget { itemIndex : Int }
+    | ItemQuantityTarget { itemIndex : Int }
+    | SingleSkillBonusTarget { itemIndex : Int, skillId : Int }
+    | SkillChargesTarget { itemIndex : Int, skillId : Int, level : Int }
+
+
+{-| Map a character input key to its Rust-projected `CharacterField` enum. -}
+characterFieldFromKey : String -> Maybe CharacterField
+characterFieldFromKey key =
+    case key of
+        "level" ->
+            Just Level
+
+        "strength" ->
+            Just Strength
+
+        "dexterity" ->
+            Just Dexterity
+
+        "vitality" ->
+            Just Vitality
+
+        "energy" ->
+            Just Energy
+
+        "stat_points" ->
+            Just StatPoints
+
+        "gold_character" ->
+            Just GoldCharacter
+
+        "gold_stash" ->
+            Just GoldStash
+
+        _ ->
+            Nothing
+
+
+{-| Parse a raw DOM input key (e.g. `"char_name"`, `"level"`, `"item_prop:0:7"`)
+into a strongly-typed `InputTarget`.
+-}
+parseInputTarget : String -> Maybe InputTarget
+parseInputTarget key =
+    if key == "char_name" then
+        Just CharNameTarget
+
+    else
+        case characterFieldFromKey key of
+            Just field ->
+                Just (CharFieldTarget field)
+
+            Nothing ->
+                case String.split ":" key of
+                    [ "item_prop", itemIdxStr, statIdStr ] ->
+                        Maybe.map2 (\i s -> ItemPropertyValueTarget { itemIndex = i, statId = s })
+                            (String.toInt itemIdxStr)
+                            (String.toInt statIdStr)
+
+                    [ "item_param", itemIdxStr, statIdStr ] ->
+                        Maybe.map2 (\i s -> ItemPropertyParamTarget { itemIndex = i, statId = s })
+                            (String.toInt itemIdxStr)
+                            (String.toInt statIdStr)
+
+                    [ "item_param_lvl", itemIdxStr, statIdStr ] ->
+                        Maybe.map2 (\i s -> ItemPropertySkillLevelTarget { itemIndex = i, statId = s })
+                            (String.toInt itemIdxStr)
+                            (String.toInt statIdStr)
+
+                    [ "inject_val", statIdStr ] ->
+                        String.toInt statIdStr
+                            |> Maybe.map (\s -> InjectStatValueTarget { statId = s })
+
+                    [ "inject_param", statIdStr ] ->
+                        String.toInt statIdStr
+                            |> Maybe.map (\s -> InjectStatParamTarget { statId = s })
+
+                    [ "inject_param_lvl", statIdStr ] ->
+                        String.toInt statIdStr
+                            |> Maybe.map (\s -> InjectStatSkillLevelTarget { statId = s })
+
+                    [ "item_def", itemIdxStr ] ->
+                        String.toInt itemIdxStr
+                            |> Maybe.map (\i -> ItemDefenseTarget { itemIndex = i })
+
+                    [ "item_dur", itemIdxStr ] ->
+                        String.toInt itemIdxStr
+                            |> Maybe.map (\i -> ItemDurabilityTarget { itemIndex = i })
+
+                    [ "item_qty", itemIdxStr ] ->
+                        String.toInt itemIdxStr
+                            |> Maybe.map (\i -> ItemQuantityTarget { itemIndex = i })
+
+                    [ "single_skill", itemIdxStr, skillIdStr ] ->
+                        Maybe.map2 (\i sk -> SingleSkillBonusTarget { itemIndex = i, skillId = sk })
+                            (String.toInt itemIdxStr)
+                            (String.toInt skillIdStr)
+
+                    [ "skill_charges", itemIdxStr, skillIdStr, lvlStr ] ->
+                        Maybe.map3 (\i sk lvl -> SkillChargesTarget { itemIndex = i, skillId = sk, level = lvl })
+                            (String.toInt itemIdxStr)
+                            (String.toInt skillIdStr)
+                            (String.toInt lvlStr)
+
+                    _ ->
+                        Nothing
+
+
+{-| Step a numeric character field by `delta`, applying `Legit` vs `Free` stat bounds
+from `SessionView.schema` and surfacing a boundary banner when clamped.
+-}
+stepCharacterField : Maybe SessionView -> UiState -> String -> Int -> ( UiState, Maybe UiIntent )
+stepCharacterField maybeSession ui key delta =
+    case ( maybeSession, characterFieldFromKey key ) of
+        ( Just session, Just field ) ->
+            let
+                schema =
+                    session.schema
+
+                statFloor baseMin curVal =
+                    if session.statMode == Protocol.Legit then
+                        min baseMin curVal
+
+                    else
+                        schema.statMin
+
+                statCeil curVal =
+                    if session.statMode == Protocol.Legit then
+                        min schema.statMax (curVal + max 0 session.stats.unspentStatPoints)
+
+                    else
+                        schema.statMax
+
+                spec =
+                    case field of
+                        Level ->
+                            { label = "Level", currentVal = session.charLevel, minVal = schema.levelMin, maxVal = schema.levelMax }
+
+                        Strength ->
+                            { label = "STR", currentVal = session.stats.strengthBase, minVal = statFloor schema.classBaseStr session.stats.strengthBase, maxVal = statCeil session.stats.strengthBase }
+
+                        Dexterity ->
+                            { label = "DEX", currentVal = session.stats.dexterityBase, minVal = statFloor schema.classBaseDex session.stats.dexterityBase, maxVal = statCeil session.stats.dexterityBase }
+
+                        Vitality ->
+                            { label = "VIT", currentVal = session.stats.vitalityBase, minVal = statFloor schema.classBaseVit session.stats.vitalityBase, maxVal = statCeil session.stats.vitalityBase }
+
+                        Energy ->
+                            { label = "ENE", currentVal = session.stats.energyBase, minVal = statFloor schema.classBaseEne session.stats.energyBase, maxVal = statCeil session.stats.energyBase }
+
+                        _ ->
+                            { label = key, currentVal = 0, minVal = 0, maxVal = 0 }
+
+                rawNext =
+                    spec.currentVal + delta
+
+                clamped =
+                    clamp spec.minVal spec.maxVal rawNext
+
+                nextUi =
+                    ui
+                        |> UiState.clearFocusInput
+                        |> UiState.setStatusBanner
+                            (if rawNext /= clamped || clamped == spec.currentVal then
+                                Just (spec.label ++ " at boundary " ++ String.fromInt clamped ++ " (allowed " ++ String.fromInt spec.minVal ++ ".." ++ String.fromInt spec.maxVal ++ ").")
+
+                             else
+                                Nothing
+                            )
+            in
+            if clamped == spec.currentVal then
+                ( nextUi, Nothing )
+
+            else
+                ( nextUi
+                , Just (Protocol.SetCharacterField { field = field, value = clamped })
+                )
+
+        _ ->
+            ( ui, Nothing )
+
+
+{-| Commit the currently focused input draft (on `Enter` or `onBlur`), clearing `focusedInput`
+and emitting the corresponding domain `UiIntent` or validation error notice.
+-}
+commitFocusedInput : Maybe SessionView -> UiState -> ( UiState, Maybe UiIntent )
+commitFocusedInput maybeSession ui =
+    case ui.focusedInput of
+        Nothing ->
+            ( ui, Nothing )
+
+        Just { key, raw } ->
+            let
+                nextUi =
+                    UiState.clearFocusInput ui
+
+                trimmed =
+                    String.trim raw
+            in
+            case parseInputTarget key of
+                Nothing ->
+                    ( nextUi, Nothing )
+
+                Just CharNameTarget ->
+                    ( nextUi, Just (Protocol.SetCharacterName { name = trimmed }) )
+
+                Just (CharFieldTarget field) ->
+                    case String.toInt trimmed of
+                        Just intVal ->
+                            ( nextUi
+                            , Just (Protocol.SetCharacterField { field = field, value = intVal })
+                            )
+
+                        Nothing ->
+                            ( UiState.setStatusBanner
+                                (Just ("Invalid integer input for " ++ key ++ ": " ++ trimmed))
+                                nextUi
+                            , Nothing
+                            )
+
+                Just target ->
+                    commitItemTarget maybeSession ui target trimmed nextUi
+
+
+commitItemTarget : Maybe SessionView -> UiState -> InputTarget -> String -> UiState -> ( UiState, Maybe UiIntent )
+commitItemTarget maybeSession prevUi target trimmed nextUi =
+    let
+        commitClampedUi label minVal maxVal unchangedVal toResult =
+            case String.toInt trimmed of
+                Nothing ->
+                    let
+                        errMsg =
+                            "Invalid integer for "
+                                ++ label
+                                ++ ": \""
+                                ++ trimmed
+                                ++ "\" (allowed "
+                                ++ String.fromInt minVal
+                                ++ ".."
+                                ++ String.fromInt maxVal
+                                ++ ")."
+                    in
+                    ( nextUi
+                        |> UiState.setStatusBanner (Just errMsg)
+                        |> UiState.setItemEditorNotice (Just (UiState.NoticeError errMsg))
+                    , Nothing
+                    )
+
+                Just rawInt ->
+                    let
+                        clamped =
+                            clamp minVal maxVal rawInt
+
+                        uiAfterClamp =
+                            if clamped /= rawInt then
+                                UiState.setItemEditorNotice
+                                    (Just
+                                        (UiState.NoticeWarning
+                                            (label
+                                                ++ " clamped from "
+                                                ++ String.fromInt rawInt
+                                                ++ " to "
+                                                ++ String.fromInt clamped
+                                                ++ " (allowed "
+                                                ++ String.fromInt minVal
+                                                ++ ".."
+                                                ++ String.fromInt maxVal
+                                                ++ ")."
+                                            )
+                                        )
+                                    )
+                                    nextUi
+
+                            else
+                                nextUi
+                    in
+                    if unchangedVal == Just clamped then
+                        ( uiAfterClamp, Nothing )
+
+                    else
+                        toResult clamped uiAfterClamp
+
+        commitClampedIntent label minVal maxVal unchangedVal toIntent =
+            commitClampedUi label minVal maxVal unchangedVal (\clamped uiState -> ( uiState, Just (toIntent clamped) ))
+    in
+    case target of
+        ItemPropertyValueTarget { itemIndex, statId } ->
+            let
+                maybeProp =
+                    ItemForge.findItemProperty maybeSession itemIndex statId
+
+                ( label, minVal, maxVal ) =
+                    maybeProp
+                        |> Maybe.map
+                            (\p ->
+                                let
+                                    ( eMin, eMax ) =
+                                        ItemForge.effectivePropBounds p
+                                in
+                                ( "#" ++ String.fromInt statId ++ " " ++ p.name, eMin, eMax )
+                            )
+                        |> Maybe.withDefault ( "Property #" ++ String.fromInt statId, -32768, 32767 )
+
+                currentVal =
+                    maybeProp |> Maybe.map .value
+            in
+            commitClampedIntent
+                label
+                minVal
+                maxVal
+                currentVal
+                (\clamped ->
+                    Protocol.MutateItemProperty
+                        { itemIndex = itemIndex
+                        , statId = statId
+                        , delta = clamped - Maybe.withDefault clamped currentVal
+                        }
+                )
+
+        ItemPropertyParamTarget { itemIndex, statId } ->
+            let
+                maybeProp =
+                    ItemForge.findItemProperty maybeSession itemIndex statId
+
+                ( label, maxParam, currentParam ) =
+                    case maybeProp of
+                        Just p ->
+                            ( "#" ++ String.fromInt statId ++ " " ++ p.name ++ " Param"
+                            , ItemForge.maxParamForBits p.paramBits
+                            , Just p.param
+                            )
+
+                        Nothing ->
+                            ( "Property #" ++ String.fromInt statId ++ " Param", 65535, Nothing )
+            in
+            commitClampedIntent
+                label
+                0
+                maxParam
+                currentParam
+                (\clamped ->
+                    Protocol.SetItemPropertyParam
+                        { itemIndex = itemIndex
+                        , statId = statId
+                        , param = clamped
+                        }
+                )
+
+        ItemPropertySkillLevelTarget { itemIndex, statId } ->
+            let
+                maybeProp =
+                    ItemForge.findItemProperty maybeSession itemIndex statId
+
+                packedSpec =
+                    ItemForge.packedSkillSpecFromSession maybeSession
+
+                currentParam =
+                    maybeProp |> Maybe.map .param |> Maybe.withDefault 0
+
+                unpacked =
+                    ItemForge.unpackSkillParam packedSpec currentParam
+
+                label =
+                    maybeProp
+                        |> Maybe.map (\p -> "#" ++ String.fromInt statId ++ " " ++ p.name ++ " Skill Level")
+                        |> Maybe.withDefault ("Property #" ++ String.fromInt statId ++ " Skill Level")
+            in
+            commitClampedIntent
+                label
+                packedSpec.minLevel
+                packedSpec.maxLevel
+                (Just unpacked.level)
+                (\clamped ->
+                    Protocol.SetItemPropertyParam
+                        { itemIndex = itemIndex
+                        , statId = statId
+                        , param = ItemForge.packSkillParam packedSpec unpacked.skillId clamped
+                        }
+                )
+
+        InjectStatValueTarget { statId } ->
+            case ItemForge.findCatalogStat maybeSession statId of
+                Just entry ->
+                    commitClampedUi
+                        ("#" ++ String.fromInt entry.statId ++ " " ++ entry.name ++ " (" ++ entry.valueLabel ++ ")")
+                        entry.minValue
+                        entry.maxValue
+                        Nothing
+                        (\clamped uiState -> ( UiState.setItemEditorInjectValue clamped uiState, Nothing ))
+
+                Nothing ->
+                    ( nextUi, Nothing )
+
+        InjectStatParamTarget { statId } ->
+            case ItemForge.findCatalogStat maybeSession statId of
+                Just entry ->
+                    commitClampedUi
+                        ("#" ++ String.fromInt entry.statId ++ " " ++ entry.name ++ " (" ++ entry.paramLabel ++ ")")
+                        0
+                        (ItemForge.maxParamForBits entry.paramBits)
+                        Nothing
+                        (\clamped uiState -> ( UiState.setItemEditorInjectParam clamped uiState, Nothing ))
+
+                Nothing ->
+                    ( nextUi, Nothing )
+
+        InjectStatSkillLevelTarget { statId } ->
+            case ItemForge.findCatalogStat maybeSession statId of
+                Just entry ->
+                    let
+                        packedSpec =
+                            ItemForge.packedSkillSpecFromSession maybeSession
+
+                        unpacked =
+                            ItemForge.unpackSkillParam packedSpec prevUi.itemEditorInjectParam
+                    in
+                    commitClampedUi
+                        ("#" ++ String.fromInt entry.statId ++ " " ++ entry.name ++ " Skill Level")
+                        packedSpec.minLevel
+                        packedSpec.maxLevel
+                        Nothing
+                        (\clamped uiState ->
+                            ( UiState.setItemEditorInjectParam (ItemForge.packSkillParam packedSpec unpacked.skillId clamped) uiState
+                            , Nothing
+                            )
+                        )
+
+                Nothing ->
+                    ( nextUi, Nothing )
+
+        ItemDefenseTarget { itemIndex } ->
+            let
+                defMax =
+                    ItemForge.schemaDefenseMax maybeSession
+            in
+            commitClampedIntent
+                "Defense"
+                0
+                defMax
+                (Spatial.findSessionItem maybeSession itemIndex |> Maybe.andThen .defense)
+                (\clamped ->
+                    Protocol.MutateItemBase
+                        { itemIndex = itemIndex
+                        , defense = Just clamped
+                        , currentDurability = Nothing
+                        , maxDurability = Nothing
+                        , quantity = Nothing
+                        , isEthereal = Nothing
+                        }
+                )
+
+        ItemDurabilityTarget { itemIndex } ->
+            let
+                maybeItem =
+                    Spatial.findSessionItem maybeSession itemIndex
+
+                maxDur =
+                    ItemForge.itemMaxDurability maybeItem
+            in
+            commitClampedIntent
+                "Durability"
+                0
+                maxDur
+                (maybeItem |> Maybe.andThen .currentDurability)
+                (\clamped ->
+                    Protocol.MutateItemBase
+                        { itemIndex = itemIndex
+                        , defense = Nothing
+                        , currentDurability = Just clamped
+                        , maxDurability = Nothing
+                        , quantity = Nothing
+                        , isEthereal = Nothing
+                        }
+                )
+
+        ItemQuantityTarget { itemIndex } ->
+            let
+                qtyMax =
+                    ItemForge.schemaQuantityMax maybeSession
+            in
+            commitClampedIntent
+                "Quantity"
+                1
+                qtyMax
+                (Spatial.findSessionItem maybeSession itemIndex |> Maybe.andThen .quantity)
+                (\clamped ->
+                    Protocol.MutateItemBase
+                        { itemIndex = itemIndex
+                        , defense = Nothing
+                        , currentDurability = Nothing
+                        , maxDurability = Nothing
+                        , quantity = Just clamped
+                        , isEthereal = Nothing
+                        }
+                )
+
+        SingleSkillBonusTarget { itemIndex, skillId } ->
+            let
+                currentBonus =
+                    ItemForge.findSingleSkillBonusProp maybeSession itemIndex skillId
+                        |> Maybe.map .value
+            in
+            commitClampedIntent
+                ("Single Skill #" ++ String.fromInt skillId)
+                1
+                7
+                currentBonus
+                (\clamped ->
+                    Protocol.SetItemSingleSkillBonus
+                        { itemIndex = itemIndex
+                        , skillId = skillId
+                        , bonus = clamped
+                        }
+                )
+
+        SkillChargesTarget { itemIndex, skillId, level } ->
+            let
+                maybeProp =
+                    ItemForge.findSkillChargesProp maybeSession itemIndex skillId level
+
+                maxCharges =
+                    maybeProp |> Maybe.andThen .chargeMax |> Maybe.withDefault 255
+
+                currentCharges =
+                    maybeProp |> Maybe.andThen .chargeCurrent
+            in
+            commitClampedIntent
+                ("Skill Charges #" ++ String.fromInt skillId)
+                0
+                maxCharges
+                currentCharges
+                (\clamped ->
+                    Protocol.SetItemSkillCharges
+                        { itemIndex = itemIndex
+                        , skillId = skillId
+                        , level = level
+                        , current = clamped
+                        }
+                )
+
+        CharNameTarget ->
+            ( nextUi, Nothing )
+
+        CharFieldTarget _ ->
+            ( nextUi, Nothing )

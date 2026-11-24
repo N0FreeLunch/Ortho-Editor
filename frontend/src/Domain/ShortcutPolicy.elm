@@ -1,0 +1,403 @@
+module Domain.ShortcutPolicy exposing
+    ( KeyShortcutPayload
+    , ShortcutDecision(..)
+    , applyShortcutDecision
+    , decideShortcut
+    , handleKeyShortcut
+    , hotkeyTarget
+    )
+
+{-| Keyboard shortcut & spatial hotkey arbitration domain.
+
+Makes the global shortcut precedence hierarchy explicit as data (`ShortcutDecision`):
+1. Input suppression (`payload.isInput` suppresses all global shortcuts).
+2. Escape dismissal cascade (ForgeModal -> ItemMenu -> HeldItem).
+3. Modifier shortcuts (`Ctrl+Z` Undo, `Ctrl+Y` Redo).
+4. Unmodified spatial actions:
+   - `Space`: Drop held item at resolved covering-pocket anchor, or pick up hovered item.
+   - `W`: Toggle weapon swap I/II.
+   - `F`: Open Item Forge modal for hovered/selected item when not holding an item.
+   - Spatial quick-move hotkeys (`S/A/I/T/E/D/R/M/Q/C`):
+     - If repeating the same hotkey on a just-completed quick-move (`QuickMoveOrigin`),
+       trigger Spatial Undo and restore hover to the item.
+     - Otherwise resolve context-sensitive destination via `hotkeyTarget` and emit `QuickMoveItem`.
+-}
+
+import Domain.SpatialPlacement as Spatial
+import Generated.Protocol as Protocol
+    exposing
+        ( ContainerKind(..)
+        , ItemCardView
+        , SessionView
+        , UiIntent
+        )
+import State.UiState as UiState exposing (UiState)
+
+
+{-| Raw keyboard shortcut event delivered from the thin JS keydown port. -}
+type alias KeyShortcutPayload =
+    { key : String
+    , code : String
+    , ctrlKey : Bool
+    , altKey : Bool
+    , metaKey : Bool
+    , isInput : Bool
+    }
+
+
+{-| Explicit domain decision produced by keyboard shortcut arbitration. -}
+type ShortcutDecision
+    = IgnoreShortcut
+    | DismissForgeModal
+    | DismissItemMenu
+    | ReleaseHeldItem
+    | TriggerUndo
+    | TriggerRedo
+    | DropHeldItemAt { itemIndex : Int, targetContainer : ContainerKind, x : Int, y : Int }
+    | PickUpHoveredItem Int
+    | ToggleWeaponSwapShortcut
+    | OpenForgeForItem Int
+    | SpatialUndoQuickMove { itemIndex : Int }
+    | SpatialQuickMove { item : ItemCardView, destContainer : ContainerKind, sentRevision : Int }
+
+
+{-| Context-sensitive container routing table for single-key spatial quick-move hotkeys.
+When an item is already inside the hotkey's primary destination, the hotkey toggles it
+back to `Inventory` (except `A`/`I`, which are Inventory-only).
+-}
+hotkeyTarget : ContainerKind -> String -> Maybe ContainerKind
+hotkeyTarget currentContainer lowerKey =
+    case lowerKey of
+        "s" ->
+            Just
+                (if currentContainer == Stash then
+                    Inventory
+
+                 else
+                    Stash
+                )
+
+        "a" ->
+            if currentContainer == Inventory then
+                Nothing
+
+            else
+                Just Inventory
+
+        "i" ->
+            if currentContainer == Inventory then
+                Nothing
+
+            else
+                Just Inventory
+
+        "t" ->
+            Just
+                (if currentContainer == TempInventory then
+                    Inventory
+
+                 else
+                    TempInventory
+                )
+
+        "e" ->
+            Just
+                (if currentContainer == Equipment then
+                    Inventory
+
+                 else
+                    Equipment
+                )
+
+        "d" ->
+            Just
+                (if currentContainer == Equipment then
+                    Inventory
+
+                 else
+                    Equipment
+                )
+
+        "r" ->
+            Just
+                (if currentContainer == MercEquipment || currentContainer == MercReplaced then
+                    Inventory
+
+                 else
+                    MercEquipment
+                )
+
+        "m" ->
+            Just
+                (if currentContainer == MercEquipment || currentContainer == MercReplaced then
+                    Inventory
+
+                 else
+                    MercEquipment
+                )
+
+        "q" ->
+            Just
+                (if currentContainer == Cube then
+                    Inventory
+
+                 else
+                    Cube
+                )
+
+        "c" ->
+            Just
+                (if currentContainer == Cube then
+                    Inventory
+
+                 else
+                    Cube
+                )
+
+        _ ->
+            Nothing
+
+
+{-| Pure decision function evaluating shortcut precedence without mutating state. -}
+decideShortcut : KeyShortcutPayload -> Maybe SessionView -> UiState -> ShortcutDecision
+decideShortcut payload maybeSession ui =
+    let
+        lowerKey =
+            String.toLower payload.key
+
+        isSpace =
+            payload.key == " " || payload.code == "Space"
+
+        heldIdx =
+            Maybe.andThen .selectedMoveItemIndex maybeSession
+    in
+    if payload.isInput then
+        IgnoreShortcut
+
+    else if payload.key == "Escape" then
+        if ui.itemEditorModalIndex /= Nothing then
+            DismissForgeModal
+
+        else if ui.itemMenu /= UiState.NoItemMenu then
+            DismissItemMenu
+
+        else if heldIdx /= Nothing then
+            ReleaseHeldItem
+
+        else
+            IgnoreShortcut
+
+    else if payload.ctrlKey && not payload.altKey && not payload.metaKey then
+        if lowerKey == "z" then
+            TriggerUndo
+
+        else if lowerKey == "y" then
+            TriggerRedo
+
+        else
+            IgnoreShortcut
+
+    else if not payload.ctrlKey && not payload.altKey && not payload.metaKey then
+        if isSpace then
+            decideSpaceAction maybeSession ui heldIdx
+
+        else if lowerKey == "w" then
+            ToggleWeaponSwapShortcut
+
+        else if lowerKey == "f" && heldIdx == Nothing && ui.itemEditorModalIndex == Nothing then
+            case ui.hoveredItemIndex of
+                Just hovIdx ->
+                    OpenForgeForItem hovIdx
+
+                Nothing ->
+                    case ui.selectedItemIndex of
+                        Just selIdx ->
+                            OpenForgeForItem selIdx
+
+                        Nothing ->
+                            IgnoreShortcut
+
+        else if heldIdx == Nothing then
+            decideSpatialQuickMove lowerKey maybeSession ui
+
+        else
+            IgnoreShortcut
+
+    else
+        IgnoreShortcut
+
+
+decideSpaceAction : Maybe SessionView -> UiState -> Maybe Int -> ShortcutDecision
+decideSpaceAction maybeSession ui heldIdx =
+    case ( heldIdx, ui.hoveredDropTarget, ui.hoveredItemIndex ) of
+        ( Just idx, Just tgt, _ ) ->
+            let
+                ( heldW, heldH, allowedTargets ) =
+                    case maybeSession of
+                        Just s ->
+                            let
+                                ( w, h ) =
+                                    Spatial.findStoredItem s idx
+                                        |> Maybe.map (\it -> ( it.width, it.height ))
+                                        |> Maybe.withDefault ( 1, 1 )
+                            in
+                            ( w, h, s.allowedMoveTargets )
+
+                        Nothing ->
+                            ( 1, 1, [] )
+
+                ( dropX, dropY ) =
+                    Spatial.resolveGridDropAnchorWithSub allowedTargets tgt.container heldW heldH tgt.x tgt.y ui.hoveredDropSub
+            in
+            DropHeldItemAt
+                { itemIndex = idx
+                , targetContainer = tgt.container
+                , x = dropX
+                , y = dropY
+                }
+
+        ( Nothing, _, Just hovIdx ) ->
+            PickUpHoveredItem hovIdx
+
+        _ ->
+            IgnoreShortcut
+
+
+decideSpatialQuickMove : String -> Maybe SessionView -> UiState -> ShortcutDecision
+decideSpatialQuickMove lowerKey maybeSession ui =
+    case maybeSession of
+        Nothing ->
+            IgnoreShortcut
+
+        Just session ->
+            let
+                undoableOrigin =
+                    ui.quickMoveOrigin
+                        |> Maybe.andThen
+                            (\origin ->
+                                if
+                                    session.revision
+                                        /= origin.sentRevision
+                                        && session.canUndo
+                                        && (hotkeyTarget origin.container lowerKey == Just origin.destContainer)
+                                then
+                                    Just origin
+
+                                else
+                                    Nothing
+                            )
+            in
+            case undoableOrigin of
+                Just origin ->
+                    SpatialUndoQuickMove { itemIndex = origin.itemIndex }
+
+                Nothing ->
+                    let
+                        targetHoverIdx =
+                            case ui.hoveredItemIndex of
+                                Just idx ->
+                                    Just idx
+
+                                Nothing ->
+                                    Maybe.map .itemIndex ui.quickMoveOrigin
+                    in
+                    case targetHoverIdx |> Maybe.andThen (Spatial.findSessionItem (Just session)) of
+                        Just item ->
+                            case hotkeyTarget item.container lowerKey of
+                                Just dest ->
+                                    SpatialQuickMove
+                                        { item = item
+                                        , destContainer = dest
+                                        , sentRevision = session.revision
+                                        }
+
+                                Nothing ->
+                                    IgnoreShortcut
+
+                        Nothing ->
+                            IgnoreShortcut
+
+
+{-| Apply a `ShortcutDecision` to `UiState` and produce the optional `UiIntent`. -}
+applyShortcutDecision : Maybe SessionView -> UiState -> ShortcutDecision -> ( UiState, Maybe UiIntent )
+applyShortcutDecision maybeSession ui decision =
+    case decision of
+        IgnoreShortcut ->
+            ( ui, Nothing )
+
+        DismissForgeModal ->
+            ( UiState.closeItemEditorModal ui
+            , Just Protocol.DiscardItemForgeDraft
+            )
+
+        DismissItemMenu ->
+            ( UiState.closeItemMenu ui, Nothing )
+
+        ReleaseHeldItem ->
+            ( UiState.setSelectedItem Nothing ui
+            , Just (Protocol.SelectItemForMove { itemIndex = Nothing })
+            )
+
+        TriggerUndo ->
+            ( UiState.closeItemMenu ui, Just Protocol.Undo )
+
+        TriggerRedo ->
+            ( UiState.closeItemMenu ui, Just Protocol.Redo )
+
+        DropHeldItemAt target ->
+            ( UiState.closeItemMenu ui
+            , Just (Protocol.MoveItem target)
+            )
+
+        PickUpHoveredItem hovIdx ->
+            let
+                initialDropTarget =
+                    maybeSession
+                        |> Maybe.andThen (\s -> Spatial.findStoredItem s hovIdx)
+                        |> Maybe.andThen Spatial.dropTargetFromItem
+            in
+            ( ui
+                |> UiState.setSelectedItem (Just hovIdx)
+                |> UiState.closeItemMenu
+                |> UiState.setHoveredDropTarget initialDropTarget
+            , Just (Protocol.SelectItemForMove { itemIndex = Just hovIdx })
+            )
+
+        ToggleWeaponSwapShortcut ->
+            ( ui, Just Protocol.ToggleWeaponSwap )
+
+        OpenForgeForItem idx ->
+            ( UiState.openItemEditorModal idx ui
+            , Just (Protocol.OpenItemForgeDraft { itemIndex = idx })
+            )
+
+        SpatialUndoQuickMove { itemIndex } ->
+            ( ui
+                |> UiState.clearQuickMoveOrigin
+                |> UiState.setHoveredItem (Just itemIndex)
+                |> UiState.closeItemMenu
+            , Just Protocol.Undo
+            )
+
+        SpatialQuickMove { item, destContainer, sentRevision } ->
+            ( ui
+                |> UiState.setQuickMoveOrigin
+                    { itemIndex = item.index
+                    , destContainer = destContainer
+                    , container = item.container
+                    , x = item.x
+                    , y = item.y
+                    , width = item.width
+                    , height = item.height
+                    , sentRevision = sentRevision
+                    }
+                |> UiState.closeItemMenu
+            , Just (Protocol.QuickMoveItem { itemIndex = item.index, targetContainer = destContainer })
+            )
+
+
+{-| End-to-end handler combining `decideShortcut` and `applyShortcutDecision`. -}
+handleKeyShortcut : KeyShortcutPayload -> Maybe SessionView -> UiState -> ( UiState, Maybe UiIntent )
+handleKeyShortcut payload maybeSession ui =
+    decideShortcut payload maybeSession ui
+        |> applyShortcutDecision maybeSession ui

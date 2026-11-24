@@ -77,6 +77,7 @@ module State.UiState exposing
     )
 
 import Dict exposing (Dict)
+import Domain.SpatialPlacement as Spatial exposing (DropTarget, QuickMoveOrigin, SubCellOffset)
 import Generated.Protocol exposing (ActionRejection, AllowedMoveTargetView, ContainerKind(..), DifficultyMode(..), ItemQualityKind(..), RejectionCode(..), SuggestedRecovery(..))
 
 {-| Ephemeral UI state owned exclusively by Elm (tabs, theme, stash tab preview,
@@ -594,15 +595,7 @@ setShopPage page ui =
 
 
 type alias QuickMoveOrigin =
-    { itemIndex : Int
-    , destContainer : ContainerKind
-    , container : ContainerKind
-    , x : Int
-    , y : Int
-    , width : Int
-    , height : Int
-    , sentRevision : Int
-    }
+    Spatial.QuickMoveOrigin
 
 
 setQuickMoveOrigin : QuickMoveOrigin -> UiState -> UiState
@@ -617,25 +610,9 @@ clearQuickMoveOrigin ui =
 
 setHoveredItem : Maybe Int -> UiState -> UiState
 setHoveredItem maybeIdx ui =
-    let
-        nextQuickOrigin =
-            case ( maybeIdx, ui.quickMoveOrigin ) of
-                ( Just idx, Just origin ) ->
-                    if origin.itemIndex == idx then
-                        Just origin
-
-                    else
-                        Nothing
-
-                ( Nothing, existing ) ->
-                    existing
-
-                _ ->
-                    Nothing
-    in
     { ui
         | hoveredItemIndex = maybeIdx
-        , quickMoveOrigin = nextQuickOrigin
+        , quickMoveOrigin = Spatial.preserveQuickMoveOriginOnHover maybeIdx ui.quickMoveOrigin
         , hoverMousePos =
             case maybeIdx of
                 Nothing ->
@@ -651,124 +628,33 @@ setHoverMousePos x y vw vh ui =
     { ui | hoverMousePos = Just { x = x, y = y, vw = vw, vh = vh } }
 
 
-setHoveredDropTarget : Maybe { container : ContainerKind, x : Int, y : Int } -> UiState -> UiState
+setHoveredDropTarget : Maybe DropTarget -> UiState -> UiState
 setHoveredDropTarget target ui =
     setHoveredDropTargetSub target ( 1, 1 ) ui
 
 
-setHoveredDropTargetSub : Maybe { container : ContainerKind, x : Int, y : Int } -> ( Int, Int ) -> UiState -> UiState
+setHoveredDropTargetSub : Maybe DropTarget -> SubCellOffset -> UiState -> UiState
 setHoveredDropTargetSub target sub ui =
-    let
-        nextQuickOrigin =
-            case ( target, ui.quickMoveOrigin ) of
-                ( Just t, Just origin ) ->
-                    if t.container /= origin.container then
-                        Nothing
-
-                    else
-                        case origin.container of
-                            Equipment ->
-                                Just origin
-
-                            MercEquipment ->
-                                Just origin
-
-                            MercReplaced ->
-                                Just origin
-
-                            _ ->
-                                if
-                                    t.x >= origin.x
-                                        && t.x < origin.x + max 1 origin.width
-                                        && t.y >= origin.y
-                                        && t.y < origin.y + max 1 origin.height
-                                then
-                                    Just origin
-
-                                else
-                                    Nothing
-
-                _ ->
-                    Nothing
-    in
-    { ui | hoveredDropTarget = target, hoveredDropSub = sub, quickMoveOrigin = nextQuickOrigin }
-
-
-containerGridDims : ContainerKind -> Maybe ( Int, Int )
-containerGridDims kind =
-    case kind of
-        Inventory ->
-            Just ( 10, 4 )
-
-        Stash ->
-            Just ( 10, 10 )
-
-        Cube ->
-            Just ( 3, 4 )
-
-        Belt ->
-            Just ( 4, 4 )
-
-        TempInventory ->
-            Just ( 9, 4 )
-
-        _ ->
-            Nothing
+    { ui
+        | hoveredDropTarget = target
+        , hoveredDropSub = sub
+        , quickMoveOrigin = Spatial.preserveQuickMoveOriginOnTarget target ui.quickMoveOrigin
+    }
 
 
 clampDropAnchor : ContainerKind -> Int -> Int -> Int -> Int -> ( Int, Int )
-clampDropAnchor kind itemW itemH targetX targetY =
-    case containerGridDims kind of
-        Just ( cols, rows ) ->
-            let
-                w =
-                    max 1 itemW
-
-                h =
-                    max 1 itemH
-            in
-            ( clamp 0 (max 0 (cols - w)) targetX
-            , clamp 0 (max 0 (rows - h)) targetY
-            )
-
-        Nothing ->
-            ( targetX, targetY )
+clampDropAnchor =
+    Spatial.clampDropAnchor
 
 
 resolveGridDropAnchor : List AllowedMoveTargetView -> ContainerKind -> Int -> Int -> Int -> Int -> ( Int, Int )
-resolveGridDropAnchor allowedTargets kind itemW itemH targetX targetY =
-    resolveGridDropAnchorWithSub allowedTargets kind itemW itemH targetX targetY ( 1, 1 )
+resolveGridDropAnchor =
+    Spatial.resolveGridDropAnchor
 
 
-resolveGridDropAnchorWithSub : List AllowedMoveTargetView -> ContainerKind -> Int -> Int -> Int -> Int -> ( Int, Int ) -> ( Int, Int )
-resolveGridDropAnchorWithSub _ kind itemW itemH targetX targetY ( qx, qy ) =
-    case containerGridDims kind of
-        Nothing ->
-            ( targetX, targetY )
-
-        Just _ ->
-            let
-                w =
-                    max 1 itemW
-
-                h =
-                    max 1 itemH
-
-                preferredX =
-                    if modBy 2 w == 0 then
-                        targetX - (w // 2) + clamp 0 1 qx
-
-                    else
-                        targetX - ((w - 1) // 2)
-
-                preferredY =
-                    if modBy 2 h == 0 then
-                        targetY - (h // 2) + clamp 0 1 qy
-
-                    else
-                        targetY - ((h - 1) // 2)
-            in
-            clampDropAnchor kind w h preferredX preferredY
+resolveGridDropAnchorWithSub : List AllowedMoveTargetView -> ContainerKind -> Int -> Int -> Int -> Int -> SubCellOffset -> ( Int, Int )
+resolveGridDropAnchorWithSub =
+    Spatial.resolveGridDropAnchorWithSub
 
 
 containerLabel : ContainerKind -> String

@@ -1,6 +1,8 @@
 module Component.Containers.ForgeModal exposing (viewItemEditorModal)
 
 import Component.Containers.Shared exposing (..)
+import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
+import Domain.ItemForge as ItemForge
 import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
@@ -578,7 +580,7 @@ viewItemEditorModal ui session =
                                                                                         ++ (if prop.paramBits > 0 then
                                                                                                 let
                                                                                                     maxParam =
-                                                                                                        (2 ^ min 30 prop.paramBits) - 1
+                                                                                                        ItemForge.maxParamForBits prop.paramBits
 
                                                                                                     rawInput =
                                                                                                         viewNumericStepper
@@ -676,7 +678,7 @@ viewItemEditorModal ui session =
                                         Just sel ->
                                             let
                                                 maxParam =
-                                                    (2 ^ min 30 sel.paramBits) - 1
+                                                    ItemForge.maxParamForBits sel.paramBits
                                             in
                                             div [ class "item-editor-injector-panel", attribute "data-testid" "item-editor-injector-panel" ]
                                                 ([ div [ class "item-editor-prop-title" ] [ text ("#" ++ String.fromInt sel.statId ++ " " ++ sel.name) ]
@@ -1036,27 +1038,21 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
 
             else
                 let
-                    stride =
-                        max 1 catalog.packedSkill.stride
-
                     minLvl =
                         catalog.packedSkill.minLevel
 
                     maxLvl =
                         catalog.packedSkill.maxLevel
 
-                    skillId =
-                        currentParam // stride
-
-                    skillLevel =
-                        modBy stride currentParam
+                    unpacked =
+                        ItemForge.unpackSkillParam catalog.packedSkill currentParam
                 in
                 [ div [ class "item-editor-prop-controls" ]
-                    [ renderSearchableSkillSelect tid skillId catalog.skills (\newSid -> onSelect (newSid * stride + clamp minLvl maxLvl skillLevel))
+                    [ renderSearchableSkillSelect tid unpacked.skillId catalog.skills (\newSid -> onSelect (ItemForge.packSkillParam catalog.packedSkill newSid (clamp minLvl maxLvl unpacked.level)))
                     , span [ class "item-editor-param-label" ] [ text paramLabel ]
                     ]
                 , div [ class "item-editor-prop-controls" ]
-                    [ viewNumericStepperWithAction ui lvlFieldKey (tid ++ "-level") skillLevel (\lvl -> onSelect (skillId * stride + lvl)) [ span [ class "item-editor-param-label" ] [ text ("Skill Lv (" ++ String.fromInt minLvl ++ ".." ++ String.fromInt maxLvl ++ ")") ] ]
+                    [ viewNumericStepperWithAction ui lvlFieldKey (tid ++ "-level") unpacked.level (\lvl -> onSelect (ItemForge.packSkillParam catalog.packedSkill unpacked.skillId lvl)) [ span [ class "item-editor-param-label" ] [ text ("Skill Lv (" ++ String.fromInt minLvl ++ ".." ++ String.fromInt maxLvl ++ ")") ] ]
                     ]
                 ]
 
@@ -1104,55 +1100,39 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
     let
         focusedHint =
             ui.focusedInput
+                |> Maybe.andThen (.key >> FocusedInput.parseInputTarget)
                 |> Maybe.andThen
-                    (\focused ->
-                        case String.split ":" focused.key of
-                            [ "item_def", _ ] ->
+                    (\target ->
+                        case target of
+                            ItemDefenseTarget _ ->
                                 Just ("Defense: allowed range 0 .. " ++ String.fromInt schema.itemDefenseMax)
 
-                            [ "item_dur", _ ] ->
+                            ItemDurabilityTarget _ ->
                                 let
                                     maxDur =
                                         item.maxDurability |> Maybe.withDefault 255
                                 in
                                 Just ("Durability: allowed range 0 .. " ++ String.fromInt maxDur)
 
-                            [ "item_qty", _ ] ->
+                            ItemQuantityTarget _ ->
                                 Just ("Quantity: allowed range 1 .. " ++ String.fromInt schema.itemQuantityMax)
 
-                            [ "item_prop", _, statIdStr ] ->
-                                String.toInt statIdStr
-                                    |> Maybe.andThen
-                                        (\sid ->
-                                            item.detailedProperties
-                                                |> List.filter (\p -> p.statId == sid)
-                                                |> List.head
-                                        )
+                            ItemPropertyValueTarget { statId } ->
+                                item.detailedProperties
+                                    |> List.filter (\p -> p.statId == statId)
+                                    |> List.head
                                     |> Maybe.map
                                         (\p ->
                                             let
-                                                ( effMin, effMax, affixSuffix ) =
-                                                    if p.affixRangeStrict then
-                                                        case ( p.affixMinValue, p.affixMaxValue ) of
-                                                            ( Just aMin, Just aMax ) ->
-                                                                let
-                                                                    lo =
-                                                                        max p.minValue aMin
+                                                bounds =
+                                                    ItemForge.effectivePropBoundsWithSource p
 
-                                                                    hi =
-                                                                        min p.maxValue aMax
-                                                                in
-                                                                if lo <= hi then
-                                                                    ( lo, hi, " (Affix)" )
-
-                                                                else
-                                                                    ( p.minValue, p.maxValue, "" )
-
-                                                            _ ->
-                                                                ( p.minValue, p.maxValue, "" )
+                                                affixSuffix =
+                                                    if bounds.isAffixClamped then
+                                                        " (Affix)"
 
                                                     else
-                                                        ( p.minValue, p.maxValue, "" )
+                                                        ""
                                             in
                                             "#"
                                                 ++ String.fromInt p.statId
@@ -1161,25 +1141,21 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                                                 ++ " ("
                                                 ++ p.valueLabel
                                                 ++ "): allowed range "
-                                                ++ String.fromInt effMin
+                                                ++ String.fromInt bounds.minVal
                                                 ++ " .. "
-                                                ++ String.fromInt effMax
+                                                ++ String.fromInt bounds.maxVal
                                                 ++ affixSuffix
                                         )
 
-                            [ "item_param", _, statIdStr ] ->
-                                String.toInt statIdStr
-                                    |> Maybe.andThen
-                                        (\sid ->
-                                            item.detailedProperties
-                                                |> List.filter (\p -> p.statId == sid)
-                                                |> List.head
-                                        )
+                            ItemPropertyParamTarget { statId } ->
+                                item.detailedProperties
+                                    |> List.filter (\p -> p.statId == statId)
+                                    |> List.head
                                     |> Maybe.map
                                         (\p ->
                                             let
                                                 maxParam =
-                                                    (2 ^ min 30 p.paramBits) - 1
+                                                    ItemForge.maxParamForBits p.paramBits
 
                                                 previewSuffix =
                                                     p.paramPreview
@@ -1197,14 +1173,10 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                                                 ++ previewSuffix
                                         )
 
-                            [ "item_param_lvl", _, statIdStr ] ->
-                                String.toInt statIdStr
-                                    |> Maybe.andThen
-                                        (\sid ->
-                                            item.detailedProperties
-                                                |> List.filter (\p -> p.statId == sid)
-                                                |> List.head
-                                        )
+                            ItemPropertySkillLevelTarget { statId } ->
+                                item.detailedProperties
+                                    |> List.filter (\p -> p.statId == statId)
+                                    |> List.head
                                     |> Maybe.map
                                         (\p ->
                                             "#"
@@ -1217,9 +1189,10 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                                                 ++ String.fromInt packedSkill.maxLevel
                                         )
 
-                            [ "inject_val", statIdStr ] ->
-                                String.toInt statIdStr
-                                    |> Maybe.andThen (\sid -> statCatalog |> List.filter (\s -> s.statId == sid) |> List.head)
+                            InjectStatValueTarget { statId } ->
+                                statCatalog
+                                    |> List.filter (\s -> s.statId == statId)
+                                    |> List.head
                                     |> Maybe.map
                                         (\s ->
                                             "Inject #"
@@ -1234,15 +1207,12 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                                                 ++ String.fromInt s.maxValue
                                         )
 
-                            [ "inject_param", statIdStr ] ->
-                                String.toInt statIdStr
-                                    |> Maybe.andThen (\sid -> statCatalog |> List.filter (\s -> s.statId == sid) |> List.head)
+                            InjectStatParamTarget { statId } ->
+                                statCatalog
+                                    |> List.filter (\s -> s.statId == statId)
+                                    |> List.head
                                     |> Maybe.map
                                         (\s ->
-                                            let
-                                                maxParam =
-                                                    (2 ^ min 30 s.paramBits) - 1
-                                            in
                                             "Inject #"
                                                 ++ String.fromInt s.statId
                                                 ++ " "
@@ -1250,12 +1220,13 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                                                 ++ " ("
                                                 ++ s.paramLabel
                                                 ++ "): allowed range 0 .. "
-                                                ++ String.fromInt maxParam
+                                                ++ String.fromInt (ItemForge.maxParamForBits s.paramBits)
                                         )
 
-                            [ "inject_param_lvl", statIdStr ] ->
-                                String.toInt statIdStr
-                                    |> Maybe.andThen (\sid -> statCatalog |> List.filter (\s -> s.statId == sid) |> List.head)
+                            InjectStatSkillLevelTarget { statId } ->
+                                statCatalog
+                                    |> List.filter (\s -> s.statId == statId)
+                                    |> List.head
                                     |> Maybe.map
                                         (\s ->
                                             "Inject #"
@@ -1303,6 +1274,16 @@ viewAffixSlotsEditor ui affixCatalog item =
     let
         isRareOrCrafted =
             item.quality == QualityRare || item.quality == QualityCrafted
+
+        effectiveAlvl =
+            if item.affixLevel > 0 then
+                item.affixLevel
+
+            else
+                item.itemLevel
+
+        isAlvlEligible entry =
+            effectiveAlvl <= 0 || entry.level <= effectiveAlvl
 
         eligibleForSlot isPrefix =
             List.filter
@@ -1359,6 +1340,26 @@ viewAffixSlotsEditor ui affixCatalog item =
                             )
                             candidates
 
+                assignedEntry =
+                    slot.affixId
+                        |> Maybe.andThen
+                            (\aid ->
+                                affixCatalog
+                                    |> List.filter (\e -> e.isPrefix == slot.isPrefix && e.id == aid)
+                                    |> List.head
+                            )
+
+                outOfAlvlEntry =
+                    assignedEntry
+                        |> Maybe.andThen
+                            (\e ->
+                                if effectiveAlvl > 0 && e.level > effectiveAlvl then
+                                    Just e
+
+                                else
+                                    Nothing
+                            )
+
                 currentLabel =
                     case slot.affixId of
                         Just aid ->
@@ -1369,7 +1370,41 @@ viewAffixSlotsEditor ui affixCatalog item =
             in
             div [ class "affix-slot-group" ]
                 ([ div [ class "affix-slot-row", attribute "data-testid" ("modal-affix-row-" ++ String.fromInt slot.slotIndex) ]
-                    [ span [ class "affix-slot-label" ] [ text (slotLabel slot) ]
+                    [ span [ class "affix-slot-label-wrap" ]
+                        ([ span [ class "affix-slot-label" ] [ text (slotLabel slot) ] ]
+                            ++ (case outOfAlvlEntry of
+                                    Just e ->
+                                        let
+                                            explainText =
+                                                "⚠️ '"
+                                                    ++ e.name
+                                                    ++ "' requires aLvl "
+                                                    ++ String.fromInt e.level
+                                                    ++ ", but this item's aLvl is "
+                                                    ++ String.fromInt effectiveAlvl
+                                                    ++ " (iLvl "
+                                                    ++ String.fromInt item.itemLevel
+                                                    ++ ")."
+                                        in
+                                        [ span
+                                            [ class "affix-alvl-warn-badge"
+                                            , attribute "tabindex" "0"
+                                            , attribute "data-testid" ("modal-affix-alvl-warn-" ++ String.fromInt slot.slotIndex)
+                                            , title explainText
+                                            ]
+                                            [ text "⚠️"
+                                            , span
+                                                [ class "affix-alvl-tooltip"
+                                                , attribute "data-testid" ("modal-affix-alvl-tooltip-" ++ String.fromInt slot.slotIndex)
+                                                ]
+                                                [ text explainText ]
+                                            ]
+                                        ]
+
+                                    Nothing ->
+                                        []
+                               )
+                        )
                 , div [ class "skill-combobox", attribute "data-testid" selectTid ]
                     [ button
                         [ type_ "button"
@@ -1410,11 +1445,17 @@ viewAffixSlotsEditor ui affixCatalog item =
                                  else
                                     List.map
                                         (\entry ->
+                                            let
+                                                alvlOk =
+                                                    isAlvlEligible entry
+                                            in
                                             button
                                                 [ type_ "button"
                                                 , classList
                                                     [ ( "skill-combobox-option", True )
                                                     , ( "is-selected", slot.affixId == Just entry.id )
+                                                    , ( "is-alvl-ok", alvlOk )
+                                                    , ( "is-alvl-over", not alvlOk )
                                                     ]
                                                 , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
                                                 , onClick (SetItemAffixSlot item.index slot.slotIndex (Just entry.id) ui.itemEditorAffixApplyEffects)
@@ -1424,6 +1465,9 @@ viewAffixSlotsEditor ui affixCatalog item =
                                                         ++ String.fromInt entry.id
                                                         ++ " "
                                                         ++ entry.name
+                                                        ++ " [aLvl "
+                                                        ++ String.fromInt entry.level
+                                                        ++ "]"
                                                         ++ (if String.isEmpty entry.summary then
                                                                 ""
 

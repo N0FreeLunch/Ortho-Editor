@@ -1,0 +1,310 @@
+module DomainTests exposing (suite)
+
+import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
+import Domain.ItemForge as ItemForge
+import Domain.Progression as Progression
+import Domain.SessionSync as SessionSync exposing (RevisionDecision(..))
+import Domain.ShortcutPolicy as ShortcutPolicy exposing (ShortcutDecision(..))
+import Domain.SpatialPlacement as Spatial exposing (ContainerGeometry(..))
+import Expect
+import Generated.Protocol as Protocol
+    exposing
+        ( CharacterField(..)
+        , ContainerKind(..)
+        , DifficultyMode(..)
+        , QuestSemanticStatusView(..)
+        )
+import State.UiState as UiState exposing (DragKind(..), PaintMode(..))
+import Test exposing (Test, describe, test)
+
+
+suite : Test
+suite =
+    describe "Domain Abstraction Invariants"
+        [ spatialPlacementTests
+        , progressionTests
+        , shortcutPolicyTests
+        , itemForgeTests
+        , focusedInputTests
+        , sessionSyncTests
+        ]
+
+
+spatialPlacementTests : Test
+spatialPlacementTests =
+    describe "Domain.SpatialPlacement"
+        [ test "equipmentBodyLocFromLabel and equipAcceptedLabels share a bidirectional SSoT across all 12 slots" <|
+            \_ ->
+                List.range 1 12
+                    |> List.all
+                        (\loc ->
+                            let
+                                aliases =
+                                    Spatial.equipAcceptedLabels loc
+                            in
+                            not (List.isEmpty aliases)
+                                && List.all (\lbl -> Spatial.equipmentBodyLocFromLabel lbl == Just loc) aliases
+                        )
+                    |> Expect.equal True
+        , test "containerGeometry distinguishes Grid2D, BodySlot1D, and NonSpatial containers" <|
+            \_ ->
+                [ Spatial.containerGeometry Stash
+                , Spatial.containerGeometry Equipment
+                , Spatial.containerGeometry MercEquipment
+                , Spatial.containerGeometry Shop
+                ]
+                    |> Expect.equal
+                        [ Grid2D { cols = 10, rows = 10 }
+                        , BodySlot1D
+                        , BodySlot1D
+                        , NonSpatial
+                        ]
+        , test "resolveGridDropAnchorWithSub centers 2x3 item and clamps within Inventory 10x4" <|
+            \_ ->
+                ( Spatial.resolveGridDropAnchorWithSub [] Inventory 2 3 0 0 ( 0, 0 )
+                , Spatial.resolveGridDropAnchorWithSub [] Inventory 2 3 9 3 ( 1, 1 )
+                )
+                    |> Expect.equal ( ( 0, 0 ), ( 8, 1 ) )
+        , test "preserveQuickMoveOriginOnTarget keeps origin inside vacated footprint and clears outside" <|
+            \_ ->
+                let
+                    origin =
+                        { itemIndex = 7
+                        , destContainer = Stash
+                        , container = Inventory
+                        , x = 2
+                        , y = 1
+                        , width = 2
+                        , height = 2
+                        , sentRevision = 3
+                        }
+                in
+                ( Spatial.preserveQuickMoveOriginOnTarget (Just { container = Inventory, x = 3, y = 2 }) (Just origin)
+                , Spatial.preserveQuickMoveOriginOnTarget (Just { container = Inventory, x = 4, y = 2 }) (Just origin)
+                , Spatial.preserveQuickMoveOriginOnTarget (Just { container = Stash, x = 2, y = 1 }) (Just origin)
+                )
+                    |> Expect.equal ( Just origin, Nothing, Nothing )
+        ]
+
+
+progressionTests : Test
+progressionTests =
+    describe "Domain.Progression"
+        [ test "nextQuestStatus cycles through all 4 canonical semantic states" <|
+            \_ ->
+                [ QuestUnstarted, QuestInProgress, QuestRewardPending, QuestCompleted ]
+                    |> List.map Progression.nextQuestStatus
+                    |> Expect.equal [ QuestInProgress, QuestRewardPending, QuestCompleted, QuestUnstarted ]
+        , test "commitQuestGroups groups mixed-difficulty marquee IDs in Normal, Nightmare, Hell order" <|
+            \_ ->
+                Progression.commitQuestGroups Normal True [ "hell:q6", "normal:q1", "q2", "nightmare:q3" ]
+                    |> Expect.equal
+                        [ Protocol.SetQuestsBatch { difficulty = Normal, keys = [ "q1", "q2" ], completed = True }
+                        , Protocol.SetQuestsBatch { difficulty = Nightmare, keys = [ "q3" ], completed = True }
+                        , Protocol.SetQuestsBatch { difficulty = Hell, keys = [ "q6" ], completed = True }
+                        ]
+        , test "clickQuestIntent switches between ToggleQuest and SetQuestsBatch based on PaintMode" <|
+            \_ ->
+                ( Progression.clickQuestIntent Nothing Hell "den_of_evil"
+                , Progression.clickQuestIntent (Just Deactivate) Hell "den_of_evil"
+                )
+                    |> Expect.equal
+                        ( Protocol.ToggleQuest { difficulty = Hell, key = "den_of_evil" }
+                        , Protocol.SetQuestsBatch { difficulty = Hell, keys = [ "den_of_evil" ], completed = False }
+                        )
+        , test "cycleOrSelectQuest selects first, then cycles on second click" <|
+            \_ ->
+                let
+                    ( uiAfterFirst, intent1 ) =
+                        Progression.cycleOrSelectQuest Nothing Normal "den_of_evil" UiState.init
+
+                    ( _, intent2 ) =
+                        Progression.cycleOrSelectQuest Nothing Normal "den_of_evil" uiAfterFirst
+                in
+                ( uiAfterFirst.selectedQuestTarget, intent1, intent2 )
+                    |> Expect.equal
+                        ( Just { difficulty = Normal, key = "den_of_evil" }
+                        , Nothing
+                        , Just (Protocol.SetQuestSemanticStatus { difficulty = Normal, key = "den_of_evil", status = QuestCompleted })
+                        )
+        ]
+
+
+shortcutPolicyTests : Test
+shortcutPolicyTests =
+    describe "Domain.ShortcutPolicy"
+        [ test "isInput suppresses all global shortcuts including Escape and Ctrl+Z" <|
+            \_ ->
+                let
+                    escInInput =
+                        { key = "Escape", code = "Escape", ctrlKey = False, altKey = False, metaKey = False, isInput = True }
+
+                    undoInInput =
+                        { key = "z", code = "KeyZ", ctrlKey = True, altKey = False, metaKey = False, isInput = True }
+
+                    modalOpenUi =
+                        UiState.openItemEditorModal 0 UiState.init
+                in
+                ( ShortcutPolicy.decideShortcut escInInput Nothing modalOpenUi
+                , ShortcutPolicy.decideShortcut undoInInput Nothing modalOpenUi
+                )
+                    |> Expect.equal ( IgnoreShortcut, IgnoreShortcut )
+        , test "Escape dismissal cascade prioritizes ForgeModal > ItemMenu > IgnoreShortcut" <|
+            \_ ->
+                let
+                    esc =
+                        { key = "Escape", code = "Escape", ctrlKey = False, altKey = False, metaKey = False, isInput = False }
+
+                    bothOpen =
+                        UiState.init
+                            |> UiState.openContextMenu 0 10 10
+                            |> UiState.openItemEditorModal 0
+
+                    onlyMenuOpen =
+                        UiState.openContextMenu 0 10 10 UiState.init
+                in
+                ( ShortcutPolicy.decideShortcut esc Nothing bothOpen
+                , ShortcutPolicy.decideShortcut esc Nothing onlyMenuOpen
+                , ShortcutPolicy.decideShortcut esc Nothing UiState.init
+                )
+                    |> Expect.equal ( DismissForgeModal, DismissItemMenu, IgnoreShortcut )
+        , test "hotkeyTarget routes containers bidirectionally and keeps a/i inventory-only" <|
+            \_ ->
+                [ ShortcutPolicy.hotkeyTarget Inventory "s"
+                , ShortcutPolicy.hotkeyTarget Stash "s"
+                , ShortcutPolicy.hotkeyTarget Inventory "i"
+                , ShortcutPolicy.hotkeyTarget MercReplaced "r"
+                ]
+                    |> Expect.equal [ Just Stash, Just Inventory, Nothing, Just Inventory ]
+        ]
+
+
+itemForgeTests : Test
+itemForgeTests =
+    describe "Domain.ItemForge"
+        [ test "effectivePropBoundsWithSource intersects affix bounds when strict and falls back when disjoint or free" <|
+            \_ ->
+                let
+                    strictIntersect =
+                        ItemForge.effectivePropBoundsWithSource
+                            { minValue = 0, maxValue = 511, affixMinValue = Just 10, affixMaxValue = Just 20, affixRangeStrict = True }
+
+                    strictDisjoint =
+                        ItemForge.effectivePropBoundsWithSource
+                            { minValue = 0, maxValue = 10, affixMinValue = Just 50, affixMaxValue = Just 60, affixRangeStrict = True }
+
+                    freeMode =
+                        ItemForge.effectivePropBoundsWithSource
+                            { minValue = 0, maxValue = 511, affixMinValue = Just 10, affixMaxValue = Just 20, affixRangeStrict = False }
+                in
+                ( strictIntersect, strictDisjoint, freeMode )
+                    |> Expect.equal
+                        ( { minVal = 10, maxVal = 20, isAffixClamped = True }
+                        , { minVal = 0, maxVal = 10, isAffixClamped = False }
+                        , { minVal = 0, maxVal = 511, isAffixClamped = False }
+                        )
+        , test "packSkillParam and unpackSkillParam roundtrip cleanly with stride 64" <|
+            \_ ->
+                let
+                    spec =
+                        { stride = 64, minLevel = 1, maxLevel = 63 }
+
+                    packed =
+                        ItemForge.packSkillParam spec 47 12
+                in
+                ( packed, ItemForge.unpackSkillParam spec packed )
+                    |> Expect.equal ( 47 * 64 + 12, { skillId = 47, level = 12 } )
+        , test "maxParamForBits caps at 30 bits to prevent Elm Int overflow" <|
+            \_ ->
+                ( ItemForge.maxParamForBits 16, ItemForge.maxParamForBits 32 )
+                    |> Expect.equal ( 65535, (2 ^ 30) - 1 )
+        ]
+
+
+focusedInputTests : Test
+focusedInputTests =
+    describe "Domain.FocusedInput"
+        [ test "parseInputTarget maps all canonical DOM input key formats into typed InputTarget variants" <|
+            \_ ->
+                [ FocusedInput.parseInputTarget "char_name"
+                , FocusedInput.parseInputTarget "level"
+                , FocusedInput.parseInputTarget "gold_stash"
+                , FocusedInput.parseInputTarget "item_prop:3:7"
+                , FocusedInput.parseInputTarget "item_param:3:107"
+                , FocusedInput.parseInputTarget "item_param_lvl:3:195"
+                , FocusedInput.parseInputTarget "inject_val:9"
+                , FocusedInput.parseInputTarget "inject_param:9"
+                , FocusedInput.parseInputTarget "inject_param_lvl:9"
+                , FocusedInput.parseInputTarget "item_def:4"
+                , FocusedInput.parseInputTarget "item_dur:4"
+                , FocusedInput.parseInputTarget "item_qty:4"
+                , FocusedInput.parseInputTarget "single_skill:4:54"
+                , FocusedInput.parseInputTarget "skill_charges:4:54:5"
+                , FocusedInput.parseInputTarget "unknown_key"
+                ]
+                    |> Expect.equal
+                        [ Just CharNameTarget
+                        , Just (CharFieldTarget Level)
+                        , Just (CharFieldTarget GoldStash)
+                        , Just (ItemPropertyValueTarget { itemIndex = 3, statId = 7 })
+                        , Just (ItemPropertyParamTarget { itemIndex = 3, statId = 107 })
+                        , Just (ItemPropertySkillLevelTarget { itemIndex = 3, statId = 195 })
+                        , Just (InjectStatValueTarget { statId = 9 })
+                        , Just (InjectStatParamTarget { statId = 9 })
+                        , Just (InjectStatSkillLevelTarget { statId = 9 })
+                        , Just (ItemDefenseTarget { itemIndex = 4 })
+                        , Just (ItemDurabilityTarget { itemIndex = 4 })
+                        , Just (ItemQuantityTarget { itemIndex = 4 })
+                        , Just (SingleSkillBonusTarget { itemIndex = 4, skillId = 54 })
+                        , Just (SkillChargesTarget { itemIndex = 4, skillId = 54, level = 5 })
+                        , Nothing
+                        ]
+        ]
+
+
+sessionSyncTests : Test
+sessionSyncTests =
+    describe "Domain.SessionSync"
+        [ test "reconcileRejection routes NoticeError to Forge modal only when open and always clears quickMoveOrigin" <|
+            \_ ->
+                let
+                    rej =
+                        { code = Protocol.RejectionStatOutOfRange
+                        , rawCode = "err_bounds"
+                        , message = "Out of range"
+                        , targetId = Nothing
+                        , suggestedAction = Nothing
+                        }
+
+                    origin =
+                        { itemIndex = 1
+                        , destContainer = Stash
+                        , container = Inventory
+                        , x = 0
+                        , y = 0
+                        , width = 1
+                        , height = 1
+                        , sentRevision = 1
+                        }
+
+                    uiClosed =
+                        UiState.init
+                            |> UiState.setQuickMoveOrigin origin
+                            |> SessionSync.reconcileRejection (Just rej)
+
+                    uiOpen =
+                        UiState.init
+                            |> UiState.openItemEditorModal 1
+                            |> UiState.setQuickMoveOrigin origin
+                            |> SessionSync.reconcileRejection (Just rej)
+                in
+                ( uiClosed.quickMoveOrigin
+                , uiClosed.itemEditorNotice
+                , uiOpen.itemEditorNotice
+                )
+                    |> Expect.equal
+                        ( Nothing
+                        , Nothing
+                        , Just (UiState.NoticeError "err_bounds: Out of range")
+                        )
+        ]
