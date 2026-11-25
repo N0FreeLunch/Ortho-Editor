@@ -31,6 +31,7 @@ import Generated.Protocol as Protocol
         , SessionView
         , UiIntent
         )
+import State.ItemForge as ForgeState
 import State.UiState as UiState exposing (UiState)
 
 
@@ -175,7 +176,7 @@ decideShortcut payload maybeSession ui =
         IgnoreShortcut
 
     else if payload.key == "Escape" then
-        if ui.itemEditorModalIndex /= Nothing then
+        if ForgeState.isOpen ui.forge then
             DismissForgeModal
 
         else if ui.itemMenu /= UiState.NoItemMenu then
@@ -204,7 +205,7 @@ decideShortcut payload maybeSession ui =
         else if lowerKey == "w" then
             ToggleWeaponSwapShortcut
 
-        else if lowerKey == "f" && heldIdx == Nothing && ui.itemEditorModalIndex == Nothing then
+        else if lowerKey == "f" && heldIdx == Nothing && not (ForgeState.isOpen ui.forge) then
             case ui.hoveredItemIndex of
                 Just hovIdx ->
                     OpenForgeForItem hovIdx

@@ -14,7 +14,9 @@ import Generated.Protocol as Protocol
         , DifficultyMode(..)
         , QuestSemanticStatusView(..)
         )
-import State.UiState as UiState exposing (DragKind(..), PaintMode(..))
+import State.ItemForge as ForgeState exposing (ModalNotice(..), UnidentifyConfirmMode(..))
+import State.Progression as ProgressionState exposing (DragKind(..), PaintMode(..))
+import State.UiState as UiState
 import Test exposing (Test, describe, test)
 
 
@@ -115,13 +117,13 @@ progressionTests =
         , test "cycleOrSelectQuest selects first, then cycles on second click" <|
             \_ ->
                 let
-                    ( uiAfterFirst, intent1 ) =
-                        Progression.cycleOrSelectQuest Nothing Normal "den_of_evil" UiState.init
+                    ( stateAfterFirstClick, intent1 ) =
+                        Progression.cycleOrSelectQuest Nothing Normal "den_of_evil" ProgressionState.init
 
                     ( _, intent2 ) =
-                        Progression.cycleOrSelectQuest Nothing Normal "den_of_evil" uiAfterFirst
+                        Progression.cycleOrSelectQuest Nothing Normal "den_of_evil" stateAfterFirstClick
                 in
-                ( uiAfterFirst.selectedQuestTarget, intent1, intent2 )
+                ( ProgressionState.selectedQuestTarget stateAfterFirstClick, intent1, intent2 )
                     |> Expect.equal
                         ( Just { difficulty = Normal, key = "den_of_evil" }
                         , Nothing
@@ -299,12 +301,41 @@ sessionSyncTests =
                             |> SessionSync.reconcileRejection (Just rej)
                 in
                 ( uiClosed.quickMoveOrigin
-                , uiClosed.itemEditorNotice
-                , uiOpen.itemEditorNotice
+                , ForgeState.notice uiClosed.forge
+                , ForgeState.notice uiOpen.forge
                 )
                     |> Expect.equal
                         ( Nothing
                         , Nothing
-                        , Just (UiState.NoticeError "err_bounds: Out of range")
+                        , Just (NoticeError "err_bounds: Out of range")
+                        )
+        , test "State.ItemForge enforces Closed/Open modal lifecycle and prevents leaked notices/confirms" <|
+            \_ ->
+                let
+                    closedWithAttemptedNotice =
+                        ForgeState.init
+                            |> ForgeState.setNotice (Just (NoticeError "stale"))
+                            |> ForgeState.openUnidentifyConfirm 0 UnidentifyLossy
+
+                    openedThenClosed =
+                        ForgeState.init
+                            |> ForgeState.open 3
+                            |> ForgeState.setNotice (Just (NoticeInfo "ok"))
+                            |> ForgeState.openUnidentifyConfirm 3 UnidentifyLossless
+                            |> ForgeState.toggleAffixApplyEffects
+                            |> ForgeState.close
+                in
+                ( ( ForgeState.isOpen closedWithAttemptedNotice
+                  , ForgeState.notice closedWithAttemptedNotice
+                  , ForgeState.unidentifyConfirm closedWithAttemptedNotice
+                  )
+                , ( ForgeState.isOpen openedThenClosed
+                  , ForgeState.notice openedThenClosed
+                  , ForgeState.affixApplyEffects openedThenClosed
+                  )
+                )
+                    |> Expect.equal
+                        ( ( False, Nothing, Nothing )
+                        , ( False, Nothing, False )
                         )
         ]

@@ -13,17 +13,20 @@ import Html exposing (Html, button, div, section, span, text)
 import Html.Attributes exposing (attribute, class, classList, disabled, id, style, title)
 import Html.Events exposing (custom, on, onClick)
 import Json.Decode
-import State.UiState exposing (DragKind(..), MarqueeSelection, PaintMode(..), UiState)
+import State.Progression as ProgressionState exposing (DragKind(..), MarqueeSelection, PaintMode(..), ProgressionState, QuestTarget)
 import Update exposing (Msg(..))
 
 
-view : UiState -> ProgressionSummaryView -> Html Msg
-view ui prog =
+view : ProgressionState -> ProgressionSummaryView -> Html Msg
+view progression prog =
     let
+        paintMode =
+            ProgressionState.paintMode progression
+
         panelMouseAttrs =
-            case ui.marquee of
+            case ProgressionState.marquee progression of
                 Just _ ->
-                    [ on "mouseup" (Json.Decode.succeed (CommitMarquee ui.progressionDifficulty))
+                    [ on "mouseup" (Json.Decode.succeed (CommitMarquee (ProgressionState.difficulty progression)))
                     , on "mouseleave" (Json.Decode.succeed CancelMarquee)
                     ]
 
@@ -35,47 +38,61 @@ view ui prog =
             [ ( "glass-panel", True )
             , ( "spec-progression-wrap", True )
             , ( "progression-panel", True )
-            , ( "is-marquee-mode", ui.paintMode /= Nothing )
-            , ( "mode-activate", ui.paintMode == Just Activate )
-            , ( "mode-deactivate", ui.paintMode == Just Deactivate )
+            , ( "is-marquee-mode", paintMode /= Nothing )
+            , ( "mode-activate", paintMode == Just Activate )
+            , ( "mode-deactivate", paintMode == Just Deactivate )
             ]
          , attribute "data-testid" "progression-panel"
          ]
             ++ panelMouseAttrs
         )
-        [ viewProgressionHeader ui
-        , viewQuestsPanel ui prog
-        , viewWaypointsPanel ui prog
+        [ viewProgressionHeader progression
+        , viewQuestsPanel progression prog
+        , viewWaypointsPanel progression prog
         ]
 
 
-viewProgressionHeader : UiState -> Html Msg
-viewProgressionHeader ui =
+viewProgressionHeader : ProgressionState -> Html Msg
+viewProgressionHeader progression =
+    let
+        activeDiff =
+            ProgressionState.difficulty progression
+
+        paintMode =
+            ProgressionState.paintMode progression
+    in
     div [ class "panel-header progression-shared-header", attribute "data-testid" "progression-header" ]
         [ div [ class "paint-toolbar", attribute "data-testid" "paint-toolbar" ]
             [ button
-                [ classList [ ( "paint-btn", True ), ( "paint-activate", True ), ( "is-active", ui.paintMode == Just Activate ) ]
+                [ classList [ ( "paint-btn", True ), ( "paint-activate", True ), ( "is-active", paintMode == Just Activate ) ]
                 , attribute "data-testid" "paint-mode-activate"
                 , onClick (TogglePaintMode Activate)
                 ]
                 [ text "Activate Box (Green)" ]
             , button
-                [ classList [ ( "paint-btn", True ), ( "paint-deactivate", True ), ( "is-active", ui.paintMode == Just Deactivate ) ]
+                [ classList [ ( "paint-btn", True ), ( "paint-deactivate", True ), ( "is-active", paintMode == Just Deactivate ) ]
                 , attribute "data-testid" "paint-mode-deactivate"
                 , onClick (TogglePaintMode Deactivate)
                 ]
                 [ text "Deactivate Box (Red)" ]
             ]
         , div [ class "segmented", attribute "data-testid" "progression-diff-tabs" ]
-            [ progDiffButton ui.progressionDifficulty Normal "Normal"
-            , progDiffButton ui.progressionDifficulty Nightmare "Nightmare"
-            , progDiffButton ui.progressionDifficulty Hell "Hell"
+            [ progDiffButton activeDiff Normal "Normal"
+            , progDiffButton activeDiff Nightmare "Nightmare"
+            , progDiffButton activeDiff Hell "Hell"
             ]
         ]
 
 
-viewQuestsPanel : UiState -> ProgressionSummaryView -> Html Msg
-viewQuestsPanel ui prog =
+viewQuestsPanel : ProgressionState -> ProgressionSummaryView -> Html Msg
+viewQuestsPanel progression prog =
+    let
+        activeDiff =
+            ProgressionState.difficulty progression
+
+        paintMode =
+            ProgressionState.paintMode progression
+    in
     section [ class "progression-section quests-panel", attribute "data-testid" "quests-panel" ]
         [ div [ class "progression-section-header" ]
             [ div [ class "progression-section-title" ]
@@ -90,9 +107,9 @@ viewQuestsPanel ui prog =
             , div [ class "progression-section-actions" ]
                 [ span [ class "meta-line" ]
                     [ text
-                        (diffLabel ui.progressionDifficulty
+                        (diffLabel activeDiff
                             ++ " · "
-                            ++ String.fromInt (List.length (questsForDiff ui.progressionDifficulty prog))
+                            ++ String.fromInt (List.length (questsForDiff activeDiff prog))
                             ++ "/"
                             ++ String.fromInt (List.length prog.questCatalog)
                         )
@@ -100,7 +117,7 @@ viewQuestsPanel ui prog =
                 , button
                     [ class "seg-btn"
                     , attribute "data-testid" "all-diff-quests-btn"
-                    , title ("Toggle all quests in " ++ diffLabel ui.progressionDifficulty)
+                    , title ("Toggle all quests in " ++ diffLabel activeDiff)
                     , onClick ToggleCurrentDiffQuests
                     ]
                     [ text "Diff Quests" ]
@@ -109,23 +126,23 @@ viewQuestsPanel ui prog =
         , div
             ([ classList
                 [ ( "quests-matrix-stack", True )
-                , ( "is-marquee-mode", ui.paintMode /= Nothing )
+                , ( "is-marquee-mode", paintMode /= Nothing )
                 ]
              , attribute "data-testid" "quest-matrix"
              , attribute "data-marquee-container" "quests"
              ]
-                ++ containerMarqueeAttrs ui.paintMode DragQuests
+                ++ containerMarqueeAttrs paintMode DragQuests
             )
-            [ viewQuestDiffCard ui prog Normal "diff-normal" "Normal"
-            , viewQuestDiffCard ui prog Nightmare "diff-nm" "Nightmare"
-            , viewQuestDiffCard ui prog Hell "diff-hell" "Hell"
+            [ viewQuestDiffCard progression prog Normal "diff-normal" "Normal"
+            , viewQuestDiffCard progression prog Nightmare "diff-nm" "Nightmare"
+            , viewQuestDiffCard progression prog Hell "diff-hell" "Hell"
             ]
-        , viewQuestDetailBar ui prog
+        , viewQuestDetailBar progression prog
         ]
 
 
-viewQuestDiffCard : UiState -> ProgressionSummaryView -> DifficultyMode -> String -> String -> Html Msg
-viewQuestDiffCard ui prog diff diffClass titleLabel =
+viewQuestDiffCard : ProgressionState -> ProgressionSummaryView -> DifficultyMode -> String -> String -> Html Msg
+viewQuestDiffCard progression prog diff diffClass titleLabel =
     let
         completed =
             questsForDiff diff prog
@@ -134,7 +151,7 @@ viewQuestDiffCard ui prog diff diffClass titleLabel =
             questStatesForDiff diff prog
 
         isActiveDiff =
-            ui.progressionDifficulty == diff
+            ProgressionState.difficulty progression == diff
 
         acts =
             if prog.isExpansion then
@@ -155,13 +172,13 @@ viewQuestDiffCard ui prog diff diffClass titleLabel =
             , span [] [ text (String.fromInt (List.length completed) ++ "/" ++ String.fromInt (List.length prog.questCatalog)) ]
             ]
         , div [ class "quest-matrix" ]
-            (List.map (viewQuestActRow diff isActiveDiff ui.paintMode completed questStates ui.selectedQuestTarget ui.marquee prog.questCatalog) acts)
+            (List.map (viewQuestActRow diff isActiveDiff (ProgressionState.paintMode progression) completed questStates (ProgressionState.selectedQuestTarget progression) (ProgressionState.marquee progression) prog.questCatalog) acts)
         ]
 
 
-viewQuestDetailBar : UiState -> ProgressionSummaryView -> Html Msg
-viewQuestDetailBar ui prog =
-    case ui.selectedQuestTarget of
+viewQuestDetailBar : ProgressionState -> ProgressionSummaryView -> Html Msg
+viewQuestDetailBar progression prog =
+    case ProgressionState.selectedQuestTarget progression of
         Nothing ->
             div [ class "quest-detail-bar is-empty", attribute "data-testid" "quest-detail-bar" ]
                 [ div [ class "quest-detail-bar-empty" ]
@@ -286,7 +303,7 @@ viewQuestActRow :
     -> Maybe PaintMode
     -> List String
     -> List QuestStateEntryView
-    -> Maybe { difficulty : DifficultyMode, key : String }
+    -> Maybe QuestTarget
     -> Maybe MarqueeSelection
     -> List QuestCatalogEntryView
     -> Int
@@ -316,7 +333,7 @@ viewQuestDot :
     -> Maybe PaintMode
     -> List String
     -> List QuestStateEntryView
-    -> Maybe { difficulty : DifficultyMode, key : String }
+    -> Maybe QuestTarget
     -> Maybe MarqueeSelection
     -> QuestCatalogEntryView
     -> Html Msg
@@ -490,11 +507,14 @@ questStatesForDiff diff prog =
             prog.hellQuestStates
 
 
-viewWaypointsPanel : UiState -> ProgressionSummaryView -> Html Msg
-viewWaypointsPanel ui prog =
+viewWaypointsPanel : ProgressionState -> ProgressionSummaryView -> Html Msg
+viewWaypointsPanel progression prog =
     let
         activeDiff =
-            ui.progressionDifficulty
+            ProgressionState.difficulty progression
+
+        paintMode =
+            ProgressionState.paintMode progression
 
         activeWaypoints =
             waypointsForDiff activeDiff prog
@@ -540,13 +560,13 @@ viewWaypointsPanel ui prog =
             ([ classList
                 [ ( "waypoint-box", True )
                 , ( "is-classic", not prog.isExpansion )
-                , ( "is-marquee-mode", ui.paintMode /= Nothing )
+                , ( "is-marquee-mode", paintMode /= Nothing )
                 ]
              , attribute "data-marquee-container" "waypoints"
              ]
-                ++ containerMarqueeAttrs ui.paintMode DragWaypoints
+                ++ containerMarqueeAttrs paintMode DragWaypoints
             )
-            (List.map (viewWaypointActCard activeDiff ui.paintMode activeWaypoints ui.marquee prog.waypointCatalog) acts)
+            (List.map (viewWaypointActCard activeDiff paintMode activeWaypoints (ProgressionState.marquee progression) prog.waypointCatalog) acts)
         ]
 
 

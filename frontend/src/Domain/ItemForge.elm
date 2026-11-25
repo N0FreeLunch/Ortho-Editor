@@ -36,7 +36,8 @@ import Generated.Protocol as Protocol
         , StatCatalogEntryView
         , UiIntent
         )
-import State.UiState as UiState exposing (ModalNotice, UiState)
+import State.ItemForge as ForgeState exposing (ModalNotice(..))
+import State.UiState as UiState exposing (UiState)
 
 
 {-| Specification for bit-packed skill parameters (`skillId * stride + level`). -}
@@ -148,7 +149,7 @@ from in-range adjustments (`NoticeInfo`).
 rangeNotice : String -> Int -> Int -> Int -> Int -> Bool -> ModalNotice
 rangeNotice label minVal maxVal rawVal clampedVal atBoundary =
     if rawVal /= clampedVal || atBoundary then
-        UiState.NoticeWarning
+        NoticeWarning
             (label
                 ++ " at boundary "
                 ++ String.fromInt clampedVal
@@ -160,7 +161,7 @@ rangeNotice label minVal maxVal rawVal clampedVal atBoundary =
             )
 
     else
-        UiState.NoticeInfo
+        NoticeInfo
             (label
                 ++ ": "
                 ++ String.fromInt clampedVal
@@ -303,16 +304,12 @@ mutateItemBase maybeSession ui req =
                                     Nothing
 
         nextUi =
-            if ui.itemEditorModalIndex /= Nothing then
-                case noticeFromBase of
-                    Just n ->
-                        UiState.setItemEditorNotice (Just n) ui
+            case noticeFromBase of
+                Just n ->
+                    UiState.setItemEditorNotice (Just n) ui
 
-                    Nothing ->
-                        ui
-
-            else
-                ui
+                Nothing ->
+                    ui
     in
     ( nextUi
     , Protocol.MutateItemBase
@@ -356,11 +353,7 @@ mutateItemProperty maybeSession ui itemIndex statId delta =
                         (actualDelta == 0)
 
                 nextUi =
-                    if ui.itemEditorModalIndex /= Nothing then
-                        UiState.setItemEditorNotice (Just notice) ui
-
-                    else
-                        ui
+                    UiState.setItemEditorNotice (Just notice) ui
             in
             if actualDelta == 0 then
                 ( nextUi, Nothing )
@@ -415,7 +408,7 @@ setItemPropertyParam maybeSession ui itemIndex statId param =
                         atBoundary
 
                 nextUi =
-                    if ui.itemEditorModalIndex /= Nothing then
+                    if ForgeState.isOpen ui.forge then
                         ui
                             |> UiState.clearFocusInput
                             |> UiState.setItemEditorNotice (Just n)
@@ -456,7 +449,7 @@ setInjectValue maybeSession ui raw =
         Just val ->
             let
                 maybeEntry =
-                    ui.itemEditorInjectStatId
+                    ForgeState.injectStatId ui.forge
                         |> Maybe.andThen (findCatalogStat maybeSession)
 
                 ( nextVal, nextUi ) =
@@ -473,7 +466,7 @@ setInjectValue maybeSession ui raw =
                                         s.maxValue
                                         val
                                         clamped
-                                        (val /= clamped || (clamped == ui.itemEditorInjectValue && (val < s.minValue || val > s.maxValue)))
+                                        (val /= clamped || (clamped == ForgeState.injectValue ui.forge && (val < s.minValue || val > s.maxValue)))
                             in
                             ( clamped
                             , ui
@@ -497,7 +490,7 @@ setInjectParam maybeSession ui raw =
         Just param ->
             let
                 maybeEntry =
-                    ui.itemEditorInjectStatId
+                    ForgeState.injectStatId ui.forge
                         |> Maybe.andThen (findCatalogStat maybeSession)
 
                 ( nextParam, nextUi ) =

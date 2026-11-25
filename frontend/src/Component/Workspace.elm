@@ -8,6 +8,7 @@ import Generated.Protocol exposing (RejectionCode(..), SessionView, SuggestedRec
 import Html exposing (Html, button, div, h1, h2, p, section, span, text)
 import Html.Attributes exposing (attribute, class, classList, disabled, title, type_)
 import Html.Events exposing (onClick)
+import State.Progression as ProgressionState
 import State.UiState exposing (ItemViewMode(..), ThemeMode(..), Toast, ViewTab(..))
 import Update exposing (Model, Msg(..))
 
@@ -67,15 +68,15 @@ view model =
                                         [ MercenaryPanel.view session.merc model.ui.mercNameDropdownOpen model.ui.mercNameSearch session.mercItems session.mercReplacedItems
                                         , CharacterPanel.viewCombatLabAccordion model.ui session
                                         ]
-                                    , ProgressionPanel.view model.ui session.progression
+                                    , ProgressionPanel.view model.ui.progression session.progression
                                     ]
                                 ]
                     ]
-        , case model.ui.marquee of
+        , case ProgressionState.marquee model.ui.progression of
             Just box ->
                 div [ class "marquee-floating-root" ]
                     [ ProgressionPanel.viewMarqueeOverlay box
-                    , ProgressionPanel.viewMarqueePreview model.ui.progressionDifficulty box
+                    , ProgressionPanel.viewMarqueePreview (ProgressionState.difficulty model.ui.progression) box
                     ]
 
             Nothing ->

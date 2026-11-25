@@ -6,6 +6,7 @@ import Component.Workspace as Workspace
 import Generated.Protocol exposing (uiIntentEncoder)
 import Html exposing (Html)
 import Json.Decode
+import State.Progression as ProgressionState
 import Update exposing (Model, Msg(..), OutMsg(..))
 
 
@@ -21,7 +22,7 @@ main =
                     [ Ports.receiveSessionEnvelope ReceiveSessionEnvelope
                     , Ports.receiveKeyShortcut HandleKeyShortcut
                     , Ports.receiveMarqueeMove (\p -> MoveMarquee p.x p.y p.candidateIds)
-                    , Ports.receiveMarqueeUp (\_ -> CommitMarquee model.ui.progressionDifficulty)
+                    , Ports.receiveMarqueeUp (\_ -> CommitMarquee (ProgressionState.difficulty model.ui.progression))
                     , Ports.receiveMarqueeCancel (\_ -> CancelMarquee)
                     ]
         }

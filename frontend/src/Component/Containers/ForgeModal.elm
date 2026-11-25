@@ -8,13 +8,14 @@ import Html exposing (Html, button, div, h2, h3, img, input, li, option, section
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
 import Json.Decode as Decode
-import State.UiState as UiState exposing (ItemMenuState(..), ModalNotice(..), StashTab(..), UiState, UnidentifyConfirmMode(..))
+import State.ItemForge as ForgeState exposing (ModalNotice(..), UnidentifyConfirmMode(..))
+import State.UiState as UiState exposing (ItemMenuState(..), StashTab(..), UiState)
 import Update exposing (Msg(..))
 
 
 viewItemEditorModal : UiState -> SessionView -> Html Msg
 viewItemEditorModal ui session =
-    case ui.itemEditorModalIndex of
+    case ForgeState.modalIndex ui.forge of
         Nothing ->
             text ""
 
@@ -63,7 +64,7 @@ viewItemEditorModal ui session =
                                 |> Maybe.withDefault False
 
                         queryLower =
-                            String.trim (String.toLower ui.itemEditorSearch)
+                            String.trim (String.toLower (ForgeState.search ui.forge))
 
                         existingStatIds =
                             List.map .statId item.detailedProperties
@@ -83,7 +84,7 @@ viewItemEditorModal ui session =
 
                         selectedInjectStat : Maybe StatCatalogEntryView
                         selectedInjectStat =
-                            ui.itemEditorInjectStatId
+                            ForgeState.injectStatId ui.forge
                                 |> Maybe.andThen
                                     (\sid ->
                                         session.statCatalog
@@ -251,17 +252,17 @@ viewItemEditorModal ui session =
                                                 "modal-socket-rune-select"
 
                                             isOpen =
-                                                ui.openSkillDropdown == Just selectTid
+                                                ForgeState.openSkillDropdown ui.forge == Just selectTid
 
                                             selectedLabel =
                                                 runeCatalog
-                                                    |> List.filter (\( code, _ ) -> code == ui.itemEditorSocketRuneCode)
+                                                    |> List.filter (\( code, _ ) -> code == (ForgeState.socketRuneCode ui.forge))
                                                     |> List.head
                                                     |> Maybe.map Tuple.second
-                                                    |> Maybe.withDefault ui.itemEditorSocketRuneCode
+                                                    |> Maybe.withDefault (ForgeState.socketRuneCode ui.forge)
 
                                             query =
-                                                UiState.itemEditorSkillSearchQuery selectTid ui
+                                                ForgeState.skillSearchQuery selectTid ui.forge
 
                                             trimmed =
                                                 String.toLower (String.trim query)
@@ -341,7 +342,7 @@ viewItemEditorModal ui session =
                                                                                 [ type_ "button"
                                                                                 , classList
                                                                                     [ ( "skill-combobox-option", True )
-                                                                                    , ( "is-selected", code == ui.itemEditorSocketRuneCode )
+                                                                                    , ( "is-selected", code == (ForgeState.socketRuneCode ui.forge) )
                                                                                     ]
                                                                                 , attribute "data-testid" (selectTid ++ "-opt-" ++ code)
                                                                                 , onClick (SetItemEditorSocketRuneCode code)
@@ -358,7 +359,7 @@ viewItemEditorModal ui session =
                                                 , button
                                                     [ class "mini-btn"
                                                     , attribute "data-testid" "modal-insert-rune-btn"
-                                                    , onClick (InsertSocketedRune item.index ui.itemEditorSocketRuneCode)
+                                                    , onClick (InsertSocketedRune item.index (ForgeState.socketRuneCode ui.forge))
                                                     ]
                                                     [ text "Socket Rune" ]
                                                 , button
@@ -633,7 +634,7 @@ viewItemEditorModal ui session =
                                             [ class "item-editor-input"
                                             , attribute "data-testid" "item-editor-stat-search"
                                             , placeholder "Search stat name or #id..."
-                                            , value ui.itemEditorSearch
+                                            , value (ForgeState.search ui.forge)
                                             , onInput SetItemEditorSearch
                                             ]
                                             []
@@ -643,7 +644,7 @@ viewItemEditorModal ui session =
                                             (\entry ->
                                                 let
                                                     isSel =
-                                                        ui.itemEditorInjectStatId == Just entry.statId
+                                                        ForgeState.injectStatId ui.forge == Just entry.statId
 
                                                     defaultVal =
                                                         clamp entry.minValue entry.maxValue 10
@@ -687,13 +688,13 @@ viewItemEditorModal ui session =
                                                         ui
                                                         ("inject_val:" ++ String.fromInt sel.statId)
                                                         "item-editor-inject-value"
-                                                        ui.itemEditorInjectValue
+                                                        (ForgeState.injectValue ui.forge)
                                                         (\v -> SetItemEditorInjectValue (String.fromInt v))
                                                         [ span [ class "item-editor-param-label" ] [ text (sel.valueLabel ++ " (" ++ String.fromInt sel.minValue ++ ".." ++ String.fromInt sel.maxValue ++ ")") ]
                                                         , button
                                                             [ class "mini-btn"
                                                             , attribute "data-testid" "btn-inject-stat"
-                                                            , onClick (AddItemProperty item.index sel.statId ui.itemEditorInjectValue ui.itemEditorInjectParam)
+                                                            , onClick (AddItemProperty item.index sel.statId (ForgeState.injectValue ui.forge) (ForgeState.injectParam ui.forge))
                                                             ]
                                                             [ text "➕ Add" ]
                                                         ]
@@ -702,7 +703,7 @@ viewItemEditorModal ui session =
                                                     ++ (if sel.paramBits > 0 then
                                                             let
                                                                 rawParamInput =
-                                                                    viewNumericStepper ui ("inject_param:" ++ String.fromInt sel.statId) "item-editor-inject-param" 0 maxParam ui.itemEditorInjectParam (\p -> SetItemEditorInjectParam (String.fromInt p))
+                                                                    viewNumericStepper ui ("inject_param:" ++ String.fromInt sel.statId) "item-editor-inject-param" 0 maxParam (ForgeState.injectParam ui.forge) (\p -> SetItemEditorInjectParam (String.fromInt p))
                                                             in
                                                             viewParamRows
                                                                 ui
@@ -710,7 +711,7 @@ viewItemEditorModal ui session =
                                                                 sel.paramKind
                                                                 sel.paramLabel
                                                                 maxParam
-                                                                ui.itemEditorInjectParam
+                                                                (ForgeState.injectParam ui.forge)
                                                                 ("inject_param_lvl:" ++ String.fromInt sel.statId)
                                                                 "item-editor-inject-param"
                                                                 (\newParam -> SetItemEditorInjectParam (String.fromInt (clamp 0 maxParam newParam)))
@@ -771,7 +772,7 @@ viewItemEditorModal ui session =
 
 viewUnidentifyConfirmDialog : UiState -> ItemCardView -> Html Msg
 viewUnidentifyConfirmDialog ui item =
-    case ui.itemEditorUnidentifyConfirm of
+    case ForgeState.unidentifyConfirm ui.forge of
         Just confirmState ->
             if confirmState.itemIndex /= item.index then
                 text ""
@@ -920,7 +921,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
             else
                 let
                     isOpen =
-                        ui.openSkillDropdown == Just selectTid
+                        ForgeState.openSkillDropdown ui.forge == Just selectTid
 
                     selectedLabel =
                         optionsList
@@ -930,7 +931,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                             |> Maybe.withDefault ("#" ++ String.fromInt selectedVal)
 
                     query =
-                        UiState.itemEditorSkillSearchQuery selectTid ui
+                        ForgeState.skillSearchQuery selectTid ui.forge
 
                     trimmed =
                         String.toLower (String.trim query)
@@ -1244,7 +1245,7 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                     )
 
         ( levelClass, messageText ) =
-            case ui.itemEditorNotice of
+            case ForgeState.notice ui.forge of
                 Just (NoticeError msg) ->
                     ( "is-error", "❌ " ++ msg )
 
@@ -1316,13 +1317,13 @@ viewAffixSlotsEditor ui affixCatalog item =
                     "modal-affix-slot-" ++ String.fromInt slot.slotIndex
 
                 isOpen =
-                    ui.openSkillDropdown == Just selectTid
+                    ForgeState.openSkillDropdown ui.forge == Just selectTid
 
                 candidates =
                     eligibleForSlot slot.isPrefix
 
                 query =
-                    UiState.itemEditorSkillSearchQuery selectTid ui
+                    ForgeState.skillSearchQuery selectTid ui.forge
 
                 trimmed =
                     String.toLower (String.trim query)
@@ -1458,7 +1459,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                                                     , ( "is-alvl-over", not alvlOk )
                                                     ]
                                                 , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
-                                                , onClick (SetItemAffixSlot item.index slot.slotIndex (Just entry.id) ui.itemEditorAffixApplyEffects)
+                                                , onClick (SetItemAffixSlot item.index slot.slotIndex (Just entry.id) (ForgeState.affixApplyEffects ui.forge))
                                                 ]
                                                 [ text
                                                     ("#"
@@ -1526,7 +1527,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                 , onClick ToggleItemEditorAffixApplyEffects
                 ]
                 [ text
-                    (if ui.itemEditorAffixApplyEffects then
+                    (if (ForgeState.affixApplyEffects ui.forge) then
                         "☑ Apply stats"
 
                      else
@@ -1594,10 +1595,10 @@ viewRareNameEditor ui rareNameCatalog item =
             renderWordBox selectTid labelText currentId candidates onPick =
                 let
                     isOpen =
-                        ui.openSkillDropdown == Just selectTid
+                        ForgeState.openSkillDropdown ui.forge == Just selectTid
 
                     query =
-                        UiState.itemEditorSkillSearchQuery selectTid ui
+                        ForgeState.skillSearchQuery selectTid ui.forge
 
                     trimmed =
                         String.toLower (String.trim query)

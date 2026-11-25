@@ -40,7 +40,7 @@ import Generated.Protocol as Protocol
         , SessionView
         , UiIntent
         )
-import State.UiState as UiState exposing (DragKind(..), MarqueeSelection, PaintMode(..), UiState)
+import State.Progression as ProgressionState exposing (DragKind(..), MarqueeSelection, PaintMode(..), ProgressionState)
 
 
 {-| Convert UI `PaintMode` to its boolean completion/activation target. -}
@@ -254,16 +254,20 @@ resolveNextQuestStatus maybeSession diff key =
             nextQuestStatus currentStatus
 
 
-{-| First click selects the quest target in `UiState`; clicking the already-selected quest
+{-| First click selects the quest target; clicking the already-selected quest
 cycles its semantic status and emits `SetQuestSemanticStatus`.
 -}
-cycleOrSelectQuest : Maybe SessionView -> DifficultyMode -> String -> UiState -> ( UiState, Maybe UiIntent )
-cycleOrSelectQuest maybeSession diff key ui =
-    if ui.selectedQuestTarget /= Just { difficulty = diff, key = key } then
-        ( UiState.setSelectedQuestTarget (Just { difficulty = diff, key = key }) ui, Nothing )
+cycleOrSelectQuest : Maybe SessionView -> DifficultyMode -> String -> ProgressionState -> ( ProgressionState, Maybe UiIntent )
+cycleOrSelectQuest maybeSession diff key progression =
+    let
+        target =
+            Just { difficulty = diff, key = key }
+    in
+    if ProgressionState.selectedQuestTarget progression /= target then
+        ( ProgressionState.selectQuestTarget target progression, Nothing )
 
     else
-        ( ui
+        ( progression
         , Just
             (Protocol.SetQuestSemanticStatus
                 { difficulty = diff

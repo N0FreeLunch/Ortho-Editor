@@ -20,6 +20,7 @@ Owns the client-side reconciliation contract when Rust emits a `SessionEnvelope`
 
 import Domain.SpatialPlacement as Spatial
 import Generated.Protocol exposing (ActionRejection, SessionEnvelope, SessionView)
+import State.ItemForge as ForgeState exposing (ModalNotice(..))
 import State.UiState as UiState exposing (UiState)
 
 
@@ -122,18 +123,12 @@ reconcileRejection maybeRejection ui =
             let
                 bannerText =
                     rej.rawCode ++ ": " ++ rej.message
-
-                withToast =
-                    ui
-                        |> UiState.clearQuickMoveOrigin
-                        |> UiState.setToast rej
-                        |> UiState.setStatusBanner (Just bannerText)
             in
-            if withToast.itemEditorModalIndex /= Nothing then
-                UiState.setItemEditorNotice (Just (UiState.NoticeError bannerText)) withToast
-
-            else
-                withToast
+            ui
+                |> UiState.clearQuickMoveOrigin
+                |> UiState.setToast rej
+                |> UiState.setStatusBanner (Just bannerText)
+                |> UiState.setItemEditorNotice (Just (NoticeError bannerText))
 
         Nothing ->
             ui

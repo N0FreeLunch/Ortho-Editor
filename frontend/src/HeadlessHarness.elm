@@ -19,7 +19,8 @@ import Generated.Protocol as Protocol
         )
 import Json.Decode
 import Json.Encode
-import State.UiState exposing (DragKind(..), PaintMode(..), ViewTab(..))
+import State.Progression as ProgressionState exposing (DragKind(..), PaintMode(..))
+import State.UiState exposing (ViewTab(..))
 import Update exposing (Model, Msg(..), OutMsg(..))
 
 
@@ -635,7 +636,7 @@ emitSnapshot model =
                     "ViewB"
 
         paintModeValue =
-            case model.ui.paintMode of
+            case ProgressionState.paintMode model.ui.progression of
                 Nothing ->
                     Json.Encode.null
 
@@ -646,7 +647,7 @@ emitSnapshot model =
                     Json.Encode.string "Deactivate"
 
         marqueeTargetsValue =
-            case model.ui.marquee of
+            case ProgressionState.marquee model.ui.progression of
                 Nothing ->
                     Json.Encode.null
 

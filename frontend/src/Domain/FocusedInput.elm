@@ -21,6 +21,7 @@ import Generated.Protocol as Protocol
         , SessionView
         , UiIntent
         )
+import State.ItemForge as ForgeState exposing (ModalNotice(..))
 import State.UiState as UiState exposing (UiState)
 
 
@@ -278,7 +279,7 @@ commitItemTarget maybeSession prevUi target trimmed nextUi =
                     in
                     ( nextUi
                         |> UiState.setStatusBanner (Just errMsg)
-                        |> UiState.setItemEditorNotice (Just (UiState.NoticeError errMsg))
+                        |> UiState.setItemEditorNotice (Just (NoticeError errMsg))
                     , Nothing
                     )
 
@@ -291,7 +292,7 @@ commitItemTarget maybeSession prevUi target trimmed nextUi =
                             if clamped /= rawInt then
                                 UiState.setItemEditorNotice
                                     (Just
-                                        (UiState.NoticeWarning
+                                        (NoticeWarning
                                             (label
                                                 ++ " clamped from "
                                                 ++ String.fromInt rawInt
@@ -448,7 +449,7 @@ commitItemTarget maybeSession prevUi target trimmed nextUi =
                             ItemForge.packedSkillSpecFromSession maybeSession
 
                         unpacked =
-                            ItemForge.unpackSkillParam packedSpec prevUi.itemEditorInjectParam
+                            ItemForge.unpackSkillParam packedSpec (ForgeState.injectParam prevUi.forge)
                     in
                     commitClampedUi
                         ("#" ++ String.fromInt entry.statId ++ " " ++ entry.name ++ " Skill Level")

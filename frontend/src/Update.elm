@@ -34,7 +34,9 @@ import Generated.Protocol as Protocol
         , sessionEnvelopeDecoder
         )
 import Json.Decode
-import State.UiState as UiState exposing (DragKind(..), ItemViewMode(..), PaintMode(..), StashTab, UiState, UnidentifyConfirmMode(..), ViewTab)
+import State.ItemForge exposing (UnidentifyConfirmMode)
+import State.Progression as ProgressionState exposing (DragKind, PaintMode, QuestTarget)
+import State.UiState as UiState exposing (ItemViewMode(..), StashTab, UiState, ViewTab)
 
 
 type alias KeyShortcutPayload =
@@ -79,7 +81,7 @@ type Msg
     | ToggleAllDiffWaypoints
     | ToggleCurrentDiffQuests
     | ToggleCurrentDiffWaypoints
-    | SelectQuestTarget (Maybe { difficulty : DifficultyMode, key : String })
+    | SelectQuestTarget (Maybe QuestTarget)
     | CycleOrSelectQuest DifficultyMode String
     | SetQuestSemanticStatus DifficultyMode String QuestSemanticStatusView
     | SelectContainerFilter (Maybe ContainerKind)
@@ -212,6 +214,16 @@ allWaypointsActiveAllDiffs =
 
 update : Msg -> Model -> ( Model, OutMsg )
 update msg model =
+    let
+        ui =
+            model.ui
+
+        progression =
+            ui.progression
+
+        withProgression next =
+            { model | ui = { ui | progression = next } }
+    in
     case msg of
         ReceiveSessionEnvelope rawValue ->
             case Json.Decode.decodeValue sessionEnvelopeDecoder rawValue of
@@ -279,41 +291,41 @@ update msg model =
             ( { model | ui = UiState.toggleMercNameDropdown model.ui }, NoOut )
 
         SelectProgressionDifficulty diff ->
-            ( { model | ui = UiState.setProgressionDifficulty diff model.ui }, NoOut )
+            ( withProgression (ProgressionState.selectDifficulty diff progression), NoOut )
 
         TogglePaintMode mode ->
-            ( { model | ui = UiState.togglePaintMode mode model.ui }, NoOut )
+            ( withProgression (ProgressionState.togglePaintMode mode progression), NoOut )
 
         ClickQuestTile difficulty key ->
-            ( model, EmitIntent (Progression.clickQuestIntent model.ui.paintMode difficulty key) )
+            ( model, EmitIntent (Progression.clickQuestIntent (ProgressionState.paintMode progression) difficulty key) )
 
         ClickWaypointTile difficulty bit ->
-            ( model, EmitIntent (Progression.clickWaypointIntent model.ui.paintMode difficulty bit) )
+            ( model, EmitIntent (Progression.clickWaypointIntent (ProgressionState.paintMode progression) difficulty bit) )
 
         BeginMarquee kind x y initialIds ->
-            ( { model | ui = UiState.beginMarquee kind x y initialIds model.ui }, NoOut )
+            ( withProgression (ProgressionState.beginMarquee kind x y initialIds progression), NoOut )
 
         MoveMarquee x y ids ->
-            ( { model | ui = UiState.updateMarquee x y ids model.ui }, NoOut )
+            ( withProgression (ProgressionState.moveMarquee x y ids progression), NoOut )
 
         ExtendMarquee kind tileId ->
-            ( { model | ui = UiState.extendMarquee kind tileId model.ui }, NoOut )
+            ( withProgression (ProgressionState.extendMarquee kind tileId progression), NoOut )
 
         CommitMarquee difficulty ->
-            case model.ui.marquee of
+            case ProgressionState.marquee progression of
                 Nothing ->
                     ( model, NoOut )
 
                 Just box ->
-                    ( { model | ui = UiState.clearMarquee model.ui }
+                    ( withProgression (ProgressionState.endMarquee progression)
                     , intentsToOutMsg (Progression.commitMarqueeIntents difficulty box)
                     )
 
         CancelMarquee ->
-            ( { model | ui = UiState.clearMarquee model.ui }, NoOut )
+            ( withProgression (ProgressionState.endMarquee progression), NoOut )
 
         SetQuestsBatch difficulty keys completed ->
-            ( { model | ui = UiState.clearMarquee model.ui }
+            ( withProgression (ProgressionState.endMarquee progression)
             , EmitIntent
                 (Protocol.SetQuestsBatch
                     { difficulty = difficulty
@@ -324,7 +336,7 @@ update msg model =
             )
 
         SetWaypointsBatch difficulty bits active ->
-            ( { model | ui = UiState.clearMarquee model.ui }
+            ( withProgression (ProgressionState.endMarquee progression)
             , EmitIntent
                 (Protocol.SetWaypointsBatch
                     { difficulty = difficulty
@@ -342,23 +354,23 @@ update msg model =
 
         ToggleCurrentDiffQuests ->
             ( model
-            , EmitIntent (Progression.toggleCurrentDiffQuestsIntent model.session model.ui.progressionDifficulty)
+            , EmitIntent (Progression.toggleCurrentDiffQuestsIntent model.session (ProgressionState.difficulty progression))
             )
 
         ToggleCurrentDiffWaypoints ->
             ( model
-            , EmitIntent (Progression.toggleCurrentDiffWaypointsIntent model.session model.ui.progressionDifficulty)
+            , EmitIntent (Progression.toggleCurrentDiffWaypointsIntent model.session (ProgressionState.difficulty progression))
             )
 
         SelectQuestTarget maybeTarget ->
-            ( { model | ui = UiState.setSelectedQuestTarget maybeTarget model.ui }, NoOut )
+            ( withProgression (ProgressionState.selectQuestTarget maybeTarget progression), NoOut )
 
         CycleOrSelectQuest diff key ->
             let
-                ( nextUi, maybeIntent ) =
-                    Progression.cycleOrSelectQuest model.session diff key model.ui
+                ( nextProgression, maybeIntent ) =
+                    Progression.cycleOrSelectQuest model.session diff key progression
             in
-            ( { model | ui = nextUi }, maybeIntentToOutMsg maybeIntent )
+            ( withProgression nextProgression, maybeIntentToOutMsg maybeIntent )
 
         SetQuestSemanticStatus diff key status ->
             ( model

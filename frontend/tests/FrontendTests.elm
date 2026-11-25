@@ -13,7 +13,9 @@ import Generated.Protocol as Protocol
 import Html.Attributes
 import Json.Decode
 import Json.Encode
-import State.UiState exposing (DragKind(..), ItemViewMode(..), PaintMode(..), ViewTab(..))
+import State.ItemForge as ForgeState exposing (UnidentifyConfirmMode(..))
+import State.Progression as ProgressionState exposing (DragKind(..), PaintMode(..))
+import State.UiState exposing (ItemViewMode(..), ViewTab(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -169,6 +171,7 @@ sampleSessionJson =
             "quality": "QualityUnique", "container": "Equipment", "slot_label": "Left Finger",
             "x": 0, "y": 0, "width": 1, "height": 1,
             "item_level": 49,
+            "affix_level": 49,
             "base_attributes": ["Required Level: 7"],
             "properties": ["+30% Better Chance of Getting Magic Items"],
             "set_name": null, "set_pieces": [], "piece_set_bonuses": [], "set_bonuses": [],
@@ -197,6 +200,7 @@ sampleSessionJson =
             "quality": "QualityRuneword", "container": "MercEquipment", "slot_label": "Right Hand",
             "x": 0, "y": 0, "width": 2, "height": 4,
             "item_level": 45,
+            "affix_level": 45,
             "base_attributes": ["Two-Hand Damage: 24 to 105", "Durability: 25 of 50"],
             "properties": ["Level 15 Meditation Aura When Equipped"],
             "set_name": null, "set_pieces": [], "piece_set_bonuses": [], "set_bonuses": [],
@@ -231,6 +235,7 @@ sampleSessionJson =
             "quality": "QualityNormal", "container": "TempInventory", "slot_label": null,
             "x": 0, "y": 0, "width": 1, "height": 1,
             "item_level": 1,
+            "affix_level": 1,
             "base_attributes": [],
             "properties": [],
             "set_name": null, "set_pieces": [], "piece_set_bonuses": [], "set_bonuses": [],
@@ -581,10 +586,10 @@ suite =
                         Update.update (ClickQuestTile Normal "a1q2") mAct
                 in
                 Expect.all
-                    [ \_ -> Expect.equal (Just Activate) mAct.ui.paintMode
+                    [ \_ -> Expect.equal (Just Activate) (ProgressionState.paintMode mAct.ui.progression)
                     , \_ -> Expect.equal NoOut oAct
-                    , \_ -> Expect.equal (Just Deactivate) mDeact.ui.paintMode
-                    , \_ -> Expect.equal Nothing mCancel.ui.paintMode
+                    , \_ -> Expect.equal (Just Deactivate) (ProgressionState.paintMode mDeact.ui.progression)
+                    , \_ -> Expect.equal Nothing (ProgressionState.paintMode mCancel.ui.progression)
                     , \_ -> Expect.equal (EmitIntent (Protocol.ToggleQuest { difficulty = Normal, key = "a1q1" })) clickPlain
                     , \_ ->
                         Expect.equal
@@ -621,8 +626,8 @@ suite =
                         Update.update ToggleAllDiffQuests loadedModel
                 in
                 Expect.all
-                    [ \_ -> Expect.equal Nothing mCommitted.ui.marquee
-                    , \_ -> Expect.equal (Just Deactivate) mCommitted.ui.paintMode
+                    [ \_ -> Expect.equal Nothing (ProgressionState.marquee mCommitted.ui.progression)
+                    , \_ -> Expect.equal (Just Deactivate) (ProgressionState.paintMode mCommitted.ui.progression)
                     , \_ ->
                         Expect.equal
                             (EmitIntent (Protocol.SetWaypointsBatch { difficulty = Nightmare, bits = [ 0, 1 ], active = False }))
@@ -681,7 +686,7 @@ suite =
                                 , Query.find [ testId "quest-tile-hell-a1q2" ]
                                     >> Query.has [ Selector.class "marquee-hit-activate" ]
                                 ]
-                    , \_ -> Expect.equal Nothing mQuestCommitted.ui.marquee
+                    , \_ -> Expect.equal Nothing (ProgressionState.marquee mQuestCommitted.ui.progression)
                     , \_ ->
                         Expect.equal
                             (EmitIntents
@@ -941,7 +946,7 @@ suite =
                                     >> Event.simulate Event.click
                                     >> Event.expect CancelMarquee
                                 ]
-                    , \_ -> Expect.equal Nothing committedQuestModel.ui.marquee
+                    , \_ -> Expect.equal Nothing (ProgressionState.marquee committedQuestModel.ui.progression)
                     , \_ ->
                         Expect.equal
                             (EmitIntent (Protocol.SetQuestsBatch { difficulty = Normal, keys = [ "a1q1", "a1q2" ], completed = True }))
@@ -970,7 +975,7 @@ suite =
                                     >> Event.simulate (Event.custom "mouseup" (Json.Encode.object []))
                                     >> Event.expect wpUpMsg
                                 ]
-                    , \_ -> Expect.equal Nothing committedWpModel.ui.marquee
+                    , \_ -> Expect.equal Nothing (ProgressionState.marquee committedWpModel.ui.progression)
                     , \_ ->
                         Expect.equal
                             (EmitIntent (Protocol.SetWaypointsBatch { difficulty = Normal, bits = [ 0, 1 ], active = True }))
@@ -1203,6 +1208,7 @@ suite =
                         , width = 1
                         , height = 1
                         , itemLevel = 12
+                        , affixLevel = 12
                         , baseAttributes = [ "Defense: 185", "Chance to Block: 42%", "Durability: 20 of 20" ]
                         , properties = [ "Restores 45 Life" ]
                         , setName = Just "Sigon's Complete Steel"
@@ -1357,6 +1363,7 @@ suite =
                                 , width = 1
                                 , height = 1
                                 , itemLevel = 1
+                                , affixLevel = 1
                                 , baseAttributes = []
                                 , properties = []
                                 , setName = Nothing
@@ -1558,6 +1565,7 @@ suite =
                         , width = 1
                         , height = 1
                         , itemLevel = 10
+                        , affixLevel = 10
                         , baseAttributes = []
                         , properties = []
                         , setName = Nothing
@@ -1892,6 +1900,7 @@ suite =
                                                     , width = 1
                                                     , height = 1
                                                     , itemLevel = 10
+                                                    , affixLevel = 10
                                                     , baseAttributes = []
                                                     , properties = []
                                                     , setName = Nothing
@@ -2045,7 +2054,7 @@ suite =
                                     >> Event.expect CloseItemEditorModal
                                 ]
                     , \_ ->
-                        Expect.equal Nothing closedByEsc.ui.itemEditorModalIndex
+                        Expect.equal Nothing (ForgeState.modalIndex closedByEsc.ui.forge)
                     ]
                     ()
         , test "Space drop clamps multi-cell held item to green footprint anchor at grid edge" <|
@@ -2340,9 +2349,9 @@ suite =
                                 )
                 in
                 Expect.all
-                    [ \_ -> Expect.equal (Just 0) afterHoverF.ui.itemEditorModalIndex
-                    , \_ -> Expect.equal (Just 0) afterSelectF.ui.itemEditorModalIndex
-                    , \_ -> Expect.equal Nothing afterEsc.ui.itemEditorModalIndex
+                    [ \_ -> Expect.equal (Just 0) (ForgeState.modalIndex afterHoverF.ui.forge)
+                    , \_ -> Expect.equal (Just 0) (ForgeState.modalIndex afterSelectF.ui.forge)
+                    , \_ -> Expect.equal Nothing (ForgeState.modalIndex afterEsc.ui.forge)
                     ]
                     ()
         , test "Direct integer input commits item_def and item_prop delta while rejecting invalid input" <|
@@ -2884,7 +2893,7 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "item-editor-notice" ]
                             |> Query.has [ Selector.text "Inject #198", Selector.text "allowed range 1 .. 63" ]
-                    , \_ -> Expect.equal 63 (modBy 64 clampedInjectModel.ui.itemEditorInjectParam)
+                    , \_ -> Expect.equal 63 (modBy 64 (ForgeState.injectParam clampedInjectModel.ui.forge))
                     ]
                     ()
         , test "Stepper +/- buttons surface allowed range and boundary warnings without input focus" <|
@@ -2979,7 +2988,7 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "item-editor-notice" ]
                             |> Query.has [ Selector.text "at boundary 100 (allowed 1..100)" ]
-                    , \_ -> Expect.equal 1 injectMinModel.ui.itemEditorInjectValue
+                    , \_ -> Expect.equal 1 (ForgeState.injectValue injectMinModel.ui.forge)
                     , \_ ->
                         Workspace.view injectMinModel
                             |> Query.fromHtml
@@ -3041,13 +3050,13 @@ suite =
                             (EmitIntent Protocol.ApplyItemForgeDraft)
                             applyOut
                     , \_ ->
-                        Expect.equal Nothing appliedModel.ui.itemEditorModalIndex
+                        Expect.equal Nothing (ForgeState.modalIndex appliedModel.ui.forge)
                     , \_ ->
                         Expect.equal
                             (EmitIntent Protocol.DiscardItemForgeDraft)
                             discardOut
                     , \_ ->
-                        Expect.equal Nothing discardedModel.ui.itemEditorModalIndex
+                        Expect.equal Nothing (ForgeState.modalIndex discardedModel.ui.forge)
                     , \_ ->
                         Workspace.view stagedModel
                             |> Query.fromHtml
@@ -3384,12 +3393,12 @@ suite =
                         headerQuery
                             |> Query.find [ testId "paint-mode-activate" ]
                             |> Event.simulate Event.click
-                            |> Event.expect (TogglePaintMode State.UiState.Activate)
+                            |> Event.expect (TogglePaintMode Activate)
                     , \_ ->
                         headerQuery
                             |> Query.find [ testId "paint-mode-deactivate" ]
                             |> Event.simulate Event.click
-                            |> Event.expect (TogglePaintMode State.UiState.Deactivate)
+                            |> Event.expect (TogglePaintMode Deactivate)
                     , \_ ->
                         htmlQuery
                             |> Query.find [ testId "quests-panel" ]
@@ -3578,7 +3587,7 @@ suite =
                             |> Event.simulate Event.click
                             |> Event.expect (CycleOrSelectQuest Normal "a1q1")
                     , \_ -> Expect.equal NoOut outFirstClick
-                    , \_ -> Expect.equal (Just { difficulty = Normal, key = "a1q1" }) mFirstClick.ui.selectedQuestTarget
+                    , \_ -> Expect.equal (Just { difficulty = Normal, key = "a1q1" }) (ProgressionState.selectedQuestTarget mFirstClick.ui.progression)
                     , \_ ->
                         Expect.equal
                             (EmitIntent (Protocol.SetQuestSemanticStatus { difficulty = Normal, key = "a1q1", status = Protocol.QuestUnstarted }))
@@ -4176,6 +4185,54 @@ suite =
                     ( stepBoundaryAffixModel, stepBoundaryOut ) =
                         strictModel
                             |> Update.update (MutateItemProperty 0 16 10)
+
+                    draftSteppedModel =
+                        { strictModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        let
+                                            baseItem =
+                                                List.head s.items
+
+                                            draftCard =
+                                                baseItem
+                                                    |> Maybe.map
+                                                        (\it ->
+                                                            { it
+                                                                | detailedProperties =
+                                                                    List.map
+                                                                        (\p ->
+                                                                            if p.statId == 16 then
+                                                                                { p | value = 30 }
+
+                                                                            else
+                                                                                p
+                                                                        )
+                                                                        it.detailedProperties
+                                                            }
+                                                        )
+                                        in
+                                        { s
+                                            | activeItemDraft =
+                                                draftCard
+                                                    |> Maybe.map
+                                                        (\card ->
+                                                            { itemIndex = 0
+                                                            , card = card
+                                                            , dirty = True
+                                                            , canUndo = True
+                                                            , canRedo = False
+                                                            }
+                                                        )
+                                        }
+                                    )
+                                    strictModel.session
+                        }
+
+                    ( draftDecrementModel, draftDecrementOut ) =
+                        draftSteppedModel
+                            |> Update.update (MutateItemProperty 0 16 -1)
                 in
                 Expect.all
                     [ \_ ->
@@ -4222,6 +4279,15 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "item-editor-notice" ]
                             |> Query.has [ Selector.text "(allowed 20..30)" ]
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.MutateItemProperty { itemIndex = 0, statId = 16, delta = -1 }))
+                            draftDecrementOut
+                    , \_ ->
+                        Workspace.view draftDecrementModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "item-editor-notice" ]
+                            |> Query.has [ Selector.text "29 (allowed 20..30)" ]
                     ]
                     ()
         , test "Global and Paperdoll-local SVG/Text item view toggles switch containers and honor override sync rules" <|
@@ -4385,10 +4451,10 @@ suite =
                             |> Tuple.first
 
                     ( lossyConfirmModel, _ ) =
-                        modalModel |> Update.update (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossy)
+                        modalModel |> Update.update (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossy)
 
                     ( switchedToLosslessModel, _ ) =
-                        lossyConfirmModel |> Update.update (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossless)
+                        lossyConfirmModel |> Update.update (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossless)
 
                     normalModalModel =
                         { modalModel
@@ -4410,7 +4476,7 @@ suite =
                                     )
                                     modalModel.session
                         }
-                            |> Update.update (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossy)
+                            |> Update.update (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossy)
                             |> Tuple.first
                 in
                 Expect.all
@@ -4422,10 +4488,10 @@ suite =
                                     >> Query.has [ Selector.text "Yes" ]
                                 , Query.find [ testId "modal-unidentify-lossless-btn" ]
                                     >> Event.simulate Event.click
-                                    >> Event.expect (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossless)
+                                    >> Event.expect (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossless)
                                 , Query.find [ testId "modal-unidentify-lossy-btn" ]
                                     >> Event.simulate Event.click
-                                    >> Event.expect (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossy)
+                                    >> Event.expect (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossy)
                                 , Query.findAll [ testId "modal-unidentify-confirm" ]
                                     >> Query.count (Expect.equal 0)
                                 ]
@@ -4437,7 +4503,7 @@ suite =
                                 [ Query.has [ Selector.text "Game Domain Rules" ]
                                 , Query.find [ testId "modal-unidentify-switch-mode" ]
                                     >> Event.simulate Event.click
-                                    >> Event.expect (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossless)
+                                    >> Event.expect (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossless)
                                 , Query.find [ testId "modal-unidentify-confirm-apply" ]
                                     >> Event.simulate Event.click
                                     >> Event.expect (SetItemIdentified 0 False True)
@@ -4453,7 +4519,7 @@ suite =
                                 [ Query.has [ Selector.text "Keep Item Info" ]
                                 , Query.find [ testId "modal-unidentify-switch-mode" ]
                                     >> Event.simulate Event.click
-                                    >> Event.expect (OpenUnidentifyConfirm 0 State.UiState.UnidentifyLossy)
+                                    >> Event.expect (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossy)
                                 , Query.find [ testId "modal-unidentify-confirm-apply" ]
                                     >> Event.simulate Event.click
                                     >> Event.expect (SetItemIdentified 0 False False)
@@ -4463,6 +4529,92 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "modal-unidentify-confirm-apply" ]
                             |> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
+                    ]
+                    ()
+        , test "ForgeModal affix combobox colors options by item aLvl and shows hover tooltip for out-of-aLvl slots" <|
+            \_ ->
+                let
+                    alvlAffixes =
+                        [ { id = 1
+                          , isPrefix = True
+                          , name = "Sturdy"
+                          , rare = True
+                          , level = 4
+                          , levelReq = 3
+                          , includeTypes = []
+                          , excludeTypes = []
+                          , summary = "+20..30% Enhanced Defense"
+                          , statIds = [ 16 ]
+                          }
+                        , { id = 99
+                          , isPrefix = True
+                          , name = "Godly"
+                          , rare = True
+                          , level = 50
+                          , levelReq = 38
+                          , includeTypes = []
+                          , excludeTypes = []
+                          , summary = "+101..200% Enhanced Defense"
+                          , statIds = [ 16 ]
+                          }
+                        ]
+
+                    rareItemWithOverAlvl =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | affixCatalog = alvlAffixes
+                                            , items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | quality = QualityRare
+                                                                , itemLevel = 20
+                                                                , affixLevel = 20
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 99, affixName = Just "Godly", missingOptions = False }
+                                                                    ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    ( dropdownOpenModel, _ ) =
+                        rareItemWithOverAlvl
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-affix-slot-0")
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view dropdownOpenModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-slot-0-opt-1" ]
+                                    >> Query.has [ Selector.class "is-alvl-ok", Selector.text "[aLvl 4]" ]
+                                , Query.find [ testId "modal-affix-slot-0-opt-99" ]
+                                    >> Query.has [ Selector.class "is-alvl-over", Selector.text "[aLvl 50]" ]
+                                ]
+                    , \_ ->
+                        Workspace.view rareItemWithOverAlvl
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-alvl-warn-0" ]
+                                    >> Query.has [ Selector.text "⚠️" ]
+                                , Query.find [ testId "modal-affix-alvl-tooltip-0" ]
+                                    >> Query.has [ Selector.text "requires aLvl 50", Selector.text "aLvl is 20 (iLvl 20)" ]
+                                ]
                     ]
                     ()
         ]

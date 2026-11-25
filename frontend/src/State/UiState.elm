@@ -1,22 +1,17 @@
 module State.UiState exposing
-    ( DragKind(..)
-    , FocusedInput
+    ( FocusedInput
     , ItemMenuState(..)
     , ItemViewMode(..)
-    , MarqueeSelection
-    , ModalNotice(..)
-    , PaintMode(..)
+    , ModalNotice
     , QuickMoveOrigin
     , StashTab(..)
     , ThemeMode(..)
     , Toast
     , UiState
-    , UnidentifyConfirmMode(..)
+    , UnidentifyConfirmMode
     , ViewTab(..)
     , beginFocusInput
-    , beginMarquee
     , clearFocusInput
-    , clearMarquee
     , clampDropAnchor
     , clearQuickMoveOrigin
     , clearToast
@@ -26,7 +21,6 @@ module State.UiState exposing
     , closeSkillDropdown
     , closeUnidentifyConfirm
     , containerLabel
-    , extendMarquee
     , focusedDraftValue
     , init
     , itemEditorSkillSearchQuery
@@ -52,12 +46,9 @@ module State.UiState exposing
     , setItemEditorSkillSearch
     , setItemEditorSocketRuneCode
     , setMercNameSearch
-    , setPaintMode
     , setPaperdollItemViewMode
-    , setProgressionDifficulty
     , setQuickMoveOrigin
     , setSelectedItem
-    , setSelectedQuestTarget
     , setShopCategoryFilter
     , setShopPage
     , setShopQualityTab
@@ -69,19 +60,18 @@ module State.UiState exposing
     , toggleCombatLab
     , toggleItemEditorAffixApplyEffects
     , toggleMercNameDropdown
-    , togglePaintMode
     , toggleSkillDropdown
     , toggleTheme
     , updateFocusInput
-    , updateMarquee
     )
 
-import Dict exposing (Dict)
 import Domain.SpatialPlacement as Spatial exposing (DropTarget, QuickMoveOrigin, SubCellOffset)
-import Generated.Protocol exposing (ActionRejection, AllowedMoveTargetView, ContainerKind(..), DifficultyMode(..), ItemQualityKind(..), RejectionCode(..), SuggestedRecovery(..))
+import Generated.Protocol exposing (ActionRejection, AllowedMoveTargetView, ContainerKind(..), ItemQualityKind(..), RejectionCode(..), SuggestedRecovery(..))
+import State.ItemForge as ItemForge exposing (ItemForgeState)
+import State.Progression as Progression exposing (ProgressionState)
 
 {-| Ephemeral UI state owned exclusively by Elm (tabs, theme, stash tab preview,
-progression difficulty, paint mode, marquee coordinates, selected item, filter).
+progression editing, selected item, filter).
 Domain state and game rules never live here.
 -}
 
@@ -101,35 +91,17 @@ type ItemViewMode
     | ItemViewText
 
 
-type UnidentifyConfirmMode
-    = UnidentifyLossless
-    | UnidentifyLossy
+type alias UnidentifyConfirmMode =
+    ItemForge.UnidentifyConfirmMode
+
+
+type alias ModalNotice =
+    ItemForge.ModalNotice
 
 
 type StashTab
     = PersonalStash
     | SharedStash Int
-
-
-type PaintMode
-    = Activate
-    | Deactivate
-
-
-type DragKind
-    = DragQuests
-    | DragWaypoints
-
-
-type alias MarqueeSelection =
-    { kind : DragKind
-    , mode : PaintMode
-    , anchorX : Float
-    , anchorY : Float
-    , currentX : Float
-    , currentY : Float
-    , candidateIds : List String
-    }
 
 
 type alias FocusedInput =
@@ -142,12 +114,6 @@ type ItemMenuState
     = NoItemMenu
     | ActionPaletteMenu { itemIndex : Int, x : Int, y : Int }
     | ContextItemMenu { itemIndex : Int, x : Int, y : Int }
-
-
-type ModalNotice
-    = NoticeInfo String
-    | NoticeWarning String
-    | NoticeError String
 
 
 type alias Toast =
@@ -163,9 +129,7 @@ type alias UiState =
     { activeView : ViewTab
     , theme : ThemeMode
     , activeStashTab : StashTab
-    , progressionDifficulty : DifficultyMode
-    , paintMode : Maybe PaintMode
-    , marquee : Maybe MarqueeSelection
+    , progression : ProgressionState
     , selectedContainerFilter : Maybe ContainerKind
     , selectedItemIndex : Maybe Int
     , hoveredItemIndex : Maybe Int
@@ -183,21 +147,10 @@ type alias UiState =
     , shopCategoryFilter : String
     , shopPage : Int
     , itemMenu : ItemMenuState
-    , itemEditorModalIndex : Maybe Int
-    , itemEditorSearch : String
-    , itemEditorSkillQueries : Dict String String
-    , openSkillDropdown : Maybe String
-    , itemEditorInjectStatId : Maybe Int
-    , itemEditorInjectValue : Int
-    , itemEditorInjectParam : Int
-    , itemEditorSocketRuneCode : String
-    , itemEditorAffixApplyEffects : Bool
+    , forge : ItemForgeState
     , itemViewMode : ItemViewMode
     , paperdollViewMode : ItemViewMode
     , paperdollViewOverride : Bool
-    , itemEditorUnidentifyConfirm : Maybe { itemIndex : Int, mode : UnidentifyConfirmMode }
-    , itemEditorNotice : Maybe ModalNotice
-    , selectedQuestTarget : Maybe { difficulty : DifficultyMode, key : String }
     , mercNameSearch : String
     , mercNameDropdownOpen : Bool
     }
@@ -208,9 +161,7 @@ init =
     { activeView = ViewB
     , theme = Dark
     , activeStashTab = PersonalStash
-    , progressionDifficulty = Normal
-    , paintMode = Nothing
-    , marquee = Nothing
+    , progression = Progression.init
     , selectedContainerFilter = Nothing
     , selectedItemIndex = Nothing
     , hoveredItemIndex = Nothing
@@ -228,21 +179,10 @@ init =
     , shopCategoryFilter = "all"
     , shopPage = 0
     , itemMenu = NoItemMenu
-    , itemEditorModalIndex = Nothing
-    , itemEditorSearch = ""
-    , itemEditorSkillQueries = Dict.empty
-    , openSkillDropdown = Nothing
-    , itemEditorInjectStatId = Nothing
-    , itemEditorInjectValue = 10
-    , itemEditorInjectParam = 0
-    , itemEditorSocketRuneCode = "r01"
-    , itemEditorAffixApplyEffects = True
+    , forge = ItemForge.init
     , itemViewMode = ItemViewVectors
     , paperdollViewMode = ItemViewVectors
     , paperdollViewOverride = False
-    , itemEditorUnidentifyConfirm = Nothing
-    , itemEditorNotice = Nothing
-    , selectedQuestTarget = Nothing
     , mercNameSearch = ""
     , mercNameDropdownOpen = False
     }
@@ -251,11 +191,6 @@ init =
 setView : ViewTab -> UiState -> UiState
 setView tab ui =
     { ui | activeView = tab, hoveredItemIndex = Nothing, hoveredSkillId = Nothing, hoverMousePos = Nothing, hoveredDropTarget = Nothing, hoveredDropSub = ( 1, 1 ), quickMoveOrigin = Nothing, itemMenu = NoItemMenu }
-
-
-setSelectedQuestTarget : Maybe { difficulty : DifficultyMode, key : String } -> UiState -> UiState
-setSelectedQuestTarget target ui =
-    { ui | selectedQuestTarget = target }
 
 
 openActionPalette : Int -> Int -> Int -> UiState -> UiState
@@ -278,45 +213,36 @@ openItemEditorModal idx ui =
     { ui
         | selectedItemIndex = Just idx
         , itemMenu = NoItemMenu
-        , itemEditorModalIndex = Just idx
-        , itemEditorSearch = ""
-        , itemEditorSkillQueries = Dict.empty
-        , openSkillDropdown = Nothing
-        , itemEditorInjectStatId = Nothing
-        , itemEditorInjectValue = 10
-        , itemEditorInjectParam = 0
-        , itemEditorSocketRuneCode = "r01"
-        , itemEditorUnidentifyConfirm = Nothing
-        , itemEditorNotice = Nothing
-    , selectedQuestTarget = Nothing
-    , mercNameSearch = ""
-    , mercNameDropdownOpen = False
+        , forge = ItemForge.open idx ui.forge
+        , progression = Progression.selectQuestTarget Nothing ui.progression
+        , mercNameSearch = ""
+        , mercNameDropdownOpen = False
     }
 
 
 closeItemEditorModal : UiState -> UiState
 closeItemEditorModal ui =
-    { ui | itemEditorModalIndex = Nothing, itemEditorUnidentifyConfirm = Nothing, itemEditorNotice = Nothing, itemEditorSkillQueries = Dict.empty, openSkillDropdown = Nothing }
+    { ui | forge = ItemForge.close ui.forge }
 
 
 openUnidentifyConfirm : Int -> UnidentifyConfirmMode -> UiState -> UiState
 openUnidentifyConfirm itemIndex mode ui =
-    { ui | itemEditorUnidentifyConfirm = Just { itemIndex = itemIndex, mode = mode } }
+    { ui | forge = ItemForge.openUnidentifyConfirm itemIndex mode ui.forge }
 
 
 closeUnidentifyConfirm : UiState -> UiState
 closeUnidentifyConfirm ui =
-    { ui | itemEditorUnidentifyConfirm = Nothing }
+    { ui | forge = ItemForge.closeUnidentifyConfirm ui.forge }
 
 
 setItemEditorNotice : Maybe ModalNotice -> UiState -> UiState
 setItemEditorNotice notice ui =
-    { ui | itemEditorNotice = notice }
+    { ui | forge = ItemForge.setNotice notice ui.forge }
 
 
 setItemEditorSearch : String -> UiState -> UiState
 setItemEditorSearch query ui =
-    { ui | itemEditorSearch = query }
+    { ui | forge = ItemForge.setSearch query ui.forge }
 
 
 setMercNameSearch : String -> UiState -> UiState
@@ -336,58 +262,47 @@ closeMercNameDropdown ui =
 
 itemEditorSkillSearchQuery : String -> UiState -> String
 itemEditorSkillSearchQuery tid ui =
-    Dict.get tid ui.itemEditorSkillQueries |> Maybe.withDefault ""
+    ItemForge.skillSearchQuery tid ui.forge
 
 
 setItemEditorSkillSearch : String -> String -> UiState -> UiState
 setItemEditorSkillSearch tid query ui =
-    { ui | itemEditorSkillQueries = Dict.insert tid query ui.itemEditorSkillQueries }
+    { ui | forge = ItemForge.setSkillSearch tid query ui.forge }
 
 
 toggleSkillDropdown : String -> UiState -> UiState
 toggleSkillDropdown tid ui =
-    { ui
-        | openSkillDropdown =
-            if ui.openSkillDropdown == Just tid then
-                Nothing
-
-            else
-                Just tid
-    }
+    { ui | forge = ItemForge.toggleSkillDropdown tid ui.forge }
 
 
 closeSkillDropdown : UiState -> UiState
 closeSkillDropdown ui =
-    { ui | openSkillDropdown = Nothing }
+    { ui | forge = ItemForge.closeSkillDropdown ui.forge }
 
 
 selectItemEditorInjectStat : Int -> Int -> UiState -> UiState
 selectItemEditorInjectStat statId defaultVal ui =
-    { ui
-        | itemEditorInjectStatId = Just statId
-        , itemEditorInjectValue = defaultVal
-        , itemEditorInjectParam = 0
-    }
+    { ui | forge = ItemForge.selectInjectStat statId defaultVal ui.forge }
 
 
 setItemEditorInjectValue : Int -> UiState -> UiState
 setItemEditorInjectValue val ui =
-    { ui | itemEditorInjectValue = val }
+    { ui | forge = ItemForge.setInjectValue val ui.forge }
 
 
 setItemEditorInjectParam : Int -> UiState -> UiState
 setItemEditorInjectParam param ui =
-    { ui | itemEditorInjectParam = param }
+    { ui | forge = ItemForge.setInjectParam param ui.forge }
 
 
 setItemEditorSocketRuneCode : String -> UiState -> UiState
 setItemEditorSocketRuneCode code ui =
-    { ui | itemEditorSocketRuneCode = code }
+    { ui | forge = ItemForge.setSocketRuneCode code ui.forge }
 
 
 toggleItemEditorAffixApplyEffects : UiState -> UiState
 toggleItemEditorAffixApplyEffects ui =
-    { ui | itemEditorAffixApplyEffects = not ui.itemEditorAffixApplyEffects }
+    { ui | forge = ItemForge.toggleAffixApplyEffects ui.forge }
 
 
 setGlobalItemViewMode : ItemViewMode -> UiState -> UiState
@@ -405,91 +320,6 @@ setPaperdollItemViewMode mode ui =
         | paperdollViewMode = mode
         , paperdollViewOverride = True
     }
-
-
-setProgressionDifficulty : DifficultyMode -> UiState -> UiState
-setProgressionDifficulty diff ui =
-    { ui | progressionDifficulty = diff, marquee = Nothing }
-
-
-togglePaintMode : PaintMode -> UiState -> UiState
-togglePaintMode target ui =
-    if ui.paintMode == Just target then
-        { ui | paintMode = Nothing, marquee = Nothing }
-
-    else
-        { ui | paintMode = Just target, marquee = Nothing }
-
-
-setPaintMode : Maybe PaintMode -> UiState -> UiState
-setPaintMode mode ui =
-    { ui | paintMode = mode, marquee = Nothing }
-
-
-beginMarquee : DragKind -> Float -> Float -> List String -> UiState -> UiState
-beginMarquee kind x y initialIds ui =
-    case ui.paintMode of
-        Nothing ->
-            ui
-
-        Just mode ->
-            { ui
-                | marquee =
-                    Just
-                        { kind = kind
-                        , mode = mode
-                        , anchorX = x
-                        , anchorY = y
-                        , currentX = x
-                        , currentY = y
-                        , candidateIds = initialIds
-                        }
-            }
-
-
-updateMarquee : Float -> Float -> List String -> UiState -> UiState
-updateMarquee x y ids ui =
-    case ui.marquee of
-        Nothing ->
-            ui
-
-        Just box ->
-            { ui
-                | marquee =
-                    Just
-                        { box
-                            | currentX = x
-                            , currentY = y
-                            , candidateIds = ids
-                        }
-            }
-
-
-extendMarquee : DragKind -> String -> UiState -> UiState
-extendMarquee kind candidateId ui =
-    case ui.marquee of
-        Nothing ->
-            ui
-
-        Just box ->
-            if box.kind /= kind then
-                ui
-
-            else
-                let
-                    nextIds =
-                        if List.member candidateId box.candidateIds then
-                            box.candidateIds
-
-                        else
-                            box.candidateIds ++ [ candidateId ]
-                in
-                { ui | marquee = Just { box | candidateIds = nextIds } }
-
-
-clearMarquee : UiState -> UiState
-clearMarquee ui =
-    { ui | marquee = Nothing }
 
 
 setContainerFilter : Maybe ContainerKind -> UiState -> UiState
@@ -528,7 +358,7 @@ clearToast ui =
 
 beginFocusInput : String -> String -> UiState -> UiState
 beginFocusInput key raw ui =
-    { ui | focusedInput = Just { key = key, raw = raw }, itemEditorNotice = Nothing }
+    { ui | focusedInput = Just { key = key, raw = raw }, forge = ItemForge.setNotice Nothing ui.forge }
 
 
 updateFocusInput : String -> UiState -> UiState

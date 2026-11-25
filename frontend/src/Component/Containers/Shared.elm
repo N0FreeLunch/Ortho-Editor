@@ -5,7 +5,7 @@ import Html exposing (Html, button, div, h2, h3, img, input, li, option, section
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
 import Json.Decode as Decode
-import State.UiState as UiState exposing (ItemMenuState(..), ItemViewMode(..), ModalNotice(..), StashTab(..), UiState)
+import State.UiState as UiState exposing (ItemMenuState(..), ItemViewMode(..), StashTab(..), UiState)
 import Update exposing (Msg(..))
 
 
