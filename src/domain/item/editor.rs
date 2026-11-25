@@ -255,6 +255,58 @@ impl<'a> ItemEditor<'a> {
         self
     }
 
+    pub(crate) fn validate_v3_personalized_name(
+        item: Option<&Item>,
+        name: Option<&str>,
+    ) -> Result<(), &'static str> {
+        if let Some(item) = item {
+            let equipment = crate::data::repository::legacy_item_template(item.code.trim())
+                .is_some_and(|template| {
+                    template.is_weapon || (template.is_armor && template.has_durability)
+                });
+            if !crate::engine::is_explicit_v105(item)
+                || !equipment
+                || item.header.is_compact
+                || !item.header.is_identified
+                || !item.is_completely_parsed()
+                || !matches!(item.header.mode, 0 | 1)
+            {
+                return Err("Personalization requires an identified, resolved V3 item in storage or equipment.");
+            }
+        }
+        if let Some(name) = name {
+            use crate::data::generated::layout_policy::D2rV3ExtendedPayloadWidths;
+            if name.is_empty()
+                || name.chars().count() > D2rV3ExtendedPayloadWidths::PERSONALIZED_NAME_LIMIT
+                || name.chars().any(|ch| ch == '\0' || u32::from(ch) > u32::from(u8::MAX))
+            {
+                return Err("The personalized name must contain one to sixteen nonzero byte characters.");
+            }
+        }
+        Ok(())
+    }
+
+    /// Sets a V3 equipment owner's name, or clears the personalization with `None`.
+    pub fn set_v3_personalized_name(&mut self, name: Option<&str>) -> Result<&mut Self, &'static str> {
+        use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
+
+        Self::validate_v3_personalized_name(Some(self.item()), name)?;
+        let personalized = name.is_some();
+        let mask = D2rV3ItemHeaderFlags::PERSONALIZED;
+        let header = &mut self.item.header;
+        let flags = if personalized { header.flags | mask } else { header.flags & !mask };
+        if self.item.personalized_player_name.as_deref() != name
+            || header.is_personalized != personalized
+            || header.flags != flags
+        {
+            self.item.personalized_player_name = name.map(str::to_owned);
+            header.is_personalized = personalized;
+            header.flags = flags;
+            self.item.bits.clear();
+        }
+        Ok(self)
+    }
+
     /// Sets the identification status of the item.
     pub fn set_identified(&mut self, is_identified: bool) -> &mut Self {
         if self.item.header.is_identified != is_identified && !self.item.header.is_compact {

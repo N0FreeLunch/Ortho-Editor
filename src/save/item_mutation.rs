@@ -208,6 +208,24 @@ pub fn try_apply_item_mutation(
         };
         let mut editor = ItemEditor::new(item);
 
+        if let Some(operation) = &contract.personalization {
+            let reject = |violation| {
+                ItemContractError::FieldViolations(std::collections::HashMap::from([(
+                    "item.personalization".into(),
+                    vec![violation],
+                )]))
+            };
+            ItemBoundaryValidator::validate_personalization(
+                Some(editor.item()),
+                operation,
+                contract.is_identified,
+            )
+            .map_err(reject)?;
+            editor
+                .set_v3_personalized_name(operation.name())
+                .map_err(|message| reject(ItemBoundaryValidator::personalization_violation(message)))?;
+        }
+
         if let Some(defense) = physical.defense {
             editor.set_defense(defense);
         }

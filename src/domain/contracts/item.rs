@@ -142,6 +142,23 @@ impl FromStr for ItemStatOpWireDto {
     }
 }
 
+/// An explicit edit to the personalized name on V3 equipment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "op", content = "value")]
+pub enum ItemPersonalization {
+    Set(String),
+    Clear,
+}
+
+impl ItemPersonalization {
+    pub(crate) fn name(&self) -> Option<&str> {
+        match self {
+            Self::Set(name) => Some(name),
+            Self::Clear => None,
+        }
+    }
+}
+
 /// Inbound wire DTO representing an item mutation request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 pub struct ItemWireDto {
@@ -176,6 +193,10 @@ pub struct ItemWireDto {
     /// Identified status.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_identified: Option<bool>,
+
+    /// Set or clear the name on identified V3 equipment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub personalization: Option<ItemPersonalization>,
 
     /// Enhanced damage modifier (%) (stat 17).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -263,6 +284,7 @@ pub struct ItemMutationContract {
     pub sockets: Option<u8>,
     pub is_ethereal: Option<bool>,
     pub is_identified: Option<bool>,
+    pub personalization: Option<ItemPersonalization>,
     pub is_indestructible: Option<bool>,
     pub enhanced_damage: Option<i32>,
     pub min_damage: Option<i32>,
@@ -303,6 +325,26 @@ impl ItemBoundaryValidator {
     pub const MIN_REPLENISH_QUANTITY: i32 = 1;
     pub const MAX_REPLENISH_QUANTITY: i32 = 100;
 
+    pub(crate) fn validate_personalization(
+        item: Option<&Item>,
+        operation: &ItemPersonalization,
+        identification: Option<bool>,
+    ) -> Result<(), FieldViolation> {
+        if identification == Some(false) {
+            return Err(Self::personalization_violation("The result must remain identified."));
+        }
+        ItemEditor::validate_v3_personalized_name(item, operation.name())
+            .map_err(Self::personalization_violation)
+    }
+
+    pub(crate) fn personalization_violation(message: &'static str) -> FieldViolation {
+        FieldViolation::new(
+            "invalid_personalization",
+            message,
+            "Use Set with a supported name or Clear on identified V3 equipment.",
+        )
+    }
+
     pub(crate) fn validate_v3_property_edit(
         item: &Item,
         requested_identification: Option<bool>,
@@ -329,6 +371,11 @@ impl ItemBoundaryValidator {
         current_item: Option<&Item>,
     ) -> Result<ItemMutationContract, ItemContractError> {
         let mut errors: HashMap<String, Vec<FieldViolation>> = HashMap::new();
+        if let Some(operation) = &dto.personalization
+            && let Err(violation) = Self::validate_personalization(current_item, operation, dto.is_identified)
+        {
+            errors.entry("item.personalization".to_string()).or_default().push(violation);
+        }
         let template = current_item
             .and_then(|item| crate::data::repository::legacy_item_template(item.code.trim()));
         let is_compact_item =
@@ -837,6 +884,7 @@ impl ItemBoundaryValidator {
             sockets: evaluated_sockets,
             is_ethereal: dto.is_ethereal,
             is_identified: dto.is_identified,
+            personalization: dto.personalization.clone(),
             is_indestructible: dto.is_indestructible,
             enhanced_damage: evaluated_ed,
             min_damage: evaluated_min_dmg,
