@@ -8,7 +8,8 @@ import Html exposing (Html, button, div, h2, h3, img, input, li, option, section
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
 import Json.Decode as Decode
-import State.UiState as UiState exposing (ItemMenuState(..), ItemViewMode(..), StashTab(..), UiState)
+import State.Spatial as SpatialState exposing (ItemMenuState(..), ItemViewMode(..))
+import State.UiState as UiState exposing (StashTab(..), UiState)
 import Update exposing (Msg(..))
 
 
@@ -41,7 +42,7 @@ view ui session =
             selectedMoveItem /= Nothing
 
         trackMouse =
-            ui.hoveredItemIndex /= Nothing || isHolding
+            (SpatialState.hoveredItemIndex ui.spatial) /= Nothing || isHolding
     in
     div
         ([ classList
@@ -83,7 +84,7 @@ view ui session =
                 else
                     []
                )
-            ++ (if ui.itemMenu /= NoItemMenu then
+            ++ (if (SpatialState.itemMenu ui.spatial) /= NoItemMenu then
                     [ onClick CloseItemMenu ]
 
                 else
@@ -96,12 +97,12 @@ view ui session =
             , viewZone2CenterStack ui session equippedItems tempInventoryItems
             , viewZone3RightStack ui session inventoryItems cubeItems beltItems
             ]
-        , viewHeldItemGhost ui.itemViewMode selectedMoveItem ui.hoverMousePos
-        , if isHolding || ui.itemMenu /= NoItemMenu then
+        , viewHeldItemGhost (SpatialState.globalViewMode ui.spatial) selectedMoveItem (SpatialState.hoverMousePos ui.spatial)
+        , if isHolding || (SpatialState.itemMenu ui.spatial) /= NoItemMenu then
             text ""
 
           else
-            viewHoverTooltip ui.hoveredItemIndex ui.hoverMousePos (session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems)
+            viewHoverTooltip (SpatialState.hoveredItemIndex ui.spatial) (SpatialState.hoverMousePos ui.spatial) (session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems)
         , viewItemMenuOverlay ui session
         , viewItemEditorModal ui session
         ]
@@ -155,7 +156,7 @@ viewZone1LeftStack ui session stashItems =
             session.selectedMoveItemIndex /= Nothing
 
         isShopDropHovered =
-            case ui.hoveredDropTarget of
+            case (SpatialState.hoveredDropTarget ui.spatial) of
                 Just t ->
                     t.container == Shop
 
@@ -199,7 +200,7 @@ viewZone2CenterStack ui session equippedItems tempInventoryItems =
 
         tempGridView =
             if List.isEmpty tempInventoryItems && not (List.isEmpty session.tempItems) then
-                viewTempSpatialGrid ui.itemViewMode ui.selectedItemIndex session.tempItems
+                viewTempSpatialGrid (SpatialState.globalViewMode ui.spatial) (SpatialState.selectedItemIndex ui.spatial) session.tempItems
 
             else
                 viewSpatialGrid TempInventory 9 4 "grid-9x4" ui session tempInventoryItems
@@ -285,7 +286,7 @@ viewPaperdollGrid ui session equippedItems =
             [ div
                 [ classList
                     [ ( "amulet-view-toggle", True )
-                    , ( "is-synced-global", not ui.paperdollViewOverride )
+                    , ( "is-synced-global", not (SpatialState.isPaperdollOverridden ui.spatial) )
                     ]
                 , attribute "data-testid" "paperdoll-view-toggle"
                 , attribute "role" "group"
@@ -295,18 +296,18 @@ viewPaperdollGrid ui session equippedItems =
                     [ type_ "button"
                     , classList
                         [ ( "amulet-view-btn", True )
-                        , ( "active", ui.paperdollViewOverride && ui.paperdollViewMode == ItemViewVectors )
+                        , ( "active", (SpatialState.isPaperdollOverridden ui.spatial) && (SpatialState.effectivePaperdollViewMode ui.spatial) == ItemViewVectors )
                         ]
                     , attribute "data-testid" "btn-doll-view-vectors"
                     , attribute "aria-pressed"
-                        (if ui.paperdollViewOverride && ui.paperdollViewMode == ItemViewVectors then
+                        (if (SpatialState.isPaperdollOverridden ui.spatial) && (SpatialState.effectivePaperdollViewMode ui.spatial) == ItemViewVectors then
                             "true"
 
                          else
                             "false"
                         )
                     , title
-                        (if ui.paperdollViewOverride then
+                        (if (SpatialState.isPaperdollOverridden ui.spatial) then
                             "Equipped Gear only: pure SVG mode (local override active)"
 
                          else
@@ -319,18 +320,18 @@ viewPaperdollGrid ui session equippedItems =
                     [ type_ "button"
                     , classList
                         [ ( "amulet-view-btn", True )
-                        , ( "active", ui.paperdollViewOverride && ui.paperdollViewMode == ItemViewText )
+                        , ( "active", (SpatialState.isPaperdollOverridden ui.spatial) && (SpatialState.effectivePaperdollViewMode ui.spatial) == ItemViewText )
                         ]
                     , attribute "data-testid" "btn-doll-view-text"
                     , attribute "aria-pressed"
-                        (if ui.paperdollViewOverride && ui.paperdollViewMode == ItemViewText then
+                        (if (SpatialState.isPaperdollOverridden ui.spatial) && (SpatialState.effectivePaperdollViewMode ui.spatial) == ItemViewText then
                             "true"
 
                          else
                             "false"
                         )
                     , title
-                        (if ui.paperdollViewOverride then
+                        (if (SpatialState.isPaperdollOverridden ui.spatial) then
                             "Equipped Gear only: text mode (local override active)"
 
                          else
@@ -365,7 +366,7 @@ paperdollSlot : UiState -> SessionView -> List ItemCardView -> EquipSlotSize -> 
 paperdollSlot ui session items slotSize bodyLoc colSpec rowSpec emptyLabel acceptedLabels =
     let
         selectedIdx =
-            ui.selectedItemIndex
+            (SpatialState.selectedItemIndex ui.spatial)
 
         moveActive =
             session.selectedMoveItemIndex /= Nothing
@@ -377,7 +378,7 @@ paperdollSlot ui session items slotSize bodyLoc colSpec rowSpec emptyLabel accep
                     session.allowedMoveTargets
 
         isHoveredEquipSlot =
-            case ui.hoveredDropTarget of
+            case (SpatialState.hoveredDropTarget ui.spatial) of
                 Just target ->
                     target.container == Equipment && target.x == bodyLoc
 
@@ -451,7 +452,7 @@ paperdollSlot ui session items slotSize bodyLoc colSpec rowSpec emptyLabel accep
                     [ ( "doll-slot", True )
                     , ( slotSizeClass slotSize, True )
                     , ( "filled", True )
-                    , ( "pure-svg", ui.paperdollViewMode == ItemViewVectors )
+                    , ( "pure-svg", (SpatialState.effectivePaperdollViewMode ui.spatial) == ItemViewVectors )
                     , ( "is-selected", isSelected )
                     , ( "is-held-source", isHeldSource )
                     , ( "footprint-valid", isHoveredEquipSlot && isValidEquipTarget )
@@ -472,7 +473,7 @@ paperdollSlot ui session items slotSize bodyLoc colSpec rowSpec emptyLabel accep
                             ]
                        )
                 )
-                (span [ class "doll-slot-tag" ] [ text emptyLabel ] :: [ viewSizedEquipGraphic ui.paperdollViewMode slotSize 40 40 item ])
+                (span [ class "doll-slot-tag" ] [ text emptyLabel ] :: [ viewSizedEquipGraphic (SpatialState.effectivePaperdollViewMode ui.spatial) slotSize 40 40 item ])
 
 
 viewGearSummaryBar : CharacterStatsView -> ContainerCountsView -> Html Msg
@@ -735,7 +736,7 @@ viewMercGridProportional ui session isReplaced items =
                         session.allowedMoveTargets
 
                 isHovered =
-                    case ui.hoveredDropTarget of
+                    case (SpatialState.hoveredDropTarget ui.spatial) of
                         Just tgt ->
                             tgt.container == targetContainer && tgt.x == bodyLoc && tgt.y == 0
 
@@ -796,7 +797,7 @@ viewMercGridProportional ui session isReplaced items =
                             [ ( "merc-slot", True )
                             , ( slotSizeClass slotSize, True )
                             , ( "filled", True )
-                            , ( "pure-svg", ui.itemViewMode == ItemViewVectors )
+                            , ( "pure-svg", (SpatialState.globalViewMode ui.spatial) == ItemViewVectors )
                             , ( qualityClass item.quality, True )
                             , ( "is-held-source", isSelected )
                             , ( "footprint-valid", isHolding && not isSelected && isAllowedTarget )
@@ -809,7 +810,7 @@ viewMercGridProportional ui session isReplaced items =
                             ++ filledActionAttrs
                             ++ filledHoverAttrs
                         )
-                        [ viewSizedEquipGraphic ui.itemViewMode slotSize 36 28 item ]
+                        [ viewSizedEquipGraphic (SpatialState.globalViewMode ui.spatial) slotSize 36 28 item ]
     in
     div
         ([ class "merc-grid-proportional" ]
@@ -894,7 +895,7 @@ viewSpatialGrid containerTag cols rows gridClass ui session items =
             UiState.containerLabel containerTag
 
         selectedIdx =
-            ui.selectedItemIndex
+            (SpatialState.selectedItemIndex ui.spatial)
 
         heldItem =
             findHeldItem session
@@ -911,7 +912,7 @@ viewSpatialGrid containerTag cols rows gridClass ui session items =
                 session.allowedMoveTargets
 
         hoverFootprint =
-            case ( heldItem, ui.hoveredDropTarget ) of
+            case ( heldItem, (SpatialState.hoveredDropTarget ui.spatial) ) of
                 ( Just item, Just target ) ->
                     if target.container == containerTag then
                         let
@@ -922,7 +923,7 @@ viewSpatialGrid containerTag cols rows gridClass ui session items =
                                 max 1 item.height
 
                             ( gx, gy ) =
-                                UiState.resolveGridDropAnchorWithSub session.allowedMoveTargets containerTag w h target.x target.y ui.hoveredDropSub
+                                UiState.resolveGridDropAnchorWithSub session.allowedMoveTargets containerTag w h target.x target.y (SpatialState.hoveredDropSub ui.spatial)
 
                             fitsBounds =
                                 gx + w <= cols && gy + h <= rows
@@ -1111,7 +1112,7 @@ viewSpatialGrid containerTag cols rows gridClass ui session items =
                  ]
                     ++ itemActionAttrs
                 )
-                (viewItemTileGraphic ui.itemViewMode item)
+                (viewItemTileGraphic (SpatialState.globalViewMode ui.spatial) item)
     in
     div [ class "d2-grid-wrap" ]
         [ div

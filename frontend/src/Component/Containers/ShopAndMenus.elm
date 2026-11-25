@@ -6,7 +6,8 @@ import Html exposing (Html, button, div, h2, h3, img, input, li, option, section
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
 import Json.Decode as Decode
-import State.UiState as UiState exposing (ItemMenuState(..), ItemViewMode(..), StashTab(..), UiState)
+import State.Spatial as SpatialState exposing (ItemMenuState(..), ItemViewMode(..))
+import State.UiState as UiState exposing (StashTab(..), UiState)
 import Update exposing (Msg(..))
 
 
@@ -22,7 +23,7 @@ viewItemMenuOverlay ui session =
         stopClick =
             custom "click" (Decode.succeed { message = CloseItemMenu, stopPropagation = True, preventDefault = False })
     in
-    case ui.itemMenu of
+    case SpatialState.itemMenu ui.spatial of
         NoItemMenu ->
             text ""
 
@@ -34,10 +35,10 @@ viewItemMenuOverlay ui session =
                 Just item ->
                     let
                         posLeft =
-                            String.fromInt (max 10 (min x (Maybe.map (\m -> m.vw - 235) ui.hoverMousePos |> Maybe.withDefault 1100))) ++ "px"
+                            String.fromInt (max 10 (min x (Maybe.map (\m -> m.vw - 235) (SpatialState.hoverMousePos ui.spatial) |> Maybe.withDefault 1100))) ++ "px"
 
                         posTop =
-                            String.fromInt (max 10 (min y (Maybe.map (\m -> m.vh - 280) ui.hoverMousePos |> Maybe.withDefault 620))) ++ "px"
+                            String.fromInt (max 10 (min y (Maybe.map (\m -> m.vh - 280) (SpatialState.hoverMousePos ui.spatial) |> Maybe.withDefault 620))) ++ "px"
 
                         actionRow testSlug icon labelText kbdText clickMsg =
                             div
@@ -133,10 +134,10 @@ viewItemMenuOverlay ui session =
         ContextItemMenu { itemIndex, x, y } ->
             let
                 posLeft =
-                    String.fromInt (max 10 (min x (Maybe.map (\m -> m.vw - 175) ui.hoverMousePos |> Maybe.withDefault 1200))) ++ "px"
+                    String.fromInt (max 10 (min x (Maybe.map (\m -> m.vw - 175) (SpatialState.hoverMousePos ui.spatial) |> Maybe.withDefault 1200))) ++ "px"
 
                 posTop =
-                    String.fromInt (max 10 (min y (Maybe.map (\m -> m.vh - 140) ui.hoverMousePos |> Maybe.withDefault 720))) ++ "px"
+                    String.fromInt (max 10 (min y (Maybe.map (\m -> m.vh - 140) (SpatialState.hoverMousePos ui.spatial) |> Maybe.withDefault 720))) ++ "px"
 
                 _ =
                     stopClick
@@ -273,7 +274,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                        )
                 )
                 (gridBackgroundCells 10 6
-                    ++ List.map (viewShopCatalogTile ui.itemViewMode isHolding) currentPageItems
+                    ++ List.map (viewShopCatalogTile (SpatialState.globalViewMode ui.spatial) isHolding) currentPageItems
                     ++ (if isHolding then
                             [ div [ class "shop-sell-overlay", attribute "data-testid" "shop-sell-overlay" ]
                                 [ text "Drop Held Item Here to Dispose / Sell (Undo Supported)" ]

@@ -20,6 +20,7 @@ import Generated.Protocol as Protocol
 import Json.Decode
 import Json.Encode
 import State.Progression as ProgressionState exposing (DragKind(..), PaintMode(..))
+import State.Spatial as SpatialState
 import State.UiState exposing (ViewTab(..))
 import Update exposing (Model, Msg(..), OutMsg(..))
 
@@ -696,7 +697,7 @@ emitSnapshot model =
                 |> Json.Encode.bool
 
         selectedItemValue =
-            model.ui.selectedItemIndex
+            SpatialState.selectedItemIndex model.ui.spatial
                 |> Maybe.map Json.Encode.int
                 |> Maybe.withDefault Json.Encode.null
 
@@ -799,7 +800,7 @@ emitSnapshot model =
             , ( "paintMode", paintModeValue )
             , ( "marqueeTargets", marqueeTargetsValue )
             , ( "containerFilter"
-              , model.ui.selectedContainerFilter
+              , SpatialState.containerFilter model.ui.spatial
                     |> Maybe.map State.UiState.containerLabel
                     |> Maybe.withDefault "all"
                     |> Json.Encode.string

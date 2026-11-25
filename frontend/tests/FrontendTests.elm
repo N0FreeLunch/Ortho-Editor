@@ -15,7 +15,8 @@ import Json.Decode
 import Json.Encode
 import State.ItemForge as ForgeState exposing (UnidentifyConfirmMode(..))
 import State.Progression as ProgressionState exposing (DragKind(..), PaintMode(..))
-import State.UiState exposing (ItemViewMode(..), ViewTab(..))
+import State.Spatial as SpatialState exposing (ItemViewMode(..))
+import State.UiState exposing (ViewTab(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -2239,7 +2240,7 @@ suite =
                 in
                 Expect.all
                     [ \_ -> Expect.equal (EmitIntent (Protocol.SelectItemForMove { itemIndex = Just 0 })) pickupOut
-                    , \_ -> Expect.equal (Just { container = Equipment, x = 5, y = 0 }) pickedModel.ui.hoveredDropTarget
+                    , \_ -> Expect.equal (Just { container = Equipment, x = 5, y = 0 }) (SpatialState.hoveredDropTarget pickedModel.ui.spatial)
                     , \_ -> Expect.equal (EmitIntent (Protocol.MoveItem { itemIndex = 0, targetContainer = Equipment, x = 5, y = 0 })) dropOut
                     ]
                     ()
@@ -2617,8 +2618,8 @@ suite =
                                 )
                 in
                 Expect.all
-                    [ \_ -> Expect.equal (Just 0) afterDropModel.ui.hoveredItemIndex
-                    , \_ -> Expect.equal Nothing afterDropModel.ui.hoveredDropTarget
+                    [ \_ -> Expect.equal (Just 0) (SpatialState.hoveredItemIndex afterDropModel.ui.spatial)
+                    , \_ -> Expect.equal Nothing (SpatialState.hoveredDropTarget afterDropModel.ui.spatial)
                     , \_ ->
                         Expect.equal
                             (EmitIntent (Protocol.SelectItemForMove { itemIndex = Just 0 }))
@@ -3161,7 +3162,7 @@ suite =
                             (EmitIntent (Protocol.QuickMoveItem { itemIndex = 0, targetContainer = Stash }))
                             moveOut
                     , \_ -> Expect.equal (EmitIntent Protocol.Undo) undoOut
-                    , \_ -> Expect.equal (Just 0) afterUndoShortcut.ui.hoveredItemIndex
+                    , \_ -> Expect.equal (Just 0) (SpatialState.hoveredItemIndex afterUndoShortcut.ui.spatial)
                     , \_ -> Expect.equal NoOut leftShortcutOut
                     ]
                     ()
@@ -4344,9 +4345,9 @@ suite =
                         paperdollOverrideVectorsModel |> Update.update (SetGlobalItemViewMode ItemViewVectors)
                 in
                 Expect.all
-                    [ \_ -> Expect.equal ItemViewVectors vectorViewModel.ui.itemViewMode
-                    , \_ -> Expect.equal ItemViewVectors vectorViewModel.ui.paperdollViewMode
-                    , \_ -> Expect.equal False vectorViewModel.ui.paperdollViewOverride
+                    [ \_ -> Expect.equal ItemViewVectors (SpatialState.globalViewMode vectorViewModel.ui.spatial)
+                    , \_ -> Expect.equal ItemViewVectors (SpatialState.effectivePaperdollViewMode vectorViewModel.ui.spatial)
+                    , \_ -> Expect.equal False (SpatialState.isPaperdollOverridden vectorViewModel.ui.spatial)
                     , \_ ->
                         Workspace.view vectorViewModel
                             |> Query.fromHtml
@@ -4374,9 +4375,9 @@ suite =
                                         , Query.findAll [ Selector.tag "img" ] >> Query.count (Expect.greaterThan 0)
                                         ]
                                 ]
-                    , \_ -> Expect.equal ItemViewText globalTextModel.ui.itemViewMode
-                    , \_ -> Expect.equal ItemViewText globalTextModel.ui.paperdollViewMode
-                    , \_ -> Expect.equal False globalTextModel.ui.paperdollViewOverride
+                    , \_ -> Expect.equal ItemViewText (SpatialState.globalViewMode globalTextModel.ui.spatial)
+                    , \_ -> Expect.equal ItemViewText (SpatialState.effectivePaperdollViewMode globalTextModel.ui.spatial)
+                    , \_ -> Expect.equal False (SpatialState.isPaperdollOverridden globalTextModel.ui.spatial)
                     , \_ ->
                         Workspace.view globalTextModel
                             |> Query.fromHtml
@@ -4406,9 +4407,9 @@ suite =
                                         , Query.has [ Selector.text "Insight" ]
                                         ]
                                 ]
-                    , \_ -> Expect.equal ItemViewText paperdollOverrideVectorsModel.ui.itemViewMode
-                    , \_ -> Expect.equal ItemViewVectors paperdollOverrideVectorsModel.ui.paperdollViewMode
-                    , \_ -> Expect.equal True paperdollOverrideVectorsModel.ui.paperdollViewOverride
+                    , \_ -> Expect.equal ItemViewText (SpatialState.globalViewMode paperdollOverrideVectorsModel.ui.spatial)
+                    , \_ -> Expect.equal ItemViewVectors (SpatialState.effectivePaperdollViewMode paperdollOverrideVectorsModel.ui.spatial)
+                    , \_ -> Expect.equal True (SpatialState.isPaperdollOverridden paperdollOverrideVectorsModel.ui.spatial)
                     , \_ ->
                         Workspace.view paperdollOverrideVectorsModel
                             |> Query.fromHtml
@@ -4430,9 +4431,9 @@ suite =
                                     >> Query.findAll [ Selector.tag "img" ]
                                     >> Query.count (Expect.equal 0)
                                 ]
-                    , \_ -> Expect.equal ItemViewVectors resyncedGlobalVectorsModel.ui.itemViewMode
-                    , \_ -> Expect.equal ItemViewVectors resyncedGlobalVectorsModel.ui.paperdollViewMode
-                    , \_ -> Expect.equal False resyncedGlobalVectorsModel.ui.paperdollViewOverride
+                    , \_ -> Expect.equal ItemViewVectors (SpatialState.globalViewMode resyncedGlobalVectorsModel.ui.spatial)
+                    , \_ -> Expect.equal ItemViewVectors (SpatialState.effectivePaperdollViewMode resyncedGlobalVectorsModel.ui.spatial)
+                    , \_ -> Expect.equal False (SpatialState.isPaperdollOverridden resyncedGlobalVectorsModel.ui.spatial)
                     , \_ ->
                         Workspace.view resyncedGlobalVectorsModel
                             |> Query.fromHtml

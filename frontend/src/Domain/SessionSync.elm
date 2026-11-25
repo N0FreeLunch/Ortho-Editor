@@ -21,6 +21,7 @@ Owns the client-side reconciliation contract when Rust emits a `SessionEnvelope`
 import Domain.SpatialPlacement as Spatial
 import Generated.Protocol exposing (ActionRejection, SessionEnvelope, SessionView)
 import State.ItemForge as ForgeState exposing (ModalNotice(..))
+import State.Spatial as SpatialState
 import State.UiState as UiState exposing (UiState)
 
 
@@ -147,7 +148,7 @@ reconcilePostMoveHover prevSession nextSession ui =
             Maybe.andThen .selectedMoveItemIndex nextSession /= Nothing
     in
     if wasMoving && not isNowMoving then
-        case ( nextSession, ui.hoveredDropTarget ) of
+        case ( nextSession, SpatialState.hoveredDropTarget ui.spatial ) of
             ( Just s, Just tgt ) ->
                 ui
                     |> UiState.setHoveredItem (Spatial.findItemAtDropTarget s tgt)

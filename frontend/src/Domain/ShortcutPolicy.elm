@@ -32,6 +32,7 @@ import Generated.Protocol as Protocol
         , UiIntent
         )
 import State.ItemForge as ForgeState
+import State.Spatial as SpatialState exposing (ItemMenuState(..))
 import State.UiState as UiState exposing (UiState)
 
 
@@ -179,7 +180,7 @@ decideShortcut payload maybeSession ui =
         if ForgeState.isOpen ui.forge then
             DismissForgeModal
 
-        else if ui.itemMenu /= UiState.NoItemMenu then
+        else if SpatialState.itemMenu ui.spatial /= NoItemMenu then
             DismissItemMenu
 
         else if heldIdx /= Nothing then
@@ -206,12 +207,12 @@ decideShortcut payload maybeSession ui =
             ToggleWeaponSwapShortcut
 
         else if lowerKey == "f" && heldIdx == Nothing && not (ForgeState.isOpen ui.forge) then
-            case ui.hoveredItemIndex of
+            case SpatialState.hoveredItemIndex ui.spatial of
                 Just hovIdx ->
                     OpenForgeForItem hovIdx
 
                 Nothing ->
-                    case ui.selectedItemIndex of
+                    case SpatialState.selectedItemIndex ui.spatial of
                         Just selIdx ->
                             OpenForgeForItem selIdx
 
@@ -230,7 +231,7 @@ decideShortcut payload maybeSession ui =
 
 decideSpaceAction : Maybe SessionView -> UiState -> Maybe Int -> ShortcutDecision
 decideSpaceAction maybeSession ui heldIdx =
-    case ( heldIdx, ui.hoveredDropTarget, ui.hoveredItemIndex ) of
+    case ( heldIdx, SpatialState.hoveredDropTarget ui.spatial, SpatialState.hoveredItemIndex ui.spatial ) of
         ( Just idx, Just tgt, _ ) ->
             let
                 ( heldW, heldH, allowedTargets ) =
@@ -248,7 +249,7 @@ decideSpaceAction maybeSession ui heldIdx =
                             ( 1, 1, [] )
 
                 ( dropX, dropY ) =
-                    Spatial.resolveGridDropAnchorWithSub allowedTargets tgt.container heldW heldH tgt.x tgt.y ui.hoveredDropSub
+                    Spatial.resolveGridDropAnchorWithSub allowedTargets tgt.container heldW heldH tgt.x tgt.y (SpatialState.hoveredDropSub ui.spatial)
             in
             DropHeldItemAt
                 { itemIndex = idx
@@ -273,7 +274,7 @@ decideSpatialQuickMove lowerKey maybeSession ui =
         Just session ->
             let
                 undoableOrigin =
-                    ui.quickMoveOrigin
+                    SpatialState.quickMoveOrigin ui.spatial
                         |> Maybe.andThen
                             (\origin ->
                                 if
@@ -295,12 +296,12 @@ decideSpatialQuickMove lowerKey maybeSession ui =
                 Nothing ->
                     let
                         targetHoverIdx =
-                            case ui.hoveredItemIndex of
+                            case SpatialState.hoveredItemIndex ui.spatial of
                                 Just idx ->
                                     Just idx
 
                                 Nothing ->
-                                    Maybe.map .itemIndex ui.quickMoveOrigin
+                                    Maybe.map .itemIndex (SpatialState.quickMoveOrigin ui.spatial)
                     in
                     case targetHoverIdx |> Maybe.andThen (Spatial.findSessionItem (Just session)) of
                         Just item ->

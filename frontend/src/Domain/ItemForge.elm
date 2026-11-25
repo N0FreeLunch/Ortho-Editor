@@ -1,5 +1,7 @@
 module Domain.ItemForge exposing
     ( PackedSkillSpec
+    , PropertyKind(..)
+    , classifyProperty
     , effectivePropBounds
     , effectivePropBoundsWithSource
     , findCatalogStat
@@ -200,6 +202,30 @@ singleSkillStatId =
 skillChargesStatId : Int
 skillChargesStatId =
     204
+
+
+{-| Semantic classification of an `ItemPropertyView` for Forge UI rendering and editing. -}
+type PropertyKind
+    = SingleSkillProperty
+    | SkillChargesProperty { skillId : Int, level : Int, current : Int, maxCharges : Int }
+    | StandardProperty
+
+
+{-| Classify an `ItemPropertyView` into its semantic Forge editing kind,
+eliminating raw wire stat ID checks (`107`, `204`) from view components.
+-}
+classifyProperty : ItemPropertyView -> PropertyKind
+classifyProperty prop =
+    if prop.statId == singleSkillStatId then
+        SingleSkillProperty
+
+    else
+        case ( prop.statId == skillChargesStatId, ( prop.chargeSkillId, prop.chargeLevel ), ( prop.chargeCurrent, prop.chargeMax ) ) of
+            ( True, ( Just skillId, Just lvl ), ( Just cur, Just maxC ) ) ->
+                SkillChargesProperty { skillId = skillId, level = lvl, current = cur, maxCharges = maxC }
+
+            _ ->
+                StandardProperty
 
 
 {-| Look up a single-skill bonus property (`statId = 107`) for `skillId`. -}

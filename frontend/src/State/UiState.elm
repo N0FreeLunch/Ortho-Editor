@@ -1,7 +1,7 @@
 module State.UiState exposing
     ( FocusedInput
-    , ItemMenuState(..)
-    , ItemViewMode(..)
+    , ItemMenuState
+    , ItemViewMode
     , ModalNotice
     , QuickMoveOrigin
     , StashTab(..)
@@ -69,6 +69,7 @@ import Domain.SpatialPlacement as Spatial exposing (DropTarget, QuickMoveOrigin,
 import Generated.Protocol exposing (ActionRejection, AllowedMoveTargetView, ContainerKind(..), ItemQualityKind(..), RejectionCode(..), SuggestedRecovery(..))
 import State.ItemForge as ItemForge exposing (ItemForgeState)
 import State.Progression as Progression exposing (ProgressionState)
+import State.Spatial as SpatialState exposing (SpatialState)
 
 {-| Ephemeral UI state owned exclusively by Elm (tabs, theme, stash tab preview,
 progression editing, selected item, filter).
@@ -86,9 +87,12 @@ type ThemeMode
     | Light
 
 
-type ItemViewMode
-    = ItemViewVectors
-    | ItemViewText
+type alias ItemViewMode =
+    SpatialState.ItemViewMode
+
+
+type alias ItemMenuState =
+    SpatialState.ItemMenuState
 
 
 type alias UnidentifyConfirmMode =
@@ -110,12 +114,6 @@ type alias FocusedInput =
     }
 
 
-type ItemMenuState
-    = NoItemMenu
-    | ActionPaletteMenu { itemIndex : Int, x : Int, y : Int }
-    | ContextItemMenu { itemIndex : Int, x : Int, y : Int }
-
-
 type alias Toast =
     { code : RejectionCode
     , rawCode : String
@@ -130,13 +128,7 @@ type alias UiState =
     , theme : ThemeMode
     , activeStashTab : StashTab
     , progression : ProgressionState
-    , selectedContainerFilter : Maybe ContainerKind
-    , selectedItemIndex : Maybe Int
-    , hoveredItemIndex : Maybe Int
-    , hoverMousePos : Maybe { x : Int, y : Int, vw : Int, vh : Int }
-    , hoveredDropTarget : Maybe { container : ContainerKind, x : Int, y : Int }
-    , hoveredDropSub : ( Int, Int )
-    , quickMoveOrigin : Maybe QuickMoveOrigin
+    , spatial : SpatialState
     , statusBanner : Maybe String
     , toast : Maybe Toast
     , focusedInput : Maybe FocusedInput
@@ -146,11 +138,7 @@ type alias UiState =
     , shopQualityTab : ItemQualityKind
     , shopCategoryFilter : String
     , shopPage : Int
-    , itemMenu : ItemMenuState
     , forge : ItemForgeState
-    , itemViewMode : ItemViewMode
-    , paperdollViewMode : ItemViewMode
-    , paperdollViewOverride : Bool
     , mercNameSearch : String
     , mercNameDropdownOpen : Bool
     }
@@ -162,13 +150,7 @@ init =
     , theme = Dark
     , activeStashTab = PersonalStash
     , progression = Progression.init
-    , selectedContainerFilter = Nothing
-    , selectedItemIndex = Nothing
-    , hoveredItemIndex = Nothing
-    , hoverMousePos = Nothing
-    , hoveredDropTarget = Nothing
-    , hoveredDropSub = ( 1, 1 )
-    , quickMoveOrigin = Nothing
+    , spatial = SpatialState.init
     , statusBanner = Nothing
     , toast = Nothing
     , focusedInput = Nothing
@@ -178,11 +160,7 @@ init =
     , shopQualityTab = QualityUnique
     , shopCategoryFilter = "all"
     , shopPage = 0
-    , itemMenu = NoItemMenu
     , forge = ItemForge.init
-    , itemViewMode = ItemViewVectors
-    , paperdollViewMode = ItemViewVectors
-    , paperdollViewOverride = False
     , mercNameSearch = ""
     , mercNameDropdownOpen = False
     }
@@ -190,29 +168,28 @@ init =
 
 setView : ViewTab -> UiState -> UiState
 setView tab ui =
-    { ui | activeView = tab, hoveredItemIndex = Nothing, hoveredSkillId = Nothing, hoverMousePos = Nothing, hoveredDropTarget = Nothing, hoveredDropSub = ( 1, 1 ), quickMoveOrigin = Nothing, itemMenu = NoItemMenu }
+    { ui | activeView = tab, hoveredSkillId = Nothing, spatial = SpatialState.resetForViewSwitch ui.spatial }
 
 
 openActionPalette : Int -> Int -> Int -> UiState -> UiState
 openActionPalette idx x y ui =
-    { ui | selectedItemIndex = Just idx, itemMenu = ActionPaletteMenu { itemIndex = idx, x = x, y = y } }
+    { ui | spatial = SpatialState.openActionPalette idx x y ui.spatial }
 
 
 openContextMenu : Int -> Int -> Int -> UiState -> UiState
 openContextMenu idx x y ui =
-    { ui | selectedItemIndex = Just idx, itemMenu = ContextItemMenu { itemIndex = idx, x = x, y = y } }
+    { ui | spatial = SpatialState.openContextMenu idx x y ui.spatial }
 
 
 closeItemMenu : UiState -> UiState
 closeItemMenu ui =
-    { ui | itemMenu = NoItemMenu }
+    { ui | spatial = SpatialState.closeItemMenu ui.spatial }
 
 
 openItemEditorModal : Int -> UiState -> UiState
 openItemEditorModal idx ui =
     { ui
-        | selectedItemIndex = Just idx
-        , itemMenu = NoItemMenu
+        | spatial = SpatialState.focusForForgeModal idx ui.spatial
         , forge = ItemForge.open idx ui.forge
         , progression = Progression.selectQuestTarget Nothing ui.progression
         , mercNameSearch = ""
@@ -307,29 +284,22 @@ toggleItemEditorAffixApplyEffects ui =
 
 setGlobalItemViewMode : ItemViewMode -> UiState -> UiState
 setGlobalItemViewMode mode ui =
-    { ui
-        | itemViewMode = mode
-        , paperdollViewMode = mode
-        , paperdollViewOverride = False
-    }
+    { ui | spatial = SpatialState.setGlobalViewMode mode ui.spatial }
 
 
 setPaperdollItemViewMode : ItemViewMode -> UiState -> UiState
 setPaperdollItemViewMode mode ui =
-    { ui
-        | paperdollViewMode = mode
-        , paperdollViewOverride = True
-    }
+    { ui | spatial = SpatialState.setPaperdollViewMode mode ui.spatial }
 
 
 setContainerFilter : Maybe ContainerKind -> UiState -> UiState
 setContainerFilter filterKey ui =
-    { ui | selectedContainerFilter = filterKey }
+    { ui | spatial = SpatialState.setContainerFilter filterKey ui.spatial }
 
 
 setSelectedItem : Maybe Int -> UiState -> UiState
 setSelectedItem maybeIdx ui =
-    { ui | selectedItemIndex = maybeIdx }
+    { ui | spatial = SpatialState.setSelectedItem maybeIdx ui.spatial }
 
 
 setStatusBanner : Maybe String -> UiState -> UiState
@@ -430,46 +400,32 @@ type alias QuickMoveOrigin =
 
 setQuickMoveOrigin : QuickMoveOrigin -> UiState -> UiState
 setQuickMoveOrigin origin ui =
-    { ui | quickMoveOrigin = Just origin }
+    { ui | spatial = SpatialState.setQuickMoveOrigin origin ui.spatial }
 
 
 clearQuickMoveOrigin : UiState -> UiState
 clearQuickMoveOrigin ui =
-    { ui | quickMoveOrigin = Nothing }
+    { ui | spatial = SpatialState.clearQuickMoveOrigin ui.spatial }
 
 
 setHoveredItem : Maybe Int -> UiState -> UiState
 setHoveredItem maybeIdx ui =
-    { ui
-        | hoveredItemIndex = maybeIdx
-        , quickMoveOrigin = Spatial.preserveQuickMoveOriginOnHover maybeIdx ui.quickMoveOrigin
-        , hoverMousePos =
-            case maybeIdx of
-                Nothing ->
-                    Nothing
-
-                Just _ ->
-                    ui.hoverMousePos
-    }
+    { ui | spatial = SpatialState.setHoveredItem maybeIdx ui.spatial }
 
 
 setHoverMousePos : Int -> Int -> Int -> Int -> UiState -> UiState
 setHoverMousePos x y vw vh ui =
-    { ui | hoverMousePos = Just { x = x, y = y, vw = vw, vh = vh } }
+    { ui | spatial = SpatialState.setHoverMousePos x y vw vh ui.spatial }
 
 
 setHoveredDropTarget : Maybe DropTarget -> UiState -> UiState
 setHoveredDropTarget target ui =
-    setHoveredDropTargetSub target ( 1, 1 ) ui
+    { ui | spatial = SpatialState.setHoveredDropTarget target ui.spatial }
 
 
 setHoveredDropTargetSub : Maybe DropTarget -> SubCellOffset -> UiState -> UiState
 setHoveredDropTargetSub target sub ui =
-    { ui
-        | hoveredDropTarget = target
-        , hoveredDropSub = sub
-        , quickMoveOrigin = Spatial.preserveQuickMoveOriginOnTarget target ui.quickMoveOrigin
-    }
+    { ui | spatial = SpatialState.setHoveredDropTargetSub target sub ui.spatial }
 
 
 clampDropAnchor : ContainerKind -> Int -> Int -> Int -> Int -> ( Int, Int )

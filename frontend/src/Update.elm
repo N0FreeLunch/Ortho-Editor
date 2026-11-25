@@ -36,7 +36,8 @@ import Generated.Protocol as Protocol
 import Json.Decode
 import State.ItemForge exposing (UnidentifyConfirmMode)
 import State.Progression as ProgressionState exposing (DragKind, PaintMode, QuestTarget)
-import State.UiState as UiState exposing (ItemViewMode(..), StashTab, UiState, ViewTab)
+import State.Spatial as SpatialState exposing (ItemViewMode(..))
+import State.UiState as UiState exposing (StashTab, UiState, ViewTab)
 
 
 type alias KeyShortcutPayload =

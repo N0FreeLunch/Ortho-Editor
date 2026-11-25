@@ -9,7 +9,8 @@ import Html exposing (Html, button, div, h1, h2, p, section, span, text)
 import Html.Attributes exposing (attribute, class, classList, disabled, title, type_)
 import Html.Events exposing (onClick)
 import State.Progression as ProgressionState
-import State.UiState exposing (ItemViewMode(..), ThemeMode(..), Toast, ViewTab(..))
+import State.Spatial as SpatialState exposing (ItemViewMode(..))
+import State.UiState exposing (ThemeMode(..), Toast, ViewTab(..))
 import Update exposing (Model, Msg(..))
 
 
@@ -155,11 +156,11 @@ viewTopHeader model =
                     [ type_ "button"
                     , classList
                         [ ( "amulet-view-btn", True )
-                        , ( "active", model.ui.itemViewMode == ItemViewVectors )
+                        , ( "active", (SpatialState.globalViewMode model.ui.spatial) == ItemViewVectors )
                         ]
                     , attribute "data-testid" "btn-global-view-vectors"
                     , attribute "aria-pressed"
-                        (if model.ui.itemViewMode == ItemViewVectors then
+                        (if (SpatialState.globalViewMode model.ui.spatial) == ItemViewVectors then
                             "true"
 
                          else
@@ -173,11 +174,11 @@ viewTopHeader model =
                     [ type_ "button"
                     , classList
                         [ ( "amulet-view-btn", True )
-                        , ( "active", model.ui.itemViewMode == ItemViewText )
+                        , ( "active", (SpatialState.globalViewMode model.ui.spatial) == ItemViewText )
                         ]
                     , attribute "data-testid" "btn-global-view-text"
                     , attribute "aria-pressed"
-                        (if model.ui.itemViewMode == ItemViewText then
+                        (if (SpatialState.globalViewMode model.ui.spatial) == ItemViewText then
                             "true"
 
                          else

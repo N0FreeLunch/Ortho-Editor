@@ -16,6 +16,7 @@ import Generated.Protocol as Protocol
         )
 import State.ItemForge as ForgeState exposing (ModalNotice(..), UnidentifyConfirmMode(..))
 import State.Progression as ProgressionState exposing (DragKind(..), PaintMode(..))
+import State.Spatial as SpatialState exposing (ItemViewMode(..))
 import State.UiState as UiState
 import Test exposing (Test, describe, test)
 
@@ -300,7 +301,7 @@ sessionSyncTests =
                             |> UiState.setQuickMoveOrigin origin
                             |> SessionSync.reconcileRejection (Just rej)
                 in
-                ( uiClosed.quickMoveOrigin
+                ( SpatialState.quickMoveOrigin uiClosed.spatial
                 , ForgeState.notice uiClosed.forge
                 , ForgeState.notice uiOpen.forge
                 )
@@ -337,5 +338,35 @@ sessionSyncTests =
                     |> Expect.equal
                         ( ( False, Nothing, Nothing )
                         , ( False, Nothing, False )
+                        )
+        , test "State.Spatial enforces InheritGlobal/Override paperdoll view mode and clears mousePos on hover exit" <|
+            \_ ->
+                let
+                    overridden =
+                        SpatialState.init
+                            |> SpatialState.setGlobalViewMode ItemViewText
+                            |> SpatialState.setPaperdollViewMode ItemViewVectors
+
+                    resynced =
+                        overridden
+                            |> SpatialState.setGlobalViewMode ItemViewVectors
+
+                    hoverExited =
+                        SpatialState.init
+                            |> SpatialState.setHoveredItem (Just 2)
+                            |> SpatialState.setHoverMousePos 100 200 1280 800
+                            |> SpatialState.setHoveredItem Nothing
+                in
+                ( ( SpatialState.isPaperdollOverridden overridden
+                  , SpatialState.effectivePaperdollViewMode overridden
+                  , SpatialState.isPaperdollOverridden resynced
+                  )
+                , ( SpatialState.hoveredItemIndex hoverExited
+                  , SpatialState.hoverMousePos hoverExited
+                  )
+                )
+                    |> Expect.equal
+                        ( ( True, ItemViewVectors, False )
+                        , ( Nothing, Nothing )
                         )
         ]
