@@ -2,8 +2,8 @@ use std::{fs, path::Path};
 
 use d2r_core::data::generated::layout_policy::D2rV3ItemHeaderFlags;
 use d2r_core::domain::contracts::{
-    BatchItemWireDto, ItemBoundaryValidator, ItemContractError, ItemTarget, ItemWireDto, NumericOp,
-    SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
+    BatchItemWireDto, ItemBoundaryValidator, ItemContractError, ItemStatOpWireDto, ItemTarget,
+    ItemWireDto, NumericOp, SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
 };
 use d2r_core::domain::header::axiom::{CHECKSUM_OFFSET, FILE_SIZE_OFFSET};
 use d2r_core::domain::item::stream::{ItemContainer, ItemStreamDialect, PlayerItemStream};
@@ -17,6 +17,7 @@ const MITTS: &str = "tests/fixtures/savegames/gameplay/items/NEC_ITEM_Set_Arctic
 const PERSONALIZED: &str =
     "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaPersonalizeComplete.d2s";
 const COLDKILL: &str = "tests/fixtures/savegames/gameplay/items/NEC_ITEM_Unique_Coldkill_9ha.d2s";
+const INCREASED_ATTACK_SPEED: u32 = 93;
 
 #[invariant_test]
 fn native_set_unidentify_changes_only_the_flag_and_roundtrips_after_reopen() {
@@ -340,6 +341,125 @@ fn item_edit_uses_the_preceding_batch_identification_result() {
         ordered == separate,
         "the following property edit must see the batch identification result"
     );
+}
+
+#[invariant_test]
+fn raw_options_follow_array_order_and_match_independent_native_edits() {
+    let bytes = fixture(COLDKILL);
+    let before = read_v3(&bytes);
+    let index = coldkill_index(&before);
+    let one = raw_speed_request(index, [NumericOp::Add(1)]);
+    let first = apply_save_request(&bytes, &one);
+    let separate = apply_save_request(&first, &one);
+    let ordered = apply_save_request(
+        &bytes,
+        &raw_speed_request(index, [NumericOp::Add(1), NumericOp::Add(1)]),
+    );
+    assert!(
+        ordered == separate,
+        "two relative operations must use successive values"
+    );
+    assert_save_integrity(&ordered);
+    let after = read_v3(&ordered);
+    let original = &before.items[index];
+    let edited = &after.items[index];
+    assert_eq!(original.range, edited.range);
+    assert_eq!(
+        &bytes[byte(original.range.end)..],
+        &ordered[byte(edited.range.end)..]
+    );
+    let mut expected = properties(original);
+    let speed = expected
+        .iter_mut()
+        .find(|(id, _, _, _)| *id == INCREASED_ATTACK_SPEED)
+        .unwrap();
+    assert_eq!(speed.3, 30);
+    speed.2 += 2;
+    speed.3 += 2;
+    assert_eq!(properties(edited), expected);
+    let inverse = apply_save_request(&ordered, &raw_speed_request(index, [NumericOp::Sub(2)]));
+    assert!(inverse == bytes);
+
+    let mixed_ops = [NumericOp::Set(34), NumericOp::Sub(2), NumericOp::Add(1)];
+    let mixed = apply_save_request(&bytes, &raw_speed_request(index, mixed_ops));
+    let individual = mixed_ops.into_iter().fold(bytes, |saved, op| {
+        apply_save_request(&saved, &raw_speed_request(index, [op]))
+    });
+    assert!(
+        mixed == individual,
+        "assignment and both relative directions must compose"
+    );
+}
+
+#[invariant_test]
+fn raw_relative_properties_see_named_values_written_earlier_in_the_item_request() {
+    let bytes = fixture(COLDKILL);
+    let index = coldkill_index(&read_v3(&bytes));
+    let named = coldkill_damage_edit(index, NumericOp::Add(1));
+    let dto = SaveMutationDto {
+        items: vec![ItemWireDto {
+            stats: [17, 18]
+                .map(|id| ItemStatOpWireDto::new(id, NumericOp::Add(1)))
+                .to_vec(),
+            ..named
+        }],
+        ..Default::default()
+    };
+    let expected = SaveMutationDto {
+        items: vec![coldkill_damage_edit(index, NumericOp::Add(2))],
+        ..Default::default()
+    };
+    assert!(apply_save_request(&bytes, &dto) == apply_save_request(&bytes, &expected));
+}
+
+#[invariant_test]
+fn raw_v3_stat_ranges_reject_each_invalid_intermediate_value() {
+    use d2r_core::domain::stats::{stat_save_add, stat_save_bits};
+
+    let bytes = fixture(COLDKILL);
+    let index = coldkill_index(&read_v3(&bytes));
+    let save_add = stat_save_add(INCREASED_ATTACK_SPEED).unwrap();
+    let min = -save_add;
+    let max = (1 << stat_save_bits(INCREASED_ATTACK_SPEED).unwrap()) - 1 - save_add;
+    assert_eq!((min, max), (-20, 107));
+    let tree = HuffmanTree::new();
+    for (ops, code) in [
+        (
+            [NumericOp::Set(max), NumericOp::Add(1), NumericOp::Sub(1)],
+            "overflow",
+        ),
+        (
+            [NumericOp::Set(min), NumericOp::Add(-1), NumericOp::Add(1)],
+            "underflow",
+        ),
+        (
+            [NumericOp::Set(max), NumericOp::Sub(-1), NumericOp::Sub(1)],
+            "overflow",
+        ),
+    ] {
+        let dto = raw_speed_request(index, ops);
+        let err = SaveMutationValidator::validate(&dto, &bytes, &tree)
+            .expect_err("a later correction cannot conceal an illegal intermediate stat value");
+        assert_eq!(err.code, 422);
+        assert_eq!(err.errors["items[0].stats[1].value"][0].code, code);
+    }
+}
+
+fn raw_speed_request(
+    index: usize,
+    ops: impl IntoIterator<Item = NumericOp<i32>>,
+) -> SaveMutationDto {
+    SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(index),
+            stats: ops
+                .into_iter()
+                .map(|op| ItemStatOpWireDto::new(INCREASED_ATTACK_SPEED, op))
+                .collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
 }
 
 fn apply_save_request(bytes: &[u8], request: &SaveMutationDto) -> Vec<u8> {

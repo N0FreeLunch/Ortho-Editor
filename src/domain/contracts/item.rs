@@ -201,7 +201,7 @@ pub struct ItemWireDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_indestructible: Option<bool>,
 
-    /// Property and stat modifications.
+    /// Ordered property modifications, applied after the named stat fields.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stats: Vec<ItemStatOpWireDto>,
 }
@@ -653,11 +653,11 @@ impl ItemBoundaryValidator {
 
         let mut evaluated_stats = Vec::new();
 
-        let mut upsert_stat = |stat_id: u32, value: i32| {
-            if let Some(pos) = evaluated_stats.iter().position(|(id, _)| *id == stat_id) {
-                evaluated_stats[pos].1 = value;
+        let upsert_stat = |stats: &mut Vec<(u32, i32)>, stat_id: u32, value: i32| {
+            if let Some((_, existing)) = stats.iter_mut().find(|(id, _)| *id == stat_id) {
+                *existing = value;
             } else {
-                evaluated_stats.push((stat_id, value));
+                stats.push((stat_id, value));
             }
         };
 
@@ -684,8 +684,8 @@ impl ItemBoundaryValidator {
             let current = get_current_stat(17);
             match Self::evaluate_i32_op("item.enhanced_damage", *op, current, Self::MIN_ENHANCED_DAMAGE, Self::MAX_ENHANCED_DAMAGE) {
                 Ok(val) => {
-                    upsert_stat(17, val);
-                    upsert_stat(18, val);
+                    upsert_stat(&mut evaluated_stats, 17, val);
+                    upsert_stat(&mut evaluated_stats, 18, val);
                     Some(val)
                 }
                 Err(v) => Self::record_numeric_violation(&mut errors, "item.enhanced_damage", v),
@@ -699,7 +699,7 @@ impl ItemBoundaryValidator {
             let current = get_current_stat(21);
             match Self::evaluate_i32_op("item.min_damage", *op, current, Self::MIN_DAMAGE_BONUS, Self::MAX_DAMAGE_BONUS) {
                 Ok(val) => {
-                    upsert_stat(21, val);
+                    upsert_stat(&mut evaluated_stats, 21, val);
                     Some(val)
                 }
                 Err(v) => Self::record_numeric_violation(&mut errors, "item.min_damage", v),
@@ -713,7 +713,7 @@ impl ItemBoundaryValidator {
             let current = get_current_stat(22);
             match Self::evaluate_i32_op("item.max_damage", *op, current, Self::MIN_DAMAGE_BONUS, Self::MAX_DAMAGE_BONUS) {
                 Ok(val) => {
-                    upsert_stat(22, val);
+                    upsert_stat(&mut evaluated_stats, 22, val);
                     Some(val)
                 }
                 Err(v) => Self::record_numeric_violation(&mut errors, "item.max_damage", v),
@@ -727,7 +727,7 @@ impl ItemBoundaryValidator {
             let current = get_current_stat(252);
             match Self::evaluate_i32_op("item.replenish_durability", *op, current, Self::MIN_REPLENISH_DURABILITY, Self::MAX_REPLENISH_DURABILITY) {
                 Ok(val) => {
-                    upsert_stat(252, val);
+                    upsert_stat(&mut evaluated_stats, 252, val);
                     Some(val)
                 }
                 Err(v) => Self::record_numeric_violation(&mut errors, "item.replenish_durability", v),
@@ -741,7 +741,7 @@ impl ItemBoundaryValidator {
             let current = get_current_stat(253);
             match Self::evaluate_i32_op("item.replenish_quantity", *op, current, Self::MIN_REPLENISH_QUANTITY, Self::MAX_REPLENISH_QUANTITY) {
                 Ok(val) => {
-                    upsert_stat(253, val);
+                    upsert_stat(&mut evaluated_stats, 253, val);
                     Some(val)
                 }
                 Err(v) => Self::record_numeric_violation(&mut errors, "item.replenish_quantity", v),
@@ -752,16 +752,34 @@ impl ItemBoundaryValidator {
 
         // Indestructible flag (stat 152)
         if let Some(indestructible) = dto.is_indestructible {
-            upsert_stat(152, if indestructible { 1 } else { 0 });
+            upsert_stat(&mut evaluated_stats, 152, if indestructible { 1 } else { 0 });
         }
 
-        // Raw custom stat operations
+        // Raw stat operations see the last accepted named or raw value for the same ID.
+        let v3_wire_values = !is_compact_item && current_item.is_some_and(crate::engine::is_explicit_v105);
         for (idx, stat_op) in dto.stats.iter().enumerate() {
             let field_name = format!("item.stats[{}].value", idx);
-            let current = get_current_stat(stat_op.stat_id);
+            let stat_id = stat_op.stat_id;
+            let current = evaluated_stats
+                .iter()
+                .find_map(|&(id, value)| (id == stat_id).then_some(value))
+                .unwrap_or_else(|| get_current_stat(stat_id));
+            let bounds = v3_wire_values
+                .then_some(stat_id)
+                .and_then(crate::domain::stats::stat_cost)
+                .filter(|stat| (1..=32).contains(&stat.save_bits))
+                .map_or((Self::MIN_STAT_VALUE, Self::MAX_STAT_VALUE), |stat| {
+                    let encoded_max = (1_i64 << stat.save_bits) - 1;
+                    let logical_max = i32::try_from(encoded_max - i64::from(stat.save_add))
+                        .unwrap_or(i32::MAX);
+                    (
+                        Self::MIN_STAT_VALUE.max(stat.save_add.saturating_neg()),
+                        Self::MAX_STAT_VALUE.min(logical_max),
+                    )
+                });
 
-            match Self::evaluate_i32_op(&field_name, stat_op.op, current, Self::MIN_STAT_VALUE, Self::MAX_STAT_VALUE) {
-                Ok(val) => upsert_stat(stat_op.stat_id, val),
+            match Self::evaluate_i32_op(&field_name, stat_op.op, current, bounds.0, bounds.1) {
+                Ok(val) => upsert_stat(&mut evaluated_stats, stat_id, val),
                 Err(violation) => {
                     errors.entry(field_name).or_default().push(violation);
                 }
@@ -927,25 +945,24 @@ impl ItemBoundaryValidator {
                     Ok(target)
                 }
             }
-            NumericOp::Add(delta) => {
-                let resulting = (current as i64) + (delta as i64);
-                if resulting > max as i64 {
+            NumericOp::Add(delta) | NumericOp::Sub(delta) => {
+                let change = if matches!(op, NumericOp::Add(_)) {
+                    i64::from(delta)
+                } else {
+                    -i64::from(delta)
+                };
+                let resulting = i64::from(current) + change;
+                if resulting > i64::from(max) {
                     Err(FieldViolation::new(
                         "overflow",
-                        format!("Field '{}' resulting value {} (current {} + delta {}) exceeds maximum of {}.", field, resulting, current, delta, max),
+                        format!("Field '{field}' resulting value {resulting} exceeds maximum of {max}."),
                         format!("Max allowable increment is {}.", (max as i64) - (current as i64)),
                     )
                     .with_rejected_value(delta))
-                } else {
-                    Ok(resulting as i32)
-                }
-            }
-            NumericOp::Sub(delta) => {
-                let resulting = (current as i64) - (delta as i64);
-                if resulting < min as i64 {
+                } else if resulting < i64::from(min) {
                     Err(FieldViolation::new(
                         "underflow",
-                        format!("Field '{}' resulting value {} (current {} - delta {}) falls below minimum of {}.", field, resulting, current, delta, min),
+                        format!("Field '{field}' resulting value {resulting} falls below minimum of {min}."),
                         format!("Max allowable decrement is {}.", (current as i64) - (min as i64)),
                     )
                     .with_rejected_value(delta))
