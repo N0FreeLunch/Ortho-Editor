@@ -1370,20 +1370,15 @@ fn is_trigger_modifier(modifier: &AffixCreationModifier) -> bool {
         .any(|&(code, _)| modifier.code.eq_ignore_ascii_case(code))
 }
 
-fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> bool {
-    let Some(uid) = id.filter(|&v| v > 0) else {
-        return false;
-    };
-    let kind = if is_prefix { "prefix" } else { "suffix" };
-    let Some(def) = AFFIX_CREATION_DEFINITIONS
-        .iter()
-        .find(|d| d.kind == kind && d.id == u32::from(uid))
-    else {
-        return false;
-    };
+fn affix_has_missing_options(
+    item: &Item,
+    slot: usize,
+    modifiers: &[&[AffixCreationModifier]; 6],
+    check_shared: bool,
+) -> bool {
+    let selected = modifiers[slot];
     let structural = uses_v3_affix_effects(item);
-    for modifier in def
-        .modifiers
+    for modifier in selected
         .iter()
         .filter(|m| structural && m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
     {
@@ -1400,8 +1395,7 @@ fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> b
             return true;
         }
     }
-    for modifier in def
-        .modifiers
+    for modifier in selected
         .iter()
         .filter(|m| structural && is_trigger_modifier(m))
     {
@@ -1418,8 +1412,12 @@ fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> b
             return true;
         }
     }
-    let expected_stats: Vec<(u32, u32)> = def
-        .modifiers
+    if structural && item.is_completely_parsed()
+        && missing_ordinary_affix_options(item, slot, modifiers, check_shared)
+    {
+        return true;
+    }
+    let expected_stats: Vec<(u32, u32)> = selected
         .iter()
         .filter(|m| {
             !structural || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0 && !is_trigger_modifier(m))
@@ -1435,6 +1433,64 @@ fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> b
             .filter(|p| p.stat_id != 511)
             .any(|p| p.stat_id == stat_id && (param == 0 || p.param == param))
     })
+}
+
+fn missing_ordinary_affix_options(
+    item: &Item,
+    slot: usize,
+    modifiers: &[&[AffixCreationModifier]; 6],
+    check_shared: bool,
+) -> bool {
+    'property: for (key, (min, max)) in ordinary_additive_bounds(modifiers[slot]) {
+        let mut saved = item
+            .properties
+            .iter()
+            .filter(|property| (property.stat_id, property.param) == key);
+        let Some(property) = saved.next() else {
+            return true;
+        };
+        if !check_shared
+            || saved.next().is_some()
+            || !property.is_verified()
+            || property.is_opaque
+            || property.opaque_bits.is_some()
+        {
+            continue;
+        }
+
+        let mut kept_min = 0;
+        let mut kept_max = 0;
+        let mut has_other_source = false;
+        for (_, group) in modifiers
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != slot)
+        {
+            for modifier in *group {
+                let Some(stat) = ordinary_additive_stat(modifier) else {
+                    if modifier.stats.iter().any(|stat| stat.stat_id == key.0) {
+                        continue 'property;
+                    }
+                    continue;
+                };
+                if (stat.stat_id, stat.param) == key {
+                    kept_min += i64::from(stat.min);
+                    kept_max += i64::from(stat.max);
+                    has_other_source = true;
+                }
+            }
+        }
+
+        // A value in both intervals does not identify the contribution of the selected slot.
+        let value = i64::from(property.value);
+        if has_other_source
+            && (kept_min..=kept_max).contains(&value)
+            && !(kept_min + min..=kept_max + max).contains(&value)
+        {
+            return true;
+        }
+    }
+    false
 }
 
 type AdditiveStatBounds = BTreeMap<(u32, u32), (i64, i64)>;
@@ -1603,14 +1659,10 @@ pub(super) fn reconcile_affix_overlaps(
     if !uses_v3_affix_effects(original) {
         return Ok(());
     }
-    let slots = |item: &Item| match item.header.quality {
-        Some(ItemQuality::Magic) => [item.magic_prefix, item.magic_suffix, None, None, None, None],
-        _ => item.rare_affixes,
-    };
     let slot = slot_index as usize;
-    let original_slots = slots(original);
+    let original_slots = selected_affix_ids(original);
     let old_id = original_slots[slot];
-    let new_id = slots(candidate)[slot];
+    let new_id = selected_affix_ids(candidate)[slot];
     let removed = ordinary_additive_bounds(slot_stat_modifiers(slot, old_id));
     let added = ordinary_additive_bounds(slot_stat_modifiers(slot, new_id));
     if removed.is_empty() && added.is_empty() {
@@ -1803,47 +1855,45 @@ pub(crate) fn resolve_property_affix_info(
     matched_label.map(|label| (label, sum_min, sum_max))
 }
 
-/// Projects current Magic or Rare/Crafted prefix/suffix slots for an item card.
+fn selected_affix_ids(item: &Item) -> [Option<u16>; 6] {
+    if item.header.quality == Some(ItemQuality::Magic) {
+        [item.magic_prefix, item.magic_suffix, None, None, None, None]
+    } else {
+        item.rare_affixes
+    }
+}
+
+/// Projects current Magic/Rare/Crafted prefix and suffix slots for an item card.
 pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
     if item.is_compact || item.header.is_compact {
         return Vec::new();
     }
-    match item.header.quality {
-        Some(ItemQuality::Magic) => {
-            let p_id = item.magic_prefix.filter(|&id| id > 0);
-            let s_id = item.magic_suffix.filter(|&id| id > 0);
-            vec![
-                ItemAffixSlotView {
-                    slot_index: 0,
-                    is_prefix: true,
-                    affix_id: p_id.map(i32::from),
-                    affix_name: p_id.and_then(|id| lookup_affix_name(true, id)),
-                    missing_options: affix_has_missing_options(item, true, p_id),
-                },
-                ItemAffixSlotView {
-                    slot_index: 1,
-                    is_prefix: false,
-                    affix_id: s_id.map(i32::from),
-                    affix_name: s_id.and_then(|id| lookup_affix_name(false, id)),
-                    missing_options: affix_has_missing_options(item, false, s_id),
-                },
-            ]
-        }
-        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted) => (0..6)
-            .map(|i| {
-                let is_prefix = i % 2 == 0;
-                let id_opt = item.rare_affixes[i].filter(|&id| id > 0);
-                ItemAffixSlotView {
-                    slot_index: i as i32,
-                    is_prefix,
-                    affix_id: id_opt.map(i32::from),
-                    affix_name: id_opt.and_then(|id| lookup_affix_name(is_prefix, id)),
-                    missing_options: affix_has_missing_options(item, is_prefix, id_opt),
-                }
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
+    let count: usize = match item.header.quality {
+        Some(ItemQuality::Magic) => 2,
+        Some(ItemQuality::Rare | ItemQuality::Crafted) => 6,
+        _ => return Vec::new(),
+    };
+    let selected = selected_affix_ids(item).map(|id| id.filter(|&id| id > 0));
+    let modifiers = std::array::from_fn(|slot| slot_stat_modifiers(slot, selected[slot]));
+    // A Crafted recipe can own part of the same property without having an affix slot.
+    let check_shared = item.header.quality != Some(ItemQuality::Crafted)
+        && selected
+            .iter()
+            .zip(&modifiers)
+            .all(|(id, rows)| id.is_none() || !rows.is_empty());
+    (0..count)
+        .map(|slot| {
+            let is_prefix = slot.is_multiple_of(2);
+            let id = selected[slot];
+            ItemAffixSlotView {
+                slot_index: slot as i32,
+                is_prefix,
+                affix_id: id.map(i32::from),
+                affix_name: id.and_then(|id| lookup_affix_name(is_prefix, id)),
+                missing_options: affix_has_missing_options(item, slot, &modifiers, check_shared),
+            }
+        })
+        .collect()
 }
 
 fn append_affix_property(item: &mut Item, property: ItemProperty) {

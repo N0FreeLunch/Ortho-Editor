@@ -204,6 +204,73 @@ fn affix(slot_index: i32, affix_id: Option<i32>, apply_effects: bool) -> UiInten
     }
 }
 
+#[invariant_test]
+fn forge_projects_missing_shared_affix_effects_through_save_and_reopen() {
+    let tree = HuffmanTree::new();
+    for (rare, prefix, suffix, id, before_value) in [
+        (false, 26, 310, 19, 20),
+        (false, 52, 76, 9, 5),
+        (true, 52, 76, 9, 5),
+    ] {
+        let author = |suffix_id: Option<i32>| {
+            let item = if rare {
+                manufacture_ring_kind(ManufactureKind::ManufactureRare {
+                    prefix_ids: vec![prefix],
+                    suffix_ids: suffix_id.into_iter().collect(),
+                })
+            } else {
+                manufacture_ring(Some(prefix), suffix_id)
+            };
+            insert(item, &tree)
+        };
+        let source = author(None);
+        let expected = author(Some(suffix));
+        let mut session = EditorSession::from_bytes(&source, "affix-fill-view.d2s").unwrap();
+        let staged = session.apply_intent(affix(1, Some(suffix), false));
+        assert!(staged.ok, "{:?}", staged.rejection);
+        let view = staged.session.unwrap();
+        assert!(!view.items[0].affix_slots[0].missing_options);
+        assert_eq!(view.items[0].affix_slots[1].affix_id, Some(suffix));
+        assert!(
+            view.items[0].affix_slots[1].missing_options,
+            "suffix {suffix}"
+        );
+        let staged_save = session.to_save_bytes().unwrap();
+        assert_eq!(stat(&staged_save, &tree, id), before_value);
+        let edited = EditorSession::from_bytes(&staged_save, "affix-fill-view.d2s").unwrap();
+        assert!(edited.project().items[0].affix_slots[1].missing_options);
+
+        let filled = apply(&staged_save, affix(1, Some(suffix), true));
+        assert!(filled == expected);
+        let completed = EditorSession::from_bytes(&filled, "affix-fill-view.d2s").unwrap();
+        assert!(
+            completed.project().items[0]
+                .affix_slots
+                .iter()
+                .all(|slot| !slot.missing_options)
+        );
+    }
+}
+
+#[invariant_test]
+fn forge_does_not_mark_an_applied_affix_missing_when_roll_ranges_overlap() {
+    let tree = HuffmanTree::new();
+    let exact = |id, value| Some(AffixChoice::new(id, AffixRoll::Values(vec![(1, value)])));
+    let item = ItemBuilder::with_item(manufacture_ring(Some(52), Some(75)))
+        .generated_magic_affixes(exact(52, 1), exact(75, 4))
+        .unwrap()
+        .build();
+    let save = insert(item, &tree);
+    assert_eq!(stat(&save, &tree, 9), 5);
+    let session = EditorSession::from_bytes(&save, "overlapping-affix-rolls.d2s").unwrap();
+    assert!(
+        session.project().items[0]
+            .affix_slots
+            .iter()
+            .all(|slot| !slot.missing_options)
+    );
+}
+
 fn apply(save: &[u8], intent: UiIntent) -> Vec<u8> {
     let mut session = EditorSession::from_bytes(save, "shared-magic-affix.d2s").unwrap();
     let result = session.apply_intent(intent);
