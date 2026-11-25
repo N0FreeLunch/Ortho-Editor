@@ -2,8 +2,8 @@ use std::{fs, path::Path};
 
 use d2r_core::data::generated::layout_policy::D2rV3ItemHeaderFlags;
 use d2r_core::domain::contracts::{
-    ItemBoundaryValidator, ItemContractError, ItemTarget, ItemWireDto, NumericOp, SaveMutationDto,
-    SaveMutationPipeline, SaveMutationValidator,
+    BatchItemWireDto, ItemBoundaryValidator, ItemContractError, ItemTarget, ItemWireDto, NumericOp,
+    SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
 };
 use d2r_core::domain::header::axiom::{CHECKSUM_OFFSET, FILE_SIZE_OFFSET};
 use d2r_core::domain::item::stream::{ItemContainer, ItemStreamDialect, PlayerItemStream};
@@ -146,7 +146,7 @@ fn composite_validation_rejects_property_changes_on_an_item_being_unidentified()
 }
 
 #[invariant_test]
-fn composite_and_reused_contracts_check_the_identification_state_at_execution() {
+fn ordered_validation_and_direct_execution_check_current_identification() {
     let bytes = fixture(COLDKILL);
     let before = read_v3(&bytes);
     let index = coldkill_index(&before);
@@ -164,14 +164,13 @@ fn composite_and_reused_contracts_check_the_identification_state_at_execution() 
         ],
         ..Default::default()
     };
-    let combined = SaveMutationValidator::validate(&request, &bytes, &tree).unwrap();
-    let rejected = SaveMutationPipeline::execute(&bytes, &combined, &tree)
-        .expect_err("a preceding unidentify step cancels the transaction");
+    let rejected = SaveMutationValidator::validate(&request, &bytes, &tree)
+        .expect_err("a preceding unidentify step cancels the transaction during validation");
     assert_eq!(rejected.code, 422);
     assert_eq!(
         rejected
             .errors
-            .get("item.stats")
+            .get("items[1].stats")
             .map(|v| v[0].code.as_ref()),
         Some("unidentified_item")
     );
@@ -240,6 +239,113 @@ fn explicitly_reidentified_item_accepts_a_reversible_property_edit() {
         restored == bytes,
         "restoring enhanced damage must restore the native save"
     );
+}
+
+#[invariant_test]
+fn ordered_relative_item_edits_equal_independent_calls_and_reverse_exactly() {
+    let bytes = fixture(COLDKILL);
+    let before = read_v3(&bytes);
+    let index = coldkill_index(&before);
+    let add = coldkill_damage_edit(index, NumericOp::Add(1));
+    let one = |edit: ItemWireDto| SaveMutationDto {
+        items: vec![edit],
+        ..Default::default()
+    };
+    let once = apply_save_request(&bytes, &one(add.clone()));
+    let twice = apply_save_request(&once, &one(add.clone()));
+    let two = SaveMutationDto {
+        items: vec![add.clone(), add],
+        ..Default::default()
+    };
+    let ordered = apply_save_request(&bytes, &two);
+    assert!(
+        ordered == twice,
+        "each relative step must see the previous result"
+    );
+    assert_save_integrity(&ordered);
+    let after = read_v3(&ordered);
+    let native = &before.items[index];
+    let edited = &after.items[index];
+    for stat_id in [17, 18] {
+        let old = native
+            .properties
+            .iter()
+            .find(|p| p.stat_id == stat_id)
+            .unwrap();
+        let new = edited
+            .properties
+            .iter()
+            .find(|p| p.stat_id == stat_id)
+            .unwrap();
+        assert_eq!(new.value, old.value + 2);
+    }
+    assert_eq!(edited.range, native.range);
+    let item_end = byte(native.range.end);
+    assert_eq!(&ordered[item_end..], &bytes[item_end..]);
+    let restored = apply_save_request(
+        &ordered,
+        &one(coldkill_damage_edit(index, NumericOp::Sub(2))),
+    );
+    assert!(
+        restored == bytes,
+        "the inverse must restore the original save bytes"
+    );
+}
+
+#[invariant_test]
+fn ordered_durability_subtraction_rejects_underflow_on_the_second_step() {
+    let bytes = fixture(COLDKILL);
+    let before = read_v3(&bytes);
+    let index = coldkill_index(&before);
+    let durability = before.items[index].current_durability.unwrap();
+    assert!(durability > 1);
+    let subtract = |amount| ItemWireDto {
+        target: ItemTarget::by_index(index),
+        durability: Some(NumericOp::Sub(amount)),
+        ..Default::default()
+    };
+    let request = SaveMutationDto {
+        items: vec![subtract(u32::from(durability)), subtract(1)],
+        ..Default::default()
+    };
+    let error = SaveMutationValidator::validate(&request, &bytes, &HuffmanTree::new())
+        .expect_err("the first request consumes all available durability");
+    assert_eq!(error.code, 422);
+    assert_eq!(error.errors["items[1].durability"][0].code, "underflow");
+}
+
+#[invariant_test]
+fn item_edit_uses_the_preceding_batch_identification_result() {
+    let bytes = fixture(COLDKILL);
+    let index = coldkill_index(&read_v3(&bytes));
+    let individual = SaveMutationDto {
+        items: vec![coldkill_damage_edit(index, NumericOp::Add(1))],
+        ..Default::default()
+    };
+    let separate = apply_save_request(&bytes, &individual);
+
+    let mut editor = EditorSession::from_bytes(&bytes, COLDKILL).unwrap();
+    set_identified(&mut editor, index, false, false);
+    let hidden = editor.to_save_bytes().unwrap();
+    assert!(!read_v3(&hidden).items[index].is_identified);
+    let combined = SaveMutationDto {
+        batch_items: Some(BatchItemWireDto {
+            identify_all: Some(true),
+            ..Default::default()
+        }),
+        ..individual
+    };
+    let ordered = apply_save_request(&hidden, &combined);
+    assert!(
+        ordered == separate,
+        "the following property edit must see the batch identification result"
+    );
+}
+
+fn apply_save_request(bytes: &[u8], request: &SaveMutationDto) -> Vec<u8> {
+    let tree = HuffmanTree::new();
+    let contract = SaveMutationValidator::validate(request, bytes, &tree).unwrap();
+    SaveMutationPipeline::execute(bytes, &contract, &tree).unwrap()
 }
 
 fn coldkill_index(stream: &PlayerItemStream) -> usize {

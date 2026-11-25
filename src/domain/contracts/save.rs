@@ -4,6 +4,7 @@
 //! mutations (character, skills, waypoints, items, batch operations), executes
 //! simultaneous multi-field validation, and applies changes in a single atomic memory transaction.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +27,10 @@ use crate::domain::character::skills::parse_skill_section;
 use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
 use crate::domain::header::axiom::try_read_save_class;
-use crate::save::{map_core_sections, read_mutation_player_items};
+use crate::save::{
+    map_core_sections, read_mutation_player_items, try_apply_batch_item_mutation,
+    try_apply_item_mutation,
+};
 
 /// Root wire DTO representing an integrated save mutation request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
@@ -71,11 +75,32 @@ fn append_field_violations(
     }
 }
 
+fn append_item_violations(
+    errors: &mut HashMap<String, Vec<FieldViolation>>,
+    prefix: &str,
+    error: ItemContractError,
+) {
+    append_field_violations(
+        errors,
+        ValidationErrorResponse::from(error)
+            .errors
+            .into_iter()
+            .map(|(field, violations)| {
+                let field = if field == "item" {
+                    prefix.to_string()
+                } else {
+                    format!("{prefix}.{}", field.strip_prefix("item.").unwrap_or(&field))
+                };
+                (field, violations)
+            }),
+    );
+}
+
 /// Unified multi-domain boundary validator.
 pub struct SaveMutationValidator;
 
 impl SaveMutationValidator {
-    /// Validates all requested mutations simultaneously against current savefile state.
+    /// Validates all requested mutations, staging item edits in execution order.
     ///
     /// If ANY field fails validation across any section, all violations are aggregated
     /// and returned as a single RFC 7807 422 `ValidationErrorResponse`.
@@ -177,27 +202,26 @@ impl SaveMutationValidator {
             None
         };
 
-        // 4. Item Mutations Validation
-        let (items, dialect) =
-            read_mutation_player_items(save_bytes, huffman, is_alpha).unwrap_or_default();
-        let slots = dialect.map(|dialect| {
-            items
-                .iter()
-                .map(|item| dialect.placement(item).equipment_slot)
-                .collect::<Vec<_>>()
-        });
+        // Batch edits precede individual edits in the execution pipeline.
+        let validated_batch_items = dto.batch_items.clone().map(BatchItemContract::from);
+        let mut preview = Cow::Borrowed(save_bytes);
+        if !dto.items.is_empty()
+            && let Some(batch) = &validated_batch_items
+        {
+            match try_apply_batch_item_mutation(save_bytes, batch, huffman) {
+                Ok(bytes) => preview = Cow::Owned(bytes),
+                Err(error) => append_item_violations(&mut errors, "batch_items", error),
+            }
+        }
 
         let mut validated_items = Vec::new();
         for (item_idx, item_dto) in dto.items.iter().enumerate() {
             let field_prefix = format!("items[{}]", item_idx);
+            let (items, dialect) =
+                read_mutation_player_items(&preview, huffman, is_alpha).unwrap_or_default();
 
-            // Find matching item
-            let matched = item_dto.target.find_matching_index(&items, |idx, _| {
-                slots
-                    .as_deref()
-                    .and_then(|slots| slots.get(idx))
-                    .copied()
-                    .flatten()
+            let matched = item_dto.target.find_matching_index(&items, |_, item| {
+                dialect.and_then(|dialect| dialect.placement(item).equipment_slot)
             });
 
             let target_item = match matched {
@@ -217,25 +241,21 @@ impl SaveMutationValidator {
                 }
             };
 
-            let item_errors = match ItemBoundaryValidator::validate(item_dto, Some(target_item)) {
-                Ok(contract) => {
-                    validated_items.push(contract);
-                    continue;
+            let validation = ItemBoundaryValidator::validate(item_dto, Some(target_item))
+                .and_then(|contract| {
+                    // Only materialize an intermediate save when a later request needs it.
+                    if item_idx + 1 < dto.items.len() {
+                        preview = Cow::Owned(try_apply_item_mutation(&preview, &contract, huffman)?);
+                    }
+                    Ok(contract)
+                });
+            match validation {
+                Ok(contract) => validated_items.push(contract),
+                Err(error) => {
+                    append_item_violations(&mut errors, &field_prefix, error);
                 }
-                Err(ItemContractError::FieldViolations(errors)) => errors,
-                Err(error) => ValidationErrorResponse::from(error).errors,
-            };
-            let prefix = format!("{field_prefix}.");
-            append_field_violations(
-                &mut errors,
-                item_errors
-                    .into_iter()
-                    .map(|(field, violations)| (field.replace("item.", &prefix), violations)),
-            );
+            }
         }
-
-        // 5. Batch Items Validation
-        let validated_batch_items = dto.batch_items.clone().map(BatchItemContract::from);
 
         if !errors.is_empty() {
             return Err(ValidationErrorResponse {
