@@ -801,6 +801,14 @@ impl ItemBuilder {
         template_effects::trigger_property(modifier, roll)
     }
 
+    pub(crate) fn selected_charged_property(
+        modifier: &AffixCreationModifier,
+        roll: &AffixRoll,
+        item_level: Option<u8>,
+    ) -> Result<Option<ItemProperty>, AffixGenerationError> {
+        template_effects::charged_skill_property(modifier, roll, item_level)
+    }
+
     fn generate_affix_properties(
         &mut self,
         selected: &[(&str, &AffixChoice)],

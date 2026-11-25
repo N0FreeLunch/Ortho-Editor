@@ -3,6 +3,7 @@ use d2r_core::domain::item::entity::D2rV3AuxiliaryData;
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::domain::item::{Item, ItemBuilder, ItemEditor, ItemHeader, ItemQuality};
 use d2r_core::item::HuffmanTree;
+use d2r_core::projection::{EditorSession, UiIntent};
 use d2r_core::save::rebuild_item_section;
 use d2r_macros::invariant_test;
 
@@ -57,6 +58,77 @@ fn write_proof(name: &str, bytes: &[u8]) {
             .write_all(bytes)
             .unwrap();
     }
+}
+
+fn ice_blasts(suffix: Option<i32>, apply_effects: bool) -> UiIntent {
+    UiIntent::SetItemAffixSlot {
+        item_index: 20,
+        slot_index: 1,
+        affix_id: suffix,
+        apply_effects,
+    }
+}
+
+fn apply_forge(source: &[u8], intent: UiIntent) -> Vec<u8> {
+    let mut session = EditorSession::from_bytes(source, "charged-affix-forge.d2s").unwrap();
+    let result = session.apply_intent(intent);
+    assert!(result.ok, "{:?}", result.rejection);
+    session.to_save_bytes().unwrap()
+}
+
+#[invariant_test]
+fn forge_engages_the_packed_charged_affix_and_matches_the_native_ring() {
+    let tree = HuffmanTree::new();
+    let mut carrier = unpack(MAGIC_SAVE, &tree);
+    let build = |suffix| {
+        ring(3_302_566_384, 7, 1, 0, 1)
+            .generated_magic_affixes(Some(AffixChoice::new(305, AffixRoll::Minimum)), suffix)
+            .unwrap()
+            .build()
+    };
+    carrier[20] = build(None);
+    let source = rebuild_item_section(MAGIC_SAVE, &carrier, &tree, false).unwrap();
+    carrier[20] = build(Some(AffixChoice::new(515, AffixRoll::Maximum)));
+    let expected = rebuild_item_section(MAGIC_SAVE, &carrier, &tree, false).unwrap();
+
+    let staged = apply_forge(&source, ice_blasts(Some(515), false));
+    let session = EditorSession::from_bytes(&staged, "charged-affix-forge.d2s").unwrap();
+    assert!(session.project().items[20].affix_slots[1].missing_options);
+    let filled = apply_forge(&staged, ice_blasts(Some(515), true));
+    let filled_items = unpack(&filled, &tree);
+    let saved = charge(&filled_items[20]);
+    assert_eq!((saved.param, saved.value), (2881, 5654));
+    assert!(filled == expected);
+    let session = EditorSession::from_bytes(&filled, "charged-affix-forge.d2s").unwrap();
+    assert!(!session.project().items[20].affix_slots[1].missing_options);
+
+    let natural = apply_forge(
+        &filled,
+        UiIntent::SetItemSkillCharges {
+            item_index: 20,
+            skill_id: 45,
+            level: 1,
+            current: 9,
+        },
+    );
+    assert!(natural == MAGIC_SAVE);
+    assert!(apply_forge(&natural, ice_blasts(Some(515), true)) == natural);
+    assert!(apply_forge(&natural, ice_blasts(None, true)) == source);
+}
+
+#[invariant_test]
+fn forge_rejects_claiming_an_existing_packed_charge_without_an_affix_owner() {
+    let detached = apply_forge(MAGIC_SAVE, ice_blasts(None, false));
+    let tree = HuffmanTree::new();
+    assert_eq!(charge(&unpack(&detached, &tree)[20]).param, 2881);
+    let mut session = EditorSession::from_bytes(&detached, "charged-affix-forge.d2s").unwrap();
+    let rejected = session.apply_intent(ice_blasts(Some(515), true));
+    assert!(!rejected.ok);
+    assert_eq!(
+        rejected.rejection.unwrap().raw_code,
+        "overlapping_charged_skill"
+    );
+    assert!(session.to_save_bytes().unwrap() == detached);
 }
 
 fn charge(item: &Item) -> &d2r_core::domain::stats::ItemProperty {

@@ -343,9 +343,25 @@ pub(super) fn apply_charged_skill(
     roll: &AffixRoll,
     item_level: Option<u8>,
 ) -> Result<bool, AffixGenerationError> {
+    let Some(property) = charged_skill_property(modifier, roll, item_level)? else {
+        return Ok(false);
+    };
+    let key = (property.stat_id, property.param);
+    if output.contains_key(&key) {
+        return Err(error("overlapping_charged_skill", modifier.code));
+    }
+    output.insert(key, property.value);
+    Ok(true)
+}
+
+pub(super) fn charged_skill_property(
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+    item_level: Option<u8>,
+) -> Result<Option<ItemProperty>, AffixGenerationError> {
     let (code, opcode) = policy::CHARGED_SKILL_PROPERTY;
     if modifier.code != code {
-        return Ok(false);
+        return Ok(None);
     }
     let invalid = || error("invalid_charged_skill_operands", modifier.code);
     let (Some(maximum), Some(level), Some(skill)) = (
@@ -387,14 +403,8 @@ pub(super) fn apply_charged_skill(
     };
     let param = encode_skill_param(skill, skill_level as u32).ok_or_else(invalid)?;
     let current = select_value(modifier, roll, minimum, capacity)? as u8;
-    let key = (CHARGED_SKILL_STAT_ID, param);
-    if output.contains_key(&key) {
-        return Err(error("overlapping_charged_skill", modifier.code));
-    }
     let value = encode_skill_charges_value(current, capacity as u8);
-    encoded_property(key.0, key.1, value)?;
-    output.insert(key, value);
-    Ok(true)
+    encoded_property(CHARGED_SKILL_STAT_ID, param, value).map(Some)
 }
 
 fn add_enhanced_damage(

@@ -31,6 +31,9 @@ use crate::domain::item::{
     Item, ItemBuilder, ItemEditorExt, ItemHeader, ItemQuality, socket_policy, type_hierarchy,
 };
 use crate::domain::stats::ItemProperty;
+use crate::domain::stats::semantics::{
+    CHARGED_SKILL_STAT_ID, decode_skill_charges_value, decode_skill_param,
+};
 use crate::engine::formatter::format_item;
 use crate::inventory::get_item_size;
 use crate::item::HuffmanTree;
@@ -1417,10 +1420,21 @@ fn affix_has_missing_options(
     {
         return true;
     }
+    for modifier in selected.iter().filter(|m| structural && is_charged_modifier(m)) {
+        let Ok(Some(expected)) = ItemBuilder::selected_charged_property(modifier, &AffixRoll::Maximum, item.header.level) else {
+            return true;
+        };
+        if !item.properties.iter().any(|saved| matches_charged_affix(saved, &expected)) {
+            return true;
+        }
+    }
     let expected_stats: Vec<(u32, u32)> = selected
         .iter()
         .filter(|m| {
-            !structural || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0 && !is_trigger_modifier(m))
+            !structural
+                || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0
+                    && !is_trigger_modifier(m)
+                    && !is_charged_modifier(m))
         })
         .flat_map(|m| m.stats.iter().map(|s| (s.stat_id, s.param)))
         .collect();
@@ -1650,6 +1664,138 @@ fn crafted_recipe_bounds(
     }
 }
 
+fn is_charged_modifier(modifier: &AffixCreationModifier) -> bool {
+    modifier.code == policy::CHARGED_SKILL_PROPERTY.0
+}
+
+fn valid_saved_charged_property(property: &ItemProperty) -> bool {
+    let (skill, level) = decode_skill_param(property.param);
+    let (current, maximum) = decode_skill_charges_value(property.value);
+    property.is_verified()
+        && !property.is_opaque
+        && property.opaque_bits.is_none()
+        && property.raw_value == property.value
+        && u16::try_from(property.value).is_ok()
+        && skill > 0
+        && level > 0
+        && maximum > 0
+        && current <= maximum
+}
+
+fn matches_charged_affix(saved: &ItemProperty, expected: &ItemProperty) -> bool {
+    saved.stat_id == expected.stat_id
+        && saved.param == expected.param
+        && valid_saved_charged_property(saved)
+        && decode_skill_charges_value(saved.value).1 == decode_skill_charges_value(expected.value).1
+}
+
+fn reconcile_charged_affix(
+    original: &Item,
+    candidate: &mut Item,
+    slot: usize,
+    original_slots: [Option<u16>; 6],
+    new_id: Option<u16>,
+) -> Result<(), ActionRejection> {
+    let reject = |code, detail| {
+        ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, detail)
+            .with_target(format!("affix_slot_{slot}"))
+    };
+    let encode = |index, id| {
+        let mut modifiers = slot_stat_modifiers(index, id)
+            .iter()
+            .filter(|m| is_charged_modifier(m));
+        let Some(modifier) = modifiers.next() else {
+            return Ok(None);
+        };
+        if modifiers.next().is_some() {
+            return Err(reject(
+                "unsupported_charged_affix",
+                "Multiple charge channels on one affix.",
+            ));
+        }
+        ItemBuilder::selected_charged_property(modifier, &AffixRoll::Maximum, original.header.level)
+            .map_err(|failure| reject(failure.code, "Cannot derive the packed charged affix."))
+    };
+    let old_id = original_slots[slot];
+    let previous = encode(slot, old_id)?;
+    let next = encode(slot, new_id)?;
+    if previous.is_none() && next.is_none() {
+        return Ok(());
+    }
+    let previous_param = previous.as_ref().map(|effect| effect.param);
+    let next_param = next.as_ref().map(|effect| effect.param);
+    let saved_charges = original
+        .properties
+        .iter()
+        .filter(|p| p.stat_id == CHARGED_SKILL_STAT_ID);
+    let mut seen = HashSet::new();
+    if !original.is_completely_parsed()
+        || saved_charges
+            .clone()
+            .any(|p| !valid_saved_charged_property(p) || !seen.insert(p.param))
+    {
+        return Err(reject(
+            "charged_affix_owner_unresolved",
+            "The saved charge channels are not resolved.",
+        ));
+    }
+    for (index, id) in original_slots
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| *index != slot)
+    {
+        if let Some(effect) = encode(index, id)?
+            && (previous_param == Some(effect.param) || next_param == Some(effect.param))
+        {
+            return Err(reject(
+                "overlapping_charged_skill",
+                "Another affix owns the packed charge key.",
+            ));
+        }
+    }
+    let mut carried = None;
+    for saved in saved_charges {
+        if let Some(expected) = &previous
+            && expected.param == saved.param
+        {
+            if !matches_charged_affix(saved, expected) {
+                return Err(reject(
+                    "charged_affix_owner_unresolved",
+                    "The saved charge capacity does not match its affix.",
+                ));
+            }
+            carried = Some(saved.clone());
+        } else if next_param == Some(saved.param) {
+            return Err(reject(
+                "overlapping_charged_skill",
+                "The packed charge key is already present without this affix.",
+            ));
+        } else if !candidate.properties.contains(saved) {
+            return Err(reject(
+                "charged_affix_owner_unresolved",
+                "The edit did not retain another charged property.",
+            ));
+        }
+    }
+    if old_id != new_id {
+        let keep = |p: &ItemProperty| {
+            p.stat_id != CHARGED_SKILL_STAT_ID || previous_param != Some(p.param)
+        };
+        candidate.properties.retain(keep);
+        candidate.stats.properties.retain(keep);
+    }
+    if let Some(property) = next {
+        let effect = if old_id == new_id {
+            carried.unwrap_or(property)
+        } else {
+            property
+        };
+        append_affix_property(candidate, effect);
+    }
+    candidate.bits.clear();
+    Ok(())
+}
+
 /// Reconcile additive properties shared by the edited slot and surviving affix or recipe owners.
 pub(super) fn reconcile_affix_overlaps(
     original: &Item,
@@ -1663,6 +1809,7 @@ pub(super) fn reconcile_affix_overlaps(
     let original_slots = selected_affix_ids(original);
     let old_id = original_slots[slot];
     let new_id = selected_affix_ids(candidate)[slot];
+    reconcile_charged_affix(original, candidate, slot, original_slots, new_id)?;
     let removed = ordinary_additive_bounds(slot_stat_modifiers(slot, old_id));
     let added = ordinary_additive_bounds(slot_stat_modifiers(slot, new_id));
     if removed.is_empty() && added.is_empty() {
@@ -2112,7 +2259,10 @@ pub(crate) fn apply_affix_slot_to_item(
             for modifier in def
                 .modifiers
                 .iter()
-                .filter(|m| !structural || m.code != policy::UNIQUE_SOCKET_PROPERTY.0)
+                .filter(|m| {
+                    !structural
+                        || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0 && !is_charged_modifier(m))
+                })
             {
                 if structural
                     && let Some(trigger) =
