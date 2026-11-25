@@ -1,17 +1,22 @@
 use std::{fs, path::Path};
 
 use d2r_core::data::generated::layout_policy::D2rV3ItemHeaderFlags;
+use d2r_core::domain::contracts::{
+    ItemBoundaryValidator, ItemContractError, ItemTarget, ItemWireDto, NumericOp, SaveMutationDto,
+    SaveMutationPipeline, SaveMutationValidator,
+};
 use d2r_core::domain::header::axiom::{CHECKSUM_OFFSET, FILE_SIZE_OFFSET};
 use d2r_core::domain::item::stream::{ItemContainer, ItemStreamDialect, PlayerItemStream};
 use d2r_core::domain::item::{Item, ItemQuality};
 use d2r_core::item::HuffmanTree;
 use d2r_core::projection::{ContainerKind, EditorSession, UiIntent};
-use d2r_core::save::{Save, recalculate_checksum};
+use d2r_core::save::{Save, recalculate_checksum, try_apply_item_mutation};
 use d2r_macros::invariant_test;
 
 const MITTS: &str = "tests/fixtures/savegames/gameplay/items/NEC_ITEM_Set_ArcticMitts_tgl.d2s";
 const PERSONALIZED: &str =
     "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaPersonalizeComplete.d2s";
+const COLDKILL: &str = "tests/fixtures/savegames/gameplay/items/NEC_ITEM_Unique_Coldkill_9ha.d2s";
 
 #[invariant_test]
 fn native_set_unidentify_changes_only_the_flag_and_roundtrips_after_reopen() {
@@ -121,6 +126,136 @@ fn native_lossy_unidentify_removes_attachments_and_preserves_properties_and_boun
         editor.to_save_bytes().unwrap() == baseline,
         "Undo must restore both removed attachments"
     );
+}
+
+#[invariant_test]
+fn composite_validation_rejects_property_changes_on_an_item_being_unidentified() {
+    let bytes = fixture(COLDKILL);
+    let index = coldkill_index(&read_v3(&bytes));
+    let request = SaveMutationDto {
+        items: vec![ItemWireDto {
+            is_identified: Some(false),
+            ..coldkill_damage_edit(index, NumericOp::Add(1))
+        }],
+        ..Default::default()
+    };
+    let error = SaveMutationValidator::validate(&request, &bytes, &HuffmanTree::new())
+        .expect_err("validation must reject a property request whose result is unidentified");
+    assert_eq!(error.code, 422);
+    assert_eq!(error.errors["items[0].stats"][0].code, "unidentified_item");
+}
+
+#[invariant_test]
+fn composite_and_reused_contracts_check_the_identification_state_at_execution() {
+    let bytes = fixture(COLDKILL);
+    let before = read_v3(&bytes);
+    let index = coldkill_index(&before);
+    let native = &before.items[index];
+    let tree = HuffmanTree::new();
+    let edit = coldkill_damage_edit(index, NumericOp::Add(1));
+    let request = SaveMutationDto {
+        items: vec![
+            ItemWireDto {
+                target: ItemTarget::by_index(index),
+                is_identified: Some(false),
+                ..Default::default()
+            },
+            edit.clone(),
+        ],
+        ..Default::default()
+    };
+    let combined = SaveMutationValidator::validate(&request, &bytes, &tree).unwrap();
+    let rejected = SaveMutationPipeline::execute(&bytes, &combined, &tree)
+        .expect_err("a preceding unidentify step cancels the transaction");
+    assert_eq!(rejected.code, 422);
+    assert_eq!(
+        rejected
+            .errors
+            .get("item.stats")
+            .map(|v| v[0].code.as_ref()),
+        Some("unidentified_item")
+    );
+
+    let mut editor = EditorSession::from_bytes(&bytes, COLDKILL).unwrap();
+    set_identified(&mut editor, index, false, false);
+    let hidden = editor.to_save_bytes().unwrap();
+    assert!(!read_v3(&hidden).items[index].is_identified);
+    let single = ItemBoundaryValidator::validate(&edit, Some(native)).unwrap();
+    let failed = try_apply_item_mutation(&hidden, &single, &tree)
+        .expect_err("the same contract cannot edit an unidentified host");
+    let ItemContractError::FieldViolations(fields) = failed else {
+        panic!("must reject before serialization: {failed:?}");
+    };
+    assert_eq!(fields["item.stats"][0].code, "unidentified_item");
+}
+
+#[invariant_test]
+fn explicitly_reidentified_item_accepts_a_reversible_property_edit() {
+    let bytes = fixture(COLDKILL);
+    let before = read_v3(&bytes);
+    let index = coldkill_index(&before);
+    let mut editor = EditorSession::from_bytes(&bytes, COLDKILL).unwrap();
+    set_identified(&mut editor, index, false, false);
+    let hidden = editor.to_save_bytes().unwrap();
+    let mut reopened = EditorSession::from_bytes(&hidden, COLDKILL).unwrap();
+    set_identified(&mut reopened, index, true, false);
+    let identified = reopened.to_save_bytes().unwrap();
+    assert!(identified == bytes);
+
+    let tree = HuffmanTree::new();
+    let edit = coldkill_damage_edit(index, NumericOp::Add(1));
+    let request = SaveMutationDto {
+        items: vec![edit],
+        ..Default::default()
+    };
+    let contract = SaveMutationValidator::validate(&request, &identified, &tree).unwrap();
+    let output = SaveMutationPipeline::execute(&identified, &contract, &tree).unwrap();
+    assert_save_integrity(&output);
+    let changed = read_v3(&output);
+    assert!(changed.items[index].is_identified);
+    let range = before.items[index].range;
+    assert_eq!(changed.items[index].range, range);
+    assert_eq!(&bytes[..CHECKSUM_OFFSET], &output[..CHECKSUM_OFFSET]);
+    let header_end = CHECKSUM_OFFSET + 4;
+    assert_eq!(
+        &bytes[header_end..byte(range.start)],
+        &output[header_end..byte(range.start)]
+    );
+    assert_eq!(&bytes[byte(range.end)..], &output[byte(range.end)..]);
+    let original_damage = before.items[index]
+        .properties
+        .iter()
+        .find(|p| p.stat_id == 17)
+        .unwrap();
+    let new_damage = changed.items[index]
+        .properties
+        .iter()
+        .find(|p| p.stat_id == 17)
+        .unwrap();
+    assert_eq!(new_damage.value, original_damage.value + 1);
+    let reverse = coldkill_damage_edit(index, NumericOp::Sub(1));
+    let contract = ItemBoundaryValidator::validate(&reverse, Some(&changed.items[index])).unwrap();
+    let restored = try_apply_item_mutation(&output, &contract, &tree).unwrap();
+    assert!(
+        restored == bytes,
+        "restoring enhanced damage must restore the native save"
+    );
+}
+
+fn coldkill_index(stream: &PlayerItemStream) -> usize {
+    stream
+        .items
+        .iter()
+        .position(|item| item.code.trim() == "9ha" && item.is_identified && item.mode == 0)
+        .unwrap()
+}
+
+fn coldkill_damage_edit(index: usize, op: NumericOp<i32>) -> ItemWireDto {
+    ItemWireDto {
+        target: ItemTarget::by_index(index),
+        enhanced_damage: Some(op),
+        ..Default::default()
+    }
 }
 
 fn fixture(relative: &str) -> Vec<u8> {

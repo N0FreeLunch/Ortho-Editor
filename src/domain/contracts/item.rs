@@ -303,6 +303,26 @@ impl ItemBoundaryValidator {
     pub const MIN_REPLENISH_QUANTITY: i32 = 1;
     pub const MAX_REPLENISH_QUANTITY: i32 = 100;
 
+    pub(crate) fn validate_v3_property_edit(
+        item: &Item,
+        requested_identification: Option<bool>,
+    ) -> Result<(), FieldViolation> {
+        if (!item.header.is_identified || requested_identification == Some(false))
+            && item
+                .body
+                .d2r_v3_auxiliary
+                .as_ref()
+                .is_some_and(|aux| aux.save_version == 0x69)
+        {
+            return Err(FieldViolation::new(
+                "unidentified_item",
+                format!("D2R v3 item '{}' must be identified before and after a property edit.", item.code.trim()),
+                "Identify the item in a separate operation before modifying its properties or stats.",
+            ));
+        }
+        Ok(())
+    }
+
     /// Validates an inbound wire DTO against domain boundaries and current item state.
     pub fn validate(
         dto: &ItemWireDto,
@@ -626,23 +646,8 @@ impl ItemBoundaryValidator {
                         "Properties can only be modified on identified extended items.",
                     ),
                 );
-            } else if !item.header.is_identified
-                && item
-                    .body
-                    .d2r_v3_auxiliary
-                    .as_ref()
-                    .is_some_and(|a| a.save_version == 0x69)
-            {
-                errors.entry("item.stats".to_string()).or_default().push(
-                    FieldViolation::new(
-                        "unidentified_item",
-                        format!(
-                            "Unidentified D2R v3 item '{}' cannot be edited before identification.",
-                            item.code.trim()
-                        ),
-                        "Identify the item before modifying its properties or stats.",
-                    ),
-                );
+            } else if let Err(violation) = Self::validate_v3_property_edit(item, dto.is_identified) {
+                errors.entry("item.stats".to_string()).or_default().push(violation);
             }
         }
 

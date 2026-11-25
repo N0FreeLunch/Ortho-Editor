@@ -137,6 +137,15 @@ pub fn try_apply_item_mutation(
     // Mutate the target item using ItemEditor
     {
         let item = &mut items[target_idx];
+        if !contract.stats.is_empty()
+            && let Err(violation) =
+                ItemBoundaryValidator::validate_v3_property_edit(item, contract.is_identified)
+        {
+            return Err(ItemContractError::FieldViolations(std::collections::HashMap::from([(
+                "item.stats".into(),
+                vec![violation],
+            )])));
+        }
         if item.body.d2r_v3_auxiliary.is_some()
             && let Some(sockets) = contract.sockets
         {
