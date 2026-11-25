@@ -5,7 +5,7 @@
 //! `Item::to_bits_d2r_v3` with zero bit-cache replay and propagating any backend
 //! rejection verbatim as `ActionRejection`.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use elm_rs::{Elm, ElmDecode, ElmEncode};
 use serde::{Deserialize, Serialize};
@@ -1435,6 +1435,142 @@ fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> b
             .filter(|p| p.stat_id != 511)
             .any(|p| p.stat_id == stat_id && (param == 0 || p.param == param))
     })
+}
+
+fn ordinary_affix_stat_bounds(kind: &str, id: Option<u16>) -> BTreeMap<(u32, u32), (i64, i64)> {
+    let Some(definition) = id.and_then(|id| {
+        AFFIX_CREATION_DEFINITIONS
+            .iter()
+            .find(|definition| definition.kind == kind && definition.id == u32::from(id))
+    }) else {
+        return BTreeMap::new();
+    };
+    let mut bounds = BTreeMap::<_, (i64, i64)>::new();
+    for modifier in definition.modifiers {
+        let ([stat], [function]) = (modifier.stats, modifier.property_functions) else {
+            continue;
+        };
+        if !function
+            .function
+            .is_some_and(|opcode| policy::ADDITIVE_AFFIX_FUNCTIONS.contains(&opcode))
+            || function.function != stat.function
+            || function.set_function.is_some_and(|set| set != 0)
+            || stat.set_function.is_some_and(|set| set != 0)
+            || modifier.source_min != Some(stat.min)
+            || modifier.source_max != Some(stat.max)
+        {
+            continue;
+        }
+        let total = bounds.entry((stat.stat_id, stat.param)).or_default();
+        total.0 += i64::from(stat.min);
+        total.1 += i64::from(stat.max);
+    }
+    bounds
+}
+
+/// Reconcile additive properties shared by the edited and retained Magic slots.
+pub(super) fn reconcile_magic_affix_overlaps(
+    original: &Item,
+    candidate: &mut Item,
+    slot_index: i32,
+) -> Result<(), ActionRejection> {
+    if original.header.quality != Some(ItemQuality::Magic) || !uses_v3_affix_effects(original) {
+        return Ok(());
+    }
+    let (kind, other_kind, old_id, new_id, other_id) = if slot_index == 0 {
+        (
+            "prefix",
+            "suffix",
+            original.magic_prefix,
+            candidate.magic_prefix,
+            original.magic_suffix,
+        )
+    } else {
+        (
+            "suffix",
+            "prefix",
+            original.magic_suffix,
+            candidate.magic_suffix,
+            original.magic_prefix,
+        )
+    };
+    let kept = ordinary_affix_stat_bounds(other_kind, other_id);
+    if kept.is_empty() {
+        return Ok(());
+    }
+    let removed = ordinary_affix_stat_bounds(kind, old_id);
+    let added = ordinary_affix_stat_bounds(kind, new_id);
+    for (key, (kept_min, kept_max)) in kept {
+        let previous = removed.get(&key);
+        let next = added.get(&key);
+        if previous.is_none() && next.is_none() {
+            continue;
+        }
+        let reject = |detail: &str| {
+            ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "affix_shared_stat_unresolved",
+                format!("Shared stat {}:{}: {detail}", key.0, key.1),
+            )
+            .with_target(format!("affix_slot_{slot_index}"))
+        };
+        let matches = |property: &ItemProperty| (property.stat_id, property.param) == key;
+        let mut existing = original
+            .properties
+            .iter()
+            .filter(|property| matches(property));
+        let property = existing
+            .next()
+            .ok_or_else(|| reject("no saved aggregate"))?;
+        if existing.next().is_some()
+            || !property.is_verified()
+            || property.is_opaque
+            || property.opaque_bits.is_some()
+        {
+            return Err(reject("the primary property is not uniquely resolved"));
+        }
+        let value = i64::from(property.value);
+        let kept_only = (kept_min..=kept_max).contains(&value);
+        let prior_kept = if let Some(&(old_min, old_max)) = previous {
+            let possible_min = kept_min.max(value - old_max);
+            let possible_max = kept_max.min(value - old_min);
+            match (kept_only, possible_min <= possible_max) {
+                (true, false) => value,
+                (false, true) if old_id == new_id => continue,
+                (false, true) if possible_min == possible_max => possible_min,
+                _ => return Err(reject("the previous contribution cannot be isolated")),
+            }
+        } else if kept_only {
+            value
+        } else {
+            return Err(reject("the saved value is outside the retained roll range"));
+        };
+        let desired = prior_kept + next.map_or(0, |&(_, max)| max);
+        let (min, max, save_add) =
+            stat_value_bounds(key.0).ok_or_else(|| reject("missing storage width"))?;
+        if !(i64::from(min)..=i64::from(max)).contains(&desired) {
+            return Err(reject("the resulting aggregate exceeds the storage width"));
+        }
+        if desired != value {
+            let updated = candidate
+                .properties
+                .iter_mut()
+                .find(|property| matches(property))
+                .ok_or_else(|| reject("the candidate lost its primary property"))?;
+            updated.value = desired as i32;
+            updated.raw_value = (desired + i64::from(save_add)) as i32;
+            if let Some(mirror) = candidate
+                .stats
+                .properties
+                .iter_mut()
+                .find(|property| matches(property))
+            {
+                *mirror = updated.clone();
+            }
+            candidate.bits.clear();
+        }
+    }
+    Ok(())
 }
 
 /// Resolves which attached Magic/Rare/Crafted affix explains a projected property and its `(min, max)` bounds.

@@ -1,0 +1,124 @@
+use d2r_core::domain::item::builder::{AffixChoice, AffixRoll};
+use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
+use d2r_core::domain::item::{HuffmanTree, Item, ItemBuilder};
+use d2r_core::projection::manufacture::{
+    ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, manufacture_v3_item,
+};
+use d2r_core::projection::{EditorSession, UiIntent};
+use d2r_core::save::rebuild_item_section;
+use d2r_macros::invariant_test;
+
+const CARRIER: &[u8] = include_bytes!("fixtures/savegames/retail/amazon_initial.d2s");
+
+fn manufacture_ring(prefix_id: Option<i32>, suffix_id: Option<i32>) -> Item {
+    manufacture_v3_item(
+        &ManufactureItemSpec {
+            code: "rin".into(),
+            kind: ManufactureKind::ManufactureMagic {
+                prefix_id,
+                suffix_id,
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(21),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+        7928,
+    )
+    .unwrap()
+}
+
+fn insert(item: Item, tree: &HuffmanTree) -> Vec<u8> {
+    rebuild_item_section(CARRIER, &[item], tree, false).unwrap()
+}
+
+fn stat(save: &[u8], tree: &HuffmanTree, id: u32) -> i32 {
+    let stream = PlayerItemStream::read(save, tree).unwrap();
+    assert_eq!(stream.dialect, ItemStreamDialect::D2rV3);
+    assert_eq!(stream.items.len(), 1);
+    assert_eq!(stream.items[0].code.trim(), "rin");
+    let mut matches = stream.items[0]
+        .properties
+        .iter()
+        .filter(|property| (property.stat_id, property.param) == (id, 0));
+    let value = matches.next().unwrap().value;
+    assert!(matches.next().is_none());
+    value
+}
+
+fn affix(slot_index: i32, affix_id: Option<i32>, apply_effects: bool) -> UiIntent {
+    UiIntent::SetItemAffixSlot {
+        item_index: 0,
+        slot_index,
+        affix_id,
+        apply_effects,
+    }
+}
+
+fn apply(save: &[u8], intent: UiIntent) -> Vec<u8> {
+    let mut session = EditorSession::from_bytes(save, "shared-magic-affix.d2s").unwrap();
+    let result = session.apply_intent(intent);
+    assert!(result.ok, "{:?}", result.rejection);
+    session.to_save_bytes().unwrap()
+}
+
+#[invariant_test]
+fn shared_attack_rating_matches_independent_manufacture_after_each_slot_edit() {
+    let tree = HuffmanTree::new();
+    let bronze = insert(manufacture_ring(Some(26), None), &tree);
+    let light = insert(manufacture_ring(None, Some(310)), &tree);
+    let both = insert(manufacture_ring(Some(26), Some(310)), &tree);
+    let iron_of_light = insert(manufacture_ring(Some(27), Some(310)), &tree);
+    assert_eq!(stat(&bronze, &tree, 19), 20);
+    assert_eq!(stat(&light, &tree, 19), 15);
+    assert_eq!(stat(&both, &tree, 19), 35);
+    assert_eq!(stat(&iron_of_light, &tree, 19), 55);
+
+    let attached = apply(&bronze, affix(1, Some(310), true));
+    assert_eq!(stat(&attached, &tree, 19), 35);
+    assert!(attached == both);
+    let same = apply(&attached, affix(1, Some(310), true));
+    assert!(same == both);
+
+    let staged = apply(&bronze, affix(1, Some(310), false));
+    assert_eq!(stat(&staged, &tree, 19), 20);
+    assert!(apply(&staged, affix(1, Some(310), true)) == both);
+
+    let replaced = apply(&both, affix(0, Some(27), true));
+    assert_eq!(stat(&replaced, &tree, 19), 55);
+    assert!(replaced == iron_of_light);
+    let cleared = apply(&replaced, affix(0, None, true));
+    assert_eq!(stat(&cleared, &tree, 19), 15);
+    assert!(cleared == light);
+}
+
+#[invariant_test]
+fn an_ambiguous_shared_mana_split_rejects_clear_atomically() {
+    let tree = HuffmanTree::new();
+    let with_mana = |prefix_value, suffix_value| {
+        let roll = |id, value| Some(AffixChoice::new(id, AffixRoll::Values(vec![(1, value)])));
+        let item = ItemBuilder::with_item(manufacture_ring(Some(52), Some(75)))
+            .generated_magic_affixes(roll(52, prefix_value), roll(75, suffix_value))
+            .unwrap()
+            .build();
+        insert(item, &tree)
+    };
+    let source = with_mana(2, 4);
+    assert_eq!(stat(&source, &tree, 9), 6);
+    assert!(source == with_mana(4, 2));
+    let mut session = EditorSession::from_bytes(&source, "ambiguous-magic-affix.d2s").unwrap();
+    let rejected = session.apply_intent(affix(0, None, true));
+    assert!(!rejected.ok);
+    let rejection = rejected.rejection.unwrap();
+    assert_eq!(rejection.raw_code, "affix_shared_stat_unresolved");
+    assert_eq!(rejection.target_id.as_deref(), Some("affix_slot_0"));
+    assert!(
+        rejection
+            .message
+            .contains("the previous contribution cannot be isolated")
+    );
+    assert!(session.to_save_bytes().unwrap() == source);
+}
