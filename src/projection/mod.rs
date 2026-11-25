@@ -3636,7 +3636,7 @@ impl EditorSession {
                 item_index,
             )?;
             if is_v3_session && apply_effects {
-                manufacture::reconcile_magic_affix_overlaps(item, &mut candidate, slot_index)?;
+                manufacture::reconcile_affix_overlaps(item, &mut candidate, slot_index)?;
             }
             sync_item_legacy_mirrors(&mut candidate);
             if is_v3_session {

@@ -11,13 +11,17 @@ use d2r_macros::invariant_test;
 const CARRIER: &[u8] = include_bytes!("fixtures/savegames/retail/amazon_initial.d2s");
 
 fn manufacture_ring(prefix_id: Option<i32>, suffix_id: Option<i32>) -> Item {
+    manufacture_ring_kind(ManufactureKind::ManufactureMagic {
+        prefix_id,
+        suffix_id,
+    })
+}
+
+fn manufacture_ring_kind(kind: ManufactureKind) -> Item {
     manufacture_v3_item(
         &ManufactureItemSpec {
             code: "rin".into(),
-            kind: ManufactureKind::ManufactureMagic {
-                prefix_id,
-                suffix_id,
-            },
+            kind,
             roll: ManufactureRollPolicy::RollMaximum,
             item_level: Some(21),
             quantity: None,
@@ -29,6 +33,87 @@ fn manufacture_ring(prefix_id: Option<i32>, suffix_id: Option<i32>) -> Item {
         7928,
     )
     .unwrap()
+}
+
+#[invariant_test]
+fn rare_ring_matches_independent_manufacture_after_shared_stat_attachment_and_clear() {
+    let tree = HuffmanTree::new();
+    let make = |prefix_ids, suffix_ids| {
+        insert(
+            manufacture_ring_kind(ManufactureKind::ManufactureRare {
+                prefix_ids,
+                suffix_ids,
+            }),
+            &tree,
+        )
+    };
+    let prefix = make(vec![26], vec![]);
+    let suffix = make(vec![], vec![310]);
+    let both = make(vec![26], vec![310]);
+    let attached = apply(&prefix, affix(1, Some(310), true));
+    assert_eq!(stat(&attached, &tree, 19), 35);
+    assert!(attached == both);
+    let cleared = apply(&attached, affix(0, None, true));
+    assert_eq!(stat(&cleared, &tree, 19), 15);
+    assert!(cleared == suffix);
+}
+
+fn crafted_ring(with_prefix: bool) -> Item {
+    manufacture_ring_kind(ManufactureKind::ManufactureCrafted {
+        recipe_id: 89,
+        prefix_ids: if with_prefix { vec![52] } else { vec![] },
+        suffix_ids: vec![310],
+    })
+}
+
+#[invariant_test]
+fn crafted_ring_clear_and_attach_preserve_the_independent_recipe_mana() {
+    let tree = HuffmanTree::new();
+    let source = insert(crafted_ring(true), &tree);
+    let recipe_only_for_mana = insert(crafted_ring(false), &tree);
+    assert_eq!(stat(&source, &tree, 9), 25);
+    assert_eq!(stat(&recipe_only_for_mana, &tree, 9), 20);
+    let cleared = apply(&source, affix(0, None, true));
+    assert_eq!(stat(&cleared, &tree, 9), 20);
+    assert!(cleared == recipe_only_for_mana);
+    assert!(apply(&cleared, affix(0, Some(52), true)) == source);
+}
+
+#[invariant_test]
+fn crafted_ring_rejects_removal_when_the_recipe_and_affix_split_is_ambiguous() {
+    let tree = HuffmanTree::new();
+    let craft = |recipe_mana, prefix_mana| {
+        let mut affixes = std::array::from_fn(|_| None);
+        affixes[0] = Some(AffixChoice::new(
+            52,
+            AffixRoll::Values(vec![(1, prefix_mana)]),
+        ));
+        affixes[1] = Some(AffixChoice::new(310, AffixRoll::Maximum));
+        let item = ItemBuilder::with_item(crafted_ring(true))
+            .generated_crafted_template(
+                89,
+                &AffixRoll::Values(vec![(1, 10), (2, recipe_mana), (3, 5)]),
+                [168, 61],
+                affixes,
+            )
+            .unwrap()
+            .build();
+        insert(item, &tree)
+    };
+    let source = craft(20, 2);
+    assert_eq!(stat(&source, &tree, 9), 22);
+    assert!(source == craft(18, 4));
+    let mut session = EditorSession::from_bytes(&source, "ambiguous-crafted-affix.d2s").unwrap();
+    let result = session.apply_intent(affix(0, None, true));
+    assert!(!result.ok);
+    let rejection = result.rejection.unwrap();
+    assert_eq!(rejection.raw_code, "affix_shared_stat_unresolved");
+    assert!(
+        rejection
+            .message
+            .contains("the previous contribution cannot be isolated")
+    );
+    assert!(session.to_save_bytes().unwrap() == source);
 }
 
 fn insert(item: Item, tree: &HuffmanTree) -> Vec<u8> {

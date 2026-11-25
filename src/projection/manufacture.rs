@@ -1437,17 +1437,14 @@ fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> b
     })
 }
 
-fn ordinary_affix_stat_bounds(kind: &str, id: Option<u16>) -> BTreeMap<(u32, u32), (i64, i64)> {
-    let Some(definition) = id.and_then(|id| {
-        AFFIX_CREATION_DEFINITIONS
-            .iter()
-            .find(|definition| definition.kind == kind && definition.id == u32::from(id))
-    }) else {
-        return BTreeMap::new();
-    };
-    let mut bounds = BTreeMap::<_, (i64, i64)>::new();
-    for modifier in definition.modifiers {
+type AdditiveStatBounds = BTreeMap<(u32, u32), (i64, i64)>;
+
+fn ordinary_additive_bounds(modifiers: &[AffixCreationModifier]) -> (AdditiveStatBounds, bool) {
+    let mut bounds = AdditiveStatBounds::new();
+    let mut complete = true;
+    for modifier in modifiers {
         let ([stat], [function]) = (modifier.stats, modifier.property_functions) else {
+            complete = false;
             continue;
         };
         if !function
@@ -1458,48 +1455,161 @@ fn ordinary_affix_stat_bounds(kind: &str, id: Option<u16>) -> BTreeMap<(u32, u32
             || stat.set_function.is_some_and(|set| set != 0)
             || modifier.source_min != Some(stat.min)
             || modifier.source_max != Some(stat.max)
+            || stat.min > stat.max
         {
+            complete = false;
             continue;
         }
         let total = bounds.entry((stat.stat_id, stat.param)).or_default();
         total.0 += i64::from(stat.min);
         total.1 += i64::from(stat.max);
     }
-    bounds
+    (bounds, complete)
 }
 
-/// Reconcile additive properties shared by the edited and retained Magic slots.
-pub(super) fn reconcile_magic_affix_overlaps(
+fn slot_stat_modifiers(slot: usize, id: Option<u16>) -> &'static [AffixCreationModifier] {
+    let kind = if slot.is_multiple_of(2) {
+        "prefix"
+    } else {
+        "suffix"
+    };
+    id.and_then(|id| {
+        AFFIX_CREATION_DEFINITIONS
+            .iter()
+            .find(|definition| definition.kind == kind && definition.id == u32::from(id))
+    })
+    .map_or(&[], |definition| definition.modifiers)
+}
+
+fn add_stat_bounds(target: &mut AdditiveStatBounds, source: AdditiveStatBounds) {
+    for (key, (min, max)) in source {
+        let range = target.entry(key).or_default();
+        range.0 += min;
+        range.1 += max;
+    }
+}
+
+fn crafted_recipe_bounds(
+    original: &Item,
+    affix_stat_ids: &HashSet<u32>,
+    edited_stat_ids: &HashSet<u32>,
+) -> Result<AdditiveStatBounds, &'static str> {
+    let base = original.code.trim();
+    let types = type_hierarchy::get_all_item_types(base);
+    let mut compatible = Vec::new();
+    let mut relevant = false;
+    let mut has_eligible_recipe = false;
+    for recipe in CRAFTED_CREATION_TEMPLATES.iter().filter(|recipe| {
+        recipe.allowed_type.map_or_else(
+            || recipe.allowed_codes.contains(&base),
+            |kind| types.contains(&kind),
+        )
+    }) {
+        has_eligible_recipe = true;
+        let touches_edited = recipe
+            .effects
+            .iter()
+            .flat_map(|modifier| modifier.stats)
+            .any(|stat| edited_stat_ids.contains(&stat.stat_id));
+        relevant |= touches_edited;
+        let (bounds, complete) = ordinary_additive_bounds(recipe.effects);
+        let mut witnessed = false;
+        let mut contradicts = false;
+        for (&(id, param), &(min, max)) in &bounds {
+            if affix_stat_ids.contains(&id) || edited_stat_ids.contains(&id) {
+                continue;
+            }
+            let mut matches = original
+                .properties
+                .iter()
+                .filter(|property| (property.stat_id, property.param) == (id, param));
+            match matches.next() {
+                None if original.is_completely_parsed() => contradicts = true,
+                Some(property)
+                    if matches.next().is_none()
+                        && property.is_verified()
+                        && !property.is_opaque
+                        && property.opaque_bits.is_none() =>
+                {
+                    let matching_value = (min..=max).contains(&i64::from(property.value));
+                    witnessed |= matching_value;
+                    contradicts |= !matching_value;
+                }
+                _ => {}
+            }
+        }
+        if !contradicts {
+            compatible.push((touches_edited, complete && witnessed, bounds));
+        }
+    }
+    if !has_eligible_recipe {
+        return Err("no supported Crafted recipe for the base item");
+    }
+    match compatible.as_slice() {
+        [] if relevant => Err("no Crafted recipe matches the independent saved properties"),
+        [(true, true, bounds)] if original.is_completely_parsed() => Ok(bounds.clone()),
+        candidates if candidates.iter().any(|(touches, _, _)| *touches) => {
+            Err("the Crafted recipe contribution cannot be identified uniquely")
+        }
+        _ => Ok(AdditiveStatBounds::new()),
+    }
+}
+
+/// Reconcile additive properties shared by the edited slot and surviving affix or recipe owners.
+pub(super) fn reconcile_affix_overlaps(
     original: &Item,
     candidate: &mut Item,
     slot_index: i32,
 ) -> Result<(), ActionRejection> {
-    if original.header.quality != Some(ItemQuality::Magic) || !uses_v3_affix_effects(original) {
+    if !uses_v3_affix_effects(original) {
         return Ok(());
     }
-    let (kind, other_kind, old_id, new_id, other_id) = if slot_index == 0 {
-        (
-            "prefix",
-            "suffix",
-            original.magic_prefix,
-            candidate.magic_prefix,
-            original.magic_suffix,
-        )
-    } else {
-        (
-            "suffix",
-            "prefix",
-            original.magic_suffix,
-            candidate.magic_suffix,
-            original.magic_prefix,
-        )
+    let slots = |item: &Item| match item.header.quality {
+        Some(ItemQuality::Magic) => [item.magic_prefix, item.magic_suffix, None, None, None, None],
+        _ => item.rare_affixes,
     };
-    let kept = ordinary_affix_stat_bounds(other_kind, other_id);
-    if kept.is_empty() {
+    let slot = slot_index as usize;
+    let original_slots = slots(original);
+    let old_id = original_slots[slot];
+    let new_id = slots(candidate)[slot];
+    let removed = ordinary_additive_bounds(slot_stat_modifiers(slot, old_id)).0;
+    let added = ordinary_additive_bounds(slot_stat_modifiers(slot, new_id)).0;
+    if removed.is_empty() && added.is_empty() {
         return Ok(());
     }
-    let removed = ordinary_affix_stat_bounds(kind, old_id);
-    let added = ordinary_affix_stat_bounds(kind, new_id);
+    let mut kept = AdditiveStatBounds::new();
+    let mut affix_stat_ids = HashSet::new();
+    for (index, id) in original_slots.into_iter().enumerate() {
+        let modifiers = slot_stat_modifiers(index, id);
+        if index != slot {
+            add_stat_bounds(&mut kept, ordinary_additive_bounds(modifiers).0);
+        }
+        affix_stat_ids.extend(
+            modifiers
+                .iter()
+                .flat_map(|modifier| modifier.stats)
+                .map(|stat| stat.stat_id),
+        );
+    }
+    if original.header.quality == Some(ItemQuality::Crafted) {
+        let edited_stat_ids = removed
+            .keys()
+            .chain(added.keys())
+            .map(|key| key.0)
+            .collect();
+        let recipe = crafted_recipe_bounds(original, &affix_stat_ids, &edited_stat_ids).map_err(
+            |reason| {
+                ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "affix_recipe_owner_unresolved",
+                    reason,
+                )
+                .with_target(format!("affix_slot_{slot_index}"))
+            },
+        )?;
+        add_stat_bounds(&mut kept, recipe);
+    }
+    let mut changed = false;
     for (key, (kept_min, kept_max)) in kept {
         let previous = removed.get(&key);
         let next = added.get(&key);
@@ -1518,8 +1628,9 @@ pub(super) fn reconcile_magic_affix_overlaps(
         let mut existing = original
             .properties
             .iter()
-            .filter(|property| matches(property));
-        let property = existing
+            .enumerate()
+            .filter(|(_, property)| matches(property));
+        let (original_index, property) = existing
             .next()
             .ok_or_else(|| reject("no saved aggregate"))?;
         if existing.next().is_some()
@@ -1551,24 +1662,39 @@ pub(super) fn reconcile_magic_affix_overlaps(
         if !(i64::from(min)..=i64::from(max)).contains(&desired) {
             return Err(reject("the resulting aggregate exceeds the storage width"));
         }
-        if desired != value {
-            let updated = candidate
-                .properties
-                .iter_mut()
-                .find(|property| matches(property))
-                .ok_or_else(|| reject("the candidate lost its primary property"))?;
-            updated.value = desired as i32;
-            updated.raw_value = (desired + i64::from(save_add)) as i32;
-            if let Some(mirror) = candidate
-                .stats
-                .properties
-                .iter_mut()
-                .find(|property| matches(property))
-            {
-                *mirror = updated.clone();
+        let mut updated = property.clone();
+        updated.value = desired as i32;
+        updated.raw_value = (desired + i64::from(save_add)) as i32;
+        if let Some(property) = candidate
+            .properties
+            .iter_mut()
+            .find(|property| matches(property))
+        {
+            if property.value != updated.value || property.raw_value != updated.raw_value {
+                *property = updated;
+                changed = true;
             }
-            candidate.bits.clear();
+        } else {
+            let tail = &original.properties[original_index + 1..];
+            let position = tail.iter().find_map(|next| {
+                candidate
+                    .properties
+                    .iter()
+                    .position(|entry| (entry.stat_id, entry.param) == (next.stat_id, next.param))
+            });
+            if let Some(position) = position {
+                candidate.properties.insert(position, updated);
+            } else {
+                insert_property_before_terminator(&mut candidate.properties, updated);
+            }
+            changed = true;
         }
+    }
+    if changed {
+        if !candidate.stats.properties.is_empty() {
+            candidate.stats.properties = candidate.properties.clone();
+        }
+        candidate.bits.clear();
     }
     Ok(())
 }
