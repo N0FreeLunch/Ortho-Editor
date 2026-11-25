@@ -1,6 +1,7 @@
 use d2r_core::domain::item::builder::{AffixChoice, AffixRoll};
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::domain::item::{HuffmanTree, Item, ItemBuilder};
+use d2r_core::domain::stats::semantics::decode_skill_param;
 use d2r_core::projection::manufacture::{
     ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, manufacture_v3_item,
 };
@@ -114,6 +115,66 @@ fn crafted_ring_rejects_removal_when_the_recipe_and_affix_split_is_ambiguous() {
             .contains("the previous contribution cannot be isolated")
     );
     assert!(session.to_save_bytes().unwrap() == source);
+}
+
+fn mixed_recipe_ring(suffix_ids: Vec<i32>) -> Item {
+    manufacture_ring_kind(ManufactureKind::ManufactureCrafted {
+        recipe_id: 71,
+        prefix_ids: vec![26],
+        suffix_ids,
+    })
+}
+
+fn trigger(save: &[u8], tree: &HuffmanTree) -> (u32, u32, i32, i32) {
+    let parsed = PlayerItemStream::read(save, tree).unwrap();
+    assert_eq!(parsed.dialect, ItemStreamDialect::D2rV3);
+    let property = parsed.items[0]
+        .properties
+        .iter()
+        .find(|p| p.stat_id == 201)
+        .unwrap();
+    let (skill, level) = decode_skill_param(property.param);
+    (skill, level, property.value, property.raw_value)
+}
+
+#[invariant_test]
+fn crafted_ring_preserves_its_packed_trigger_when_editing_shared_dexterity() {
+    let tree = HuffmanTree::new();
+    let before = insert(mixed_recipe_ring(vec![]), &tree);
+    let after = insert(mixed_recipe_ring(vec![52]), &tree);
+    assert_eq!(trigger(&before, &tree), (44, 4, 5, 5));
+    assert_eq!(stat(&before, &tree, 2), 5);
+    assert_eq!(stat(&after, &tree, 2), 6);
+
+    let edited = apply(&before, affix(1, Some(52), true));
+    assert_eq!(stat(&edited, &tree, 2), 6);
+    assert_eq!(trigger(&edited, &tree), (44, 4, 5, 5));
+    assert!(edited == after);
+    assert!(apply(&edited, affix(1, None, true)) == before);
+}
+
+#[invariant_test]
+fn crafted_ring_with_the_wrong_fixed_trigger_chance_rejects_shared_edit() {
+    let tree = HuffmanTree::new();
+    let original = insert(mixed_recipe_ring(vec![]), &tree);
+    let altered = apply(
+        &original,
+        UiIntent::MutateItemProperty {
+            item_index: 0,
+            stat_id: 201,
+            delta: 1,
+        },
+    );
+    assert_eq!(trigger(&altered, &tree), (44, 4, 6, 6));
+    assert_eq!(stat(&altered, &tree, 78), stat(&original, &tree, 78));
+    let mut session = EditorSession::from_bytes(&altered, "wrong-crafted-trigger.d2s").unwrap();
+    let result = session.apply_intent(affix(1, Some(52), true));
+    assert!(!result.ok);
+    assert_eq!(
+        result.rejection.unwrap().raw_code,
+        "affix_recipe_owner_unresolved"
+    );
+    assert!(session.to_save_bytes().unwrap() == altered);
 }
 
 fn insert(item: Item, tree: &HuffmanTree) -> Vec<u8> {

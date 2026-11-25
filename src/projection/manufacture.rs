@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::data::DataRepository;
 use crate::data::affix_construction::{
-    AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationModifier,
+    AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationModifier, AffixCreationStat,
 };
 use crate::data::affix_creation_policy as policy;
 use crate::data::crafted_construction::CRAFTED_CREATION_TEMPLATES;
@@ -1439,32 +1439,30 @@ fn affix_has_missing_options(item: &Item, is_prefix: bool, id: Option<u16>) -> b
 
 type AdditiveStatBounds = BTreeMap<(u32, u32), (i64, i64)>;
 
-fn ordinary_additive_bounds(modifiers: &[AffixCreationModifier]) -> (AdditiveStatBounds, bool) {
+fn ordinary_additive_stat(modifier: &AffixCreationModifier) -> Option<&AffixCreationStat> {
+    let ([stat], [function]) = (modifier.stats, modifier.property_functions) else {
+        return None;
+    };
+    let ordinary = function
+        .function
+        .is_some_and(|opcode| policy::ADDITIVE_AFFIX_FUNCTIONS.contains(&opcode))
+        && function.function == stat.function
+        && function.set_function.is_none_or(|set| set == 0)
+        && stat.set_function.is_none_or(|set| set == 0)
+        && modifier.source_min == Some(stat.min)
+        && modifier.source_max == Some(stat.max)
+        && stat.min <= stat.max;
+    ordinary.then_some(stat)
+}
+
+fn ordinary_additive_bounds(modifiers: &[AffixCreationModifier]) -> AdditiveStatBounds {
     let mut bounds = AdditiveStatBounds::new();
-    let mut complete = true;
-    for modifier in modifiers {
-        let ([stat], [function]) = (modifier.stats, modifier.property_functions) else {
-            complete = false;
-            continue;
-        };
-        if !function
-            .function
-            .is_some_and(|opcode| policy::ADDITIVE_AFFIX_FUNCTIONS.contains(&opcode))
-            || function.function != stat.function
-            || function.set_function.is_some_and(|set| set != 0)
-            || stat.set_function.is_some_and(|set| set != 0)
-            || modifier.source_min != Some(stat.min)
-            || modifier.source_max != Some(stat.max)
-            || stat.min > stat.max
-        {
-            complete = false;
-            continue;
-        }
+    for stat in modifiers.iter().filter_map(ordinary_additive_stat) {
         let total = bounds.entry((stat.stat_id, stat.param)).or_default();
         total.0 += i64::from(stat.min);
         total.1 += i64::from(stat.max);
     }
-    (bounds, complete)
+    bounds
 }
 
 fn slot_stat_modifiers(slot: usize, id: Option<u16>) -> &'static [AffixCreationModifier] {
@@ -1486,6 +1484,29 @@ fn add_stat_bounds(target: &mut AdditiveStatBounds, source: AdditiveStatBounds) 
         let range = target.entry(key).or_default();
         range.0 += min;
         range.1 += max;
+    }
+}
+
+fn recipe_property_witness(
+    item: &Item,
+    key: (u32, u32),
+    verify: impl FnOnce(&ItemProperty) -> bool,
+) -> Option<bool> {
+    let mut matches = item
+        .properties
+        .iter()
+        .filter(|property| (property.stat_id, property.param) == key);
+    match matches.next() {
+        None if item.is_completely_parsed() => Some(false),
+        Some(property)
+            if matches.next().is_none()
+                && property.is_verified()
+                && !property.is_opaque
+                && property.opaque_bits.is_none() =>
+        {
+            Some(verify(property))
+        }
+        _ => None,
     }
 }
 
@@ -1512,30 +1533,48 @@ fn crafted_recipe_bounds(
             .flat_map(|modifier| modifier.stats)
             .any(|stat| edited_stat_ids.contains(&stat.stat_id));
         relevant |= touches_edited;
-        let (bounds, complete) = ordinary_additive_bounds(recipe.effects);
+        let bounds = ordinary_additive_bounds(recipe.effects);
+        let independent = |id| !affix_stat_ids.contains(&id) && !edited_stat_ids.contains(&id);
         let mut witnessed = false;
         let mut contradicts = false;
         for (&(id, param), &(min, max)) in &bounds {
-            if affix_stat_ids.contains(&id) || edited_stat_ids.contains(&id) {
+            if independent(id)
+                && let Some(matching) = recipe_property_witness(original, (id, param), |property| {
+                    (min..=max).contains(&i64::from(property.value))
+                })
+            {
+                witnessed |= matching;
+                contradicts |= !matching;
+            }
+        }
+
+        let mut complete = true;
+        for effect in recipe
+            .effects
+            .iter()
+            .filter(|effect| ordinary_additive_stat(effect).is_none())
+        {
+            // In trigger rows, source_max is the skill level. Zero permits a variable level.
+            if effect.source_max.is_none_or(|level| level <= 0) {
+                complete = false;
                 continue;
             }
-            let mut matches = original
-                .properties
-                .iter()
-                .filter(|property| (property.stat_id, property.param) == (id, param));
-            match matches.next() {
-                None if original.is_completely_parsed() => contradicts = true,
-                Some(property)
-                    if matches.next().is_none()
-                        && property.is_verified()
-                        && !property.is_opaque
-                        && property.opaque_bits.is_none() =>
-                {
-                    let matching_value = (min..=max).contains(&i64::from(property.value));
-                    witnessed |= matching_value;
-                    contradicts |= !matching_value;
-                }
-                _ => {}
+            let Ok(Some(expected)) =
+                ItemBuilder::selected_trigger_property(effect, &AffixRoll::Maximum)
+            else {
+                complete = false;
+                continue;
+            };
+            if !independent(expected.stat_id) {
+                complete = false;
+                continue;
+            }
+            match recipe_property_witness(original, (expected.stat_id, expected.param), |saved| {
+                (saved.value, saved.raw_value) == (expected.value, expected.raw_value)
+            }) {
+                Some(true) => witnessed = true,
+                Some(false) => contradicts = true,
+                None => complete = false,
             }
         }
         if !contradicts {
@@ -1572,8 +1611,8 @@ pub(super) fn reconcile_affix_overlaps(
     let original_slots = slots(original);
     let old_id = original_slots[slot];
     let new_id = slots(candidate)[slot];
-    let removed = ordinary_additive_bounds(slot_stat_modifiers(slot, old_id)).0;
-    let added = ordinary_additive_bounds(slot_stat_modifiers(slot, new_id)).0;
+    let removed = ordinary_additive_bounds(slot_stat_modifiers(slot, old_id));
+    let added = ordinary_additive_bounds(slot_stat_modifiers(slot, new_id));
     if removed.is_empty() && added.is_empty() {
         return Ok(());
     }
@@ -1582,7 +1621,7 @@ pub(super) fn reconcile_affix_overlaps(
     for (index, id) in original_slots.into_iter().enumerate() {
         let modifiers = slot_stat_modifiers(index, id);
         if index != slot {
-            add_stat_bounds(&mut kept, ordinary_additive_bounds(modifiers).0);
+            add_stat_bounds(&mut kept, ordinary_additive_bounds(modifiers));
         }
         affix_stat_ids.extend(
             modifiers
