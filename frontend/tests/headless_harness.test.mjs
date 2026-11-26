@@ -130,6 +130,28 @@ test("HeadlessHarness loads TESTDRUID fixture and emits Cycle 1 marquee/merc/tem
     },
   });
 
+  const intentCountAfterCommit = sentIntents.length;
+  app.ports.receiveHarnessCommand.send({
+    kind: "BeginMarquee",
+    dragKind: "DragWaypoints",
+    x: 12,
+    y: 16,
+    ids: ["0"],
+  });
+  await flush();
+  assert.deepEqual(snapshots.at(-1).marqueeTargets, ["0"]);
+
+  app.ports.receiveHarnessCommand.send({
+    kind: "SelectProgressionDifficulty",
+    difficulty: "Nightmare",
+  });
+  await flush();
+  assert.equal(snapshots.at(-1).paintMode, "Deactivate");
+  assert.equal(snapshots.at(-1).marqueeTargets, null);
+  app.ports.receiveHarnessCommand.send({ kind: "CommitMarquee", difficulty: "Nightmare" });
+  await flush();
+  assert.equal(sentIntents.length, intentCountAfterCommit);
+
   app.ports.receiveHarnessCommand.send({ kind: "ToggleAllDiffQuests" });
   await flush();
   assert.deepEqual(sentIntents.at(-1), { SetAllDiffQuests: { completed: true } });
@@ -333,6 +355,7 @@ test("Closed-loop scenario 1: full multi-step browser journey across Elm Headles
         width: 1,
         height: 1,
         item_level: 1,
+        affix_level: 1,
         base_attributes: ["Defense: 15"],
         properties: ["+15 Defense"],
         set_name: null,

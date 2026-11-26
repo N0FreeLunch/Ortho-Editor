@@ -100,6 +100,8 @@ type Msg
     | CommitFocusedInput
     | CancelFocusedInput
     | StepCharacterField String Int
+    | SetCharacterExperience Float
+    | RestoreOriginalExperience
     | ClearBanner
     | ToggleTheme
     | SelectStashTab StashTab
@@ -436,6 +438,16 @@ update msg model =
                     FocusedInput.stepCharacterField model.session model.ui key delta
             in
             ( { model | ui = nextUi }, maybeIntentToOutMsg maybeIntent )
+
+        SetCharacterExperience xp ->
+            ( { model | ui = UiState.clearFocusInput model.ui }
+            , EmitIntent (Protocol.SetCharacterExperience { experience = xp })
+            )
+
+        RestoreOriginalExperience ->
+            ( { model | ui = UiState.clearFocusInput model.ui }
+            , EmitIntent Protocol.RestoreOriginalExperience
+            )
 
         ClearBanner ->
             ( { model | lastRejection = Nothing, ui = UiState.setStatusBanner Nothing model.ui }, NoOut )

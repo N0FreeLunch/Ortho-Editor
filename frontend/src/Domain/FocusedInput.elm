@@ -28,6 +28,7 @@ import State.UiState as UiState exposing (UiState)
 {-| Strongly-typed target for every editable text/numeric input in the editor. -}
 type InputTarget
     = CharNameTarget
+    | CharExperienceTarget
     | CharFieldTarget CharacterField
     | ItemPropertyValueTarget { itemIndex : Int, statId : Int }
     | ItemPropertyParamTarget { itemIndex : Int, statId : Int }
@@ -81,6 +82,9 @@ parseInputTarget : String -> Maybe InputTarget
 parseInputTarget key =
     if key == "char_name" then
         Just CharNameTarget
+
+    else if key == "experience" then
+        Just CharExperienceTarget
 
     else
         case characterFieldFromKey key of
@@ -240,6 +244,32 @@ commitFocusedInput maybeSession ui =
 
                 Just CharNameTarget ->
                     ( nextUi, Just (Protocol.SetCharacterName { name = trimmed }) )
+
+                Just CharExperienceTarget ->
+                    let
+                        cleaned =
+                            String.replace "," "" trimmed
+                    in
+                    case String.toFloat cleaned of
+                        Just xpVal ->
+                            if xpVal >= 0 && xpVal <= 4294967295 then
+                                ( nextUi
+                                , Just (Protocol.SetCharacterExperience { experience = toFloat (round xpVal) })
+                                )
+
+                            else
+                                ( UiState.setStatusBanner
+                                    (Just ("Experience out of range (0..4,294,967,295): " ++ trimmed))
+                                    nextUi
+                                , Nothing
+                                )
+
+                        Nothing ->
+                            ( UiState.setStatusBanner
+                                (Just ("Invalid experience input: " ++ trimmed))
+                                nextUi
+                            , Nothing
+                            )
 
                 Just (CharFieldTarget field) ->
                     case String.toInt trimmed of
@@ -576,6 +606,9 @@ commitItemTarget maybeSession prevUi target trimmed nextUi =
                 )
 
         CharNameTarget ->
+            ( nextUi, Nothing )
+
+        CharExperienceTarget ->
             ( nextUi, Nothing )
 
         CharFieldTarget _ ->

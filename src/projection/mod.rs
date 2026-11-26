@@ -236,7 +236,7 @@ pub enum CharacterField {
 }
 
 /// Authoritative schema bounds projected by Rust for schema-guided draft UI controls.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub struct CharacterSchemaView {
     pub name_min_len: i32,
     pub name_max_len: i32,
@@ -264,6 +264,8 @@ pub struct CharacterSchemaView {
     pub skill_legit_max: i32,
     #[serde(default)]
     pub skill_free_max: i32,
+    #[serde(default)]
+    pub xp_thresholds: Vec<f64>,
 }
 
 /// Item counts across player containers, temporary dock, and mercenary slots.
@@ -730,6 +732,8 @@ pub struct ItemCardView {
     #[serde(default)]
     pub item_level: i32,
     #[serde(default)]
+    pub affix_level: i32,
+    #[serde(default)]
     pub base_attributes: Vec<String>,
     pub properties: Vec<String>,
     #[serde(default)]
@@ -812,7 +816,7 @@ pub struct StatCatalogEntryView {
     pub param_kind: StatParamKind,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub struct SessionView {
     #[serde(default)]
     pub revision: i32,
@@ -824,7 +828,11 @@ pub struct SessionView {
     pub char_name: String,
     pub char_class: String,
     pub char_level: i32,
-    pub experience: i32,
+    pub experience: f64,
+    #[serde(default)]
+    pub original_experience: f64,
+    #[serde(default)]
+    pub original_level: i32,
     pub is_expansion: bool,
     pub res_difficulty: DifficultyMode,
     pub skill_mode: EditMode,
@@ -873,7 +881,7 @@ pub struct SessionView {
 }
 
 /// Typed user intents sent from Elm `Main`/`HeadlessHarness` to the Rust store.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub enum UiIntent {
     SelectResDifficulty {
         difficulty: DifficultyMode,
@@ -913,6 +921,10 @@ pub enum UiIntent {
         field: CharacterField,
         value: i32,
     },
+    SetCharacterExperience {
+        experience: f64,
+    },
+    RestoreOriginalExperience,
     SetCharacterName {
         name: String,
     },
@@ -1132,7 +1144,7 @@ impl ActionRejection {
 }
 
 /// Envelope returned from Rust over ports on load or `UiIntent` application.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub struct SessionEnvelope {
     pub ok: bool,
     pub session: Option<SessionView>,
@@ -1152,7 +1164,9 @@ pub struct EditorSession {
     char_class: String,
     char_class_id: u8,
     char_level: u8,
-    experience: i32,
+    experience: u32,
+    original_experience: u32,
+    original_level: u8,
     is_expansion: bool,
     res_difficulty: DifficultyMode,
     skill_mode: EditMode,
@@ -1274,7 +1288,7 @@ impl EditorSession {
             .map_err(|e| e.to_string())?;
         let get_stat = |id: u32| attributes.actual_value(id, alpha).unwrap_or(0);
         let char_level = get_stat(12).clamp(1, 99) as u8;
-        let experience = get_stat(13);
+        let experience = attributes.raw_value(13).unwrap_or(0);
 
         let mut active_skill_count = 0;
         let skill_section = parse_skill_section(bytes, map.if_pos, map.jm_positions.first().copied())
@@ -1423,6 +1437,8 @@ impl EditorSession {
             char_class_id: save.header.char_class,
             char_level,
             experience,
+            original_experience: experience,
+            original_level: char_level,
             is_expansion,
             res_difficulty: DifficultyMode::Normal,
             skill_mode: EditMode::Legit,
@@ -1675,6 +1691,10 @@ impl EditorSession {
             item_quantity_max: 511,
             skill_legit_max: 20,
             skill_free_max: 20,
+            xp_thresholds: crate::data::experience::XP_THRESHOLDS
+                .iter()
+                .map(|&v| f64::from(v))
+                .collect(),
         };
 
         let export_unsupported_reason = export_unsupported_reason(self.save_version).or_else(|| {
@@ -1740,7 +1760,9 @@ impl EditorSession {
             char_name: self.char_name.clone(),
             char_class: self.char_class.clone(),
             char_level: i32::from(self.char_level),
-            experience: self.experience,
+            experience: f64::from(self.experience),
+            original_experience: f64::from(self.original_experience),
+            original_level: i32::from(self.original_level),
             is_expansion: self.is_expansion,
             res_difficulty: self.res_difficulty,
             skill_mode: self.skill_mode,
@@ -1955,6 +1977,8 @@ impl EditorSession {
                     | UiIntent::SetWaypointsBatch { .. }
                     | UiIntent::SetAllDiffWaypoints { .. }
                     | UiIntent::SetCharacterField { .. }
+                    | UiIntent::SetCharacterExperience { .. }
+                    | UiIntent::RestoreOriginalExperience
                     | UiIntent::ResetStats
                     | UiIntent::SyncStatPointsToRules
                     | UiIntent::SetCharacterName { .. }
@@ -2528,6 +2552,7 @@ impl EditorSession {
                         _ => {}
                     }
                 }
+                let current_exp = self.experience;
                 self.apply_character_edit(|edits| {
                     match field {
                         CharacterField::Level => {
@@ -2538,6 +2563,10 @@ impl EditorSession {
                             })?;
                             let vo = LevelValue::new(lvl).map_err(|e| e.to_string())?;
                             edits.level = Some(NumericOp::Set(vo));
+                            let (min_xp, max_xp) = char_xp_range_for_level(lvl);
+                            if current_exp < min_xp || current_exp > max_xp {
+                                edits.experience = Some(NumericOp::Set(min_xp));
+                            }
                         }
                         CharacterField::Strength
                         | CharacterField::Dexterity
@@ -2577,6 +2606,38 @@ impl EditorSession {
                             edits.gold_stash = Some(NumericOp::Set(vo));
                         }
                     }
+                    Ok(())
+                })
+            }
+            UiIntent::SetCharacterExperience { experience } => {
+                if !experience.is_finite() || experience < 0.0 || experience > f64::from(u32::MAX) {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "invalid_character_experience",
+                        format!(
+                            "Experience {experience} must be an integer between 0 and {}.",
+                            u32::MAX
+                        ),
+                    )
+                    .with_target("experience")
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                }
+                let xp = experience.round() as u32;
+                let next_level = char_level_for_experience(xp);
+                self.apply_character_edit(|edits| {
+                    let vo = LevelValue::new(next_level).map_err(|e| e.to_string())?;
+                    edits.experience = Some(NumericOp::Set(xp));
+                    edits.level = Some(NumericOp::Set(vo));
+                    Ok(())
+                })
+            }
+            UiIntent::RestoreOriginalExperience => {
+                let orig_xp = self.original_experience;
+                let orig_lvl = self.original_level.clamp(1, 99);
+                self.apply_character_edit(|edits| {
+                    let vo = LevelValue::new(orig_lvl).map_err(|e| e.to_string())?;
+                    edits.experience = Some(NumericOp::Set(orig_xp));
+                    edits.level = Some(NumericOp::Set(vo));
                     Ok(())
                 })
             }
@@ -5333,7 +5394,7 @@ impl EditorSession {
         let alpha = self.save_version == 105;
         let snapshot = crate::domain::contracts::CharacterSnapshot {
             level: self.attributes.actual_value(12, alpha).unwrap_or(1).clamp(1, 99) as u8,
-            experience: self.attributes.actual_value(13, alpha).unwrap_or(0).max(0) as u32,
+            experience: self.attributes.raw_value(13).unwrap_or(0),
             strength: self.attributes.actual_value(0, alpha).unwrap_or(1).max(0) as u32,
             energy: self.attributes.actual_value(1, alpha).unwrap_or(1).max(0) as u32,
             dexterity: self.attributes.actual_value(2, alpha).unwrap_or(1).max(0) as u32,
@@ -5383,7 +5444,7 @@ impl EditorSession {
         if next_edits.experience.is_some() {
             self.attributes
                 .set_value(13, evaluated.experience as i32, char_stat_save_add(13, alpha));
-            self.experience = evaluated.experience as i32;
+            self.experience = evaluated.experience;
         }
         if next_edits.gold_character.is_some() {
             self.attributes
@@ -5643,6 +5704,33 @@ fn resolve_item_image_url(item: &Item) -> Option<String> {
         .map(|file| format!("/item-images/{}", file.file))
 }
 
+fn compute_item_affix_level(code: &str, ilvl: i32) -> i32 {
+    let trimmed = code.trim();
+    if trimmed.is_empty() || ilvl <= 0 {
+        return 0;
+    }
+    let qlvl = crate::data::item_specs::get_base_item_spec(trimmed)
+        .map(|spec| spec.qlvl)
+        .unwrap_or(0);
+    let mut magic_lvl = 0u8;
+    for type_code in crate::engine::validation::get_all_item_types(trimmed) {
+        if let Some(it) = crate::data::item_types::ITEM_TYPES
+            .iter()
+            .find(|it| it.code == type_code)
+        {
+            if it.magic_lvl > magic_lvl {
+                magic_lvl = it.magic_lvl;
+            }
+        }
+    }
+    let clamped_ilvl = ilvl.clamp(1, 99) as u8;
+    i32::from(crate::data::legitimacy::calc_alvl(
+        clamped_ilvl,
+        qlvl,
+        magic_lvl,
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_item_card(
     index: i32,
@@ -5753,6 +5841,8 @@ fn build_item_card(
         })
         .collect();
 
+    let affix_level = compute_item_affix_level(&item.code, i32::from(en.level));
+
     ItemCardView {
         index,
         code: item.code.trim().to_string(),
@@ -5766,6 +5856,7 @@ fn build_item_card(
         width: i32::from(w),
         height: i32::from(h),
         item_level: i32::from(en.level),
+        affix_level,
         base_attributes: en.base_attributes,
         properties: en.properties,
         detailed_properties,
@@ -6497,6 +6588,14 @@ fn set_item_placement(
         aux.alignment_padding = None;
     }
     item.bits.clear();
+}
+
+fn char_xp_range_for_level(level: u8) -> (u32, u32) {
+    crate::data::experience::xp_range_for_level(level)
+}
+
+fn char_level_for_experience(xp: u32) -> u8 {
+    crate::data::experience::level_for_xp(xp)
 }
 
 /// Exports the Elm `Generated.Protocol` module source string via `elm_rs::export!`.

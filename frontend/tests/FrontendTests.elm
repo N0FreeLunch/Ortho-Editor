@@ -39,6 +39,8 @@ sampleSessionJson =
         "char_class": "Druid",
         "char_level": 31,
         "experience": 6105692,
+        "original_experience": 6105692,
+        "original_level": 31,
         "is_expansion": true,
         "res_difficulty": "Normal",
         "skill_mode": "Legit",
@@ -63,7 +65,8 @@ sampleSessionJson =
           "item_defense_max": 2037,
           "item_quantity_max": 511,
           "skill_legit_max": 20,
-          "skill_free_max": 20
+          "skill_free_max": 20,
+          "xp_thresholds": []
         },
         "stats": {
           "strength_base": 60, "strength_bonus": 18,
@@ -1837,9 +1840,13 @@ suite =
                         Workspace.view viewAModel
                             |> Query.fromHtml
                             |> Expect.all
-                                [ Query.find [ testId "merc-act-select" ]
-                                    >> Event.simulate (Event.input "1")
+                                [ Query.find [ testId "merc-station-act-2" ]
+                                    >> Query.has [ Selector.class "is-active" ]
+                                , Query.find [ testId "merc-station-act-1" ]
+                                    >> Event.simulate Event.click
                                     >> Event.expect (SelectMercAct 1)
+                                , Query.findAll [ testId "merc-station-subtype-selector" ]
+                                    >> Query.count (Expect.equal 0)
                                 , Query.find [ testId "merc-slot-4" ]
                                     >> Event.simulate Event.click
                                     >> Event.expect (OpenActionPalette 0 240 180)

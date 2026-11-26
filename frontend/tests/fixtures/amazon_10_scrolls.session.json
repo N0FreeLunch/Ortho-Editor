@@ -9,6 +9,8 @@
   "char_class": "Amazon",
   "char_level": 1,
   "experience": 0,
+  "original_experience": 0,
+  "original_level": 1,
   "is_expansion": false,
   "res_difficulty": "Normal",
   "skill_mode": "Legit",
@@ -32,7 +34,8 @@
     "item_defense_max": 2037,
     "item_quantity_max": 511,
     "skill_legit_max": 20,
-    "skill_free_max": 20
+    "skill_free_max": 20,
+    "xp_thresholds": []
   },
   "stats": {
     "strength_base": 20,
@@ -97,7 +100,7 @@
     "act_index": 0,
     "class_name": "Rogue (Act 1)",
     "subtype_id": 0,
-    "subtype_name": "N/A",
+    "subtype_name": "Fire Arrow",
     "available_subtypes": [],
     "name_id": 0,
     "name": "",
@@ -877,6 +880,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 30"
       ],
@@ -920,6 +924,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 30"
       ],
@@ -963,6 +968,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 30"
       ],
@@ -1006,6 +1012,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 30"
       ],
@@ -1049,6 +1056,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1089,6 +1097,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1129,6 +1138,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1169,6 +1179,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1209,6 +1220,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1249,6 +1261,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1289,6 +1302,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1329,6 +1343,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1369,6 +1384,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1409,6 +1425,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -1449,6 +1466,7 @@
       "width": 1,
       "height": 3,
       "item_level": 1,
+      "affix_level": 1,
       "base_attributes": [
         "One-Hand Damage: 1 to 5",
         "Fast Attack Speed [-10]",
@@ -1499,6 +1517,7 @@
       "width": 2,
       "height": 2,
       "item_level": 1,
+      "affix_level": 1,
       "base_attributes": [
         "Defense: 6",
         "Chance to Block: 20%",
@@ -1523,7 +1542,7 @@
       "image_url": "/item-vectors/armor/shield/buckler.svg",
       "is_belt_consumable": false,
       "is_identified": true,
-      "max_sockets": 3,
+      "max_sockets": 1,
       "item_types": [
         "shie",
         "shld",

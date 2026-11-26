@@ -1,5 +1,6 @@
 module Component.CharacterPanel exposing (view, viewCombatLabAccordion, viewSkillTreePreview)
 
+import Domain.Experience as Experience
 import Generated.Protocol
     exposing
         ( CharacterSchemaView
@@ -41,7 +42,7 @@ view ui session =
             ]
         , div [ class "col1-split-grid" ]
             [ div [ class "col1-left-stats" ]
-                [ div [ class "stat-strip" ]
+                [ div [ class "stat-strip char-identity-grid" ]
                     [ editableFieldChip ui
                         "char_name"
                         "Name"
@@ -55,6 +56,7 @@ view ui session =
                         (String.fromInt schema.levelMin ++ ".." ++ String.fromInt schema.levelMax)
                         "input-char-level"
                     ]
+                , viewExperienceTuner ui session
                 , viewStatModeStrip ui schema session.statMode session.stats
                 , div [ class "stat-breakdown-grid" ]
                     [ editableStatChip ui session.statMode "strength" "STR" session.stats.strengthBase session.stats.strengthBonus schema.classBaseStr schema "input-stat-strength"
@@ -593,7 +595,7 @@ viewCombatLabAccordion ui session =
                             ++ ", "
                             ++ String.fromInt session.containerCounts.equipment
                             ++ " equipped items, EXP "
-                            ++ String.fromInt session.experience
+                            ++ Experience.formatWithCommas session.experience
                             ++ ")."
                         )
                     ]
@@ -742,4 +744,98 @@ plainChip label val =
     div [ class "stat-chip" ]
         [ span [ class "stat-label" ] [ text label ]
         , span [ class "stat-val" ] [ text val ]
+        ]
+
+
+viewExperienceTuner : UiState -> SessionView -> Html Msg
+viewExperienceTuner ui session =
+    let
+        range =
+            Experience.xpRangeForLevel session.schema.xpThresholds session.charLevel
+
+        permille =
+            Experience.permilleInLevel session.schema.xpThresholds session.charLevel session.experience
+
+        pctStr =
+            String.fromFloat (toFloat permille / 10) ++ "%"
+
+        isModified =
+            round session.experience /= round session.originalExperience
+
+        origTooltip =
+            "Original: "
+                ++ Experience.formatWithCommas session.originalExperience
+                ++ " (Lv "
+                ++ String.fromInt session.originalLevel
+                ++ ")"
+    in
+    div
+        [ classList [ ( "exp-tuner-card", True ), ( "is-modified", isModified ) ]
+        , attribute "data-testid" "exp-tuner-card"
+        ]
+        [ div [ class "exp-tuner-header" ]
+            [ span [ class "stat-label" ] [ text "EXP" ]
+            , draftInputEl ui "experience" (String.fromInt (round session.experience)) "input-char-exp"
+            , div [ class "exp-tuner-status" ]
+                (if isModified then
+                    [ span
+                        [ class "exp-diff-badge is-modified"
+                        , attribute "data-testid" "exp-modified-badge"
+                        , title origTooltip
+                        ]
+                        [ text "Modified" ]
+                    , button
+                        [ type_ "button"
+                        , class "mini-btn exp-restore-btn"
+                        , attribute "data-testid" "restore-original-exp-btn"
+                        , title ("Restore " ++ origTooltip)
+                        , onClick RestoreOriginalExperience
+                        ]
+                        [ text "↺ Orig" ]
+                    ]
+
+                 else
+                    [ span
+                        [ class "exp-diff-badge is-original"
+                        , attribute "data-testid" "exp-original-badge"
+                        , title origTooltip
+                        ]
+                        [ text "Original" ]
+                    ]
+                )
+            ]
+        , div [ class "exp-range-meta" ]
+            [ span [ attribute "data-testid" "exp-level-range" ]
+                [ text
+                    ("Lv "
+                        ++ String.fromInt session.charLevel
+                        ++ ": "
+                        ++ Experience.formatWithCommas range.minXp
+                        ++ " ~ "
+                        ++ Experience.formatWithCommas range.maxXp
+                    )
+                ]
+            , span [ class "exp-pct-val", attribute "data-testid" "exp-level-pct" ] [ text pctStr ]
+            ]
+        , div [ class "exp-tuner-track-wrap" ]
+            [ div [ class "exp-tuner-ruler" ] []
+            , input
+                [ type_ "range"
+                , class "exp-tuner-slider"
+                , attribute "min" "0"
+                , attribute "max" "1000"
+                , value (String.fromInt permille)
+                , attribute "data-testid" "exp-tuner-slider"
+                , title ("Adjust Lv " ++ String.fromInt session.charLevel ++ " sub-level EXP (" ++ pctStr ++ ")")
+                , onInput
+                    (\raw ->
+                        raw
+                            |> String.toInt
+                            |> Maybe.withDefault permille
+                            |> Experience.xpFromPermille session.schema.xpThresholds session.charLevel
+                            |> SetCharacterExperience
+                    )
+                ]
+                []
+            ]
         ]

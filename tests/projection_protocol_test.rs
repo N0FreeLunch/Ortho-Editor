@@ -194,6 +194,7 @@ fn intents_mutate_state_and_reject_invalid_merc_level() {
         width: 1,
         height: 1,
         item_level: 1,
+        affix_level: 1,
         base_attributes: vec![],
         properties: vec![],
         set_name: None,
@@ -2539,6 +2540,54 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
         .find(|c| c.index == magic_cap.index)
         .unwrap();
     assert_eq!(cap_after.affix_slots[1].affix_id, Some(740));
+    let initial_stat = magic_cap
+        .detailed_properties
+        .first()
+        .cloned()
+        .expect("initial prefix stat on magic_cap");
+    let target_stat_id = initial_stat.stat_id;
+    let full_catalog = session.project().affix_catalog;
+    let alt_prefix = full_catalog
+        .iter()
+        .find(|e| {
+            e.is_prefix
+                && e.id != 304
+                && e.stat_ids.len() == 1
+                && e.stat_ids[0] != target_stat_id
+                && !cap_after.detailed_properties.iter().any(|p| p.stat_id == e.stat_ids[0])
+                && (e.include_types.is_empty()
+                    || e.include_types.iter().any(|t| cap_after.item_types.contains(t)))
+                && !e.exclude_types.iter().any(|t| cap_after.item_types.contains(t))
+        })
+        .cloned()
+        .expect("alternate eligible prefix in catalog");
+    let alt_stat_id = alt_prefix.stat_ids[0];
+    let replace_prefix = session.apply_intent(UiIntent::SetItemAffixSlot {
+        item_index: magic_cap.index,
+        slot_index: 0,
+        affix_id: Some(alt_prefix.id),
+        apply_effects: true,
+    });
+    assert!(replace_prefix.ok, "Replace prefix failed: {:?}", replace_prefix.rejection);
+    let updated_props = &replace_prefix
+        .session
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .find(|c| c.index == magic_cap.index)
+        .unwrap()
+        .detailed_properties;
+    assert!(
+        !updated_props.iter().any(|p| p.stat_id == target_stat_id),
+        "replacing prefix #304 with #{} must remove old stat #{target_stat_id}",
+        alt_prefix.id
+    );
+    assert!(
+        updated_props.iter().any(|p| p.stat_id == alt_stat_id),
+        "replacing prefix #304 with #{} must add new stat #{alt_stat_id}",
+        alt_prefix.id
+    );
 
     // Reload roundtrip check
     let saved = session.to_save_bytes().expect("export V3 item edits save");
@@ -2590,7 +2639,7 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
         .iter()
         .find(|c| c.code == "cap" && c.quality == ItemQualityKind::QualityMagic)
         .expect("reloaded magic cap");
-    assert_eq!(cap_reloaded.affix_slots[0].affix_id, Some(304));
+    assert_eq!(cap_reloaded.affix_slots[0].affix_id, Some(alt_prefix.id));
     assert_eq!(cap_reloaded.affix_slots[1].affix_id, Some(740));
 }
 

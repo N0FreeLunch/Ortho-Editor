@@ -9,6 +9,8 @@
   "char_class": "Druid",
   "char_level": 31,
   "experience": 6105692,
+  "original_experience": 6105692,
+  "original_level": 31,
   "is_expansion": false,
   "res_difficulty": "Normal",
   "skill_mode": "Legit",
@@ -32,7 +34,8 @@
     "item_defense_max": 2037,
     "item_quantity_max": 511,
     "skill_legit_max": 20,
-    "skill_free_max": 20
+    "skill_free_max": 20,
+    "xp_thresholds": []
   },
   "stats": {
     "strength_base": 60,
@@ -97,54 +100,54 @@
     "act_index": 2,
     "class_name": "Desert Mercenary (Act 2)",
     "subtype_id": 8,
-    "subtype_name": "Defiance (인내)",
+    "subtype_name": "Blessed Aim (축복받은 조준)",
     "available_subtypes": [
       {
-        "subtype_id": 7,
+        "subtype_id": 6,
         "label": "Prayer",
         "label_ko": "기도",
         "skill": "Prayer Aura",
         "skill_ko": "기도 오라"
       },
       {
-        "subtype_id": 8,
+        "subtype_id": 7,
         "label": "Defiance",
         "label_ko": "인내",
         "skill": "Defiance Aura",
         "skill_ko": "인내 오라"
       },
       {
-        "subtype_id": 9,
+        "subtype_id": 8,
         "label": "Blessed Aim",
         "label_ko": "축복받은 조준",
         "skill": "Blessed Aim Aura",
         "skill_ko": "축복받은 조준 오라"
       },
       {
-        "subtype_id": 10,
+        "subtype_id": 9,
         "label": "Thorns",
         "label_ko": "가시",
         "skill": "Thorns Aura",
         "skill_ko": "가시 오라"
       },
       {
-        "subtype_id": 11,
+        "subtype_id": 10,
         "label": "Holy Freeze",
         "label_ko": "신성한 빙결",
         "skill": "Holy Freeze Aura",
         "skill_ko": "신성한 빙결 오라"
       },
       {
-        "subtype_id": 12,
+        "subtype_id": 11,
         "label": "Might",
         "label_ko": "위력",
         "skill": "Might Aura",
         "skill_ko": "위력 오라"
       }
     ],
-    "name_id": 17,
-    "name": "Ilzan",
-    "name_ko": "준영",
+    "name_id": 4,
+    "name": "Chalan",
+    "name_ko": "찰란",
     "available_names": [
       {
         "id": 0,
@@ -267,7 +270,7 @@
       "cold_res": 63,
       "light_res": 63,
       "poison_res": 63,
-      "innate_aura": "Defiance Aura (인내 오라)",
+      "innate_aura": "Blessed Aim Aura (축복받은 조준 오라)",
       "equipment_auras": []
     },
     "equipped_count": 3,
@@ -1075,6 +1078,7 @@
       "width": 1,
       "height": 2,
       "item_level": 1,
+      "affix_level": 7,
       "base_attributes": [
         "Required Level: 5"
       ],
@@ -1179,6 +1183,7 @@
       "width": 1,
       "height": 2,
       "item_level": 7,
+      "affix_level": 7,
       "base_attributes": [
         "Required Level: 5"
       ],
@@ -1304,6 +1309,7 @@
       "width": 1,
       "height": 1,
       "item_level": 18,
+      "affix_level": 18,
       "base_attributes": [
         "Required Level: 3"
       ],
@@ -1385,6 +1391,7 @@
       "width": 1,
       "height": 1,
       "item_level": 22,
+      "affix_level": 22,
       "base_attributes": [
         "Required Level: 11"
       ],
@@ -1518,6 +1525,7 @@
       "width": 1,
       "height": 1,
       "item_level": 21,
+      "affix_level": 21,
       "base_attributes": [],
       "properties": [
         "21% Extra Gold from Monsters"
@@ -1598,6 +1606,7 @@
       "width": 1,
       "height": 1,
       "item_level": 1,
+      "affix_level": 1,
       "base_attributes": [],
       "properties": [
         "+7 to Life",
@@ -1814,6 +1823,7 @@
       "width": 1,
       "height": 1,
       "item_level": 22,
+      "affix_level": 14,
       "base_attributes": [
         "Required Level: 10"
       ],
@@ -1896,6 +1906,7 @@
       "width": 1,
       "height": 1,
       "item_level": 23,
+      "affix_level": 14,
       "base_attributes": [
         "Required Level: 10"
       ],
@@ -1978,6 +1989,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 180"
       ],
@@ -2021,6 +2033,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 100"
       ],
@@ -2064,6 +2077,7 @@
       "width": 1,
       "height": 1,
       "item_level": 8,
+      "affix_level": 8,
       "base_attributes": [
         "Required Level: 3"
       ],
@@ -2145,6 +2159,7 @@
       "width": 1,
       "height": 1,
       "item_level": 30,
+      "affix_level": 16,
       "base_attributes": [
         "Required Level: 10"
       ],
@@ -2227,6 +2242,7 @@
       "width": 2,
       "height": 2,
       "item_level": 26,
+      "affix_level": 17,
       "base_attributes": [
         "Defense: 54",
         "Durability: 11 of 11",
@@ -2450,6 +2466,7 @@
       "width": 1,
       "height": 1,
       "item_level": 27,
+      "affix_level": 27,
       "base_attributes": [
         "Required Level: 13"
       ],
@@ -2553,6 +2570,7 @@
       "width": 1,
       "height": 1,
       "item_level": 21,
+      "affix_level": 21,
       "base_attributes": [
         "Required Level: 15"
       ],
@@ -2728,6 +2746,7 @@
       "width": 1,
       "height": 1,
       "item_level": 28,
+      "affix_level": 28,
       "base_attributes": [
         "Required Level: 9"
       ],
@@ -2831,6 +2850,7 @@
       "width": 2,
       "height": 2,
       "item_level": 18,
+      "affix_level": 15,
       "base_attributes": [
         "Defense: 8",
         "Kick Damage: 4 to 10",
@@ -2947,10 +2967,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Suffix #428 of Frost Shield",
+          "affix_min_value": 5,
+          "affix_max_value": 5,
+          "affix_range_strict": true
         },
         {
           "stat_id": 252,
@@ -3007,7 +3027,7 @@
           "is_prefix": false,
           "affix_id": 428,
           "affix_name": "of Frost Shield",
-          "missing_options": true
+          "missing_options": false
         },
         {
           "slot_index": 2,
@@ -3054,6 +3074,7 @@
       "width": 2,
       "height": 2,
       "item_level": 22,
+      "affix_level": 19,
       "base_attributes": [
         "Defense: 17",
         "Durability: 14 of 14",
@@ -3274,6 +3295,7 @@
       "width": 2,
       "height": 1,
       "item_level": 40,
+      "affix_level": 27,
       "base_attributes": [
         "Defense: 9",
         "Durability: 24 of 24",
@@ -3474,6 +3496,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 320"
       ],
@@ -3517,6 +3540,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 100"
       ],
@@ -3560,6 +3584,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 180"
       ],
@@ -3603,6 +3628,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 320"
       ],
@@ -3646,6 +3672,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Heals 35% Life and Mana"
       ],
@@ -3691,6 +3718,7 @@
       "width": 2,
       "height": 4,
       "item_level": 17,
+      "affix_level": 13,
       "base_attributes": [
         "Two-Hand Damage: 11 to 19",
         "Very Fast Attack Speed [0]",
@@ -3895,6 +3923,7 @@
       "width": 2,
       "height": 3,
       "item_level": 45,
+      "affix_level": 36,
       "base_attributes": [
         "Defense: 137",
         "Durability: 49 of 50",
@@ -4047,7 +4076,7 @@
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
       "is_belt_consumable": false,
       "is_identified": true,
-      "max_sockets": 6,
+      "max_sockets": 3,
       "item_types": [
         "tors",
         "armo"
@@ -4069,6 +4098,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Heals 35% Life and Mana"
       ],
@@ -4114,6 +4144,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -4155,6 +4186,7 @@
       "width": 1,
       "height": 2,
       "item_level": 9,
+      "affix_level": 9,
       "base_attributes": [
         "Quantity: 13 of 20"
       ],
@@ -4197,6 +4229,7 @@
       "width": 1,
       "height": 1,
       "item_level": 35,
+      "affix_level": 35,
       "base_attributes": [
         "Unidentified",
         "Required Level: 12"
@@ -4255,6 +4288,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 320"
       ],
@@ -4298,6 +4332,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 60"
       ],
@@ -4341,6 +4376,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 180"
       ],
@@ -4384,6 +4420,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 320"
       ],
@@ -4427,6 +4464,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 180"
       ],
@@ -4470,6 +4508,7 @@
       "width": 2,
       "height": 2,
       "item_level": 13,
+      "affix_level": 13,
       "base_attributes": [],
       "properties": [],
       "detailed_properties": [],
@@ -4509,6 +4548,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Heals 35% Life and Mana"
       ],
@@ -4554,6 +4594,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Heals 35% Life and Mana"
       ],
@@ -4599,6 +4640,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Heals 35% Life and Mana"
       ],
@@ -4644,6 +4686,7 @@
       "width": 1,
       "height": 1,
       "item_level": 0,
+      "affix_level": 0,
       "base_attributes": [
         "Points: 250"
       ],
@@ -4687,6 +4730,7 @@
       "width": 1,
       "height": 2,
       "item_level": 9,
+      "affix_level": 9,
       "base_attributes": [
         "Quantity: 16 of 20"
       ],
@@ -4729,6 +4773,7 @@
       "width": 1,
       "height": 3,
       "item_level": 55,
+      "affix_level": 51,
       "base_attributes": [
         "One-Hand Damage: 4 to 15",
         "Normal Attack Speed [0]",
@@ -4908,7 +4953,7 @@
       "image_url": "/item-vectors/weapon/mace/mace.svg",
       "is_belt_consumable": false,
       "is_identified": true,
-      "max_sockets": 3,
+      "max_sockets": 2,
       "item_types": [
         "mace",
         "blun",
@@ -4932,6 +4977,7 @@
       "width": 2,
       "height": 3,
       "item_level": 40,
+      "affix_level": 29,
       "base_attributes": [
         "Defense: 40",
         "Chance to Block: 34%",
@@ -5160,6 +5206,7 @@
       "width": 2,
       "height": 3,
       "item_level": 20,
+      "affix_level": 13,
       "base_attributes": [
         "Defense: 99",
         "Durability: 45 of 45",
@@ -5207,7 +5254,7 @@
       "image_url": "/item-vectors/armor/armor/chain_mail.svg",
       "is_belt_consumable": false,
       "is_identified": true,
-      "max_sockets": 3,
+      "max_sockets": 2,
       "item_types": [
         "tors",
         "armo"
@@ -5244,6 +5291,7 @@
       "width": 2,
       "height": 2,
       "item_level": 20,
+      "affix_level": 15,
       "base_attributes": [
         "Defense: 17",
         "Durability: 24 of 24",
@@ -5289,6 +5337,7 @@
       "width": 2,
       "height": 4,
       "item_level": 34,
+      "affix_level": 18,
       "base_attributes": [
         "Two-Hand Damage: 30 to 58",
         "Normal Attack Speed [0]",
@@ -5382,10 +5431,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Suffix #662 of Damage Amplification",
+          "affix_min_value": 5,
+          "affix_max_value": 5,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -5423,7 +5472,7 @@
           "is_prefix": false,
           "affix_id": 662,
           "affix_name": "of Damage Amplification",
-          "missing_options": true
+          "missing_options": false
         },
         {
           "slot_index": 2,

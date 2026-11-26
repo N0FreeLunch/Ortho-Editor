@@ -94,7 +94,7 @@ view merc nameDropdownOpen nameQuery mercItems mercReplacedItems =
 
 viewLevelStepper : Bool -> Int -> Html Msg
 viewLevelStepper editable lvl =
-    div [ class "stepper" ]
+    div [ class "stepper merc-level-stepper" ]
         [ input
             [ class "merc-lvl-input"
             , type_ "text"

@@ -306,6 +306,8 @@ type UiIntent
     | RestoreReplacedMerc
     | ClearReplacedMerc { reclaimToStorage : Bool }
     | SetCharacterField { field : CharacterField, value : Int }
+    | SetCharacterExperience { experience : Float }
+    | RestoreOriginalExperience
     | SetCharacterName { name : String }
     | ToggleQuest { difficulty : DifficultyMode, key : String }
     | SetQuestSemanticStatus { difficulty : DifficultyMode, key : String, status : QuestSemanticStatusView }
@@ -375,6 +377,10 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "ClearReplacedMerc", Json.Encode.object [ ( "reclaim_to_storage", (Json.Encode.bool) reclaimToStorage ) ] ) ]
         SetCharacterField { field, value } ->
             Json.Encode.object [ ( "SetCharacterField", Json.Encode.object [ ( "field", (characterFieldEncoder) field ), ( "value", (Json.Encode.int) value ) ] ) ]
+        SetCharacterExperience { experience } ->
+            Json.Encode.object [ ( "SetCharacterExperience", Json.Encode.object [ ( "experience", (Json.Encode.float) experience ) ] ) ]
+        RestoreOriginalExperience ->
+            Json.Encode.string "RestoreOriginalExperience"
         SetCharacterName { name } ->
             Json.Encode.object [ ( "SetCharacterName", Json.Encode.object [ ( "name", (Json.Encode.string) name ) ] ) ]
         ToggleQuest { difficulty, key } ->
@@ -788,6 +794,7 @@ type alias CharacterSchemaView =
     , itemQuantityMax : Int
     , skillLegitMax : Int
     , skillFreeMax : Int
+    , xpThresholds : List (Float)
     }
 
 
@@ -812,6 +819,7 @@ characterSchemaViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_quantity_max" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skill_legit_max" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skill_free_max" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "xp_thresholds" (Json.Decode.list (Json.Decode.float))))
 
 
 type alias CharacterStatsView =
@@ -1362,6 +1370,7 @@ type alias ItemCardView =
     , width : Int
     , height : Int
     , itemLevel : Int
+    , affixLevel : Int
     , baseAttributes : List (String)
     , properties : List (String)
     , detailedProperties : List (ItemPropertyView)
@@ -1403,6 +1412,7 @@ itemCardViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "width" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "height" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_level" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_level" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "base_attributes" (Json.Decode.list (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties" (Json.Decode.list (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "detailed_properties" (Json.Decode.list (itemPropertyViewDecoder))))
@@ -1723,7 +1733,9 @@ type alias SessionView =
     , charName : String
     , charClass : String
     , charLevel : Int
-    , experience : Int
+    , experience : Float
+    , originalExperience : Float
+    , originalLevel : Int
     , isExpansion : Bool
     , resDifficulty : DifficultyMode
     , skillMode : EditMode
@@ -1768,7 +1780,9 @@ sessionViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "char_name" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "char_class" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "char_level" (Json.Decode.int)))
-        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "experience" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "experience" (Json.Decode.float)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "original_experience" (Json.Decode.float)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "original_level" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_expansion" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "res_difficulty" (difficultyModeDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skill_mode" (editModeDecoder)))

@@ -561,10 +561,28 @@ viewZone4MercenaryDualStage ui session =
         hasReplacedItems =
             not (List.isEmpty session.mercReplacedItems)
 
-        actOption actVal labelText =
-            option
-                [ value (String.fromInt actVal)
-                , selected (merc.actIndex == actVal)
+        actToggleBtn actVal labelText tooltipText =
+            let
+                isActive =
+                    merc.hired && merc.actIndex == actVal
+            in
+            button
+                [ type_ "button"
+                , classList
+                    [ ( "seg-btn", True )
+                    , ( "merc-act-toggle-btn", True )
+                    , ( "is-active", isActive )
+                    ]
+                , attribute "data-testid" ("merc-station-act-" ++ String.fromInt actVal)
+                , attribute "aria-pressed"
+                    (if isActive then
+                        "true"
+
+                     else
+                        "false"
+                    )
+                , title tooltipText
+                , onClick (SelectMercAct actVal)
                 ]
                 [ text labelText ]
     in
@@ -580,42 +598,17 @@ viewZone4MercenaryDualStage ui session =
                     , span [ class "merc-stage-badge badge-active-target" ] [ text "Active" ]
                     ]
                 , div [ style "display" "flex", style "flex-direction" "column", style "gap" "4px" ]
-                    [ select
-                        [ id "merc-type-select"
-                        , attribute "data-testid" "merc-act-select"
-                        , onInput (\raw -> SelectMercAct (Maybe.withDefault 2 (String.toInt raw)))
+                    [ div
+                        [ class "merc-act-toggle-bar"
+                        , attribute "data-testid" "merc-station-act-selector"
+                        , attribute "role" "group"
+                        , attribute "aria-label" "Mercenary Act"
                         ]
-                        ([ if not merc.hired then
-                            option [ value "0", selected True, disabled True ] [ text "-- Select Mercenary Act --" ]
-
-                           else
-                            text ""
-                         , actOption 1 "Act 1 Rogue Scout (Bow)"
-                         , actOption 2 "Act 2 Desert Mercenary (Spear/Polearm)"
-                         , actOption 3 "Act 3 Iron Wolf (Sword/Shield)"
-                         , actOption 5 "Act 5 Barbarian (Sword)"
-                         ]
-                        )
-                    , if merc.hired && not (List.isEmpty merc.availableSubtypes) then
-                        div [ class "merc-subtype-bar", attribute "data-testid" "merc-station-subtype-selector" ]
-                            (List.map
-                                (\opt ->
-                                    button
-                                        [ type_ "button"
-                                        , classList
-                                            [ ( "seg-btn", True )
-                                            , ( "is-active", opt.subtypeId == merc.subtypeId )
-                                            ]
-                                        , attribute "data-testid" ("merc-station-subtype-" ++ String.fromInt opt.subtypeId)
-                                        , onClick (SelectMercSubtype merc.actIndex opt.subtypeId)
-                                        ]
-                                        [ text (opt.label ++ " (" ++ opt.labelKo ++ ")") ]
-                                )
-                                merc.availableSubtypes
-                            )
-
-                      else
-                        text ""
+                        [ actToggleBtn 1 "A1 Rogue" "Act 1 Rogue · Bow"
+                        , actToggleBtn 2 "A2 Desert" "Act 2 Desert Mercenary · Polearm / Spear"
+                        , actToggleBtn 3 "A3 Iron Wolf" "Act 3 Iron Wolf · Sword & Shield"
+                        , actToggleBtn 5 "A5 Barbarian" "Act 5 Barbarian · Sword"
+                        ]
                     , div [ class "merc-stage-desc" ]
                         [ text
                             (if merc.hired then
@@ -627,10 +620,10 @@ viewZone4MercenaryDualStage ui session =
                                         else
                                             merc.name ++ " (" ++ merc.nameKo ++ ") · "
                                 in
-                                namePrefix ++ "Lv " ++ String.fromInt merc.stats.level ++ " " ++ merc.className ++ " · " ++ merc.stats.innateAura
+                                namePrefix ++ "Lv " ++ String.fromInt merc.stats.level ++ " " ++ merc.className
 
                              else
-                                "No mercenary hired — choose an Act above to hire"
+                                "No mercenary hired — select an Act above to hire"
                             )
                         ]
                     ]

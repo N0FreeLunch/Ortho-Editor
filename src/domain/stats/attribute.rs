@@ -212,6 +212,13 @@ impl AttributeSection {
         Ok(writer.into_writer())
     }
 
+    pub fn raw_value(&self, stat_id: u32) -> Option<u32> {
+        self.entries
+            .iter()
+            .find(|entry| entry.stat_id == stat_id)
+            .map(|entry| entry.raw_value)
+    }
+
     pub fn set_raw(&mut self, stat_id: u32, raw_value: u32) {
         if let Some(e) = self.entries.iter_mut().find(|e| e.stat_id == stat_id) {
             e.raw_value = raw_value;

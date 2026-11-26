@@ -3212,10 +3212,10 @@ body.is-drag-painting * {
   background: var(--surface-raised, #18171f);
   border: 1px solid var(--accent-gold, #c9a24a);
   border-radius: 12px;
-  width: 94vw;
-  max-width: 1060px;
-  height: 88vh;
-  max-height: 88vh;
+  width: 96vw;
+  max-width: 1380px;
+  height: 92vh;
+  max-height: 92vh;
   display: flex;
   flex-direction: column;
   box-shadow: var(--floating-shadow, 0 16px 48px rgba(0, 0, 0, 0.85));
@@ -3323,7 +3323,8 @@ body.is-drag-painting * {
 .item-editor-body {
   flex: 1;
   min-height: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(290px, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.1fr);
   gap: 12px;
   padding: 12px 18px;
   overflow: hidden;
@@ -3335,13 +3336,13 @@ body.is-drag-painting * {
   padding: 12px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
-.item-editor-col-1 { flex: 0 0 28%; max-width: 28%; }
-.item-editor-col-2 { flex: 0 0 36%; max-width: 36%; }
-.item-editor-col-3 { flex: 0 0 36%; max-width: 36%; }
 .item-editor-col-title {
   font-size: 12px;
   font-weight: 700;
@@ -3396,7 +3397,9 @@ body.is-drag-painting * {
   color: #fff;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
 }
 .item-editor-stat-id-badge {
   font-size: 9.5px;
@@ -4102,6 +4105,363 @@ body.is-drag-painting * {
   flex-wrap: wrap;
   margin-top: 4px;
 }
+
+/* Affix aLvl Eligibility Colors & Slot Warning Toggle */
+.affix-slot-label-wrap {
+  width: 78px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.affix-slot-label-wrap .affix-slot-label {
+  width: auto;
+}
+
+.affix-alvl-warn-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  height: 18px;
+  line-height: 16px;
+  font-size: 11px;
+  border-radius: 4px;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  cursor: help;
+}
+
+.affix-alvl-warn-badge:hover,
+.affix-alvl-warn-badge:focus-visible {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: #fbbf24;
+  outline: none;
+}
+
+.affix-alvl-tooltip {
+  display: none;
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+  background: var(--surface-raised, #18171f);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fcd34d;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.theme-light .affix-alvl-tooltip {
+  color: #92400e;
+  background: #fffbeb;
+  box-shadow: 0 8px 20px rgba(20, 20, 40, 0.14);
+}
+
+.affix-alvl-warn-badge:hover .affix-alvl-tooltip,
+.affix-alvl-warn-badge:focus-visible .affix-alvl-tooltip {
+  display: block;
+}
+
+.skill-combobox-option.is-alvl-ok {
+  color: #86efac;
+}
+
+.theme-light .skill-combobox-option.is-alvl-ok {
+  color: #15803d;
+}
+
+.skill-combobox-option.is-alvl-over {
+  color: #fca5a5;
+}
+
+.theme-light .skill-combobox-option.is-alvl-over {
+  color: #b91c1c;
+}
+
+/* Mercenary Station Act Toggle Group */
+.merc-act-toggle-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.merc-act-toggle-btn {
+  padding: 4px 6px;
+  font-size: 10.5px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Character Profile & Stats Grid Alignment */
+.col1-left-stats .char-identity-grid,
+.col1-left-stats .stat-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+
+.col1-left-stats .char-identity-grid > .stat-chip:not(.stat-chip-stepper) {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  align-content: center;
+  gap: 4px 6px;
+  padding: 7px 9px;
+}
+
+.col1-left-stats .char-identity-grid > .stat-chip:not(.stat-chip-stepper) .stat-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.col1-left-stats .char-identity-grid > .stat-chip:not(.stat-chip-stepper) .stat-sub {
+  grid-column: 2;
+}
+
+.col1-left-stats .stat-chip.stat-chip-stepper {
+  width: 100%;
+  box-sizing: border-box;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+}
+
+.col1-left-stats .stepper-input-row {
+  display: grid;
+  grid-template-columns: 38px 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.col1-left-stats .stepper-input-row .stat-input {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.col1-left-stats .stepper-input-row .stat-sub {
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.col1-left-stats .stepper-btn-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+
+.col1-left-stats .stepper-btn-row .mini-btn {
+  width: 100%;
+  text-align: center;
+  padding: 3px 0;
+  justify-content: center;
+}
+
+/* Mercenary Summary Level Stepper Grid */
+.merc-level-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(40px, 1fr));
+  gap: 4px;
+  align-items: center;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.merc-level-stepper .merc-lvl-input {
+  grid-column: 1 / 3;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.merc-level-stepper .step-val {
+  grid-column: 3 / 5;
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.merc-level-stepper .step-btn {
+  width: 100%;
+  text-align: center;
+  padding: 3px 0;
+  justify-content: center;
+}
+
+/* Experience Frequency-Tuner Card */
+.exp-tuner-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.15s ease;
+}
+
+.exp-tuner-card.is-modified {
+  border-color: var(--accent-gold, #c9a24a);
+}
+
+.exp-tuner-header {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.exp-tuner-header .stat-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: monospace;
+  font-size: 11.5px;
+}
+
+.exp-tuner-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.exp-diff-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.exp-diff-badge.is-original {
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.exp-diff-badge.is-modified {
+  color: var(--accent-gold, #c9a24a);
+  border-color: rgba(201, 162, 74, 0.55);
+  background: rgba(201, 162, 74, 0.14);
+}
+
+.exp-restore-btn {
+  padding: 2px 6px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.exp-range-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.exp-pct-val {
+  font-weight: 600;
+  color: var(--accent-gold, #c9a24a);
+}
+
+.exp-tuner-track-wrap {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.exp-tuner-ruler {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 3px;
+  bottom: 3px;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      rgba(201, 162, 74, 0.48) 0 1px,
+      transparent 1px 10%
+    ),
+    repeating-linear-gradient(
+      to right,
+      rgba(148, 163, 184, 0.28) 0 1px,
+      transparent 1px 2%
+    );
+  background-size: 100% 100%, 100% 55%;
+  background-position: left bottom, left bottom;
+  background-repeat: no-repeat;
+}
+
+.exp-tuner-slider {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: ew-resize;
+  height: 18px;
+}
+
+.exp-tuner-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  background: rgba(201, 162, 74, 0.35);
+}
+
+.exp-tuner-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 4px;
+  height: 16px;
+  margin-top: -7px;
+  border-radius: 2px;
+  background: var(--accent-gold, #c9a24a);
+  border: 1px solid #fff6d6;
+  box-shadow: 0 0 6px rgba(201, 162, 74, 0.85);
+}
+
+.exp-tuner-slider::-moz-range-thumb {
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--accent-gold, #c9a24a);
+  border: 1px solid #fff6d6;
+  box-shadow: 0 0 6px rgba(201, 162, 74, 0.85);
+}
+
+
 
 
 
