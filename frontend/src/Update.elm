@@ -884,12 +884,12 @@ update msg model =
                 )
 
         ContextDeleteItem itemIndex ->
-            ( { model | ui = UiState.closeItemMenu model.ui }
+            ( { model | ui = model.ui |> UiState.closeItemMenu |> UiState.setHoveredItem Nothing }
             , EmitIntent (Protocol.DeleteItem { itemIndex = itemIndex })
             )
 
         ConfirmDeleteItem itemIndex ->
-            ( { model | ui = model.ui |> UiState.closeDeleteConfirm |> UiState.closeItemMenu }
+            ( { model | ui = model.ui |> UiState.closeDeleteConfirm |> UiState.closeItemMenu |> UiState.setHoveredItem Nothing }
             , EmitIntent (Protocol.DeleteItem { itemIndex = itemIndex })
             )
 

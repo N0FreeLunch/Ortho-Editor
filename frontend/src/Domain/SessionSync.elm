@@ -181,10 +181,25 @@ applyEnvelope envelope model =
                 RetainCurrentSession ->
                     model.session
 
+        itemCountDecreased =
+            case ( model.session, nextSession ) of
+                ( Just prev, Just next ) ->
+                    List.length next.items < List.length prev.items
+
+                _ ->
+                    False
+
         nextUi =
             model.ui
                 |> reconcileRejection envelope.rejection
                 |> reconcilePostMoveHover model.session nextSession
+                |> (\u ->
+                        if itemCountDecreased then
+                            UiState.setHoveredItem Nothing u
+
+                        else
+                            u
+                   )
     in
     { model
         | session = nextSession

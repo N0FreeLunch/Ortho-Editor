@@ -537,7 +537,7 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
                     , quality = c.quality
                     , imageUrl = c.imageUrl
                     , testIdVal = "shop-item-" ++ c.catalogId
-                    , tooltipStr = c.nameEn ++ " (" ++ c.summary ++ ") - Click to add to Inventory"
+                    , tooltipStr = c.nameEn ++ " (" ++ c.summary ++ ") - Click or Space to buy into Temp Inv"
                     , clickMsg = ClickSpawnShopItem c.catalogId
                     , hoverAttrs =
                         [ onMouseEnter (HoverShopItem (Just ("cat:" ++ c.catalogId)))
@@ -559,7 +559,7 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
                     , quality = r.quality
                     , imageUrl = r.imageUrl
                     , testIdVal = "shop-rolled-" ++ r.offerId
-                    , tooltipStr = r.nameEn ++ " (" ++ r.summary ++ ")" ++ propsLine ++ "\nClick to buy into Inventory"
+                    , tooltipStr = r.nameEn ++ " (" ++ r.summary ++ ")" ++ propsLine ++ "\nClick or Space to buy into Temp Inv"
                     , clickMsg = ClickBuyRolledShopItem r.offerId
                     , hoverAttrs =
                         [ onMouseEnter (HoverShopItem (Just r.offerId))

@@ -4834,7 +4834,7 @@ suite =
                             )
                             hoveredModel
 
-                    ( _, secondDelOut ) =
+                    ( afterConfirmModel, secondDelOut ) =
                         Update.update
                             (HandleKeyShortcut
                                 { key = "d"
@@ -4876,6 +4876,10 @@ suite =
                         Expect.equal
                             (Update.EmitIntent (Protocol.DeleteItem { itemIndex = 0 }))
                             secondDelOut
+                    , \_ ->
+                        Workspace.view afterConfirmModel
+                            |> Query.fromHtml
+                            |> Query.hasNot [ Selector.class "item-tooltip" ]
                     , \_ ->
                         Expect.equal Update.NoOut escOut
                     , \_ ->
@@ -4921,6 +4925,45 @@ suite =
                 Expect.all
                     [ \_ -> Expect.equal Update.NoOut heldOut
                     , \_ -> Expect.equal (Update.EmitIntent (Protocol.DuplicateItem { itemIndex = 0 })) emptyOut
+                    ]
+                    ()
+        , test "Space buys hovered shop catalog or rolled offer into TempInventory" <|
+            \_ ->
+                let
+                    spaceKey =
+                        { key = " "
+                        , code = "Space"
+                        , ctrlKey = False
+                        , altKey = False
+                        , metaKey = False
+                        , isInput = False
+                        }
+
+                    ( _, catOut ) =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (HoverShopItem (Just "cat:base:r33"))
+                            |> Tuple.first
+                            |> Update.update (HandleKeyShortcut spaceKey)
+
+                    ( _, rolledOut ) =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (HoverShopItem (Just "offer-42"))
+                            |> Tuple.first
+                            |> Update.update (HandleKeyShortcut spaceKey)
+                in
+                Expect.all
+                    [ \_ ->
+                        Expect.equal
+                            (Update.EmitIntent (Protocol.SpawnShopItem { catalogId = "base:r33", targetContainer = Protocol.SpawnTempInventory }))
+                            catOut
+                    , \_ ->
+                        Expect.equal
+                            (Update.EmitIntent (Protocol.BuyRolledShopItem { offerId = "offer-42", targetContainer = Protocol.SpawnTempInventory }))
+                            rolledOut
                     ]
                     ()
         ]

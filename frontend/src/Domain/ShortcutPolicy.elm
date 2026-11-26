@@ -31,6 +31,7 @@ import Generated.Protocol as Protocol
         ( ContainerKind(..)
         , ItemCardView
         , SessionView
+        , ShopSpawnTarget(..)
         , UiIntent
         )
 import State.ItemForge as ForgeState
@@ -60,6 +61,8 @@ type ShortcutDecision
     | TriggerRedo
     | DropHeldItemAt { itemIndex : Int, targetContainer : ContainerKind, x : Int, y : Int }
     | PickUpHoveredItem Int
+    | BuyShopCatalogItem String
+    | BuyShopRolledOffer String
     | ToggleWeaponSwapShortcut
     | OpenForgeForItem Int
     | DuplicateHoveredItem Int
@@ -272,6 +275,18 @@ decideSpaceAction maybeSession ui heldIdx =
         ( Nothing, _, Just hovIdx ) ->
             PickUpHoveredItem hovIdx
 
+        ( Nothing, _, Nothing ) ->
+            case ui.hoveredShopOfferId of
+                Just shopKey ->
+                    if String.startsWith "cat:" shopKey then
+                        BuyShopCatalogItem (String.dropLeft 4 shopKey)
+
+                    else
+                        BuyShopRolledOffer shopKey
+
+                Nothing ->
+                    IgnoreShortcut
+
         _ ->
             IgnoreShortcut
 
@@ -379,6 +394,12 @@ applyShortcutDecision maybeSession ui decision =
             , Just (Protocol.SelectItemForMove { itemIndex = Just hovIdx })
             )
 
+        BuyShopCatalogItem catalogId ->
+            ( ui, Just (Protocol.SpawnShopItem { catalogId = catalogId, targetContainer = SpawnTempInventory }) )
+
+        BuyShopRolledOffer offerId ->
+            ( ui, Just (Protocol.BuyRolledShopItem { offerId = offerId, targetContainer = SpawnTempInventory }) )
+
         ToggleWeaponSwapShortcut ->
             ( ui, Just Protocol.ToggleWeaponSwap )
 
@@ -398,7 +419,7 @@ applyShortcutDecision maybeSession ui decision =
             )
 
         DeleteHoveredItem idx ->
-            ( ui |> UiState.closeDeleteConfirm |> UiState.closeItemMenu
+            ( ui |> UiState.closeDeleteConfirm |> UiState.closeItemMenu |> UiState.setHoveredItem Nothing
             , Just (Protocol.DeleteItem { itemIndex = idx })
             )
 
