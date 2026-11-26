@@ -875,9 +875,13 @@ update msg model =
             ( { model | ui = UiState.setPaperdollItemViewMode mode model.ui }, NoOut )
 
         ContextDuplicateItem itemIndex ->
-            ( { model | ui = UiState.closeItemMenu model.ui }
-            , EmitIntent (Protocol.DuplicateItem { itemIndex = itemIndex })
-            )
+            if Maybe.andThen .selectedMoveItemIndex model.session /= Nothing then
+                ( { model | ui = UiState.closeItemMenu model.ui }, NoOut )
+
+            else
+                ( { model | ui = UiState.closeItemMenu model.ui }
+                , EmitIntent (Protocol.DuplicateItem { itemIndex = itemIndex })
+                )
 
         ContextDeleteItem itemIndex ->
             ( { model | ui = UiState.closeItemMenu model.ui }

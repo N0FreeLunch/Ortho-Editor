@@ -3334,3 +3334,41 @@ fn temp_inventory_forge_draft_save_preserves_temp_inventory_container() {
     assert_eq!(saved_card.container, ContainerKind::TempInventory);
     assert_eq!(saved_card.quality, ItemQualityKind::QualityMagic);
 }
+
+#[test]
+fn duplicate_picks_up_clone_blocks_reduplicate_while_held_and_places_in_inventory() {
+    let bytes = std::fs::read("tests/fixtures/savegames/original/amazon_10_scrolls.d2s")
+        .expect("read amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+    let view = session.project();
+    let src_idx = view
+        .items
+        .iter()
+        .find(|c| c.container == ContainerKind::Inventory)
+        .expect("inventory item")
+        .index;
+
+    let dup_env = session.apply_intent(UiIntent::DuplicateItem { item_index: src_idx });
+    assert!(dup_env.ok, "DuplicateItem failed: {:?}", dup_env.rejection);
+    let dup_view = dup_env.session.unwrap();
+    let cloned_idx = dup_view.items.last().unwrap().index;
+    assert_eq!(dup_view.selected_move_item_index, Some(cloned_idx));
+
+    let redup_env = session.apply_intent(UiIntent::DuplicateItem { item_index: src_idx });
+    assert!(!redup_env.ok);
+    assert_eq!(
+        redup_env.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("already_holding_item")
+    );
+
+    let place_env = session.apply_intent(UiIntent::QuickMoveItem {
+        item_index: cloned_idx,
+        target_container: ContainerKind::Inventory,
+    });
+    assert!(place_env.ok, "QuickMoveItem to Inventory failed: {:?}", place_env.rejection);
+    let placed_view = place_env.session.unwrap();
+    assert_eq!(placed_view.selected_move_item_index, None);
+    let placed_card = placed_view.items.iter().find(|c| c.index == cloned_idx).unwrap();
+    assert_eq!(placed_card.container, ContainerKind::Inventory);
+}

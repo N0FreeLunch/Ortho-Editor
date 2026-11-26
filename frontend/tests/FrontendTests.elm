@@ -4884,4 +4884,43 @@ suite =
                             |> Query.hasNot [ testId "delete-confirm-dialog" ]
                     ]
                     ()
+        , test "C ignores any held item (normal or duplicated) and duplicates when empty-handed" <|
+            \_ ->
+                let
+                    setHeld maybeIdx model =
+                        { model | session = Maybe.map (\s -> { s | selectedMoveItemIndex = maybeIdx }) model.session }
+
+                    heldModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (HoverItem (Just 0))
+                            |> Tuple.first
+                            |> setHeld (Just 0)
+
+                    cKey =
+                        { key = "c"
+                        , code = "KeyC"
+                        , ctrlKey = False
+                        , altKey = False
+                        , metaKey = False
+                        , isInput = False
+                        }
+
+                    ( _, heldOut ) =
+                        Update.update (HandleKeyShortcut cKey) heldModel
+
+                    ( _, emptyOut ) =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (HoverItem (Just 0))
+                            |> Tuple.first
+                            |> Update.update (HandleKeyShortcut cKey)
+                in
+                Expect.all
+                    [ \_ -> Expect.equal Update.NoOut heldOut
+                    , \_ -> Expect.equal (Update.EmitIntent (Protocol.DuplicateItem { itemIndex = 0 })) emptyOut
+                    ]
+                    ()
         ]

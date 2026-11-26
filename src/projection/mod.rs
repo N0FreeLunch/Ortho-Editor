@@ -5162,6 +5162,11 @@ impl EditorSession {
             })?;
         let (width, height) = {
             let card = &self.item_cards[idx];
+            if card.container == target_container && self.selected_move_item_index == Some(item_index)
+            {
+                self.selected_move_item_index = None;
+                return Ok(());
+            }
             (card.width.max(1), card.height.max(1))
         };
 
@@ -5228,6 +5233,14 @@ impl EditorSession {
     }
 
     fn apply_duplicate_item(&mut self, item_index: i32) -> Result<(), ActionRejection> {
+        if self.selected_move_item_index.is_some() {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "already_holding_item",
+                "Place or release the currently held item before duplicating.",
+            )
+            .with_target("cursor"));
+        }
         let idx = usize::try_from(item_index)
             .ok()
             .filter(|&i| i < self.player_items_with_container.len())
@@ -5275,11 +5288,12 @@ impl EditorSession {
         cloned_card.x = x;
         cloned_card.y = y;
 
+        let cloned_idx = cloned_card.index;
         self.player_items_with_container.push((cloned_item, dest_enum));
         self.item_cards.push(cloned_card);
         self.has_item_edits = true;
         self.dirty = true;
-        self.selected_move_item_index = None;
+        self.selected_move_item_index = Some(cloned_idx);
         Ok(())
     }
 
