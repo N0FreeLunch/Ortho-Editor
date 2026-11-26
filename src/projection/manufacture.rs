@@ -2571,6 +2571,31 @@ pub(crate) fn apply_affix_slot_to_item(
                 })?;
         }
 
+        if structural && !is_magic && def.group != 0 {
+            let duplicate = candidate.rare_affixes.iter().enumerate().any(|(index, id)| {
+                index != slot_index as usize
+                    && index.is_multiple_of(2) == is_prefix
+                    && id.is_some_and(|id| {
+                        AFFIX_CREATION_DEFINITIONS.iter().any(|peer| {
+                            peer.kind == kind_str
+                                && peer.id == u32::from(id)
+                                && peer.group == def.group
+                        })
+                    })
+            });
+            if duplicate {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "duplicate_affix_group",
+                    format!(
+                        "Another {kind_str} slot already uses affix group {}.",
+                        def.group
+                    ),
+                )
+                .with_target(format!("affix_slot_{slot_index}")));
+            }
+        }
+
         if is_magic {
             if is_prefix {
                 candidate.magic_prefix = Some(uid);
