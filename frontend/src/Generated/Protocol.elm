@@ -356,6 +356,7 @@ type UiIntent
     | SetItemSkillCharges { itemIndex : Int, skillId : Int, level : Int, current : Int }
     | SetItemAffixSlot { itemIndex : Int, slotIndex : Int, affixId : Maybe (Int), applyEffects : Bool }
     | SetItemRareName { itemIndex : Int, rareName1 : Int, rareName2 : Int }
+    | SetItemQuality { itemIndex : Int, quality : ItemQualityKind }
     | MutateItemBase { itemIndex : Int, defense : Maybe (Int), currentDurability : Maybe (Int), maxDurability : Maybe (Int), quantity : Maybe (Int), isEthereal : Maybe (Bool) }
     | MutateItemProperty { itemIndex : Int, statId : Int, delta : Int }
     | AddItemProperty { itemIndex : Int, statId : Int, value : Int, param : Int }
@@ -460,6 +461,8 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "SetItemAffixSlot", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "slot_index", (Json.Encode.int) slotIndex ), ( "affix_id", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) affixId ), ( "apply_effects", (Json.Encode.bool) applyEffects ) ] ) ]
         SetItemRareName { itemIndex, rareName1, rareName2 } ->
             Json.Encode.object [ ( "SetItemRareName", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "rare_name_1", (Json.Encode.int) rareName1 ), ( "rare_name_2", (Json.Encode.int) rareName2 ) ] ) ]
+        SetItemQuality { itemIndex, quality } ->
+            Json.Encode.object [ ( "SetItemQuality", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "quality", (itemQualityKindEncoder) quality ) ] ) ]
         MutateItemBase { itemIndex, defense, currentDurability, maxDurability, quantity, isEthereal } ->
             Json.Encode.object [ ( "MutateItemBase", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "defense", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) defense ), ( "current_durability", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) currentDurability ), ( "max_durability", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) maxDurability ), ( "quantity", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) quantity ), ( "is_ethereal", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.bool)) isEthereal ) ] ) ]
         MutateItemProperty { itemIndex, statId, delta } ->
@@ -1462,6 +1465,7 @@ type alias ItemCardView =
     , rareName1 : Maybe (Int)
     , rareName2 : Maybe (Int)
     , editPolicy : ItemEditPolicy
+    , allowedQualityTargets : List (ItemQualityKind)
     }
 
 
@@ -1506,6 +1510,7 @@ itemCardViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_1" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_2" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "edit_policy" (itemEditPolicyDecoder)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "allowed_quality_targets" (Json.Decode.list (itemQualityKindDecoder))))
 
 
 type alias AllowedMoveTargetView =

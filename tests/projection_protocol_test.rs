@@ -220,6 +220,7 @@ fn intents_mutate_state_and_reject_invalid_merc_level() {
         rare_name_1: None,
         rare_name_2: None,
         edit_policy: d2r_core::projection::ItemEditPolicy::ImmutableCompact,
+        allowed_quality_targets: vec![],
     });
     let projected = session.project();
     assert!(
@@ -3181,4 +3182,155 @@ fn shop_reroll_generates_level_bounded_offers_without_runewords_and_buys_into_in
     assert!(buy_env.ok, "BuyRolledShopItem should succeed: {:?}", buy_env.rejection);
     let after_view = buy_env.session.unwrap();
     assert_eq!(after_view.items.len(), before_count + 1);
+}
+
+#[test]
+fn white_item_quality_conversion_supports_white_magic_rare_crafted_and_rejects_non_white() {
+    let bytes = std::fs::read("tests/fixtures/savegames/original/amazon_10_scrolls.d2s")
+        .expect("read amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+
+    // Spawn a Normal Heavy Gloves (`vgl`) into Temp Inventory — eligible for Low/Normal/Superior/Magic/Rare/Crafted.
+    let spawn_env = session.apply_intent(UiIntent::ManufactureItem {
+        spec: d2r_core::projection::manufacture::ManufactureItemSpec {
+            code: "vgl".to_string(),
+            kind: d2r_core::projection::manufacture::ManufactureKind::ManufactureNormal,
+            roll: d2r_core::projection::manufacture::ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        },
+        target_container: ShopSpawnTarget::SpawnTempInventory,
+    });
+    assert!(spawn_env.ok, "ManufactureItem vgl failed: {:?}", spawn_env.rejection);
+    let view = spawn_env.session.unwrap();
+    let vgl_card = view
+        .items
+        .iter()
+        .rfind(|c| c.code.trim() == "vgl")
+        .expect("spawned vgl item present");
+    assert_eq!(vgl_card.quality, ItemQualityKind::QualityNormal);
+    assert!(vgl_card.allowed_quality_targets.contains(&ItemQualityKind::QualitySuperior));
+    assert!(vgl_card.allowed_quality_targets.contains(&ItemQualityKind::QualityMagic));
+    assert!(vgl_card.allowed_quality_targets.contains(&ItemQualityKind::QualityRare));
+    assert!(vgl_card.allowed_quality_targets.contains(&ItemQualityKind::QualityCrafted));
+
+    // Convert White -> Superior
+    let sup_env = session.apply_intent(UiIntent::SetItemQuality {
+        item_index: vgl_card.index,
+        quality: ItemQualityKind::QualitySuperior,
+    });
+    assert!(sup_env.ok, "White -> Superior failed: {:?}", sup_env.rejection);
+    let sup_card = sup_env
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == vgl_card.index)
+        .unwrap();
+    assert_eq!(sup_card.quality, ItemQualityKind::QualitySuperior);
+
+    // Convert Superior -> Rare (exposes 6 affix slots + rare names)
+    let rare_env = session.apply_intent(UiIntent::SetItemQuality {
+        item_index: vgl_card.index,
+        quality: ItemQualityKind::QualityRare,
+    });
+    assert!(rare_env.ok, "Superior -> Rare failed: {:?}", rare_env.rejection);
+    let rare_card = rare_env
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == vgl_card.index)
+        .unwrap();
+    assert_eq!(rare_card.quality, ItemQualityKind::QualityRare);
+    assert!(rare_card.allowed_quality_targets.is_empty());
+    assert_eq!(rare_card.affix_slots.len(), 6);
+    assert!(rare_card.rare_name_1.is_some());
+    assert!(rare_card.rare_name_2.is_some());
+
+    // Attempting to convert Rare -> Magic must be rejected
+    let rej_env = session.apply_intent(UiIntent::SetItemQuality {
+        item_index: vgl_card.index,
+        quality: ItemQualityKind::QualityMagic,
+    });
+    assert!(!rej_env.ok);
+    assert_eq!(
+        rej_env.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("quality_conversion_unsupported")
+    );
+
+    // Undo restores Superior so we can also verify -> Crafted
+    let undo_env = session.apply_intent(UiIntent::Undo);
+    assert!(undo_env.ok);
+    let craft_env = session.apply_intent(UiIntent::SetItemQuality {
+        item_index: vgl_card.index,
+        quality: ItemQualityKind::QualityCrafted,
+    });
+    assert!(craft_env.ok, "Superior -> Crafted failed: {:?}", craft_env.rejection);
+    let craft_card = craft_env
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == vgl_card.index)
+        .unwrap();
+    assert_eq!(craft_card.quality, ItemQualityKind::QualityCrafted);
+    assert_eq!(craft_card.affix_slots.len(), 6);
+}
+
+#[test]
+fn temp_inventory_forge_draft_save_preserves_temp_inventory_container() {
+    let bytes = std::fs::read("tests/fixtures/savegames/original/amazon_10_scrolls.d2s")
+        .expect("read amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+
+    let spawn_env = session.apply_intent(UiIntent::SpawnShopItem {
+        catalog_id: "base:cap".to_string(),
+        target_container: ShopSpawnTarget::SpawnTempInventory,
+    });
+    assert!(spawn_env.ok);
+    let cap_idx = spawn_env
+        .session
+        .unwrap()
+        .items
+        .iter()
+        .rfind(|c| c.container == ContainerKind::TempInventory && c.code.trim() == "cap")
+        .expect("spawned cap in TempInventory")
+        .index;
+
+    let open_env = session.apply_intent(UiIntent::OpenItemForgeDraft { item_index: cap_idx });
+    assert!(open_env.ok);
+    assert_eq!(
+        open_env
+            .session
+            .unwrap()
+            .active_item_draft
+            .as_ref()
+            .map(|d| d.card.container),
+        Some(ContainerKind::TempInventory)
+    );
+
+    let magic_env = session.apply_intent(UiIntent::SetItemQuality {
+        item_index: cap_idx,
+        quality: ItemQualityKind::QualityMagic,
+    });
+    assert!(magic_env.ok);
+
+    let save_env = session.apply_intent(UiIntent::ApplyItemForgeDraft);
+    assert!(save_env.ok);
+    let saved_card = save_env
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == cap_idx)
+        .expect("cap still present after Forge draft save");
+    assert_eq!(saved_card.container, ContainerKind::TempInventory);
+    assert_eq!(saved_card.quality, ItemQualityKind::QualityMagic);
 }

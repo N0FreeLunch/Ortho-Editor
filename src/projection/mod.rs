@@ -792,6 +792,8 @@ pub struct ItemCardView {
     pub rare_name_2: Option<i32>,
     #[serde(default)]
     pub edit_policy: ItemEditPolicy,
+    #[serde(default)]
+    pub allowed_quality_targets: Vec<ItemQualityKind>,
 }
 
 /// Valid placement slot projected by Rust for the currently selected move item.
@@ -1069,6 +1071,10 @@ pub enum UiIntent {
         item_index: i32,
         rare_name_1: i32,
         rare_name_2: i32,
+    },
+    SetItemQuality {
+        item_index: i32,
+        quality: ItemQualityKind,
     },
     MutateItemBase {
         item_index: i32,
@@ -1887,7 +1893,7 @@ impl EditorSession {
             active_item_draft: self.active_item_draft.as_ref().and_then(|draft| {
                 let idx = usize::try_from(draft.item_index).ok()?;
                 let (_, container) = self.player_items_with_container.get(idx)?;
-                let container_kind = ContainerKind::from_item_container(*container);
+                let container_kind = self.effective_container_kind(idx, *container);
                 let mut card = build_item_card(
                     draft.item_index,
                     &draft.item,
@@ -2021,7 +2027,8 @@ impl EditorSession {
             | UiIntent::SetItemSingleSkillBonus { item_index, .. }
             | UiIntent::SetItemSkillCharges { item_index, .. }
             | UiIntent::SetItemAffixSlot { item_index, .. }
-            | UiIntent::SetItemRareName { item_index, .. } => {
+            | UiIntent::SetItemRareName { item_index, .. }
+            | UiIntent::SetItemQuality { item_index, .. } => {
                 draft_item_idx == Some(*item_index)
             }
             _ => false,
@@ -2064,6 +2071,7 @@ impl EditorSession {
                     | UiIntent::SetItemSkillCharges { .. }
                     | UiIntent::SetItemAffixSlot { .. }
                     | UiIntent::SetItemRareName { .. }
+                    | UiIntent::SetItemQuality { .. }
                     | UiIntent::MutateItemBase { .. }
                     | UiIntent::MutateItemProperty { .. }
                     | UiIntent::AddItemProperty { .. }
@@ -2908,6 +2916,10 @@ impl EditorSession {
                 rare_name_1,
                 rare_name_2,
             } => self.apply_set_item_rare_name(item_index, rare_name_1, rare_name_2),
+            UiIntent::SetItemQuality {
+                item_index,
+                quality,
+            } => self.apply_set_item_quality(item_index, quality),
             UiIntent::MutateItemBase {
                 item_index,
                 defense,
@@ -3227,9 +3239,20 @@ impl EditorSession {
             })
     }
 
+    fn effective_container_kind(&self, idx: usize, container: ItemContainer) -> ContainerKind {
+        match self.item_cards.get(idx).map(|c| c.container) {
+            Some(
+                existing @ (ContainerKind::TempInventory
+                | ContainerKind::Cursor
+                | ContainerKind::MercReplaced),
+            ) => existing,
+            _ => ContainerKind::from_item_container(container),
+        }
+    }
+
     fn rebuild_player_item_card_at(&mut self, idx: usize) {
         let (item, container) = &self.player_items_with_container[idx];
-        let container_kind = ContainerKind::from_item_container(*container);
+        let container_kind = self.effective_container_kind(idx, *container);
         let new_card = build_item_card(
             idx as i32,
             item,
@@ -3816,6 +3839,18 @@ impl EditorSession {
                 })?;
             }
             *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn apply_set_item_quality(
+        &mut self,
+        item_index: i32,
+        quality: ItemQualityKind,
+    ) -> Result<(), ActionRejection> {
+        self.mutate_forge_item(item_index, |item| {
+            let converted = manufacture::convert_white_item_quality(item, quality, item_index)?;
+            *item = converted;
             Ok(())
         })
     }
@@ -6014,6 +6049,10 @@ fn build_item_card(
         rare_name_1: item.rare_name_1.map(i32::from),
         rare_name_2: item.rare_name_2.map(i32::from),
         edit_policy: item_edit_policy(item),
+        allowed_quality_targets: manufacture::allowed_white_quality_targets(
+            item,
+            item_edit_policy(item),
+        ),
     }
 }
 

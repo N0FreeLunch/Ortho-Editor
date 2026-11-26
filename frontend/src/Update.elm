@@ -157,6 +157,7 @@ type Msg
     | SetItemSkillCharges Int Int Int Int
     | SetItemAffixSlot Int Int (Maybe Int) Bool
     | SetItemRareName Int Int Int
+    | SetItemQuality Int ItemQualityKind
     | SetAffixRangeStrict Int Int Int Bool
     | SetGlobalItemViewMode ItemViewMode
     | SetPaperdollItemViewMode ItemViewMode
@@ -836,6 +837,16 @@ update msg model =
                     { itemIndex = itemIndex
                     , rareName1 = rareName1
                     , rareName2 = rareName2
+                    }
+                )
+            )
+
+        SetItemQuality itemIndex quality ->
+            ( { model | ui = UiState.closeSkillDropdown model.ui }
+            , EmitIntent
+                (Protocol.SetItemQuality
+                    { itemIndex = itemIndex
+                    , quality = quality
                     }
                 )
             )

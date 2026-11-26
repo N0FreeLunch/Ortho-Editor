@@ -190,6 +190,57 @@ viewItemEditorModal ui session =
                                                 )
                                             ]
                                         ]
+                                    , if List.isEmpty item.allowedQualityTargets then
+                                        text ""
+
+                                      else
+                                        div [ class "item-editor-field-row", attribute "data-testid" "modal-quality-selector" ]
+                                            [ span [ class "item-editor-field-label" ] [ text "Quality" ]
+                                            , div [ class "quality-conversion-group" ]
+                                                (List.map
+                                                    (\targetQ ->
+                                                        let
+                                                            ( qLabel, qTestId ) =
+                                                                case targetQ of
+                                                                    QualityLow ->
+                                                                        ( "Low", "low" )
+
+                                                                    QualityNormal ->
+                                                                        ( "Normal", "normal" )
+
+                                                                    QualitySuperior ->
+                                                                        ( "Superior", "superior" )
+
+                                                                    QualityMagic ->
+                                                                        ( "Magic", "magic" )
+
+                                                                    QualityRare ->
+                                                                        ( "Rare", "rare" )
+
+                                                                    QualityCrafted ->
+                                                                        ( "Crafted", "crafted" )
+
+                                                                    _ ->
+                                                                        ( "Other", "other" )
+
+                                                            isCurrent =
+                                                                item.quality == targetQ
+                                                        in
+                                                        button
+                                                            [ type_ "button"
+                                                            , classList
+                                                                [ ( "mini-btn", True )
+                                                                , ( "is-active", isCurrent )
+                                                                ]
+                                                            , attribute "data-testid" ("modal-quality-" ++ qTestId)
+                                                            , disabled (isFullyImmutable || isQuantityOnly || isCurrent)
+                                                            , onClick (SetItemQuality item.index targetQ)
+                                                            ]
+                                                            [ text qLabel ]
+                                                    )
+                                                    item.allowedQualityTargets
+                                                )
+                                            ]
                                     , div [ class "item-editor-field-row" ]
                                         [ span [ class "item-editor-field-label" ] [ text "Identified" ]
                                         , if item.isIdentified then

@@ -4032,11 +4032,19 @@ body.is-drag-painting * {
 }
 
 /* Unidentify Lossless / Lossy Confirmation Dialog */
-.identified-mode-group {
+.identified-mode-group,
+.quality-conversion-group {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+}
+
+.quality-conversion-group .mini-btn.is-active {
+  border-color: var(--accent-gold, #c79c6e);
+  color: var(--accent-gold, #e6c68a);
+  background: rgba(199, 156, 110, 0.18);
+  opacity: 1;
 }
 
 .unidentify-confirm-overlay {

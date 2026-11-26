@@ -23,7 +23,7 @@ use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
 use crate::data::set_construction::SET_CREATION_TEMPLATES;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
 use crate::domain::item::builder::{
-    AffixChoice, AffixGenerationError, AffixRoll, FixedAffixDamage, LowQualityDurability,
+    AffixChoice, AffixDamageGroup, AffixGenerationError, AffixRoll, LowQualityDurability,
     LowQualityPhysicalFields, SetTemplateRoll, StaffmodChoice, SuperiorPhysicalRoll,
 };
 use crate::domain::item::entity::D2rV3AuxiliaryData;
@@ -1797,14 +1797,15 @@ fn affix_has_missing_options(
             return true;
         }
     }
-    for modifier in selected.iter().filter(|m| structural && uses_fixed_damage_path(m)) {
-        let Some(group) = FixedAffixDamage::for_code(modifier.code) else {
+    for modifier in selected.iter().filter(|m| structural && uses_damage_group_path(m)) {
+        let Some(group) = AffixDamageGroup::for_code(modifier.code) else {
             return true;
         };
-        let Ok(expected) = ItemBuilder::selected_fixed_damage_properties(modifier, &AffixRoll::Maximum) else {
+        let roll = group.roll_for_saved_group(item, modifier);
+        let Ok(expected) = ItemBuilder::selected_damage_group_properties(modifier, &roll) else {
             return true;
         };
-        if !saved_fixed_damage_matches(item, group, &expected) {
+        if !saved_damage_group_matches(item, group, &expected) {
             return true;
         }
     }
@@ -1816,7 +1817,7 @@ fn affix_has_missing_options(
                     && !is_trigger_modifier(m)
                     && !is_charged_modifier(m)
                     && !is_flat_maximum_damage(m)
-                    && !uses_fixed_damage_path(m))
+                    && !uses_damage_group_path(m))
         })
         .flat_map(|m| m.stats.iter().map(|s| (s.stat_id, s.param)))
         .collect();
@@ -2344,11 +2345,15 @@ fn reconcile_flat_maximum_damage(
     Ok(())
 }
 
-fn uses_fixed_damage_path(modifier: &AffixCreationModifier) -> bool {
-    FixedAffixDamage::for_code(modifier.code).is_some() || FixedAffixDamage::POISON.touches(modifier)
+fn uses_damage_group_path(modifier: &AffixCreationModifier) -> bool {
+    AffixDamageGroup::for_code(modifier.code).is_some() || AffixDamageGroup::POISON.touches(modifier)
 }
 
-fn saved_fixed_damage_matches(item: &Item, group: FixedAffixDamage, expected: &[ItemProperty]) -> bool {
+fn saved_damage_group_matches(
+    item: &Item,
+    group: AffixDamageGroup,
+    expected: &[ItemProperty],
+) -> bool {
     let saved = item
         .properties
         .iter()
@@ -2369,16 +2374,16 @@ fn saved_fixed_damage_matches(item: &Item, group: FixedAffixDamage, expected: &[
         })
 }
 
-fn reconcile_fixed_affix_damage(
+fn reconcile_affix_damage_group(
     original: &Item,
     candidate: &mut Item,
     slot: usize,
     original_slots: [Option<u16>; 6],
     new_id: Option<u16>,
-    group: FixedAffixDamage,
+    group: AffixDamageGroup,
 ) -> Result<(), ActionRejection> {
     let old_id = original_slots[slot];
-    let poison = group.code == FixedAffixDamage::POISON.code;
+    let poison = group.code == AffixDamageGroup::POISON.code;
     let group_selected = [old_id, new_id].into_iter().any(|id| {
         slot_stat_modifiers(slot, id).iter().any(|modifier| {
             group.matches(modifier.code) || (poison && group.touches(modifier))
@@ -2389,6 +2394,8 @@ fn reconcile_fixed_affix_damage(
     }
     let owner_error = if poison {
         "affix_poison_owner_unresolved"
+    } else if group.code == AffixDamageGroup::ENHANCED.code {
+        "affix_enhanced_damage_owner_unresolved"
     } else {
         "affix_elemental_owner_unresolved"
     };
@@ -2396,7 +2403,7 @@ fn reconcile_fixed_affix_damage(
         ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, detail)
             .with_target(format!("affix_slot_{slot}"))
     };
-    let effect = |id| {
+    let effect = |id, from_saved| {
         let mut modifiers = slot_stat_modifiers(slot, id)
             .iter()
             .filter(|m| group.touches(m));
@@ -2406,7 +2413,7 @@ fn reconcile_fixed_affix_damage(
         if !group.matches(modifier.code) {
             return Err(reject(
                 if poison { "unsupported_poison_channel" } else { owner_error },
-                "The selected modifier does not define an exclusive fixed damage group.",
+                "The selected modifier does not define an exclusive damage group.",
             ));
         }
         if modifiers.next().is_some() {
@@ -2415,12 +2422,24 @@ fn reconcile_fixed_affix_damage(
                 "The affix declares more than one contribution to the same damage group.",
             ));
         }
-        ItemBuilder::selected_fixed_damage_properties(modifier, &AffixRoll::Maximum)
+        let roll = if from_saved {
+            group.roll_for_saved_group(original, modifier)
+        } else {
+            AffixRoll::Maximum
+        };
+        ItemBuilder::selected_damage_group_properties(modifier, &roll)
             .map(Some)
-            .map_err(|error| reject(error.code, "Cannot derive the source damage properties."))
+            .map_err(|error| {
+                let code = if from_saved && error.code == "roll_out_of_range" {
+                    owner_error
+                } else {
+                    error.code
+                };
+                reject(code, "Cannot derive the source damage properties.")
+            })
     };
-    let before = effect(old_id)?;
-    let after = effect(new_id)?;
+    let before = effect(old_id, true)?;
+    let after = effect(new_id, false)?;
     if before.is_none() && after.is_none() {
         return Ok(());
     }
@@ -2473,7 +2492,7 @@ fn reconcile_fixed_affix_damage(
                 return Err(reject(owner_error, "A compatible Crafted recipe can own this damage group."));
             }
         }
-        if !saved_fixed_damage_matches(original, group, &previous) {
+        if !saved_damage_group_matches(original, group, &previous) {
             return Err(reject(
                 owner_error,
                 "The saved damage tuple differs from the current affix.",
@@ -2514,8 +2533,8 @@ pub(super) fn reconcile_affix_overlaps(
     let new_id = selected_affix_ids(candidate)[slot];
     reconcile_charged_affix(original, candidate, slot, original_slots, new_id)?;
     reconcile_flat_maximum_damage(original, candidate, slot, original_slots, new_id)?;
-    for group in FixedAffixDamage::GROUPS {
-        reconcile_fixed_affix_damage(original, candidate, slot, original_slots, new_id, group)?;
+    for group in AffixDamageGroup::GROUPS {
+        reconcile_affix_damage_group(original, candidate, slot, original_slots, new_id, group)?;
     }
     let old_modifiers = slot_stat_modifiers(slot, old_id);
     let new_modifiers = slot_stat_modifiers(slot, new_id);
@@ -3203,7 +3222,7 @@ pub(crate) fn apply_affix_slot_to_item(
                         || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0
                             && !is_charged_modifier(m)
                             && !is_flat_maximum_damage(m)
-                            && !uses_fixed_damage_path(m))
+                            && !uses_damage_group_path(m))
                 })
             {
                 if structural
@@ -3397,4 +3416,195 @@ pub fn build_rune_catalog() -> Vec<RuneCatalogEntryView> {
         .collect();
     entries.sort_by(|a, b| a.code.cmp(&b.code));
     entries
+}
+
+/// Computes the allowed quality conversion targets for an editable white item.
+pub fn allowed_white_quality_targets(
+    item: &Item,
+    policy: super::ItemEditPolicy,
+) -> Vec<ItemQualityKind> {
+    if policy != super::ItemEditPolicy::Editable {
+        return Vec::new();
+    }
+    if item.is_compact || item.header.is_compact || item.header.is_runeword {
+        return Vec::new();
+    }
+    let current = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
+    if !matches!(
+        current,
+        ItemQualityKind::QualityLow
+            | ItemQualityKind::QualityNormal
+            | ItemQualityKind::QualitySuperior
+    ) {
+        return Vec::new();
+    }
+
+    let base = item.code.trim();
+    let types = type_hierarchy::get_all_item_types(base);
+    let is_gear = types.iter().any(|t| *t == "weap" || *t == "armo");
+
+    let mut targets = Vec::new();
+    if is_gear && !item.is_ethereal {
+        targets.push(ItemQualityKind::QualityLow);
+    }
+    targets.push(ItemQualityKind::QualityNormal);
+    if is_gear && !item.is_ethereal {
+        targets.push(ItemQualityKind::QualitySuperior);
+    }
+    targets.push(ItemQualityKind::QualityMagic);
+    targets.push(ItemQualityKind::QualityRare);
+
+    let has_crafted_recipe = CRAFTED_CREATION_TEMPLATES.iter().any(|recipe| {
+        recipe.allowed_type.map_or_else(
+            || recipe.allowed_codes.contains(&base),
+            |kind| types.contains(&kind),
+        )
+    });
+    if has_crafted_recipe {
+        targets.push(ItemQualityKind::QualityCrafted);
+    }
+    targets
+}
+
+/// Converts a white (`Low`, `Normal`, `Superior`) item into another white,
+/// `Magic`, `Rare`, or `Crafted` item while preserving base, ilvl, ethereal,
+/// sockets, socketed children, and container coordinates.
+pub fn convert_white_item_quality(
+    item: &Item,
+    target_quality: ItemQualityKind,
+    item_index: i32,
+) -> Result<Item, ActionRejection> {
+    let policy = super::item_edit_policy(item);
+    let allowed = allowed_white_quality_targets(item, policy);
+    if !allowed.contains(&target_quality) {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "quality_conversion_unsupported",
+            format!(
+                "Item #{item_index} cannot be converted to {:?}.",
+                target_quality
+            ),
+        )
+        .with_target("quality"));
+    }
+
+    let current = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
+    if current == target_quality {
+        return Ok(item.clone());
+    }
+
+    let base = item.code.trim();
+    let types = type_hierarchy::get_all_item_types(base);
+    let kind = match target_quality {
+        ItemQualityKind::QualityLow => ManufactureKind::ManufactureLowQuality { subtype: 0 },
+        ItemQualityKind::QualityNormal => ManufactureKind::ManufactureNormal,
+        ItemQualityKind::QualitySuperior => ManufactureKind::ManufactureSuperior { subtype: 2 },
+        ItemQualityKind::QualityMagic => {
+            let (prefixes, suffixes) = deterministic_affix_pair(base, false);
+            ManufactureKind::ManufactureMagic {
+                prefix_id: prefixes.first().map(|&id| i32::from(id)),
+                suffix_id: suffixes.first().map(|&id| i32::from(id)),
+            }
+        }
+        ItemQualityKind::QualityRare => {
+            let (prefixes, suffixes) = deterministic_affix_pair(base, true);
+            ManufactureKind::ManufactureRare {
+                prefix_ids: prefixes.into_iter().map(i32::from).collect(),
+                suffix_ids: suffixes.into_iter().map(i32::from).collect(),
+            }
+        }
+        ItemQualityKind::QualityCrafted => {
+            let recipe = CRAFTED_CREATION_TEMPLATES
+                .iter()
+                .find(|r| {
+                    r.allowed_type.map_or_else(
+                        || r.allowed_codes.contains(&base),
+                        |k| types.contains(&k),
+                    )
+                })
+                .ok_or_else(|| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "quality_conversion_unsupported",
+                        format!("No crafted recipe supports item base '{base}'."),
+                    )
+                    .with_target("quality")
+                })?;
+            let (prefixes, suffixes) = deterministic_affix_pair(base, true);
+            ManufactureKind::ManufactureCrafted {
+                recipe_id: recipe.id as i32,
+                prefix_ids: prefixes.into_iter().map(i32::from).collect(),
+                suffix_ids: suffixes.into_iter().map(i32::from).collect(),
+            }
+        }
+        _ => {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "quality_conversion_unsupported",
+                format!(
+                    "Item #{item_index} cannot be converted to {:?}.",
+                    target_quality
+                ),
+            )
+            .with_target("quality"));
+        }
+    };
+
+    let item_level = item.level.unwrap_or(85);
+    let spec = ManufactureItemSpec {
+        code: base.to_string(),
+        kind,
+        item_level: Some(i32::from(item_level).clamp(1, 99)),
+        ethereal: item.is_ethereal,
+        sockets: item.sockets.filter(|&s| s > 0).map(i32::from),
+        quantity: item.quantity.map(|q| q as i32),
+        staffmods: Vec::new(),
+        automagic_row_id: None,
+        roll: ManufactureRollPolicy::RollMinimum,
+    };
+
+    let seed = item
+        .id
+        .unwrap_or(0)
+        .wrapping_add(u32::from(item_level))
+        .wrapping_add(item_index.max(0) as u32);
+    let mut converted = manufacture_v3_item(&spec, seed)?;
+    converted.x = item.x;
+    converted.y = item.y;
+    converted.page = item.page;
+    converted.location = item.location;
+    converted.mode = item.mode;
+    converted.header.x = item.header.x;
+    converted.header.y = item.header.y;
+    converted.header.page = item.header.page;
+    converted.header.location = item.header.location;
+    converted.header.mode = item.header.mode;
+    converted.body.x = item.body.x;
+    converted.body.y = item.body.y;
+    converted.body.page = item.body.page;
+    converted.body.location = item.body.location;
+    converted.body.mode = item.body.mode;
+    if let Some(aux) = converted.body.d2r_v3_auxiliary.as_mut() {
+        aux.stored_in = item
+            .body
+            .d2r_v3_auxiliary
+            .as_ref()
+            .and_then(|a| a.stored_in);
+        aux.alignment_padding = None;
+    }
+    converted.socketed_items = item.socketed_items.clone();
+    converted.sync_socket_payload();
+    sync_item_legacy_mirrors(&mut converted);
+
+    let huffman = HuffmanTree::new();
+    converted.to_bits_d2r_v3(&huffman).map_err(|e| {
+        ActionRejection::new(
+            RejectionCode::RejectionOpaqueBitstreamViolation,
+            "v3_quality_conversion_serialize_rejected",
+            format!("Quality conversion rejected by V3 serializer: {e}"),
+        )
+        .with_target("quality")
+    })?;
+
+    Ok(converted)
 }

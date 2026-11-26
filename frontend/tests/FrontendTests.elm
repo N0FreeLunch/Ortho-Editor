@@ -198,6 +198,7 @@ sampleSessionJson =
             "rare_name_1": null,
             "rare_name_2": null,
             "edit_policy": "Editable",
+            "allowed_quality_targets": [],
             "max_quantity": null
           }
         ],
@@ -234,6 +235,7 @@ sampleSessionJson =
             "rare_name_1": null,
             "rare_name_2": null,
             "edit_policy": "Editable",
+            "allowed_quality_targets": [],
             "max_quantity": null
           }
         ],
@@ -266,6 +268,7 @@ sampleSessionJson =
             "rare_name_1": null,
             "rare_name_2": null,
             "edit_policy": "Editable",
+            "allowed_quality_targets": [],
             "max_quantity": null
           }
         ],
@@ -1245,7 +1248,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, maxQuantity = Nothing
+                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
                         }
 
                     viewAModel =
@@ -1400,7 +1403,7 @@ suite =
                                 , isIdentified = True
                                 , maxSockets = 0
                                 , itemTypes = []
-                                , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, maxQuantity = Nothing
+                                , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
                                 }
                         in
                         { base
@@ -1602,7 +1605,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, maxQuantity = Nothing
+                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
                         }
 
                     baseViewA =
@@ -1942,7 +1945,7 @@ suite =
                                                     , isIdentified = True
                                                     , maxSockets = 0
                                                     , itemTypes = []
-                                                    , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, maxQuantity = Nothing
+                                                    , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
                                                     , detailedProperties = []
                                                     }
                                             in
@@ -4722,6 +4725,68 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "item-edit-policy-banner" ]
                             >> Query.has [ Selector.text "Read-Only (Quest Item)" ]
+                    ]
+                    ()
+        , test "ForgeModal renders Quality conversion selector when allowedQualityTargets is non-empty and emits SetItemQuality" <|
+            \_ ->
+                let
+                    convertibleModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | quality = QualityNormal
+                                                                , editPolicy = Editable
+                                                                , allowedQualityTargets = [ QualityLow, QualityNormal, QualitySuperior, QualityMagic, QualityRare, QualityCrafted ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    ( _, outMsg ) =
+                        Update.update (SetItemQuality 0 QualityRare) convertibleModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view convertibleModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-quality-selector" ]
+                                    >> Query.has [ Selector.text "Quality" ]
+                                , Query.find [ testId "modal-quality-normal" ]
+                                    >> Query.has [ Selector.disabled True ]
+                                , Query.find [ testId "modal-quality-rare" ]
+                                    >> Query.has [ Selector.disabled False, Selector.text "Rare" ]
+                                , Query.find [ testId "modal-quality-crafted" ]
+                                    >> Query.has [ Selector.text "Crafted" ]
+                                ]
+                    , \_ ->
+                        case outMsg of
+                            Update.EmitIntent (Protocol.SetItemQuality rec) ->
+                                Expect.all
+                                    [ \_ -> Expect.equal 0 rec.itemIndex
+                                    , \_ -> Expect.equal QualityRare rec.quality
+                                    ]
+                                    ()
+
+                            _ ->
+                                Expect.fail "Expected EmitIntent (SetItemQuality ...)"
                     ]
                     ()
         ]
