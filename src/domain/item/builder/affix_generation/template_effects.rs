@@ -413,6 +413,15 @@ pub(super) fn add_enhanced_damage(
     roll: &AffixRoll,
     selected_affix: bool,
 ) -> Result<(), AffixGenerationError> {
+    let (min, max) = enhanced_damage_bounds(modifier, selected_affix)?;
+    let value = select_value(modifier, roll, min, max)?;
+    write_enhanced_damage(output, value)
+}
+
+pub(super) fn enhanced_damage_bounds(
+    modifier: &AffixCreationModifier,
+    selected_affix: bool,
+) -> Result<(i32, i32), AffixGenerationError> {
     let (_, opcode, channels) = policy::ENHANCED_DAMAGE_PROPERTY;
     let invalid = || error("unsupported_damage_shape", modifier.code);
     let (Some(min), Some(max)) = (modifier.source_min, modifier.source_max) else {
@@ -441,14 +450,29 @@ pub(super) fn add_enhanced_damage(
     {
         return Err(invalid());
     }
-    let value = select_value(modifier, roll, min, max)?;
-    for id in channels {
-        if output.contains_key(&(id, 0)) {
-            return Err(error("overlapping_enhanced_damage", modifier.code));
-        }
-        encoded_property(id, 0, value)?;
+    Ok((min, max))
+}
+
+pub(super) fn enhanced_damage_properties(
+    value: i32,
+) -> Result<[ItemProperty; 2], AffixGenerationError> {
+    let [minimum, maximum] = policy::ENHANCED_DAMAGE_PROPERTY.2;
+    Ok([
+        encoded_property(minimum, 0, value)?,
+        encoded_property(maximum, 0, value)?,
+    ])
+}
+
+pub(super) fn write_enhanced_damage(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    value: i32,
+) -> Result<(), AffixGenerationError> {
+    let (code, _, channels) = policy::ENHANCED_DAMAGE_PROPERTY;
+    if output.keys().any(|(id, _)| channels.contains(id)) {
+        return Err(error("overlapping_enhanced_damage", code));
     }
-    output.extend(channels.into_iter().map(|id| ((id, 0), value)));
+    let properties = enhanced_damage_properties(value)?;
+    output.extend(properties.into_iter().map(|p| ((p.stat_id, p.param), p.value)));
     Ok(())
 }
 

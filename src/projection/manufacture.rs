@@ -1801,6 +1801,12 @@ fn affix_has_missing_options(
         let Some(group) = AffixDamageGroup::for_code(modifier.code) else {
             return true;
         };
+        if check_shared && group.code == AffixDamageGroup::ENHANCED.code {
+            if !has_enhanced_damage_aggregate(item, slot, modifiers) {
+                return true;
+            }
+            continue;
+        }
         let roll = group.roll_for_saved_group(item, modifier);
         let Ok(expected) = ItemBuilder::selected_damage_group_properties(modifier, &roll) else {
             return true;
@@ -2374,6 +2380,165 @@ fn saved_damage_group_matches(
         })
 }
 
+fn enhanced_damage_source(
+    modifiers: &[AffixCreationModifier],
+) -> Result<Option<(i64, i64)>, &'static str> {
+    let group = AffixDamageGroup::ENHANCED;
+    let mut relevant = modifiers.iter().filter(|m| group.touches(m));
+    let Some(modifier) = relevant.next() else {
+        return Ok(None);
+    };
+    if !group.matches(modifier.code) || relevant.next().is_some() {
+        return Err("An attached affix has an unsupported enhancement contribution.");
+    }
+    ItemBuilder::selected_enhanced_damage_bounds(modifier)
+        .map(|(min, max)| Some((i64::from(min), i64::from(max))))
+        .map_err(|_| "The enhancement source roll is unsupported.")
+}
+
+fn retained_enhanced_damage(
+    modifiers: &[&[AffixCreationModifier]; 6],
+    slot: usize,
+) -> Result<Option<(i64, i64)>, &'static str> {
+    let mut total = None;
+    for (index, source) in modifiers.iter().enumerate() {
+        if index != slot
+            && let Some((min, max)) = enhanced_damage_source(source)?
+        {
+            let (previous_min, previous_max) = total.unwrap_or((0, 0));
+            total = Some((previous_min + min, previous_max + max));
+        }
+    }
+    Ok(total)
+}
+
+fn saved_enhanced_damage(item: &Item) -> Result<Option<i64>, &'static str> {
+    let group = AffixDamageGroup::ENHANCED;
+    let Some(first) = item.properties.iter().find(|property| group.contains(property.stat_id))
+    else {
+        return Ok(None);
+    };
+    let expected = ItemBuilder::enhanced_damage_properties(first.value)
+        .map_err(|_| "The saved damage roll does not fit both channels.")?;
+    if !saved_damage_group_matches(item, group, &expected) {
+        return Err("The saved damage fields do not form one verified equal pair.");
+    }
+    Ok(Some(i64::from(first.value)))
+}
+
+fn has_enhanced_damage_aggregate(
+    item: &Item,
+    slot: usize,
+    modifiers: &[&[AffixCreationModifier]; 6],
+) -> bool {
+    let Ok(Some((min, max))) = enhanced_damage_source(modifiers[slot]) else {
+        return false;
+    };
+    let Ok(retained) = retained_enhanced_damage(modifiers, slot) else {
+        return false;
+    };
+    let (retained_min, retained_max) = retained.unwrap_or((0, 0));
+    saved_enhanced_damage(item).is_ok_and(|saved| {
+        saved.is_some_and(|value| (min + retained_min..=max + retained_max).contains(&value))
+    })
+}
+
+fn reconcile_enhanced_damage(
+    original: &Item,
+    candidate: &mut Item,
+    slot: usize,
+    original_slots: [Option<u16>; 6],
+    new_id: Option<u16>,
+) -> Result<(), ActionRejection> {
+    let group = AffixDamageGroup::ENHANCED;
+    let reject = |code, reason| {
+        ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, reason)
+            .with_target(format!("affix_slot_{slot}"))
+    };
+    let unresolved = |reason| reject("affix_enhanced_damage_owner_unresolved", reason);
+    let modifiers = std::array::from_fn(|index| slot_stat_modifiers(index, original_slots[index]));
+    if !original.is_completely_parsed()
+        || original_slots.iter().zip(&modifiers).any(|(id, rows)| {
+            id.is_some_and(|id| id > 0) && rows.is_empty()
+        })
+    {
+        return Err(unresolved("The saved damage sources are not fully resolved."));
+    }
+    let before = enhanced_damage_source(modifiers[slot]).map_err(unresolved)?;
+    let after = enhanced_damage_source(slot_stat_modifiers(slot, new_id)).map_err(unresolved)?;
+    let kept = retained_enhanced_damage(&modifiers, slot).map_err(unresolved)?;
+    let saved = saved_enhanced_damage(original).map_err(unresolved)?;
+    if saved.is_some()
+        && (original.has_class_specific_data
+            || original.class_specific_bits.is_some()
+            || original.is_runeword
+            || original.header.is_runeword
+            || compatible_crafted_recipe_uses_damage_group(original, group))
+    {
+        return Err(unresolved("Another primary-list effect can own this damage pair."));
+    }
+    let reapplying = original_slots[slot] == new_id;
+    let total = match (saved, kept) {
+        (Some(value), Some(bounds)) => {
+            let Some(total) = retained_affix_result(value, bounds, before, after, reapplying)
+                .map_err(unresolved)?
+            else {
+                return Ok(());
+            };
+            Some(total)
+        }
+        (Some(value), None) => {
+            let Some((min, max)) = before else {
+                return Err(reject(group.overlap_error, "The saved damage pair already contains another effect."));
+            };
+            if !(min..=max).contains(&value) {
+                return Err(unresolved("The saved pair is outside the previous affix range."));
+            }
+            if reapplying {
+                return Ok(());
+            }
+            after.map(|(_, maximum)| maximum)
+        }
+        (None, Some(_)) => return Err(unresolved("A retained affix has no saved damage pair.")),
+        (None, None) => after.map(|(_, maximum)| maximum),
+    };
+    if let Some(total) = total {
+        let value = i32::try_from(total).map_err(|_| unresolved("The damage aggregate overflowed."))?;
+        let properties = ItemBuilder::enhanced_damage_properties(value)
+            .map_err(|_| unresolved("The damage aggregate exceeds the saved width."))?;
+        for property in properties {
+            if let Some(existing) = candidate.properties.iter_mut().find(|p| {
+                (p.stat_id, p.param) == (property.stat_id, property.param)
+            }) {
+                *existing = property;
+            } else {
+                insert_property_by_key(&mut candidate.properties, property);
+            }
+        }
+    } else {
+        candidate.properties.retain(|p| !group.contains(p.stat_id));
+    }
+    if !candidate.stats.properties.is_empty() {
+        candidate.stats.properties = candidate.properties.clone();
+    }
+    candidate.bits.clear();
+    Ok(())
+}
+
+fn compatible_crafted_recipe_uses_damage_group(item: &Item, group: AffixDamageGroup) -> bool {
+    if item.header.quality != Some(ItemQuality::Crafted) {
+        return false;
+    }
+    let code = item.code.trim();
+    let types = type_hierarchy::get_all_item_types(code);
+    CRAFTED_CREATION_TEMPLATES.iter().any(|recipe| {
+        recipe
+            .allowed_type
+            .map_or_else(|| recipe.allowed_codes.contains(&code), |kind| types.contains(&kind))
+            && recipe.effects.iter().any(|modifier| group.touches(modifier))
+    })
+}
+
 fn reconcile_affix_damage_group(
     original: &Item,
     candidate: &mut Item,
@@ -2392,10 +2557,11 @@ fn reconcile_affix_damage_group(
     if !group_selected {
         return Ok(());
     }
+    if group.code == AffixDamageGroup::ENHANCED.code {
+        return reconcile_enhanced_damage(original, candidate, slot, original_slots, new_id);
+    }
     let owner_error = if poison {
         "affix_poison_owner_unresolved"
-    } else if group.code == AffixDamageGroup::ENHANCED.code {
-        "affix_enhanced_damage_owner_unresolved"
     } else {
         "affix_elemental_owner_unresolved"
     };
@@ -2482,15 +2648,8 @@ fn reconcile_affix_damage_group(
         if !poison && (original.has_class_specific_data || original.class_specific_bits.is_some()) {
             return Err(reject(owner_error, "The item can have another class-specific effect owner."));
         }
-        if !poison && original.header.quality == Some(ItemQuality::Crafted) {
-            let code = original.code.trim();
-            let types = type_hierarchy::get_all_item_types(code);
-            if CRAFTED_CREATION_TEMPLATES.iter().any(|recipe| {
-                recipe.allowed_type.map_or_else(|| recipe.allowed_codes.contains(&code), |kind| types.contains(&kind))
-                    && recipe.effects.iter().any(|modifier| group.touches(modifier))
-            }) {
-                return Err(reject(owner_error, "A compatible Crafted recipe can own this damage group."));
-            }
+        if !poison && compatible_crafted_recipe_uses_damage_group(original, group) {
+            return Err(reject(owner_error, "A compatible Crafted recipe can own this damage group."));
         }
         if !saved_damage_group_matches(original, group, &previous) {
             return Err(reject(

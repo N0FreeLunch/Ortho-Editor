@@ -392,6 +392,7 @@ fn add_fixed_damage_values(
 struct AppliedEffects {
     socket_capacity: Option<u8>,
     armor_defense_applications: u32,
+    enhanced_damage_roll: Option<i32>,
 }
 
 fn add_effects(
@@ -440,7 +441,15 @@ fn add_effects(
         if matches!(family, CreationFamily::Affix { .. })
             && let Some(group) = AffixDamageGroup::for_code(modifier.code)
         {
-            group.apply(output, modifier, roll)?;
+            if group.code == AffixDamageGroup::ENHANCED.code {
+                let (min, max) = template_effects::enhanced_damage_bounds(modifier, true)?;
+                let value = select_value(modifier, roll, min, max)?;
+                if applied.enhanced_damage_roll.replace(value).is_some() {
+                    return Err(error(group.overlap_error, owner));
+                }
+            } else {
+                group.apply(output, modifier, roll)?;
+            }
             continue;
         }
         let use_template_codec = matches!(
@@ -776,6 +785,7 @@ impl ItemBuilder {
         let mut groups = HashSet::new();
         let mut socket_roll = None;
         let mut armor_defense_applications = 0;
+        let mut enhanced_damage: Option<i32> = None;
         for (kind, choice) in selected {
             let def = definition(kind, choice.id)?;
             if !def.spawnable {
@@ -811,11 +821,21 @@ impl ItemBuilder {
                 },
             )?;
             armor_defense_applications += applied.armor_defense_applications;
+            if let Some(roll) = applied.enhanced_damage_roll {
+                let total = enhanced_damage
+                    .unwrap_or_default()
+                    .checked_add(roll)
+                    .ok_or_else(|| error("enhanced_damage_overflow", &self.item.body.code))?;
+                enhanced_damage = Some(total);
+            }
             if let Some(roll) = applied.socket_capacity
                 && socket_roll.replace(roll).is_some()
             {
                 return Err(error("overlapping_socket_effects", &self.item.body.code));
             }
+        }
+        if let Some(total) = enhanced_damage {
+            template_effects::write_enhanced_damage(output, total)?;
         }
         if let Some(roll) = socket_roll {
             let limit = Self::socket_affix_host_limit(&self.item, types)?;
@@ -935,6 +955,18 @@ impl ItemBuilder {
             .into_iter()
             .map(|((id, param), value)| encoded_property(id, param, value))
             .collect()
+    }
+
+    pub(crate) fn selected_enhanced_damage_bounds(
+        modifier: &AffixCreationModifier,
+    ) -> Result<(i32, i32), AffixGenerationError> {
+        template_effects::enhanced_damage_bounds(modifier, true)
+    }
+
+    pub(crate) fn enhanced_damage_properties(
+        value: i32,
+    ) -> Result<[ItemProperty; 2], AffixGenerationError> {
+        template_effects::enhanced_damage_properties(value)
     }
 
     fn generate_affix_properties(

@@ -1,6 +1,10 @@
 use d2r_core::data::affix_construction::AFFIX_CREATION_DEFINITIONS;
-use d2r_core::domain::item::HuffmanTree;
+use d2r_core::domain::item::builder::{AffixChoice, AffixRoll};
+use d2r_core::domain::item::entity::D2rV3AuxiliaryData;
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
+use d2r_core::domain::item::{
+    HuffmanTree, Item, ItemBuilder, ItemEditorExt, ItemHeader, ItemQuality,
+};
 use d2r_core::projection::manufacture::{
     ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
 };
@@ -11,6 +15,10 @@ use d2r_macros::invariant_test;
 const CARRIER: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/savegames/retail/amazon_initial.d2s"
+));
+const NATIVE: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/savegames/gameplay/normal/act4/TESTASSASSIN_Act5_TwoHandedBarb_Guslav.d2s"
 ));
 const FIRST: i32 = 12;
 const SECOND: i32 = 13;
@@ -235,11 +243,111 @@ fn forge_refuses_unequal_saved_damage_fields_atomically() {
 }
 
 #[invariant_test]
-fn manufacture_and_forge_refuse_two_damage_pair_owners() {
-    assert_eq!(
-        manufacture(true, &[FIRST, HYBRID], ManufactureRollPolicy::RollMaximum).unwrap_err(),
-        "overlapping_enhanced_damage"
+fn forge_adds_and_resolves_two_damage_pair_owners_at_a_unique_endpoint() {
+    let first = manufacture(true, &[189], ManufactureRollPolicy::RollMaximum).unwrap();
+    let both = manufacture(true, &[189, 259], ManufactureRollPolicy::RollMaximum).unwrap();
+    let replacement = manufacture(true, &[190, 259], ManufactureRollPolicy::RollMaximum).unwrap();
+    assert_stats(
+        &both,
+        &[(17, 90), (18, 90), (19, 60), (54, 1), (55, 4), (56, 125)],
     );
-    let one = manufacture(true, &[FIRST], ManufactureRollPolicy::RollMaximum).unwrap();
-    assert_rejected(&one, 2, Some(HYBRID), "overlapping_enhanced_damage");
+    assert_stats(
+        &replacement,
+        &[(17, 105), (18, 105), (19, 60), (54, 1), (55, 4), (56, 125)],
+    );
+
+    let edit_prefix = |bytes: &[u8], slot, id| {
+        let mut session = open(bytes);
+        let item = hand_axe(&session);
+        let result = session.apply_intent(intent(item.index, slot, id, true));
+        assert!(result.ok, "{slot}={id:?}: {:?}", result.rejection);
+        session.to_save_bytes().unwrap()
+    };
+    assert!(edit_prefix(&first, 2, Some(259)) == both);
+    assert!(edit_prefix(&both, 2, None) == first);
+    assert!(edit_prefix(&both, 0, Some(190)) == replacement);
+    assert!(edit_prefix(&replacement, 0, Some(189)) == both);
+}
+
+fn native_sword() -> Item {
+    let exact =
+        |id, values: &[(u32, i32)]| Some(AffixChoice::new(id, AffixRoll::Values(values.to_vec())));
+    // One feasible assignment of the saved total, without identifying the original rolls.
+    let mut item = ItemBuilder::new()
+        .header(ItemHeader {
+            flags: 0x0080_0010,
+            is_identified: true,
+            ..Default::default()
+        })
+        .version(101)
+        .identity(906_314_357, 22)
+        .code("lsd ")
+        .placement(0, 0, 8, 0, 4)
+        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+            save_version: 105,
+            stored_in: Some(5),
+            ..Default::default()
+        })
+        .quality(ItemQuality::Normal)
+        .generated_rare_affixes(
+            [169, 148],
+            [
+                exact(595, &[(1, 61), (2, 33)]),
+                exact(383, &[(1, 2)]),
+                exact(258, &[(1, 24), (2, 25)]),
+                exact(359, &[(1, 4)]),
+                exact(186, &[(1, 16)]),
+                None,
+            ],
+        )
+        .unwrap()
+        .build();
+    item.edit().set_durability(37, 44).commit();
+    item
+}
+
+#[invariant_test]
+fn independently_manufactures_the_native_two_owner_sword() {
+    let huffman = HuffmanTree::new();
+    let mut original = PlayerItemStream::read(NATIVE, &huffman).unwrap();
+    assert_eq!(original.dialect, ItemStreamDialect::D2rV3);
+    let range = original.items[46].range;
+    assert_eq!((range.start, range.end), (14848, 15192));
+    let authored = native_sword();
+    assert!(authored.bits.is_empty());
+    let expected: Vec<_> = (range.start..range.end)
+        .map(|bit| NATIVE[(bit / 8) as usize] & (1 << (bit % 8)) != 0)
+        .collect();
+    assert_eq!(authored.to_bits_d2r_v3(&huffman).unwrap(), expected);
+    original.items[46] = authored;
+    let output = rebuild_item_section(NATIVE, &original.items, &huffman, false).unwrap();
+    assert!(output == NATIVE);
+}
+
+#[invariant_test]
+fn native_aggregate_reapplies_exactly_and_rejects_an_ambiguous_remove() {
+    for (index, slots) in [(39, [(0, 189), (2, 259)]), (46, [(2, 258), (4, 186)])] {
+        for (slot, id) in slots {
+            let mut session = open(NATIVE);
+            let view = session.project();
+            let card = view
+                .items
+                .iter()
+                .find(|card| card.index == index && card.code.trim() == "lsd")
+                .unwrap();
+            assert_eq!(card.affix_slots[slot as usize].affix_id, Some(id));
+            let same = session.apply_intent(intent(index, slot, Some(id), true));
+            assert!(same.ok, "{index}/{slot}: {:?}", same.rejection);
+            assert!(!card.affix_slots[slot as usize].missing_options);
+            assert!(session.to_save_bytes().unwrap() == NATIVE);
+
+            let removed = session.apply_intent(intent(index, slot, None, true));
+            assert!(!removed.ok);
+            assert_eq!(
+                removed.rejection.unwrap().raw_code,
+                "affix_enhanced_damage_owner_unresolved"
+            );
+            assert!(session.to_save_bytes().unwrap() == NATIVE);
+        }
+    }
 }
