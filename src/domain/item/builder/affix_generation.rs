@@ -198,38 +198,51 @@ fn select_slot_value(
     Ok(value)
 }
 
-/// Fixed elemental source codes shared by selected-affix manufacture and Forge edits.
+/// Damage fields written as one group by selected-affix manufacture and Forge.
 #[derive(Clone, Copy)]
-pub(crate) struct FixedAffixDamage {
+pub(crate) struct AffixDamageGroup {
     pub(crate) code: &'static str,
-    channels: &'static [(u32, u32)],
+    channels: DamageGroupChannels,
     pub(crate) overlap_error: &'static str,
 }
 
-impl FixedAffixDamage {
+#[derive(Clone, Copy)]
+enum DamageGroupChannels {
+    Fixed(&'static [(u32, u32)]),
+    SharedRoll(&'static [u32; 2]),
+}
+
+impl AffixDamageGroup {
     pub(crate) const POISON: Self = Self {
         code: policy::POISON_DAMAGE_PROPERTY_CODE,
-        channels: &policy::POISON_DAMAGE_CHANNELS,
+        channels: DamageGroupChannels::Fixed(&policy::POISON_DAMAGE_CHANNELS),
         overlap_error: "overlapping_poison_damage",
     };
 
-    pub(crate) const GROUPS: [Self; 4] = [
+    pub(crate) const ENHANCED: Self = Self {
+        code: policy::ENHANCED_DAMAGE_PROPERTY.0,
+        channels: DamageGroupChannels::SharedRoll(&policy::ENHANCED_DAMAGE_PROPERTY.2),
+        overlap_error: "overlapping_enhanced_damage",
+    };
+
+    pub(crate) const GROUPS: [Self; 5] = [
         Self::POISON,
         Self {
             code: policy::COLD_DAMAGE_PROPERTY_CODE,
-            channels: &policy::COLD_DAMAGE_CHANNELS,
+            channels: DamageGroupChannels::Fixed(&policy::COLD_DAMAGE_CHANNELS),
             overlap_error: "overlapping_cold_damage",
         },
         Self {
             code: policy::FIRE_DAMAGE_PROPERTY_CODE,
-            channels: &policy::FIRE_DAMAGE_CHANNELS,
+            channels: DamageGroupChannels::Fixed(&policy::FIRE_DAMAGE_CHANNELS),
             overlap_error: "overlapping_fire_damage",
         },
         Self {
             code: policy::LIGHTNING_DAMAGE_PROPERTY_CODE,
-            channels: &policy::LIGHTNING_DAMAGE_CHANNELS,
+            channels: DamageGroupChannels::Fixed(&policy::LIGHTNING_DAMAGE_CHANNELS),
             overlap_error: "overlapping_lightning_damage",
         },
+        Self::ENHANCED,
     ];
 
     pub(crate) fn for_code(code: &str) -> Option<Self> {
@@ -241,11 +254,47 @@ impl FixedAffixDamage {
     }
 
     pub(crate) fn contains(self, stat_id: u32) -> bool {
-        self.channels.iter().any(|&(_, id)| id == stat_id)
+        match self.channels {
+            DamageGroupChannels::Fixed(channels) => channels.iter().any(|&(_, id)| id == stat_id),
+            DamageGroupChannels::SharedRoll(channels) => channels.contains(&stat_id),
+        }
     }
 
     pub(crate) fn touches(self, modifier: &AffixCreationModifier) -> bool {
         self.matches(modifier.code) || modifier.stats.iter().any(|stat| self.contains(stat.stat_id))
+    }
+
+    pub(crate) fn roll_for_saved_group(
+        self,
+        item: &Item,
+        modifier: &AffixCreationModifier,
+    ) -> AffixRoll {
+        if let DamageGroupChannels::SharedRoll([first, _]) = self.channels
+            && let Some(property) = item
+                .properties
+                .iter()
+                .find(|p| (p.stat_id, p.param) == (*first, 0))
+        {
+            return AffixRoll::Values(vec![(modifier.slot, property.value)]);
+        }
+        AffixRoll::Maximum
+    }
+
+    fn apply(
+        self,
+        output: &mut BTreeMap<(u32, u32), i32>,
+        modifier: &AffixCreationModifier,
+        roll: &AffixRoll,
+    ) -> Result<(), AffixGenerationError> {
+        if self.code == Self::POISON.code {
+            add_poison_damage(output, modifier, roll)
+        } else if matches!(self.channels, DamageGroupChannels::SharedRoll(_)) {
+            template_effects::add_enhanced_damage(output, modifier, roll, true)
+        } else if template_effects::apply(output, modifier, roll)? {
+            Ok(())
+        } else {
+            Err(error("unsupported_damage_shape", modifier.code))
+        }
     }
 }
 
@@ -388,14 +437,19 @@ fn add_effects(
         if template_effects::apply_charged_skill(output, modifier, roll, item_level)? {
             continue;
         }
+        if matches!(family, CreationFamily::Affix { .. })
+            && let Some(group) = AffixDamageGroup::for_code(modifier.code)
+        {
+            group.apply(output, modifier, roll)?;
+            continue;
+        }
         let use_template_codec = matches!(
             family,
             CreationFamily::Unique
                 | CreationFamily::Runeword
                 | CreationFamily::Crafted
                 | CreationFamily::AutoMagic
-        ) || (matches!(family, CreationFamily::Affix { .. })
-            && FixedAffixDamage::for_code(modifier.code).is_some());
+        );
         if use_template_codec && template_effects::apply(output, modifier, roll)?
         {
             continue;
@@ -869,18 +923,14 @@ impl ItemBuilder {
         template_effects::flat_maximum_damage_channels(modifier, item_code)
     }
 
-    pub(crate) fn selected_fixed_damage_properties(
+    pub(crate) fn selected_damage_group_properties(
         modifier: &AffixCreationModifier,
         roll: &AffixRoll,
     ) -> Result<Vec<ItemProperty>, AffixGenerationError> {
         let mut output = BTreeMap::new();
-        if FixedAffixDamage::POISON.matches(modifier.code) {
-            add_poison_damage(&mut output, modifier, roll)?;
-        } else if FixedAffixDamage::for_code(modifier.code).is_none()
-            || !template_effects::apply(&mut output, modifier, roll)?
-        {
-            return Err(error("unsupported_damage_shape", modifier.code));
-        }
+        let group = AffixDamageGroup::for_code(modifier.code)
+            .ok_or_else(|| error("unsupported_damage_shape", modifier.code))?;
+        group.apply(&mut output, modifier, roll)?;
         output
             .into_iter()
             .map(|((id, param), value)| encoded_property(id, param, value))

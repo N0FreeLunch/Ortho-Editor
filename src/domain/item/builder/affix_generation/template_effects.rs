@@ -257,7 +257,7 @@ pub(super) fn apply(
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
 ) -> Result<bool, AffixGenerationError> {
-    let (enhanced_damage_code, opcode, channels) = policy::ENHANCED_DAMAGE_PROPERTY;
+    let enhanced_damage_code = policy::ENHANCED_DAMAGE_PROPERTY.0;
     if modifier
         .code
         .eq_ignore_ascii_case(policy::COLD_DAMAGE_PROPERTY_CODE)
@@ -314,7 +314,7 @@ pub(super) fn apply(
             overlap_error,
         )?;
     } else if modifier.code.eq_ignore_ascii_case(enhanced_damage_code) {
-        add_enhanced_damage(output, modifier, roll, opcode, channels)?;
+        add_enhanced_damage(output, modifier, roll, false)?;
     } else {
         return apply_trigger(output, modifier, roll);
     }
@@ -407,20 +407,28 @@ pub(super) fn charged_skill_property(
     encoded_property(CHARGED_SKILL_STAT_ID, param, value).map(Some)
 }
 
-fn add_enhanced_damage(
+pub(super) fn add_enhanced_damage(
     output: &mut BTreeMap<(u32, u32), i32>,
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
-    opcode: u32,
-    channels: [u32; 2],
+    selected_affix: bool,
 ) -> Result<(), AffixGenerationError> {
+    let (_, opcode, channels) = policy::ENHANCED_DAMAGE_PROPERTY;
     let invalid = || error("unsupported_damage_shape", modifier.code);
     let (Some(min), Some(max)) = (modifier.source_min, modifier.source_max) else {
         return Err(invalid());
     };
+    let parameter_is_valid = if selected_affix {
+        matches!(
+            (modifier.source_param, modifier.resolved_parameter),
+            (AffixParameter::Missing, None) | (AffixParameter::Integer(0), Some(0))
+        )
+    } else {
+        modifier.resolved_parameter.is_none()
+    };
     if min < 0
         || min > max
-        || modifier.resolved_parameter.is_some()
+        || !parameter_is_valid
         || !matches!(modifier.property_functions, [source] if source.slot == 1
             && source.function == Some(opcode) && source.stat_name.is_none()
             && source.set_function.is_none_or(|set| set == 0) && source.value == AffixParameter::Missing)
