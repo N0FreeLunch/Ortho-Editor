@@ -448,3 +448,80 @@ fn single_owner_strength_replacement_rejects_a_foreign_save_value() {
     );
     assert!(session.to_save_bytes().unwrap() == foreign);
 }
+
+#[invariant_test]
+fn forge_owned_scalar_transitions_match_independent_magic_and_rare_rings() {
+    let tree = HuffmanTree::new();
+    let mut failures = Vec::new();
+    for rare in [false, true] {
+        let make = |suffix: Option<i32>| {
+            let item = if rare {
+                manufacture_ring_kind(ManufactureKind::ManufactureRare {
+                    prefix_ids: vec![26],
+                    suffix_ids: suffix.into_iter().collect(),
+                })
+            } else {
+                manufacture_ring(Some(26), suffix)
+            };
+            insert(item, &tree)
+        };
+        let prefix_only = make(None);
+        let strength = make(Some(378));
+        let dexterity = make(Some(52));
+        let staged = apply(&prefix_only, affix(1, Some(378), false));
+        for (mode, source, suffix, expected) in [
+            ("attach", &prefix_only, Some(378), &strength),
+            ("clear", &strength, None, &prefix_only),
+            ("different key", &strength, Some(52), &dexterity),
+            ("fill same ID", &staged, Some(378), &strength),
+        ] {
+            let mut session = EditorSession::from_bytes(source, "scalar-transition.d2s").unwrap();
+            let changed = session.apply_intent(affix(1, suffix, true));
+            assert!(changed.ok, "{mode} Rare={rare}: {:?}", changed.rejection);
+            let save = session.to_save_bytes().unwrap();
+            assert_eq!(stat(&save, &tree, 19), 20);
+            let repeated = apply(&save, affix(1, suffix, true));
+            let undo = session.apply_intent(UiIntent::Undo);
+            assert!(undo.ok, "{mode} Rare={rare}: {:?}", undo.rejection);
+            if &save != expected || repeated != save || session.to_save_bytes().unwrap() != *source
+            {
+                failures.push((rare, mode));
+            }
+            if mode == "different key" && apply(&save, affix(1, Some(378), true)) != *source {
+                failures.push((rare, "reverse different key"));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "non-symmetric transitions: {failures:?}"
+    );
+}
+
+#[invariant_test]
+fn forge_does_not_claim_an_existing_unrelated_key_during_scalar_selection() {
+    let tree = HuffmanTree::new();
+    let cases = [(None, 0, 7, 378), (Some(378), 2, 4, 52)];
+    for (old_suffix, foreign_key, value, new_suffix) in cases {
+        let base = insert(manufacture_ring(Some(26), old_suffix), &tree);
+        let foreign = apply(
+            &base,
+            UiIntent::AddItemProperty {
+                item_index: 0,
+                stat_id: foreign_key,
+                value,
+                param: 0,
+            },
+        );
+        assert_eq!(stat(&foreign, &tree, foreign_key as u32), value);
+
+        let mut session = EditorSession::from_bytes(&foreign, "occupied-affix-key.d2s").unwrap();
+        let rejected = session.apply_intent(affix(1, Some(new_suffix), true));
+        assert!(!rejected.ok);
+        assert_eq!(
+            rejected.rejection.unwrap().raw_code,
+            "affix_scalar_owner_unresolved"
+        );
+        assert!(session.to_save_bytes().unwrap() == foreign);
+    }
+}

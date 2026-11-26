@@ -1562,12 +1562,13 @@ fn slot_stat_modifiers(slot: usize, id: Option<u16>) -> &'static [AffixCreationM
     } else {
         "suffix"
     };
-    id.and_then(|id| {
-        AFFIX_CREATION_DEFINITIONS
-            .iter()
-            .find(|definition| definition.kind == kind && definition.id == u32::from(id))
-    })
-    .map_or(&[], |definition| definition.modifiers)
+    id.filter(|&id| id > 0)
+        .and_then(|id| {
+            AFFIX_CREATION_DEFINITIONS
+                .iter()
+                .find(|definition| definition.kind == kind && definition.id == u32::from(id))
+        })
+        .map_or(&[], |definition| definition.modifiers)
 }
 
 fn add_stat_bounds(target: &mut AdditiveStatBounds, source: AdditiveStatBounds) {
@@ -2123,7 +2124,7 @@ fn reconcile_poison_affix(
     Ok(())
 }
 
-/// Reconcile additive properties shared by the edited slot and surviving affix or recipe owners.
+/// Reconcile additive properties affected by an affix slot edit.
 pub(super) fn reconcile_affix_overlaps(
     original: &Item,
     candidate: &mut Item,
@@ -2139,8 +2140,10 @@ pub(super) fn reconcile_affix_overlaps(
     reconcile_charged_affix(original, candidate, slot, original_slots, new_id)?;
     reconcile_flat_maximum_damage(original, candidate, slot, original_slots, new_id)?;
     reconcile_poison_affix(original, candidate, slot, original_slots, new_id)?;
-    let removed = ordinary_additive_bounds(slot_stat_modifiers(slot, old_id));
-    let added = ordinary_additive_bounds(slot_stat_modifiers(slot, new_id));
+    let old_modifiers = slot_stat_modifiers(slot, old_id);
+    let new_modifiers = slot_stat_modifiers(slot, new_id);
+    let removed = ordinary_additive_bounds(old_modifiers);
+    let added = ordinary_additive_bounds(new_modifiers);
     if removed.is_empty() && added.is_empty() {
         return Ok(());
     }
@@ -2176,15 +2179,20 @@ pub(super) fn reconcile_affix_overlaps(
         )?;
         add_stat_bounds(&mut kept, recipe);
     }
-    let scalar_replacements = removed.keys().copied().filter(|key| {
-        old_id != new_id
-            && matches!(original.header.quality, Some(ItemQuality::Magic | ItemQuality::Rare))
-            && key.1 == 0
-            && added.contains_key(key)
-            && !kept.contains_key(key)
-    });
+    let scalar_keys = removed
+        .keys()
+        .chain(added.keys().filter(|key| !removed.contains_key(*key)))
+        .copied()
+        .filter(|&key| {
+            matches!(original.header.quality, Some(ItemQuality::Magic | ItemQuality::Rare))
+                && key.1 == 0
+                && !kept.contains_key(&key)
+                && (old_id != new_id
+                    || !original.properties.iter().any(|p| (p.stat_id, p.param) == key))
+        });
     let shared = kept.iter().map(|(&key, &bounds)| (key, Some(bounds)));
-    let single = scalar_replacements.map(|key| (key, None));
+    let single = scalar_keys.map(|key| (key, None));
+    let mut removals = Vec::new();
     let mut updates = Vec::new();
     for (key, retained) in shared.chain(single) {
         let previous = removed.get(&key);
@@ -2216,9 +2224,10 @@ pub(super) fn reconcile_affix_overlaps(
                 let modifiers = slot_stat_modifiers(index, id);
                 modifiers.is_empty() || modifiers.iter().any(uses_stat)
             });
-            let complex_selected = slot_stat_modifiers(slot, old_id)
+            let unknown_previous = old_id.is_some_and(|id| id > 0) && old_modifiers.is_empty();
+            let complex_selected = old_modifiers
                 .iter()
-                .chain(slot_stat_modifiers(slot, new_id))
+                .chain(new_modifiers)
                 .any(|modifier| uses_stat(modifier) && ordinary_additive_stat(modifier).is_none());
             if !original.is_completely_parsed()
                 || original.has_class_specific_data
@@ -2226,6 +2235,7 @@ pub(super) fn reconcile_affix_overlaps(
                 || original.is_runeword
                 || original.header.is_runeword
                 || unknown_peer
+                || unknown_previous
                 || complex_selected
             {
                 return Err(reject("the selected slot has no provable sole ownership"));
@@ -2241,8 +2251,14 @@ pub(super) fn reconcile_affix_overlaps(
             if existing.next().is_some() {
                 return Err(reject("the primary property is not uniquely resolved"));
             }
+            if retained.is_none() && previous.is_none() {
+                return Err(reject("the new affix key already has an unrelated saved value"));
+            }
             (Some(index), property)
         } else if retained.is_none() {
+            if next.is_none() {
+                continue;
+            }
             let mut emitted = candidate.properties.iter().filter(|property| matches(property));
             let property = emitted.next().ok_or_else(|| reject("the new effect was not emitted"))?;
             if emitted.next().is_some() {
@@ -2258,16 +2274,30 @@ pub(super) fn reconcile_affix_overlaps(
         {
             return Err(reject("the primary property is not uniquely resolved"));
         }
-        let value = original_index.map_or(0, |_| i64::from(property.value));
-        let Some(desired) = retained_affix_result(
-            value,
-            retained.unwrap_or_default(),
-            original_index.and(previous.copied()),
-            next.copied(),
-            old_id == new_id,
-        )
-        .map_err(reject)? else {
-            continue;
+        let value = i64::from(property.value);
+        let desired = if let Some(bounds) = retained {
+            let Some(desired) = retained_affix_result(
+                value,
+                bounds,
+                previous.copied(),
+                next.copied(),
+                old_id == new_id,
+            )
+            .map_err(reject)? else {
+                continue;
+            };
+            desired
+        } else {
+            if original_index.is_some()
+                && !previous.is_some_and(|&(min, max)| (min..=max).contains(&value))
+            {
+                return Err(reject("the saved value is outside the previous affix range"));
+            }
+            let Some(&(_, maximum)) = next else {
+                removals.push(key);
+                continue;
+            };
+            maximum
         };
         let (min, max, save_add) =
             stat_value_bounds(key.0).ok_or_else(|| reject("missing storage width"))?;
@@ -2280,9 +2310,12 @@ pub(super) fn reconcile_affix_overlaps(
         updates.push((original_index, updated));
     }
 
+    let mut changed = !removals.is_empty();
+    if changed {
+        candidate.properties.retain(|p| !removals.contains(&(p.stat_id, p.param)));
+    }
     // Restore from the end so each retained successor is already at its source position.
     updates.sort_unstable_by_key(|(index, _)| std::cmp::Reverse(*index));
-    let mut changed = false;
     for (original_index, updated) in updates {
         let successor = original_index.and_then(|index| {
             original.properties[index + 1..].iter().find_map(|next| {
