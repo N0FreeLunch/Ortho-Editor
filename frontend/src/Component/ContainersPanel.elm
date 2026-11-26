@@ -42,7 +42,7 @@ view ui session =
             selectedMoveItem /= Nothing
 
         trackMouse =
-            (SpatialState.hoveredItemIndex ui.spatial) /= Nothing || isHolding
+            (SpatialState.hoveredItemIndex ui.spatial) /= Nothing || ui.hoveredShopOfferId /= Nothing || isHolding
     in
     div
         ([ classList
@@ -102,7 +102,10 @@ view ui session =
             text ""
 
           else
-            viewHoverTooltip (SpatialState.hoveredItemIndex ui.spatial) (SpatialState.hoverMousePos ui.spatial) (session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems)
+            div []
+                [ viewHoverTooltip (SpatialState.hoveredItemIndex ui.spatial) (SpatialState.hoverMousePos ui.spatial) (session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems)
+                , viewShopHoverTooltip ui.hoveredShopOfferId (SpatialState.hoverMousePos ui.spatial) session.shopRolledItems session.shopCatalog
+                ]
         , viewItemMenuOverlay ui session
         , viewItemEditorModal ui session
         ]

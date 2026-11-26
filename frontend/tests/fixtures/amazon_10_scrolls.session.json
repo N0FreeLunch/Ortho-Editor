@@ -2467,7 +2467,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/zod_rune.svg",
-      "summary": "Normal · r33"
+      "summary": "Normal · r33",
+            "properties": []
     },
     {
       "catalog_id": "base:r31",
@@ -2479,7 +2480,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/jah_rune.svg",
-      "summary": "Normal · r31"
+      "summary": "Normal · r31",
+            "properties": []
     },
     {
       "catalog_id": "base:r30",
@@ -2491,7 +2493,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/ber_rune.svg",
-      "summary": "Normal · r30"
+      "summary": "Normal · r30",
+            "properties": []
     },
     {
       "catalog_id": "base:r29",
@@ -2503,7 +2506,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/sur_rune.svg",
-      "summary": "Normal · r29"
+      "summary": "Normal · r29",
+            "properties": []
     },
     {
       "catalog_id": "base:r28",
@@ -2515,7 +2519,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/lo_rune.svg",
-      "summary": "Normal · r28"
+      "summary": "Normal · r28",
+            "properties": []
     },
     {
       "catalog_id": "base:r27",
@@ -2527,7 +2532,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/ohm_rune.svg",
-      "summary": "Normal · r27"
+      "summary": "Normal · r27",
+            "properties": []
     },
     {
       "catalog_id": "base:r26",
@@ -2539,7 +2545,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/vex_rune.svg",
-      "summary": "Normal · r26"
+      "summary": "Normal · r26",
+            "properties": []
     },
     {
       "catalog_id": "base:r24",
@@ -2551,7 +2558,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/ist_rune.svg",
-      "summary": "Normal · r24"
+      "summary": "Normal · r24",
+            "properties": []
     },
     {
       "catalog_id": "base:r15",
@@ -2563,7 +2571,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/hel_rune.svg",
-      "summary": "Normal · r15"
+      "summary": "Normal · r15",
+            "properties": []
     },
     {
       "catalog_id": "base:r13",
@@ -2575,7 +2584,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/shael_rune.svg",
-      "summary": "Normal · r13"
+      "summary": "Normal · r13",
+            "properties": []
     },
     {
       "catalog_id": "base:r08",
@@ -2587,7 +2597,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/rune/ral_rune.svg",
-      "summary": "Normal · r08"
+      "summary": "Normal · r08",
+            "properties": []
     },
     {
       "catalog_id": "base:hp5",
@@ -2599,7 +2610,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/potion/greater_healing_potion.svg",
-      "summary": "Normal · hp5"
+      "summary": "Normal · hp5",
+            "properties": []
     },
     {
       "catalog_id": "base:mp5",
@@ -2611,7 +2623,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/potion/greater_mana_potion.svg",
-      "summary": "Normal · mp5"
+      "summary": "Normal · mp5",
+            "properties": []
     },
     {
       "catalog_id": "base:rvl",
@@ -2623,7 +2636,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/potion/full_rejuv_potion.svg",
-      "summary": "Normal · rvl"
+      "summary": "Normal · rvl",
+            "properties": []
     },
     {
       "catalog_id": "base:tsc",
@@ -2635,7 +2649,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/scroll/town_portal_scroll.svg",
-      "summary": "Normal · tsc"
+      "summary": "Normal · tsc",
+            "properties": []
     },
     {
       "catalog_id": "base:isc",
@@ -2647,7 +2662,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/scroll/identify_scroll.svg",
-      "summary": "Normal · isc"
+      "summary": "Normal · isc",
+            "properties": []
     },
     {
       "catalog_id": "base:gpv",
@@ -2659,7 +2675,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/gem/perfect_amethyst.svg",
-      "summary": "Normal · gpv"
+      "summary": "Normal · gpv",
+            "properties": []
     },
     {
       "catalog_id": "base:gpw",
@@ -2671,7 +2688,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/gem/perfect_diamond.svg",
-      "summary": "Normal · gpw"
+      "summary": "Normal · gpw",
+            "properties": []
     },
     {
       "catalog_id": "base:cap",
@@ -2683,7 +2701,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
-      "summary": "Normal · cap"
+      "summary": "Normal · cap",
+            "properties": []
     },
     {
       "catalog_id": "base:xrs",
@@ -2695,7 +2714,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
-      "summary": "Normal · xrs"
+      "summary": "Normal · xrs",
+            "properties": []
     },
     {
       "catalog_id": "base:xtp",
@@ -2707,7 +2727,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/light_plate.svg",
-      "summary": "Normal · xtp"
+      "summary": "Normal · xtp",
+            "properties": []
     },
     {
       "catalog_id": "base:uap",
@@ -2719,7 +2740,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
-      "summary": "Normal · uap"
+      "summary": "Normal · uap",
+            "properties": []
     },
     {
       "catalog_id": "base:ci3",
@@ -2731,7 +2753,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/circlet/diadem.svg",
-      "summary": "Normal · ci3"
+      "summary": "Normal · ci3",
+            "properties": []
     },
     {
       "catalog_id": "base:ktr",
@@ -2743,7 +2766,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/h2h/katar.svg",
-      "summary": "Normal · ktr"
+      "summary": "Normal · ktr",
+            "properties": []
     },
     {
       "catalog_id": "base:7cr",
@@ -2755,7 +2779,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
-      "summary": "Normal · 7cr"
+      "summary": "Normal · 7cr",
+            "properties": []
     },
     {
       "catalog_id": "eth:xrs",
@@ -2767,7 +2792,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
-      "summary": "Ethereal · xrs"
+      "summary": "Ethereal · xrs",
+            "properties": []
     },
     {
       "catalog_id": "eth:uap",
@@ -2779,7 +2805,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
-      "summary": "Ethereal · uap"
+      "summary": "Ethereal · uap",
+            "properties": []
     },
     {
       "catalog_id": "eth:ktr",
@@ -2791,7 +2818,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/h2h/katar.svg",
-      "summary": "Ethereal · ktr"
+      "summary": "Ethereal · ktr",
+            "properties": []
     },
     {
       "catalog_id": "eth:7sm",
@@ -2803,7 +2831,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/scimitar.svg",
-      "summary": "Ethereal · 7sm"
+      "summary": "Ethereal · 7sm",
+            "properties": []
     },
     {
       "catalog_id": "eth:jav",
@@ -2815,7 +2844,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/javelin/javelin.svg",
-      "summary": "Ethereal · jav"
+      "summary": "Ethereal · jav",
+            "properties": []
     },
     {
       "catalog_id": "low:cap:0",
@@ -2827,7 +2857,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
-      "summary": "Low · cap"
+      "summary": "Low · cap",
+            "properties": []
     },
     {
       "catalog_id": "low:xrs:1",
@@ -2839,7 +2870,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
-      "summary": "Low · xrs"
+      "summary": "Low · xrs",
+            "properties": []
     },
     {
       "catalog_id": "low:ktr:2",
@@ -2851,7 +2883,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/h2h/katar.svg",
-      "summary": "Low · ktr"
+      "summary": "Low · ktr",
+            "properties": []
     },
     {
       "catalog_id": "sup:xrs:2",
@@ -2863,7 +2896,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
-      "summary": "Superior · xrs"
+      "summary": "Superior · xrs",
+            "properties": []
     },
     {
       "catalog_id": "sup:uap:2",
@@ -2875,7 +2909,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
-      "summary": "Superior · uap"
+      "summary": "Superior · uap",
+            "properties": []
     },
     {
       "catalog_id": "sup:ktr:1",
@@ -2887,7 +2922,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/h2h/katar.svg",
-      "summary": "Superior · ktr"
+      "summary": "Superior · ktr",
+            "properties": []
     },
     {
       "catalog_id": "sup:7cr:1",
@@ -2899,7 +2935,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
-      "summary": "Superior · 7cr"
+      "summary": "Superior · 7cr",
+            "properties": []
     },
     {
       "catalog_id": "magic:cm1",
@@ -2911,7 +2948,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/charm/charm_small.svg",
-      "summary": "Magic · cm1"
+      "summary": "Magic · cm1",
+            "properties": []
     },
     {
       "catalog_id": "magic:cm3",
@@ -2923,7 +2961,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/misc/charm/charm_large.svg",
-      "summary": "Magic · cm3"
+      "summary": "Magic · cm3",
+            "properties": []
     },
     {
       "catalog_id": "magic:rin",
@@ -2935,7 +2974,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Magic · rin"
+      "summary": "Magic · rin",
+            "properties": []
     },
     {
       "catalog_id": "magic:amu",
@@ -2947,7 +2987,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Magic · amu"
+      "summary": "Magic · amu",
+            "properties": []
     },
     {
       "catalog_id": "magic:ci3",
@@ -2959,7 +3000,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/circlet/diadem.svg",
-      "summary": "Magic · ci3"
+      "summary": "Magic · ci3",
+            "properties": []
     },
     {
       "catalog_id": "magic:jew",
@@ -2971,7 +3013,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/gem/perfect_diamond.svg",
-      "summary": "Magic · jew"
+      "summary": "Magic · jew",
+            "properties": []
     },
     {
       "catalog_id": "magic:cap",
@@ -2983,7 +3026,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
-      "summary": "Magic · cap"
+      "summary": "Magic · cap",
+            "properties": []
     },
     {
       "catalog_id": "rare:rin",
@@ -2995,7 +3039,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Rare · rin"
+      "summary": "Rare · rin",
+            "properties": []
     },
     {
       "catalog_id": "rare:amu",
@@ -3007,7 +3052,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Rare · amu"
+      "summary": "Rare · amu",
+            "properties": []
     },
     {
       "catalog_id": "rare:ci3",
@@ -3019,7 +3065,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/circlet/diadem.svg",
-      "summary": "Rare · ci3"
+      "summary": "Rare · ci3",
+            "properties": []
     },
     {
       "catalog_id": "rare:cap",
@@ -3031,7 +3078,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
-      "summary": "Rare · cap"
+      "summary": "Rare · cap",
+            "properties": []
     },
     {
       "catalog_id": "rare:ulb",
@@ -3043,7 +3091,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/boot/leather_boots.svg",
-      "summary": "Rare · ulb"
+      "summary": "Rare · ulb",
+            "properties": []
     },
     {
       "catalog_id": "rare:tbt",
@@ -3055,7 +3104,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/boot/light_plate_boots.svg",
-      "summary": "Rare · tbt"
+      "summary": "Rare · tbt",
+            "properties": []
     },
     {
       "catalog_id": "craft:64:fhl",
@@ -3067,7 +3117,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/full_helm.svg",
-      "summary": "Crafted Recipe #64 · fhl"
+      "summary": "Crafted Recipe #64 · fhl",
+            "properties": []
     },
     {
       "catalog_id": "craft:65:mbt",
@@ -3079,7 +3130,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/boot/chain_boots.svg",
-      "summary": "Crafted Recipe #65 · mbt"
+      "summary": "Crafted Recipe #65 · mbt",
+            "properties": []
     },
     {
       "catalog_id": "craft:66:mgl",
@@ -3091,7 +3143,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/glove/bracers_m.svg",
-      "summary": "Crafted Recipe #66 · mgl"
+      "summary": "Crafted Recipe #66 · mgl",
+            "properties": []
     },
     {
       "catalog_id": "craft:67:tbl",
@@ -3103,7 +3156,8 @@
       "width": 2,
       "height": 1,
       "image_url": "/item-vectors/armor/belt/heavy_belt.svg",
-      "summary": "Crafted Recipe #67 · tbl"
+      "summary": "Crafted Recipe #67 · tbl",
+            "properties": []
     },
     {
       "catalog_id": "craft:68:gts",
@@ -3115,7 +3169,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/armor/shield/gothic_shield.svg",
-      "summary": "Crafted Recipe #68 · gts"
+      "summary": "Crafted Recipe #68 · gts",
+            "properties": []
     },
     {
       "catalog_id": "craft:69:fld",
@@ -3127,7 +3182,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/field_plate.svg",
-      "summary": "Crafted Recipe #69 · fld"
+      "summary": "Crafted Recipe #69 · fld",
+            "properties": []
     },
     {
       "catalog_id": "craft:70:amu",
@@ -3139,7 +3195,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Crafted Recipe #70 · amu"
+      "summary": "Crafted Recipe #70 · amu",
+            "properties": []
     },
     {
       "catalog_id": "craft:71:rin",
@@ -3151,7 +3208,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Crafted Recipe #71 · rin"
+      "summary": "Crafted Recipe #71 · rin",
+            "properties": []
     },
     {
       "catalog_id": "craft:72:mac",
@@ -3163,7 +3221,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/mace/mace.svg",
-      "summary": "Crafted Recipe #72 · mac"
+      "summary": "Crafted Recipe #72 · mac",
+            "properties": []
     },
     {
       "catalog_id": "craft:73:hlm",
@@ -3175,7 +3234,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/helm.svg",
-      "summary": "Crafted Recipe #73 · hlm"
+      "summary": "Crafted Recipe #73 · hlm",
+            "properties": []
     },
     {
       "catalog_id": "craft:74:tbt",
@@ -3187,7 +3247,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/boot/light_plate_boots.svg",
-      "summary": "Crafted Recipe #74 · tbt"
+      "summary": "Crafted Recipe #74 · tbt",
+            "properties": []
     },
     {
       "catalog_id": "craft:75:vgl",
@@ -3199,7 +3260,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/glove/heavy_gloves.svg",
-      "summary": "Crafted Recipe #75 · vgl"
+      "summary": "Crafted Recipe #75 · vgl",
+            "properties": []
     },
     {
       "catalog_id": "craft:76:mbl",
@@ -3211,7 +3273,8 @@
       "width": 2,
       "height": 1,
       "image_url": "/item-vectors/armor/belt/belt_m.svg",
-      "summary": "Crafted Recipe #76 · mbl"
+      "summary": "Crafted Recipe #76 · mbl",
+            "properties": []
     },
     {
       "catalog_id": "craft:77:spk",
@@ -3223,7 +3286,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/shield/spiked_shield.svg",
-      "summary": "Crafted Recipe #77 · spk"
+      "summary": "Crafted Recipe #77 · spk",
+            "properties": []
     },
     {
       "catalog_id": "craft:78:plt",
@@ -3235,7 +3299,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/plate_mail.svg",
-      "summary": "Crafted Recipe #78 · plt"
+      "summary": "Crafted Recipe #78 · plt",
+            "properties": []
     },
     {
       "catalog_id": "craft:79:amu",
@@ -3247,7 +3312,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Crafted Recipe #79 · amu"
+      "summary": "Crafted Recipe #79 · amu",
+            "properties": []
     },
     {
       "catalog_id": "craft:80:rin",
@@ -3259,7 +3325,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Crafted Recipe #80 · rin"
+      "summary": "Crafted Recipe #80 · rin",
+            "properties": []
     },
     {
       "catalog_id": "craft:81:hax",
@@ -3271,7 +3338,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/axe/hand_axe.svg",
-      "summary": "Crafted Recipe #81 · hax"
+      "summary": "Crafted Recipe #81 · hax",
+            "properties": []
     },
     {
       "catalog_id": "craft:82:msk",
@@ -3283,7 +3351,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
-      "summary": "Crafted Recipe #82 · msk"
+      "summary": "Crafted Recipe #82 · msk",
+            "properties": []
     },
     {
       "catalog_id": "craft:83:lbt",
@@ -3295,7 +3364,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/boot/leather_boots.svg",
-      "summary": "Crafted Recipe #83 · lbt"
+      "summary": "Crafted Recipe #83 · lbt",
+            "properties": []
     },
     {
       "catalog_id": "craft:84:lgl",
@@ -3307,7 +3377,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/glove/gloves_l.svg",
-      "summary": "Crafted Recipe #84 · lgl"
+      "summary": "Crafted Recipe #84 · lgl",
+            "properties": []
     },
     {
       "catalog_id": "craft:85:vbl",
@@ -3319,7 +3390,8 @@
       "width": 2,
       "height": 1,
       "image_url": "/item-vectors/armor/belt/light_belt.svg",
-      "summary": "Crafted Recipe #85 · vbl"
+      "summary": "Crafted Recipe #85 · vbl",
+            "properties": []
     },
     {
       "catalog_id": "craft:86:sml",
@@ -3331,7 +3403,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/shield/small_shield.svg",
-      "summary": "Crafted Recipe #86 · sml"
+      "summary": "Crafted Recipe #86 · sml",
+            "properties": []
     },
     {
       "catalog_id": "craft:87:ltp",
@@ -3343,7 +3416,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/light_plate.svg",
-      "summary": "Crafted Recipe #87 · ltp"
+      "summary": "Crafted Recipe #87 · ltp",
+            "properties": []
     },
     {
       "catalog_id": "craft:88:amu",
@@ -3355,7 +3429,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Crafted Recipe #88 · amu"
+      "summary": "Crafted Recipe #88 · amu",
+            "properties": []
     },
     {
       "catalog_id": "craft:89:rin",
@@ -3367,7 +3442,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Crafted Recipe #89 · rin"
+      "summary": "Crafted Recipe #89 · rin",
+            "properties": []
     },
     {
       "catalog_id": "craft:90:wnd",
@@ -3379,7 +3455,8 @@
       "width": 1,
       "height": 2,
       "image_url": "/item-vectors/weapon/wand/wand.svg",
-      "summary": "Crafted Recipe #90 · wnd"
+      "summary": "Crafted Recipe #90 · wnd",
+            "properties": []
     },
     {
       "catalog_id": "craft:91:crn",
@@ -3391,7 +3468,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/crown.svg",
-      "summary": "Crafted Recipe #91 · crn"
+      "summary": "Crafted Recipe #91 · crn",
+            "properties": []
     },
     {
       "catalog_id": "craft:92:hbt",
@@ -3403,7 +3481,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/boot/plate_boots.svg",
-      "summary": "Crafted Recipe #92 · hbt"
+      "summary": "Crafted Recipe #92 · hbt",
+            "properties": []
     },
     {
       "catalog_id": "craft:93:hgl",
@@ -3415,7 +3494,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/glove/gaunlets_h.svg",
-      "summary": "Crafted Recipe #93 · hgl"
+      "summary": "Crafted Recipe #93 · hgl",
+            "properties": []
     },
     {
       "catalog_id": "craft:94:lbl",
@@ -3427,7 +3507,8 @@
       "width": 2,
       "height": 1,
       "image_url": "/item-vectors/armor/belt/sash_l.svg",
-      "summary": "Crafted Recipe #94 · lbl"
+      "summary": "Crafted Recipe #94 · lbl",
+            "properties": []
     },
     {
       "catalog_id": "craft:95:kit",
@@ -3439,7 +3520,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/shield/kite_shield.svg",
-      "summary": "Crafted Recipe #95 · kit"
+      "summary": "Crafted Recipe #95 · kit",
+            "properties": []
     },
     {
       "catalog_id": "craft:96:brs",
@@ -3451,7 +3533,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
-      "summary": "Crafted Recipe #96 · brs"
+      "summary": "Crafted Recipe #96 · brs",
+            "properties": []
     },
     {
       "catalog_id": "craft:97:amu",
@@ -3463,7 +3546,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Crafted Recipe #97 · amu"
+      "summary": "Crafted Recipe #97 · amu",
+            "properties": []
     },
     {
       "catalog_id": "craft:98:rin",
@@ -3475,7 +3559,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Crafted Recipe #98 · rin"
+      "summary": "Crafted Recipe #98 · rin",
+            "properties": []
     },
     {
       "catalog_id": "craft:99:spr",
@@ -3487,7 +3572,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/spear/spear.svg",
-      "summary": "Crafted Recipe #99 · spr"
+      "summary": "Crafted Recipe #99 · spr",
+            "properties": []
     },
     {
       "catalog_id": "set:57",
@@ -3499,7 +3585,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/glove/light_gauntlets.svg",
-      "summary": "Set · Arctic Gear"
+      "summary": "Set · Arctic Gear",
+            "properties": []
     },
     {
       "catalog_id": "set:67",
@@ -3511,7 +3598,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/full_plate_mail.svg",
-      "summary": "Set · Aldur's Watchtower"
+      "summary": "Set · Aldur's Watchtower",
+            "properties": []
     },
     {
       "catalog_id": "set:52",
@@ -3523,7 +3611,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Set · Angelical Raiment"
+      "summary": "Set · Angelical Raiment",
+            "properties": []
     },
     {
       "catalog_id": "set:51",
@@ -3535,7 +3624,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/ring_mail.svg",
-      "summary": "Set · Angelical Raiment"
+      "summary": "Set · Angelical Raiment",
+            "properties": []
     },
     {
       "catalog_id": "set:53",
@@ -3547,7 +3637,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Set · Angelical Raiment"
+      "summary": "Set · Angelical Raiment",
+            "properties": []
     },
     {
       "catalog_id": "set:61",
@@ -3559,7 +3650,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/light_plate.svg",
-      "summary": "Set · Arcanna's Tricks"
+      "summary": "Set · Arcanna's Tricks",
+            "properties": []
     },
     {
       "catalog_id": "set:60",
@@ -3571,7 +3663,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/skull_cap.svg",
-      "summary": "Set · Arcanna's Tricks"
+      "summary": "Set · Arcanna's Tricks",
+            "properties": []
     },
     {
       "catalog_id": "set:58",
@@ -3583,7 +3676,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Set · Arcanna's Tricks"
+      "summary": "Set · Arcanna's Tricks",
+            "properties": []
     },
     {
       "catalog_id": "set:56",
@@ -3595,7 +3689,8 @@
       "width": 2,
       "height": 1,
       "image_url": "/item-vectors/armor/belt/light_belt.svg",
-      "summary": "Set · Arctic Gear"
+      "summary": "Set · Arctic Gear",
+            "properties": []
     },
     {
       "catalog_id": "set:55",
@@ -3607,7 +3702,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/quilted_armor.svg",
-      "summary": "Set · Arctic Gear"
+      "summary": "Set · Arctic Gear",
+            "properties": []
     },
     {
       "catalog_id": "set:44",
@@ -3619,7 +3715,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/coif_of_glory.svg",
-      "summary": "Set · Berserker's Garb"
+      "summary": "Set · Berserker's Garb",
+            "properties": []
     },
     {
       "catalog_id": "set:26",
@@ -3631,7 +3728,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/chain_mail.svg",
-      "summary": "Set · Cathan's Traps"
+      "summary": "Set · Cathan's Traps",
+            "properties": []
     },
     {
       "catalog_id": "set:29",
@@ -3643,7 +3741,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Set · Cathan's Traps"
+      "summary": "Set · Cathan's Traps",
+            "properties": []
     },
     {
       "catalog_id": "set:27",
@@ -3655,7 +3754,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
-      "summary": "Set · Cathan's Traps"
+      "summary": "Set · Cathan's Traps",
+            "properties": []
     },
     {
       "catalog_id": "set:1",
@@ -3667,7 +3767,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Set · Civerb's Vestments"
+      "summary": "Set · Civerb's Vestments",
+            "properties": []
     },
     {
       "catalog_id": "set:7",
@@ -3679,7 +3780,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/shield/umbral_disk.svg",
-      "summary": "Set · Cleglaw's Brace"
+      "summary": "Set · Cleglaw's Brace",
+            "properties": []
     },
     {
       "catalog_id": "set:8",
@@ -3691,7 +3793,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/glove/bracers_m.svg",
-      "summary": "Set · Cleglaw's Brace"
+      "summary": "Set · Cleglaw's Brace",
+            "properties": []
     },
     {
       "catalog_id": "set:6",
@@ -3703,7 +3806,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/hellplague.svg",
-      "summary": "Set · Cleglaw's Brace"
+      "summary": "Set · Cleglaw's Brace",
+            "properties": []
     },
     {
       "catalog_id": "set:117",
@@ -3715,7 +3819,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
-      "summary": "Set · Cow King's Leathers"
+      "summary": "Set · Cow King's Leathers",
+            "properties": []
     },
     {
       "catalog_id": "set:99",
@@ -3727,7 +3832,8 @@
       "width": 2,
       "height": 1,
       "image_url": "/item-vectors/armor/belt/belt_m.svg",
-      "summary": "Set · The Disciple"
+      "summary": "Set · The Disciple",
+            "properties": []
     },
     {
       "catalog_id": "set:48",
@@ -3739,7 +3845,8 @@
       "width": 2,
       "height": 1,
       "image_url": "/item-vectors/armor/belt/sash_l.svg",
-      "summary": "Set · Death's Disguise"
+      "summary": "Set · Death's Disguise",
+            "properties": []
     },
     {
       "catalog_id": "set:102",
@@ -3751,7 +3858,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/haemosus_adament.svg",
-      "summary": "Set · Heaven's Brethren"
+      "summary": "Set · Heaven's Brethren",
+            "properties": []
     },
     {
       "catalog_id": "set:136",
@@ -3763,7 +3871,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/splint_mail.svg",
-      "summary": "Set · Horazon's Splendor"
+      "summary": "Set · Horazon's Splendor",
+            "properties": []
     },
     {
       "catalog_id": "set:4",
@@ -3775,7 +3884,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/shield/pelta_lunata.svg",
-      "summary": "Set · Hsarus' Defense"
+      "summary": "Set · Hsarus' Defense",
+            "properties": []
     },
     {
       "catalog_id": "uniq:16",
@@ -3787,7 +3897,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/scepter/grand_scepter.svg",
-      "summary": "Unique · qlvl 23"
+      "summary": "Unique · qlvl 23",
+            "properties": []
     },
     {
       "catalog_id": "uniq:58",
@@ -3799,7 +3910,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/staff/war_staff.svg",
-      "summary": "Unique · qlvl 38"
+      "summary": "Unique · qlvl 38",
+            "properties": []
     },
     {
       "catalog_id": "uniq:66",
@@ -3811,7 +3923,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/long_war_bow.svg",
-      "summary": "Unique · qlvl 38"
+      "summary": "Unique · qlvl 38",
+            "properties": []
     },
     {
       "catalog_id": "uniq:69",
@@ -3823,7 +3936,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/hellcast.svg",
-      "summary": "Unique · qlvl 36"
+      "summary": "Unique · qlvl 36",
+            "properties": []
     },
     {
       "catalog_id": "uniq:87",
@@ -3835,7 +3949,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/splint_mail.svg",
-      "summary": "Unique · qlvl 30"
+      "summary": "Unique · qlvl 30",
+            "properties": []
     },
     {
       "catalog_id": "uniq:129",
@@ -3847,7 +3962,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/axe/the_gnasher.svg",
-      "summary": "Unique · qlvl 44"
+      "summary": "Unique · qlvl 44",
+            "properties": []
     },
     {
       "catalog_id": "uniq:190",
@@ -3859,7 +3975,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/kuko_shakaku.svg",
-      "summary": "Unique · qlvl 41"
+      "summary": "Unique · qlvl 41",
+            "properties": []
     },
     {
       "catalog_id": "uniq:259",
@@ -3871,7 +3988,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/lightsabre.svg",
-      "summary": "Unique · qlvl 66"
+      "summary": "Unique · qlvl 66",
+            "properties": []
     },
     {
       "catalog_id": "uniq:290",
@@ -3883,7 +4001,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/blood_crescent.svg",
-      "summary": "Unique · qlvl 73"
+      "summary": "Unique · qlvl 73",
+            "properties": []
     },
     {
       "catalog_id": "uniq:384",
@@ -3895,7 +4014,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/club/felloak.svg",
-      "summary": "Unique · qlvl 76"
+      "summary": "Unique · qlvl 76",
+            "properties": []
     },
     {
       "catalog_id": "uniq:345",
@@ -3907,7 +4027,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
-      "summary": "Unique · qlvl 85"
+      "summary": "Unique · qlvl 85",
+            "properties": []
     },
     {
       "catalog_id": "uniq:381",
@@ -3919,7 +4040,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/quest/mephisto_soul_stone.svg",
-      "summary": "Unique · qlvl 110"
+      "summary": "Unique · qlvl 110",
+            "properties": []
     },
     {
       "catalog_id": "uniq:382",
@@ -3931,7 +4053,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/spear/spear.svg",
-      "summary": "Unique · qlvl 85"
+      "summary": "Unique · qlvl 85",
+            "properties": []
     },
     {
       "catalog_id": "uniq:179",
@@ -3943,7 +4066,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/polearm/athenas_wrath.svg",
-      "summary": "Unique · qlvl 50"
+      "summary": "Unique · qlvl 50",
+            "properties": []
     },
     {
       "catalog_id": "uniq:273",
@@ -3955,7 +4079,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "Unique · qlvl 60"
+      "summary": "Unique · qlvl 60",
+            "properties": []
     },
     {
       "catalog_id": "uniq:150",
@@ -3967,7 +4092,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/weapon/mace/flail.svg",
-      "summary": "Unique · qlvl 53"
+      "summary": "Unique · qlvl 53",
+            "properties": []
     },
     {
       "catalog_id": "uniq:163",
@@ -3979,7 +4105,8 @@
       "width": 1,
       "height": 4,
       "image_url": "/item-vectors/weapon/sword/claymore.svg",
-      "summary": "Unique · qlvl 51"
+      "summary": "Unique · qlvl 51",
+            "properties": []
     },
     {
       "catalog_id": "uniq:170",
@@ -3991,7 +4118,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/knife/the_jade_tan_do.svg",
-      "summary": "Unique · qlvl 46"
+      "summary": "Unique · qlvl 46",
+            "properties": []
     },
     {
       "catalog_id": "uniq:142",
@@ -4003,7 +4131,8 @@
       "width": 1,
       "height": 2,
       "image_url": "/item-vectors/weapon/wand/blackhand_key.svg",
-      "summary": "Unique · qlvl 49"
+      "summary": "Unique · qlvl 49",
+            "properties": []
     },
     {
       "catalog_id": "uniq:207",
@@ -4015,7 +4144,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
-      "summary": "Unique · qlvl 49"
+      "summary": "Unique · qlvl 49",
+            "properties": []
     },
     {
       "catalog_id": "uniq:178",
@@ -4027,7 +4157,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/polearm/voulge.svg",
-      "summary": "Unique · qlvl 50"
+      "summary": "Unique · qlvl 50",
+            "properties": []
     },
     {
       "catalog_id": "uniq:26",
@@ -4039,7 +4170,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/blood_crescent.svg",
-      "summary": "Unique · qlvl 10"
+      "summary": "Unique · qlvl 10",
+            "properties": []
     },
     {
       "catalog_id": "uniq:154",
@@ -4051,7 +4183,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/short_sword.svg",
-      "summary": "Unique · qlvl 38"
+      "summary": "Unique · qlvl 38",
+            "properties": []
     },
     {
       "catalog_id": "uniq:289",
@@ -4063,7 +4196,8 @@
       "width": 1,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/hexfire.svg",
-      "summary": "Unique · qlvl 69"
+      "summary": "Unique · qlvl 69",
+            "properties": []
     },
     {
       "catalog_id": "uniq:332",
@@ -4075,7 +4209,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/hellclap.svg",
-      "summary": "Unique · qlvl 79"
+      "summary": "Unique · qlvl 79",
+            "properties": []
     },
     {
       "catalog_id": "uniq:45",
@@ -4087,7 +4222,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/spear/brandistock.svg",
-      "summary": "Unique · qlvl 23"
+      "summary": "Unique · qlvl 23",
+            "properties": []
     },
     {
       "catalog_id": "uniq:152",
@@ -4099,7 +4235,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/hammer/maul.svg",
-      "summary": "Unique · qlvl 56"
+      "summary": "Unique · qlvl 56",
+            "properties": []
     },
     {
       "catalog_id": "uniq:88",
@@ -4111,7 +4248,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/plate_mail.svg",
-      "summary": "Unique · qlvl 35"
+      "summary": "Unique · qlvl 35",
+            "properties": []
     },
     {
       "catalog_id": "uniq:387",
@@ -4123,7 +4261,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/polearm/bardiche.svg",
-      "summary": "Unique · qlvl 72"
+      "summary": "Unique · qlvl 72",
+            "properties": []
     },
     {
       "catalog_id": "uniq:137",
@@ -4135,7 +4274,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/axe/brainhew.svg",
-      "summary": "Unique · qlvl 50"
+      "summary": "Unique · qlvl 50",
+            "properties": []
     },
     {
       "catalog_id": "uniq:23",
@@ -4147,7 +4287,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/hammer/bonesob.svg",
-      "summary": "Unique · qlvl 32"
+      "summary": "Unique · qlvl 32",
+            "properties": []
     },
     {
       "catalog_id": "uniq:268",
@@ -4159,7 +4300,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Unique · qlvl 66"
+      "summary": "Unique · qlvl 66",
+            "properties": []
     },
     {
       "catalog_id": "uniq:198",
@@ -4171,7 +4313,8 @@
       "width": 2,
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/hellcast.svg",
-      "summary": "Unique · qlvl 59"
+      "summary": "Unique · qlvl 59",
+            "properties": []
     },
     {
       "catalog_id": "uniq:100",
@@ -4183,7 +4326,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/shield/bverrit_keep.svg",
-      "summary": "Unique · qlvl 26"
+      "summary": "Unique · qlvl 26",
+            "properties": []
     },
     {
       "catalog_id": "uniq:378",
@@ -4195,7 +4339,8 @@
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Unique · qlvl 68"
+      "summary": "Unique · qlvl 68",
+            "properties": []
     },
     {
       "catalog_id": "uniq:104",
@@ -4207,7 +4352,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/glove/bracers_m.svg",
-      "summary": "Unique · qlvl 20"
+      "summary": "Unique · qlvl 20",
+            "properties": []
     },
     {
       "catalog_id": "rw:2:xrs",
@@ -4219,7 +4365,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
-      "summary": "Runeword · r15-r13-r08 · xrs"
+      "summary": "Runeword · r15-r13-r08 · xrs",
+            "properties": []
     },
     {
       "catalog_id": "rw:146:xrs",
@@ -4231,7 +4378,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
-      "summary": "Runeword · r13-r10-r20 · xrs"
+      "summary": "Runeword · r13-r10-r20 · xrs",
+            "properties": []
     },
     {
       "catalog_id": "rw:170:7cr",
@@ -4243,7 +4391,8 @@
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
-      "summary": "Runeword · r13-r18-r02 · 7cr"
+      "summary": "Runeword · r13-r18-r02 · 7cr",
+            "properties": []
     },
     {
       "catalog_id": "rw:176:msk",
@@ -4255,7 +4404,8 @@
       "width": 2,
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
-      "summary": "Runeword · r13-r16-r07 · msk"
+      "summary": "Runeword · r13-r16-r07 · msk",
+            "properties": []
     }
   ],
   "stat_catalog": [
@@ -33531,5 +33681,8 @@
       "req_level": 69
     }
   ],
-  "active_item_draft": null
+  "active_item_draft": null,
+  "shop_ilvl_min": 70,
+  "shop_ilvl_max": 90,
+  "shop_rolled_items": []
 }

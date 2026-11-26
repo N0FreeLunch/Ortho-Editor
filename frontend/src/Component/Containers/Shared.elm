@@ -1,6 +1,6 @@
 module Component.Containers.Shared exposing (..)
 
-import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, ShopRolledOfferView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -390,6 +390,105 @@ viewHoverTooltip maybeIdx maybePos items =
                     ++ socketedNodes
                     ++ List.map (\prop -> div [ class "tooltip-prop" ] [ text prop ]) item.properties
                     ++ setDetailNodes
+                )
+
+
+viewShopHoverTooltip : Maybe String -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> List ShopRolledOfferView -> List ShopCatalogItemView -> Html Msg
+viewShopHoverTooltip maybeHoverKey maybePos offers catalog =
+    let
+        resolved =
+            case maybeHoverKey of
+                Nothing ->
+                    Nothing
+
+                Just key ->
+                    if String.startsWith "cat:" key then
+                        let
+                            cid =
+                                String.dropLeft 4 key
+                        in
+                        catalog
+                            |> List.filter (\c -> c.catalogId == cid)
+                            |> List.head
+                            |> Maybe.map
+                                (\c ->
+                                    { nameEn = c.nameEn
+                                    , code = c.code
+                                    , quality = c.quality
+                                    , summary = c.summary
+                                    , properties = c.properties
+                                    }
+                                )
+
+                    else
+                        offers
+                            |> List.filter (\o -> o.offerId == key)
+                            |> List.head
+                            |> Maybe.map
+                                (\o ->
+                                    { nameEn = o.nameEn
+                                    , code = o.code
+                                    , quality = o.quality
+                                    , summary = o.summary
+                                    , properties = o.properties
+                                    }
+                                )
+    in
+    case resolved of
+        Nothing ->
+            text ""
+
+        Just offer ->
+            let
+                posAttrs =
+                    case maybePos of
+                        Just pos ->
+                            let
+                                approxWidth =
+                                    340
+
+                                estimatedHeight =
+                                    90 + (List.length offer.properties * 18)
+
+                                horizontalAttrs =
+                                    if pos.x + 16 + approxWidth <= pos.vw - 10 then
+                                        [ style "left" (String.fromInt (pos.x + 16) ++ "px") ]
+
+                                    else if pos.x - 16 - approxWidth >= 10 then
+                                        [ style "right" (String.fromInt (max 10 (pos.vw - pos.x + 16)) ++ "px") ]
+
+                                    else
+                                        [ style "left" (String.fromInt (max 10 (pos.vw - approxWidth - 10)) ++ "px") ]
+
+                                verticalAttrs =
+                                    if pos.y + 16 + estimatedHeight <= pos.vh - 10 then
+                                        [ style "top" (String.fromInt (max 10 (pos.y + 16)) ++ "px") ]
+
+                                    else if pos.y - 14 - estimatedHeight >= 10 then
+                                        [ style "bottom" (String.fromInt (max 10 (pos.vh - pos.y + 14)) ++ "px") ]
+
+                                    else
+                                        [ style "top" "10px" ]
+                            in
+                            horizontalAttrs ++ verticalAttrs
+
+                        Nothing ->
+                            []
+            in
+            div ([ class "item-tooltip", attribute "data-testid" "shop-hover-tooltip" ] ++ posAttrs)
+                ([ div [ class ("tooltip-title " ++ qualityClass offer.quality) ] [ text offer.nameEn ]
+                 , div [ class "tooltip-base" ]
+                    [ text
+                        (UiState.qualityLabel offer.quality
+                            ++ " · "
+                            ++ offer.summary
+                            ++ " · "
+                            ++ offer.code
+                        )
+                    ]
+                 ]
+                    ++ List.map (\prop -> div [ class "tooltip-prop" ] [ text prop ]) offer.properties
+                    ++ [ div [ class "tooltip-base", style "margin-top" "4px" ] [ text "Click to buy into Inventory" ] ]
                 )
 
 

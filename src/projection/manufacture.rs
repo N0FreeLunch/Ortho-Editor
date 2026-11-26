@@ -42,7 +42,8 @@ use crate::localization::get_loc;
 use super::{
     ActionRejection, AffixCatalogEntryView, ItemAffixSlotView, ItemQualityKind,
     RareNameCatalogEntryView, RejectionCode, RuneCatalogEntryView,
-    ShopCatalogItemView, SuggestedRecovery, insert_property_before_terminator,
+    ShopCatalogItemView, ShopRolledOfferView, SuggestedRecovery, compute_item_affix_level,
+    insert_property_before_terminator,
     projection_image_catalogs, resolve_item_image_url, shop_category_for_code,
     shop_is_compact_code, stat_value_bounds,
 };
@@ -1157,13 +1158,11 @@ fn try_push_shop_entry(
         return false;
     };
     let trimmed_code = item.code.trim().to_string();
+    let en = format_item(&item, "en", 0, 85);
+    let ko = format_item(&item, "ko", 0, 85);
     let (name_en, name_ko) = match override_names {
         Some(pair) => pair,
-        None => {
-            let en = format_item(&item, "en", 0, 85);
-            let ko = format_item(&item, "ko", 0, 85);
-            (en.name, ko.name)
-        }
+        None => (en.name, ko.name),
     };
     let (w, h) = get_item_size(&trimmed_code);
     let quality = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
@@ -1180,6 +1179,7 @@ fn try_push_shop_entry(
         height: i32::from(h.max(1)),
         image_url,
         summary,
+        properties: en.properties,
     });
     true
 }
@@ -1204,6 +1204,43 @@ pub fn build_verified_shop_catalog() -> Vec<ShopCatalogItemView> {
             format!("{} · {code}", qk.as_label())
         };
         try_push_shop_entry(&mut out, &mut seen_catalog_ids, cid.to_string(), names, summary);
+    }
+
+    // Full canonical base item table (d2r-data BASE_ITEM_SPECS) aligned in identical order for Low / Normal / Superior
+    for spec in crate::data::item_specs::BASE_ITEM_SPECS {
+        let code = spec.code.trim();
+        if code.is_empty() {
+            continue;
+        }
+        let types = type_hierarchy::get_all_item_types(code);
+        if types.iter().any(|t| *t == "ques") {
+            continue;
+        }
+        let is_equip = types.iter().any(|t| *t == "weap" || *t == "armo");
+        if !is_equip {
+            continue;
+        }
+        try_push_shop_entry(
+            &mut out,
+            &mut seen_catalog_ids,
+            format!("base:{code}"),
+            None,
+            format!("Normal · {code}"),
+        );
+        try_push_shop_entry(
+            &mut out,
+            &mut seen_catalog_ids,
+            format!("sup:{code}:0"),
+            None,
+            format!("Superior · {code}"),
+        );
+        try_push_shop_entry(
+            &mut out,
+            &mut seen_catalog_ids,
+            format!("low:{code}:0"),
+            None,
+            format!("Low Quality · {code}"),
+        );
     }
 
     // Crafted recipes (all verified V3 CubeMain templates)
@@ -1297,6 +1334,330 @@ pub fn build_verified_shop_catalog() -> Vec<ShopCatalogItemView> {
     }
 
     out
+}
+
+struct ShopRng(u64);
+
+impl ShopRng {
+    fn new(seed: u64) -> Self {
+        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn gen_range(&mut self, lo: usize, hi_inclusive: usize) -> usize {
+        if lo >= hi_inclusive {
+            return lo;
+        }
+        let span = hi_inclusive - lo + 1;
+        lo + (self.next_u64() as usize % span)
+    }
+
+    fn pick<'a, T>(&mut self, slice: &'a [T]) -> Option<&'a T> {
+        if slice.is_empty() {
+            None
+        } else {
+            Some(&slice[self.gen_range(0, slice.len() - 1)])
+        }
+    }
+}
+
+fn pick_eligible_affix_ids(
+    rng: &mut ShopRng,
+    code: &str,
+    alvl: u8,
+    kind: &str,
+    rare_only: bool,
+    count: usize,
+    used_groups: &mut HashSet<u32>,
+) -> Vec<i32> {
+    let item_types = type_hierarchy::get_all_item_types(code);
+    if item_types.is_empty() {
+        return Vec::new();
+    }
+    let alvl_u32 = u32::from(alvl);
+    let mut pool: Vec<_> = AFFIX_CREATION_DEFINITIONS
+        .iter()
+        .filter(|def| {
+            def.kind == kind
+                && def.spawnable
+                && (!rare_only || def.rare)
+                && !AFFIX_CREATION_REJECTIONS
+                    .iter()
+                    .any(|r| r.kind == kind && r.id == def.id)
+                && (def.include_types.is_empty()
+                    || def.include_types.iter().any(|t| item_types.contains(t)))
+                && !def.exclude_types.iter().any(|t| item_types.contains(t))
+                && def.level <= alvl_u32
+                && def.max_level.is_none_or(|m| m == 0 || alvl_u32 <= m)
+        })
+        .collect();
+    if pool.is_empty() {
+        pool = AFFIX_CREATION_DEFINITIONS
+            .iter()
+            .filter(|def| {
+                def.kind == kind
+                    && def.spawnable
+                    && (!rare_only || def.rare)
+                    && !AFFIX_CREATION_REJECTIONS
+                        .iter()
+                        .any(|r| r.kind == kind && r.id == def.id)
+                    && (def.include_types.is_empty()
+                        || def.include_types.iter().any(|t| item_types.contains(t)))
+                    && !def.exclude_types.iter().any(|t| item_types.contains(t))
+            })
+            .collect();
+    }
+    let mut picked = Vec::new();
+    let mut attempts = 0usize;
+    while picked.len() < count && !pool.is_empty() && attempts < pool.len().saturating_mul(2).max(8) {
+        attempts += 1;
+        let idx = rng.gen_range(0, pool.len() - 1);
+        let def = pool.swap_remove(idx);
+        if def.group != 0 && used_groups.contains(&def.group) {
+            continue;
+        }
+        let mut probe = v3_plain_base(code, 0x1055, alvl.clamp(1, 99));
+        let choice = AffixChoice::new(def.id as u16, AffixRoll::Minimum);
+        let ok = if kind == "prefix" {
+            probe.generated_magic_affixes(Some(choice), None).is_ok()
+        } else {
+            probe.generated_magic_affixes(None, Some(choice)).is_ok()
+        };
+        if ok {
+            if def.group != 0 {
+                used_groups.insert(def.group);
+            }
+            picked.push(def.id as i32);
+        }
+    }
+    picked
+}
+
+/// Generates a fresh, level-distributed batch of Shop offers (without Runewords).
+pub fn roll_shop_offers(seed: u64, ilvl_min: i32, ilvl_max: i32) -> Vec<(ShopRolledOfferView, Item)> {
+    let _ = projection_image_catalogs();
+    let min_lvl = ilvl_min.clamp(1, 99);
+    let max_lvl = ilvl_max.clamp(min_lvl, 99);
+    let mut rng = ShopRng::new(seed);
+    let mut offers: Vec<(ShopRolledOfferView, Item)> = Vec::new();
+
+    let equip_bases: Vec<&str> = v3_shop_base_entries()
+        .iter()
+        .filter(|(cid, qk, code)| {
+            !cid.starts_with("eth:")
+                && matches!(qk, ItemQualityKind::QualityNormal)
+                && !matches!(shop_category_for_code(code), "consumables" | "runes_gems")
+        })
+        .map(|(_, _, code)| *code)
+        .collect();
+
+    let mut push_rolled = |rng: &mut ShopRng, spec: ManufactureItemSpec, ilvl: i32, offer_idx: usize| {
+        let item_seed = (rng.next_u64() as u32) ^ (offer_idx as u32).wrapping_mul(0x9E37_79B9);
+        let Ok(item) = manufacture_v3_item(&spec, item_seed) else {
+            return;
+        };
+        let trimmed_code = item.code.trim().to_string();
+        let en = format_item(&item, "en", 0, ilvl as u8);
+        let ko = format_item(&item, "ko", 0, ilvl as u8);
+        let (w, h) = get_item_size(&trimmed_code);
+        let quality = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
+        let category = shop_category_for_code(&trimmed_code).to_string();
+        let image_url = resolve_item_image_url(&item);
+
+        let affix_names: Vec<String> = build_item_affix_slots(&item)
+            .into_iter()
+            .filter_map(|slot| slot.affix_name)
+            .collect();
+        let summary = if affix_names.is_empty() {
+            format!("iLvl {ilvl} · {trimmed_code}")
+        } else {
+            format!("iLvl {ilvl} · {}", affix_names.join(" + "))
+        };
+
+        let offer = ShopRolledOfferView {
+            offer_id: format!("roll:{seed:x}:{offer_idx}"),
+            code: trimmed_code,
+            name_en: en.name,
+            name_ko: ko.name,
+            quality,
+            category,
+            item_level: ilvl,
+            width: i32::from(w.max(1)),
+            height: i32::from(h.max(1)),
+            image_url,
+            summary,
+            properties: en.properties,
+        };
+        offers.push((offer, item));
+    };
+
+    let mut offer_idx = 0usize;
+
+    // 1. Magic offers (10)
+    for _ in 0..10 {
+        let Some(&code) = rng.pick(&equip_bases) else { break };
+        let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
+        let alvl = compute_item_affix_level(code, ilvl).clamp(1, 99) as u8;
+        let mut used_groups = HashSet::new();
+        let want_prefix = rng.gen_range(0, 2) > 0;
+        let want_suffix = !want_prefix || rng.gen_range(0, 2) > 0;
+        let prefix_id = if want_prefix {
+            pick_eligible_affix_ids(&mut rng, code, alvl, "prefix", false, 1, &mut used_groups)
+                .into_iter()
+                .next()
+        } else {
+            None
+        };
+        let suffix_id = if want_suffix {
+            pick_eligible_affix_ids(&mut rng, code, alvl, "suffix", false, 1, &mut used_groups)
+                .into_iter()
+                .next()
+        } else {
+            None
+        };
+        if prefix_id.is_none() && suffix_id.is_none() {
+            continue;
+        }
+        let spec = ManufactureItemSpec {
+            code: code.to_string(),
+            kind: ManufactureKind::ManufactureMagic { prefix_id, suffix_id },
+            roll: if rng.gen_range(0, 1) == 0 {
+                ManufactureRollPolicy::RollMinimum
+            } else {
+                ManufactureRollPolicy::RollMaximum
+            },
+            item_level: Some(ilvl),
+            ethereal: false,
+            sockets: None,
+            quantity: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        };
+        push_rolled(&mut rng, spec, ilvl, offer_idx);
+        offer_idx += 1;
+    }
+
+    // 2. Rare offers (10)
+    for _ in 0..10 {
+        let Some(&code) = rng.pick(&equip_bases) else { break };
+        let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
+        let alvl = compute_item_affix_level(code, ilvl).clamp(1, 99) as u8;
+        let mut used_groups = HashSet::new();
+        let p_cnt = rng.gen_range(1, 3);
+        let s_cnt = rng.gen_range(1, 3);
+        let prefix_ids = pick_eligible_affix_ids(&mut rng, code, alvl, "prefix", true, p_cnt, &mut used_groups);
+        let suffix_ids = pick_eligible_affix_ids(&mut rng, code, alvl, "suffix", true, s_cnt, &mut used_groups);
+        if prefix_ids.is_empty() && suffix_ids.is_empty() {
+            continue;
+        }
+        let spec = ManufactureItemSpec {
+            code: code.to_string(),
+            kind: ManufactureKind::ManufactureRare { prefix_ids, suffix_ids },
+            roll: if rng.gen_range(0, 1) == 0 {
+                ManufactureRollPolicy::RollMinimum
+            } else {
+                ManufactureRollPolicy::RollMaximum
+            },
+            item_level: Some(ilvl),
+            ethereal: false,
+            sockets: None,
+            quantity: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        };
+        push_rolled(&mut rng, spec, ilvl, offer_idx);
+        offer_idx += 1;
+    }
+
+    // 3. Crafted offers (6)
+    for _ in 0..6 {
+        let Some(recipe) = rng.pick(CRAFTED_CREATION_TEMPLATES) else { break };
+        let code = crafted_default_code(recipe);
+        let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
+        let alvl = compute_item_affix_level(code, ilvl).clamp(1, 99) as u8;
+        let mut used_groups = HashSet::new();
+        let p_cnt = rng.gen_range(1, 2);
+        let s_cnt = rng.gen_range(1, 2);
+        let prefix_ids = pick_eligible_affix_ids(&mut rng, code, alvl, "prefix", true, p_cnt, &mut used_groups);
+        let suffix_ids = pick_eligible_affix_ids(&mut rng, code, alvl, "suffix", true, s_cnt, &mut used_groups);
+        let spec = ManufactureItemSpec {
+            code: code.to_string(),
+            kind: ManufactureKind::ManufactureCrafted {
+                recipe_id: recipe.id as i32,
+                prefix_ids,
+                suffix_ids,
+            },
+            roll: if rng.gen_range(0, 1) == 0 {
+                ManufactureRollPolicy::RollMinimum
+            } else {
+                ManufactureRollPolicy::RollMaximum
+            },
+            item_level: Some(ilvl),
+            ethereal: false,
+            sockets: None,
+            quantity: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        };
+        push_rolled(&mut rng, spec, ilvl, offer_idx);
+        offer_idx += 1;
+    }
+
+    // 4. Set & Unique offers (6) — Low / Normal / Superior use the full canonical base table in shop_catalog
+    let set_pool: Vec<_> = SET_CREATION_TEMPLATES.iter().collect();
+    for _ in 0..3 {
+        let Some(s) = rng.pick(&set_pool) else { break };
+        let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
+        let spec = ManufactureItemSpec {
+            code: String::new(),
+            kind: ManufactureKind::ManufactureSet { set_item_id: s.id as i32 },
+            roll: if rng.gen_range(0, 1) == 0 {
+                ManufactureRollPolicy::RollMinimum
+            } else {
+                ManufactureRollPolicy::RollMaximum
+            },
+            item_level: Some(ilvl),
+            ethereal: false,
+            sockets: None,
+            quantity: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        };
+        push_rolled(&mut rng, spec, ilvl, offer_idx);
+        offer_idx += 1;
+    }
+
+    let uniq_pool: Vec<_> = UNIQUE_CREATION_TEMPLATES.iter().collect();
+    for _ in 0..3 {
+        let Some(u) = rng.pick(&uniq_pool) else { break };
+        let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
+        let spec = ManufactureItemSpec {
+            code: String::new(),
+            kind: ManufactureKind::ManufactureUnique { unique_id: u.id as i32 },
+            roll: if rng.gen_range(0, 1) == 0 {
+                ManufactureRollPolicy::RollMinimum
+            } else {
+                ManufactureRollPolicy::RollMaximum
+            },
+            item_level: Some(ilvl),
+            ethereal: false,
+            sockets: None,
+            quantity: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+        };
+        push_rolled(&mut rng, spec, ilvl, offer_idx);
+        offer_idx += 1;
+    }
+
+    offers
 }
 
 /// Builds the full spawnable affix catalog for Magic/Rare/Crafted prefix & suffix editing.

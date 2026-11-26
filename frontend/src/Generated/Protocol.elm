@@ -345,6 +345,8 @@ type UiIntent
     | AdjustSkillRank { skillId : Int, delta : Int }
     | ResetSkills
     | SpawnShopItem { catalogId : String, targetContainer : ShopSpawnTarget }
+    | RerollShop { ilvlMin : Int, ilvlMax : Int }
+    | BuyRolledShopItem { offerId : String, targetContainer : ShopSpawnTarget }
     | ManufactureItem { spec : ManufactureItemSpec, targetContainer : ShopSpawnTarget }
     | SetItemIdentified { itemIndex : Int, isIdentified : Bool, lossy : Bool }
     | SetItemSockets { itemIndex : Int, sockets : Int }
@@ -436,6 +438,10 @@ uiIntentEncoder enum =
             Json.Encode.string "ResetSkills"
         SpawnShopItem { catalogId, targetContainer } ->
             Json.Encode.object [ ( "SpawnShopItem", Json.Encode.object [ ( "catalog_id", (Json.Encode.string) catalogId ), ( "target_container", (shopSpawnTargetEncoder) targetContainer ) ] ) ]
+        RerollShop { ilvlMin, ilvlMax } ->
+            Json.Encode.object [ ( "RerollShop", Json.Encode.object [ ( "ilvl_min", (Json.Encode.int) ilvlMin ), ( "ilvl_max", (Json.Encode.int) ilvlMax ) ] ) ]
+        BuyRolledShopItem { offerId, targetContainer } ->
+            Json.Encode.object [ ( "BuyRolledShopItem", Json.Encode.object [ ( "offer_id", (Json.Encode.string) offerId ), ( "target_container", (shopSpawnTargetEncoder) targetContainer ) ] ) ]
         ManufactureItem { spec, targetContainer } ->
             Json.Encode.object [ ( "ManufactureItem", Json.Encode.object [ ( "spec", (manufactureItemSpecEncoder) spec ), ( "target_container", (shopSpawnTargetEncoder) targetContainer ) ] ) ]
         SetItemIdentified { itemIndex, isIdentified, lossy } ->
@@ -1600,6 +1606,7 @@ type alias ShopCatalogItemView =
     , height : Int
     , imageUrl : Maybe (String)
     , summary : String
+    , properties : List (String)
     }
 
 
@@ -1616,6 +1623,40 @@ shopCatalogItemViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "height" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "image_url" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "summary" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties" (Json.Decode.list (Json.Decode.string))))
+
+
+type alias ShopRolledOfferView =
+    { offerId : String
+    , code : String
+    , nameEn : String
+    , nameKo : String
+    , quality : ItemQualityKind
+    , category : String
+    , itemLevel : Int
+    , width : Int
+    , height : Int
+    , imageUrl : Maybe (String)
+    , summary : String
+    , properties : List (String)
+    }
+
+
+shopRolledOfferViewDecoder : Json.Decode.Decoder ShopRolledOfferView
+shopRolledOfferViewDecoder =
+    Json.Decode.succeed ShopRolledOfferView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "offer_id" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "code" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_en" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_ko" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "quality" (itemQualityKindDecoder)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "category" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_level" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "width" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "height" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "image_url" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "summary" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties" (Json.Decode.list (Json.Decode.string))))
 
 
 type StatParamKind
@@ -1829,6 +1870,9 @@ type alias SessionView =
     , rareNameCatalog : List (RareNameCatalogEntryView)
     , runeCatalog : List (RuneCatalogEntryView)
     , activeItemDraft : Maybe (ItemForgeDraftView)
+    , shopIlvlMin : Int
+    , shopIlvlMax : Int
+    , shopRolledItems : List (ShopRolledOfferView)
     }
 
 
@@ -1876,6 +1920,9 @@ sessionViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_catalog" (Json.Decode.list (rareNameCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rune_catalog" (Json.Decode.list (runeCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "active_item_draft" (Json.Decode.nullable (itemForgeDraftViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_ilvl_min" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_ilvl_max" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_rolled_items" (Json.Decode.list (shopRolledOfferViewDecoder))))
 
 
 type RejectionCode

@@ -3142,3 +3142,43 @@ fn compact_items_project_immutable_policy_and_reject_mutations() {
         Some("compact_item_immutable")
     );
 }
+
+#[test]
+fn shop_reroll_generates_level_bounded_offers_without_runewords_and_buys_into_inventory() {
+    let bytes = std::fs::read("tests/fixtures/savegames/original/amazon_10_scrolls.d2s")
+        .expect("read amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+
+    let reroll_env = session.apply_intent(UiIntent::RerollShop {
+        ilvl_min: 15,
+        ilvl_max: 25,
+    });
+    assert!(reroll_env.ok);
+    let view = reroll_env.session.expect("session after RerollShop");
+    assert_eq!(view.shop_ilvl_min, 15);
+    assert_eq!(view.shop_ilvl_max, 25);
+    assert!(!view.shop_rolled_items.is_empty());
+    assert!(
+        view.shop_rolled_items
+            .iter()
+            .all(|o| o.item_level >= 15 && o.item_level <= 25 && o.quality != ItemQualityKind::QualityRuneword),
+        "All rolled shop offers must respect 15..=25 iLvl bounds and exclude Runewords"
+    );
+
+    let rare_offer = view
+        .shop_rolled_items
+        .iter()
+        .find(|o| o.quality == ItemQualityKind::QualityRare)
+        .expect("reroll should produce Rare offers");
+    assert!(!rare_offer.properties.is_empty());
+
+    let before_count = view.items.len();
+    let buy_env = session.apply_intent(UiIntent::BuyRolledShopItem {
+        offer_id: rare_offer.offer_id.clone(),
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(buy_env.ok, "BuyRolledShopItem should succeed: {:?}", buy_env.rejection);
+    let after_view = buy_env.session.unwrap();
+    assert_eq!(after_view.items.len(), before_count + 1);
+}

@@ -815,6 +815,25 @@ pub struct ShopCatalogItemView {
     pub height: i32,
     pub image_url: Option<String>,
     pub summary: String,
+    #[serde(default)]
+    pub properties: Vec<String>,
+}
+
+/// Dynamic, level-distributed rolled item offer projected for the Shop Reroll UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct ShopRolledOfferView {
+    pub offer_id: String,
+    pub code: String,
+    pub name_en: String,
+    pub name_ko: String,
+    pub quality: ItemQualityKind,
+    pub category: String,
+    pub item_level: i32,
+    pub width: i32,
+    pub height: i32,
+    pub image_url: Option<String>,
+    pub summary: String,
+    pub properties: Vec<String>,
 }
 
 /// Complete Elm-facing read-only save session snapshot projected by Rust.
@@ -892,6 +911,12 @@ pub struct SessionView {
     pub rune_catalog: Vec<RuneCatalogEntryView>,
     #[serde(default)]
     pub active_item_draft: Option<ItemForgeDraftView>,
+    #[serde(default)]
+    pub shop_ilvl_min: i32,
+    #[serde(default)]
+    pub shop_ilvl_max: i32,
+    #[serde(default)]
+    pub shop_rolled_items: Vec<ShopRolledOfferView>,
 }
 
 /// Typed user intents sent from Elm `Main`/`HeadlessHarness` to the Rust store.
@@ -992,6 +1017,14 @@ pub enum UiIntent {
     ResetSkills,
     SpawnShopItem {
         catalog_id: String,
+        target_container: ShopSpawnTarget,
+    },
+    RerollShop {
+        ilvl_min: i32,
+        ilvl_max: i32,
+    },
+    BuyRolledShopItem {
+        offer_id: String,
         target_container: ShopSpawnTarget,
     },
     ManufactureItem {
@@ -1207,6 +1240,10 @@ pub struct EditorSession {
     has_item_edits: bool,
     selected_move_item_index: Option<i32>,
     active_item_draft: Option<ItemForgeDraft>,
+    shop_reroll_counter: u64,
+    shop_ilvl_min: i32,
+    shop_ilvl_max: i32,
+    shop_rolled_offers: Vec<(ShopRolledOfferView, Item)>,
     undo_stack: SnapshotQueue,
     redo_stack: SnapshotQueue,
 }
@@ -1445,7 +1482,7 @@ impl EditorSession {
             dirty: false,
             fixture_label: fixture_label.into(),
             save_version: save.header.version as i32,
-            item_dialect: dialect_str,
+            item_dialect: dialect_str.clone(),
             char_name: save.header.char_name.clone(),
             char_class: class_name(save.header.char_class).to_string(),
             char_class_id: save.header.char_class,
@@ -1479,6 +1516,14 @@ impl EditorSession {
             has_item_edits: false,
             selected_move_item_index: None,
             active_item_draft: None,
+            shop_reroll_counter: 1,
+            shop_ilvl_min: 70,
+            shop_ilvl_max: 90,
+            shop_rolled_offers: if dialect_str == "d2r-v3" {
+                manufacture::roll_shop_offers(0x2026_1126_0001, 70, 90)
+            } else {
+                Vec::new()
+            },
             undo_stack: SnapshotQueue::new(DEFAULT_MAX_HISTORY_SNAPSHOTS),
             redo_stack: SnapshotQueue::new(DEFAULT_MAX_HISTORY_SNAPSHOTS),
         })
@@ -1862,6 +1907,13 @@ impl EditorSession {
                     card,
                 })
             }),
+            shop_ilvl_min: self.shop_ilvl_min,
+            shop_ilvl_max: self.shop_ilvl_max,
+            shop_rolled_items: self
+                .shop_rolled_offers
+                .iter()
+                .map(|(offer, _)| offer.clone())
+                .collect(),
         }
     }
 
@@ -2002,6 +2054,7 @@ impl EditorSession {
                     | UiIntent::AdjustSkillRank { .. }
                     | UiIntent::ResetSkills
                     | UiIntent::SpawnShopItem { .. }
+                    | UiIntent::BuyRolledShopItem { .. }
                     | UiIntent::ManufactureItem { .. }
                     | UiIntent::SetItemIdentified { .. }
                     | UiIntent::SetItemSockets { .. }
@@ -2806,6 +2859,13 @@ impl EditorSession {
                 catalog_id,
                 target_container,
             } => self.apply_spawn_shop_item(&catalog_id, target_container),
+            UiIntent::RerollShop { ilvl_min, ilvl_max } => {
+                self.apply_reroll_shop(ilvl_min, ilvl_max)
+            }
+            UiIntent::BuyRolledShopItem {
+                offer_id,
+                target_container,
+            } => self.apply_buy_rolled_shop_item(&offer_id, target_container),
             UiIntent::ManufactureItem {
                 spec,
                 target_container,
@@ -5235,6 +5295,54 @@ impl EditorSession {
         self.insert_spawned_item(item, target_container, catalog_id)
     }
 
+    fn apply_reroll_shop(
+        &mut self,
+        ilvl_min: i32,
+        ilvl_max: i32,
+    ) -> Result<(), ActionRejection> {
+        if self.item_dialect != "d2r-v3" {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionShopSpawnFailed,
+                "shop_reroll_requires_v3",
+                format!(
+                    "Shop reroll requires a d2r-v3 session (active dialect '{}').",
+                    self.item_dialect
+                ),
+            )
+            .with_target("shop"));
+        }
+        let min_lvl = ilvl_min.clamp(1, 99);
+        let max_lvl = ilvl_max.clamp(min_lvl, 99);
+        self.shop_reroll_counter = self.shop_reroll_counter.wrapping_add(1);
+        let seed = 0x2026_1126_0000_u64
+            .wrapping_add(self.shop_reroll_counter.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        self.shop_ilvl_min = min_lvl;
+        self.shop_ilvl_max = max_lvl;
+        self.shop_rolled_offers = manufacture::roll_shop_offers(seed, min_lvl, max_lvl);
+        Ok(())
+    }
+
+    fn apply_buy_rolled_shop_item(
+        &mut self,
+        offer_id: &str,
+        target_container: ShopSpawnTarget,
+    ) -> Result<(), ActionRejection> {
+        let (offer, item) = self
+            .shop_rolled_offers
+            .iter()
+            .find(|(o, _)| o.offer_id == offer_id)
+            .cloned()
+            .ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionShopSpawnFailed,
+                    "shop_offer_not_found",
+                    format!("Rolled shop offer '{offer_id}' was not found."),
+                )
+                .with_target(offer_id)
+            })?;
+        self.insert_spawned_item(item, target_container, &offer.code)
+    }
+
     fn apply_manufacture_item(
         &mut self,
         spec: &ManufactureItemSpec,
@@ -6724,6 +6832,7 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             SkillDamageView,
             SkillNodeView,
             ShopCatalogItemView,
+            ShopRolledOfferView,
             StatParamKind,
             ParamOptionView,
             PackedSkillSpecView,

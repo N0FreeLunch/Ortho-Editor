@@ -354,7 +354,8 @@ sampleSessionJson =
             "width": 2,
             "height": 2,
             "image_url": null,
-            "summary": "Unique · qlvl 85"
+            "summary": "Unique · qlvl 85",
+            "properties": []
           },
           {
             "catalog_id": "base:r33",
@@ -366,7 +367,8 @@ sampleSessionJson =
             "width": 1,
             "height": 1,
             "image_url": null,
-            "summary": "Normal · r33"
+            "summary": "Normal · r33",
+            "properties": []
           }
         ],
         "stat_catalog": [
@@ -401,7 +403,10 @@ sampleSessionJson =
         "affix_catalog": [],
         "rare_name_catalog": [],
         "rune_catalog": [],
-        "active_item_draft": null
+        "active_item_draft": null,
+        "shop_ilvl_min": 70,
+        "shop_ilvl_max": 90,
+        "shop_rolled_items": []
       },
       "rejection": null
     }
@@ -1691,6 +1696,8 @@ suite =
                         loadedModel
                             |> Update.update (SwitchView ViewA)
                             |> Tuple.first
+                            |> Update.update (SelectShopQualityTab QualityUnique)
+                            |> Tuple.first
 
                     normalTabModel =
                         viewAModel
@@ -1742,7 +1749,7 @@ suite =
                             |> (\s ->
                                     case String.indexes "\"shop_catalog\": [" s of
                                         idx :: _ ->
-                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"active_item_draft\": null }, \"rejection\": null }"
+                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"active_item_draft\": null, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
 
                                         _ ->
                                             s
@@ -2026,6 +2033,8 @@ suite =
                         loadedModel
                             |> Update.update (SwitchView ViewA)
                             |> Tuple.first
+                            |> Update.update (SelectShopQualityTab QualityUnique)
+                            |> Tuple.first
 
                     modalOpened =
                         viewAModel
@@ -2264,6 +2273,8 @@ suite =
                     viewAModel =
                         loadedModel
                             |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (SelectShopQualityTab QualityUnique)
                             |> Tuple.first
                             |> Update.update (SelectItem (Just 0))
                             |> Tuple.first
@@ -3018,6 +3029,8 @@ suite =
                         loadedModel
                             |> Update.update (SwitchView ViewA)
                             |> Tuple.first
+                            |> Update.update (SelectShopQualityTab QualityUnique)
+                            |> Tuple.first
 
                     ( openedModel, openOut ) =
                         viewAModel
@@ -3093,6 +3106,8 @@ suite =
                     viewAModel =
                         loadedModel
                             |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (SelectShopQualityTab QualityUnique)
                             |> Tuple.first
 
                     firstItem =
@@ -3642,6 +3657,8 @@ suite =
                         loadedModel
                             |> Update.update (SwitchView ViewA)
                             |> Tuple.first
+                            |> Update.update (SelectShopQualityTab QualityUnique)
+                            |> Tuple.first
                 in
                 Workspace.view viewAModel
                     |> Query.fromHtml
@@ -3665,9 +3682,11 @@ suite =
                             >> Query.has [ Selector.text "Set" ]
                         , Query.find [ testId "shop-tab-unique" ]
                             >> Query.has [ Selector.text "Unique" ]
-                        , Query.find [ testId "shop-tab-runeword" ]
+                        , Query.findAll [ testId "shop-tab-runeword" ]
+                            >> Query.count (Expect.equal 0)
+                        , Query.find [ testId "shop-reroll-btn" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (SelectShopQualityTab QualityRuneword)
+                            >> Event.expect ClickRerollShop
                         ]
         , test "ForgeModal renders V3 Identified, Sockets/Runes, Unidentified notice, SingleSkill 107, and SkillCharges 204 controls" <|
             \_ ->

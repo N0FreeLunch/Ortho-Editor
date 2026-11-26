@@ -38,6 +38,7 @@ module State.UiState exposing
     , setHoveredDropTarget
     , setHoveredDropTargetSub
     , setHoveredItem
+    , setHoveredShopOfferId
     , setHoveredSkill
     , setItemEditorInjectParam
     , setItemEditorInjectValue
@@ -50,6 +51,8 @@ module State.UiState exposing
     , setQuickMoveOrigin
     , setSelectedItem
     , setShopCategoryFilter
+    , setShopIlvlMax
+    , setShopIlvlMin
     , setShopPage
     , setShopQualityTab
     , setSkillTreeTab
@@ -138,6 +141,9 @@ type alias UiState =
     , shopQualityTab : ItemQualityKind
     , shopCategoryFilter : String
     , shopPage : Int
+    , shopIlvlMin : String
+    , shopIlvlMax : String
+    , hoveredShopOfferId : Maybe String
     , forge : ItemForgeState
     , mercNameSearch : String
     , mercNameDropdownOpen : Bool
@@ -160,6 +166,9 @@ init =
     , shopQualityTab = QualityUnique
     , shopCategoryFilter = "all"
     , shopPage = 0
+    , shopIlvlMin = "70"
+    , shopIlvlMax = "90"
+    , hoveredShopOfferId = Nothing
     , forge = ItemForge.init
     , mercNameSearch = ""
     , mercNameDropdownOpen = False
@@ -381,7 +390,18 @@ setHoveredSkill maybeSkillId ui =
 
 setShopQualityTab : ItemQualityKind -> UiState -> UiState
 setShopQualityTab tab ui =
-    { ui | shopQualityTab = tab, shopCategoryFilter = "all", shopPage = 0 }
+    let
+        isWhite q =
+            q == QualityLow || q == QualityNormal || q == QualitySuperior
+
+        keepPage =
+            isWhite ui.shopQualityTab && isWhite tab
+    in
+    if keepPage then
+        { ui | shopQualityTab = tab }
+
+    else
+        { ui | shopQualityTab = tab, shopCategoryFilter = "all", shopPage = 0 }
 
 
 setShopCategoryFilter : String -> UiState -> UiState
@@ -392,6 +412,21 @@ setShopCategoryFilter cat ui =
 setShopPage : Int -> UiState -> UiState
 setShopPage page ui =
     { ui | shopPage = max 0 page }
+
+
+setShopIlvlMin : String -> UiState -> UiState
+setShopIlvlMin raw ui =
+    { ui | shopIlvlMin = raw }
+
+
+setShopIlvlMax : String -> UiState -> UiState
+setShopIlvlMax raw ui =
+    { ui | shopIlvlMax = raw }
+
+
+setHoveredShopOfferId : Maybe String -> UiState -> UiState
+setHoveredShopOfferId maybeOfferId ui =
+    { ui | hoveredShopOfferId = maybeOfferId }
 
 
 type alias QuickMoveOrigin =

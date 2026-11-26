@@ -1,7 +1,7 @@
 module Component.Containers.ShopAndMenus exposing (stashTabBtn, viewItemMenuOverlay, viewShopBody)
 
 import Component.Containers.Shared exposing (..)
-import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, ShopRolledOfferView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -175,18 +175,39 @@ viewItemMenuOverlay ui session =
 viewShopBody : UiState -> SessionView -> Bool -> Bool -> Html Msg
 viewShopBody ui session isHolding isShopDropHovered =
     let
-        filteredByQuality =
+        rolledByQuality =
+            List.filter (\it -> it.quality == ui.shopQualityTab) session.shopRolledItems
+
+        rolledFiltered =
+            if ui.shopCategoryFilter == "all" then
+                rolledByQuality
+
+            else
+                List.filter (\it -> it.category == ui.shopCategoryFilter) rolledByQuality
+
+        useRolledOffers =
+            not (List.isEmpty rolledFiltered)
+
+        catalogByQuality =
             List.filter (\it -> it.quality == ui.shopQualityTab) session.shopCatalog
 
         filteredCatalog =
             if ui.shopCategoryFilter == "all" then
-                filteredByQuality
+                catalogByQuality
 
             else
-                List.filter (\it -> it.category == ui.shopCategoryFilter) filteredByQuality
+                List.filter (\it -> it.category == ui.shopCategoryFilter) catalogByQuality
+
+        displayEntries : List ShopEntry
+        displayEntries =
+            if useRolledOffers then
+                List.map RolledEntry rolledFiltered
+
+            else
+                List.map CatalogEntry filteredCatalog
 
         pages =
-            packShopPages filteredCatalog
+            packShopEntries displayEntries
 
         totalPages =
             max 1 (List.length pages)
@@ -209,7 +230,6 @@ viewShopBody ui session isHolding isShopDropHovered =
             , ( QualityCrafted, "Crafted" )
             , ( QualitySet, "Set" )
             , ( QualityUnique, "Unique" )
-            , ( QualityRuneword, "Runeword" )
             ]
 
         categoryPills =
@@ -253,6 +273,36 @@ viewShopBody ui session isHolding isShopDropHovered =
                     )
                     categoryPills
                 )
+            , div [ class "shop-reroll-controls" ]
+                [ span [ class "meta-line" ] [ text "iLvl" ]
+                , input
+                    [ type_ "text"
+                    , class "shop-ilvl-input"
+                    , attribute "data-testid" "shop-ilvl-min-input"
+                    , value ui.shopIlvlMin
+                    , title "Min Item Level (1..99)"
+                    , onInput SetShopIlvlMin
+                    ]
+                    []
+                , span [ class "meta-line" ] [ text "~" ]
+                , input
+                    [ type_ "text"
+                    , class "shop-ilvl-input"
+                    , attribute "data-testid" "shop-ilvl-max-input"
+                    , value ui.shopIlvlMax
+                    , title "Max Item Level (1..99)"
+                    , onInput SetShopIlvlMax
+                    ]
+                    []
+                , button
+                    [ type_ "button"
+                    , class "mini-btn shop-reroll-btn"
+                    , attribute "data-testid" "shop-reroll-btn"
+                    , title "Reroll shop offers within the selected iLvl range"
+                    , onClick ClickRerollShop
+                    ]
+                    [ text "🎲 Reroll" ]
+                ]
             ]
         , div [ class "d2-grid-wrap" ]
             [ div
@@ -293,7 +343,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                         ++ " / "
                         ++ String.fromInt totalPages
                         ++ " ("
-                        ++ String.fromInt (List.length filteredCatalog)
+                        ++ String.fromInt (List.length displayEntries)
                         ++ " items)"
                     )
                 ]
@@ -317,19 +367,34 @@ viewShopBody ui session isHolding isShopDropHovered =
         ]
 
 
+type ShopEntry
+    = CatalogEntry ShopCatalogItemView
+    | RolledEntry ShopRolledOfferView
+
+
+entryDims : ShopEntry -> ( Int, Int )
+entryDims entry =
+    case entry of
+        CatalogEntry c ->
+            ( c.width, c.height )
+
+        RolledEntry r ->
+            ( r.width, r.height )
+
+
 type alias PlacedShopTile =
-    { item : ShopCatalogItemView
+    { item : ShopEntry
     , x : Int
     , y : Int
     }
 
 
-packShopPages : List ShopCatalogItemView -> List (List PlacedShopTile)
-packShopPages items =
+packShopEntries : List ShopEntry -> List (List PlacedShopTile)
+packShopEntries items =
     packShopPagesStep items [] []
 
 
-packShopPagesStep : List ShopCatalogItemView -> List PlacedShopTile -> List (List PlacedShopTile) -> List (List PlacedShopTile)
+packShopPagesStep : List ShopEntry -> List PlacedShopTile -> List (List PlacedShopTile) -> List (List PlacedShopTile)
 packShopPagesStep remaining currentPage accPages =
     case remaining of
         [] ->
@@ -340,7 +405,11 @@ packShopPagesStep remaining currentPage accPages =
                 List.reverse (List.reverse currentPage :: accPages)
 
         item :: rest ->
-            case findShopFreeSlot item.width item.height currentPage of
+            let
+                ( w, h ) =
+                    entryDims item
+            in
+            case findShopFreeSlot w h currentPage of
                 Just ( px, py ) ->
                     packShopPagesStep rest ({ item = item, x = px, y = py } :: currentPage) accPages
 
@@ -363,9 +432,13 @@ findShopFreeSlot w h placed =
             not
                 (List.any
                     (\p ->
-                        x < p.x + p.item.width
+                        let
+                            ( pw, ph ) =
+                                entryDims p.item
+                        in
+                        x < p.x + pw
                             && x + w > p.x
-                            && y < p.y + p.item.height
+                            && y < p.y + ph
                             && y + h > p.y
                     )
                     placed
@@ -380,13 +453,54 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
         cellPx =
             26
 
+        ( w, h ) =
+            entryDims item
+
+        meta =
+            case item of
+                CatalogEntry c ->
+                    { nameEn = c.nameEn
+                    , code = c.code
+                    , quality = c.quality
+                    , imageUrl = c.imageUrl
+                    , testIdVal = "shop-item-" ++ c.catalogId
+                    , tooltipStr = c.nameEn ++ " (" ++ c.summary ++ ") - Click to add to Inventory"
+                    , clickMsg = ClickSpawnShopItem c.catalogId
+                    , hoverAttrs =
+                        [ onMouseEnter (HoverShopItem (Just ("cat:" ++ c.catalogId)))
+                        , onMouseLeave (HoverShopItem Nothing)
+                        ]
+                    }
+
+                RolledEntry r ->
+                    let
+                        propsLine =
+                            if List.isEmpty r.properties then
+                                ""
+
+                            else
+                                "\n" ++ String.join "\n" r.properties
+                    in
+                    { nameEn = r.nameEn
+                    , code = r.code
+                    , quality = r.quality
+                    , imageUrl = r.imageUrl
+                    , testIdVal = "shop-rolled-" ++ r.offerId
+                    , tooltipStr = r.nameEn ++ " (" ++ r.summary ++ ")" ++ propsLine ++ "\nClick to buy into Inventory"
+                    , clickMsg = ClickBuyRolledShopItem r.offerId
+                    , hoverAttrs =
+                        [ onMouseEnter (HoverShopItem (Just r.offerId))
+                        , onMouseLeave (HoverShopItem Nothing)
+                        ]
+                    }
+
         tileTextContent =
-            if item.width <= 1 && item.height <= 1 then
-                [ div [ class "item-tile-name is-compact-1x1" ] [ text item.nameEn ] ]
+            if w <= 1 && h <= 1 then
+                [ div [ class "item-tile-name is-compact-1x1" ] [ text meta.nameEn ] ]
 
             else
-                [ div [ class "item-tile-name" ] [ text item.nameEn ]
-                , div [ class "item-tile-type" ] [ text item.code ]
+                [ div [ class "item-tile-name" ] [ text meta.nameEn ]
+                , div [ class "item-tile-type" ] [ text meta.code ]
                 ]
 
         tileContent =
@@ -395,10 +509,10 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
                     tileTextContent
 
                 ItemViewVectors ->
-                    case item.imageUrl of
+                    case meta.imageUrl of
                         Just url ->
-                            [ img [ class "item-tile-img", src url, alt item.nameEn ] []
-                            , span [ class "item-tile-code-badge" ] [ text item.code ]
+                            [ img [ class "item-tile-img", src url, alt meta.nameEn ] []
+                            , span [ class "item-tile-code-badge" ] [ text meta.code ]
                             ]
 
                         Nothing ->
@@ -408,20 +522,21 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
         ([ classList
             [ ( "placed-item", True )
             , ( "shop-catalog-tile", True )
-            , ( qualityClass item.quality, True )
+            , ( qualityClass meta.quality, True )
             ]
-         , attribute "data-testid" ("shop-item-" ++ item.catalogId)
-         , title (item.nameEn ++ " (" ++ item.summary ++ ") - Click to add to Inventory")
+         , attribute "data-testid" meta.testIdVal
+         , title meta.tooltipStr
          , style "left" (String.fromInt (x * cellPx + 2) ++ "px")
          , style "top" (String.fromInt (y * cellPx + 2) ++ "px")
-         , style "width" (String.fromInt (item.width * cellPx - 4) ++ "px")
-         , style "height" (String.fromInt (item.height * cellPx - 4) ++ "px")
+         , style "width" (String.fromInt (w * cellPx - 4) ++ "px")
+         , style "height" (String.fromInt (h * cellPx - 4) ++ "px")
          ]
+            ++ meta.hoverAttrs
             ++ (if isHolding then
                     []
 
                 else
-                    [ onClick (ClickSpawnShopItem item.catalogId) ]
+                    [ onClick meta.clickMsg ]
                )
         )
         tileContent

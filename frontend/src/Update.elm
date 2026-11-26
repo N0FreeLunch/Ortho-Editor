@@ -92,6 +92,7 @@ type Msg
     | ClickUndo
     | ClickRedo
     | HoverItem (Maybe Int)
+    | HoverShopItem (Maybe String)
     | HoverDropTarget (Maybe { container : ContainerKind, x : Int, y : Int })
     | HoverDropTargetSub (Maybe { container : ContainerKind, x : Int, y : Int }) ( Int, Int )
     | MoveTooltipHover Int Int Int Int
@@ -117,6 +118,10 @@ type Msg
     | SelectShopQualityTab ItemQualityKind
     | SelectShopCategory String
     | ChangeShopPage Int
+    | SetShopIlvlMin String
+    | SetShopIlvlMax String
+    | ClickRerollShop
+    | ClickBuyRolledShopItem String
     | ClickSpawnShopItem String
     | DismissToast
     | TriggerToastUndo
@@ -495,6 +500,9 @@ update msg model =
         HoverItem maybeIdx ->
             ( { model | ui = UiState.setHoveredItem maybeIdx model.ui }, NoOut )
 
+        HoverShopItem maybeOfferId ->
+            ( { model | ui = UiState.setHoveredShopOfferId maybeOfferId model.ui }, NoOut )
+
         HoverDropTarget maybeTarget ->
             ( { model | ui = UiState.setHoveredDropTarget maybeTarget model.ui }, NoOut )
 
@@ -536,12 +544,65 @@ update msg model =
         ChangeShopPage delta ->
             ( { model | ui = UiState.setShopPage (model.ui.shopPage + delta) model.ui }, NoOut )
 
+        SetShopIlvlMin raw ->
+            ( { model | ui = UiState.setShopIlvlMin raw model.ui }, NoOut )
+
+        SetShopIlvlMax raw ->
+            ( { model | ui = UiState.setShopIlvlMax raw model.ui }, NoOut )
+
+        ClickRerollShop ->
+            let
+                fallbackMin =
+                    model.session |> Maybe.map .shopIlvlMin |> Maybe.withDefault 70
+
+                fallbackMax =
+                    model.session |> Maybe.map .shopIlvlMax |> Maybe.withDefault 90
+
+                parsedMin =
+                    model.ui.shopIlvlMin
+                        |> String.trim
+                        |> String.toInt
+                        |> Maybe.withDefault fallbackMin
+                        |> clamp 1 99
+
+                parsedMax =
+                    model.ui.shopIlvlMax
+                        |> String.trim
+                        |> String.toInt
+                        |> Maybe.withDefault fallbackMax
+                        |> clamp parsedMin 99
+
+                nextUi =
+                    model.ui
+                        |> UiState.setShopIlvlMin (String.fromInt parsedMin)
+                        |> UiState.setShopIlvlMax (String.fromInt parsedMax)
+                        |> UiState.setShopPage 0
+            in
+            ( { model | ui = nextUi }
+            , EmitIntent
+                (Protocol.RerollShop
+                    { ilvlMin = parsedMin
+                    , ilvlMax = parsedMax
+                    }
+                )
+            )
+
+        ClickBuyRolledShopItem offerId ->
+            ( model
+            , EmitIntent
+                (Protocol.BuyRolledShopItem
+                    { offerId = offerId
+                    , targetContainer = SpawnTempInventory
+                    }
+                )
+            )
+
         ClickSpawnShopItem catalogId ->
             ( model
             , EmitIntent
                 (Protocol.SpawnShopItem
                     { catalogId = catalogId
-                    , targetContainer = SpawnAuto
+                    , targetContainer = SpawnTempInventory
                     }
                 )
             )
