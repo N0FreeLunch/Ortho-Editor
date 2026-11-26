@@ -345,7 +345,7 @@ type UiIntent
     | AdjustSkillRank { skillId : Int, delta : Int }
     | ResetSkills
     | SpawnShopItem { catalogId : String, targetContainer : ShopSpawnTarget }
-    | RerollShop { ilvlMin : Int, ilvlMax : Int }
+    | RerollShop { ilvlMin : Int, ilvlMax : Int, quality : Maybe (ItemQualityKind) }
     | BuyRolledShopItem { offerId : String, targetContainer : ShopSpawnTarget }
     | ManufactureItem { spec : ManufactureItemSpec, targetContainer : ShopSpawnTarget }
     | SetItemIdentified { itemIndex : Int, isIdentified : Bool, lossy : Bool }
@@ -439,8 +439,8 @@ uiIntentEncoder enum =
             Json.Encode.string "ResetSkills"
         SpawnShopItem { catalogId, targetContainer } ->
             Json.Encode.object [ ( "SpawnShopItem", Json.Encode.object [ ( "catalog_id", (Json.Encode.string) catalogId ), ( "target_container", (shopSpawnTargetEncoder) targetContainer ) ] ) ]
-        RerollShop { ilvlMin, ilvlMax } ->
-            Json.Encode.object [ ( "RerollShop", Json.Encode.object [ ( "ilvl_min", (Json.Encode.int) ilvlMin ), ( "ilvl_max", (Json.Encode.int) ilvlMax ) ] ) ]
+        RerollShop { ilvlMin, ilvlMax, quality } ->
+            Json.Encode.object [ ( "RerollShop", Json.Encode.object [ ( "ilvl_min", (Json.Encode.int) ilvlMin ), ( "ilvl_max", (Json.Encode.int) ilvlMax ), ( "quality", (Maybe.withDefault Json.Encode.null << Maybe.map (itemQualityKindEncoder)) quality ) ] ) ]
         BuyRolledShopItem { offerId, targetContainer } ->
             Json.Encode.object [ ( "BuyRolledShopItem", Json.Encode.object [ ( "offer_id", (Json.Encode.string) offerId ), ( "target_container", (shopSpawnTargetEncoder) targetContainer ) ] ) ]
         ManufactureItem { spec, targetContainer } ->

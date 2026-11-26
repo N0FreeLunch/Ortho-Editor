@@ -3576,6 +3576,29 @@ body.is-drag-painting * {
   border-radius: 6px;
   margin-bottom: 8px;
 }
+
+.shop-set-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.shop-set-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shop-set-search-input {
+  width: 100%;
+  max-width: 280px;
+}
+
+.shop-set-results-list {
+  max-height: 132px;
+  margin-bottom: 0;
+}
 .item-editor-search-item {
   padding: 6px 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);

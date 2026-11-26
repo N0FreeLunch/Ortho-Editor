@@ -258,14 +258,78 @@ viewShopBody ui session isHolding isShopDropHovered =
             else
                 List.filter (\it -> it.category == ui.shopCategoryFilter) rolledByQuality
 
+        canRerollQuality =
+            List.member ui.shopQualityTab [ QualityMagic, QualityRare, QualityCrafted, QualityUnique ]
+
         useRolledOffers =
-            not (List.isEmpty rolledFiltered)
+            canRerollQuality && not (List.isEmpty rolledByQuality)
 
         catalogByQuality =
             List.filter (\it -> it.quality == ui.shopQualityTab) session.shopCatalog
 
+        setNameOf it =
+            if String.startsWith "Set · " it.summary then
+                String.dropLeft 6 it.summary
+
+            else
+                ""
+
+        allSetNames =
+            if ui.shopQualityTab == QualitySet then
+                catalogByQuality
+                    |> List.map setNameOf
+                    |> List.filter (not << String.isEmpty)
+                    |> List.foldl
+                        (\name acc ->
+                            if List.member name acc then
+                                acc
+
+                            else
+                                acc ++ [ name ]
+                        )
+                        []
+
+            else
+                []
+
+        setQueryLower =
+            String.toLower (String.trim ui.shopSetQuery)
+
+        matchingSetNames =
+            if String.isEmpty setQueryLower then
+                allSetNames
+
+            else
+                List.filter
+                    (\sName ->
+                        String.contains setQueryLower (String.toLower sName)
+                            || List.any
+                                (\it ->
+                                    setNameOf it
+                                        == sName
+                                        && (String.contains setQueryLower (String.toLower it.nameEn)
+                                                || String.contains setQueryLower (String.toLower it.nameKo)
+                                           )
+                                )
+                                catalogByQuality
+                    )
+                    allSetNames
+
         filteredCatalog =
-            if ui.shopCategoryFilter == "all" then
+            if ui.shopQualityTab == QualitySet then
+                if not (String.isEmpty ui.shopSelectedSet) then
+                    List.filter (\it -> setNameOf it == ui.shopSelectedSet) catalogByQuality
+
+                else if not (String.isEmpty setQueryLower) then
+                    List.filter (\it -> List.member (setNameOf it) matchingSetNames) catalogByQuality
+
+                else if ui.shopCategoryFilter == "all" then
+                    catalogByQuality
+
+                else
+                    List.filter (\it -> it.category == ui.shopCategoryFilter) catalogByQuality
+
+            else if ui.shopCategoryFilter == "all" then
                 catalogByQuality
 
             else
@@ -346,6 +410,51 @@ viewShopBody ui session isHolding isShopDropHovered =
                     )
                     categoryPills
                 )
+            , if ui.shopQualityTab == QualitySet then
+                div [ class "shop-set-picker", attribute "data-testid" "shop-set-controls" ]
+                    [ div [ class "shop-set-search-row" ]
+                        [ input
+                            [ type_ "text"
+                            , class "item-editor-input shop-set-search-input"
+                            , attribute "data-testid" "shop-set-search"
+                            , placeholder "Search Set or piece..."
+                            , value ui.shopSetQuery
+                            , onInput SetShopSetQuery
+                            ]
+                            []
+                        ]
+                    , div [ class "item-editor-search-results-list shop-set-results-list", attribute "data-testid" "shop-set-results" ]
+                        (div
+                            [ classList [ ( "item-editor-search-item", True ), ( "selected", ui.shopSelectedSet == "" ) ]
+                            , attribute "data-testid" "shop-set-option-all"
+                            , onClick (SetShopSelectedSet "")
+                            ]
+                            [ span [] [ text "All Sets" ]
+                            , span [ class "meta-line" ] [ text (String.fromInt (List.length allSetNames) ++ " sets") ]
+                            ]
+                            :: List.map
+                                (\sName ->
+                                    let
+                                        pieceCount =
+                                            catalogByQuality
+                                                |> List.filter (\it -> setNameOf it == sName)
+                                                |> List.length
+                                    in
+                                    div
+                                        [ classList [ ( "item-editor-search-item", True ), ( "selected", ui.shopSelectedSet == sName ) ]
+                                        , attribute "data-testid" ("shop-set-option-" ++ String.replace " " "-" (String.toLower sName))
+                                        , onClick (SetShopSelectedSet sName)
+                                        ]
+                                        [ span [] [ text sName ]
+                                        , span [ class "meta-line" ] [ text (String.fromInt pieceCount ++ " pcs") ]
+                                        ]
+                                )
+                                matchingSetNames
+                        )
+                    ]
+
+              else
+                text ""
             , div [ class "shop-reroll-controls" ]
                 [ span [ class "meta-line" ] [ text "iLvl" ]
                 , input
@@ -353,6 +462,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                     , class "shop-ilvl-input"
                     , attribute "data-testid" "shop-ilvl-min-input"
                     , value ui.shopIlvlMin
+                    , disabled (not canRerollQuality)
                     , title "Min Item Level (1..99)"
                     , onInput SetShopIlvlMin
                     ]
@@ -363,6 +473,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                     , class "shop-ilvl-input"
                     , attribute "data-testid" "shop-ilvl-max-input"
                     , value ui.shopIlvlMax
+                    , disabled (not canRerollQuality)
                     , title "Max Item Level (1..99)"
                     , onInput SetShopIlvlMax
                     ]
@@ -371,7 +482,14 @@ viewShopBody ui session isHolding isShopDropHovered =
                     [ type_ "button"
                     , class "mini-btn shop-reroll-btn"
                     , attribute "data-testid" "shop-reroll-btn"
-                    , title "Reroll shop offers within the selected iLvl range"
+                    , disabled (not canRerollQuality)
+                    , title
+                        (if canRerollQuality then
+                            "Reroll offers for the selected quality tab within the iLvl range"
+
+                         else
+                            "Reroll is disabled for Low, Normal, Superior, and Set tabs"
+                        )
                     , onClick ClickRerollShop
                     ]
                     [ text "🎲 Reroll" ]

@@ -56,6 +56,8 @@ module State.UiState exposing
     , setShopIlvlMax
     , setShopIlvlMin
     , setShopPage
+    , setShopSelectedSet
+    , setShopSetQuery
     , setShopQualityTab
     , setSkillTreeTab
     , setStashTab
@@ -145,6 +147,8 @@ type alias UiState =
     , shopPage : Int
     , shopIlvlMin : String
     , shopIlvlMax : String
+    , shopSetQuery : String
+    , shopSelectedSet : String
     , hoveredShopOfferId : Maybe String
     , forge : ItemForgeState
     , mercNameSearch : String
@@ -170,6 +174,8 @@ init =
     , shopPage = 0
     , shopIlvlMin = "70"
     , shopIlvlMax = "90"
+    , shopSetQuery = ""
+    , shopSelectedSet = ""
     , hoveredShopOfferId = Nothing
     , forge = ItemForge.init
     , mercNameSearch = ""
@@ -439,6 +445,16 @@ setShopIlvlMax raw ui =
 setHoveredShopOfferId : Maybe String -> UiState -> UiState
 setHoveredShopOfferId maybeOfferId ui =
     { ui | hoveredShopOfferId = maybeOfferId }
+
+
+setShopSetQuery : String -> UiState -> UiState
+setShopSetQuery query ui =
+    { ui | shopSetQuery = query, shopPage = 0 }
+
+
+setShopSelectedSet : String -> UiState -> UiState
+setShopSelectedSet setName ui =
+    { ui | shopSelectedSet = setName, shopPage = 0 }
 
 
 type alias QuickMoveOrigin =

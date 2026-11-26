@@ -3154,6 +3154,7 @@ fn shop_reroll_generates_level_bounded_offers_without_runewords_and_buys_into_in
     let reroll_env = session.apply_intent(UiIntent::RerollShop {
         ilvl_min: 15,
         ilvl_max: 25,
+        quality: None,
     });
     assert!(reroll_env.ok);
     let view = reroll_env.session.expect("session after RerollShop");
@@ -3173,6 +3174,15 @@ fn shop_reroll_generates_level_bounded_offers_without_runewords_and_buys_into_in
         .find(|o| o.quality == ItemQualityKind::QualityRare)
         .expect("reroll should produce Rare offers");
     assert!(!rare_offer.properties.is_empty());
+
+    let legacy_seven = ["cap", "xrs", "xtp", "uap", "ci3", "ktr", "7cr"];
+    assert!(
+        view.shop_rolled_items
+            .iter()
+            .filter(|o| matches!(o.quality, ItemQualityKind::QualityMagic | ItemQualityKind::QualityRare))
+            .any(|o| !legacy_seven.contains(&o.code.trim())),
+        "Shop reroll should draw diverse bases from d2r-data BASE_ITEM_SPECS beyond the 7 legacy entries"
+    );
 
     let before_count = view.items.len();
     let buy_env = session.apply_intent(UiIntent::BuyRolledShopItem {
@@ -3371,4 +3381,60 @@ fn duplicate_picks_up_clone_blocks_reduplicate_while_held_and_places_in_inventor
     assert_eq!(placed_view.selected_move_item_index, None);
     let placed_card = placed_view.items.iter().find(|c| c.index == cloned_idx).unwrap();
     assert_eq!(placed_card.container, ContainerKind::Inventory);
+}
+
+#[test]
+fn shop_reroll_by_quality_updates_only_requested_tier_and_rejects_static_tabs() {
+    let bytes = std::fs::read("tests/fixtures/savegames/original/amazon_10_scrolls.d2s")
+        .expect("read amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+    let before = session.project();
+    let before_rare_ids: Vec<String> = before
+        .shop_rolled_items
+        .iter()
+        .filter(|o| o.quality == ItemQualityKind::QualityRare)
+        .map(|o| o.offer_id.clone())
+        .collect();
+    let before_unique_ids: Vec<String> = before
+        .shop_rolled_items
+        .iter()
+        .filter(|o| o.quality == ItemQualityKind::QualityUnique)
+        .map(|o| o.offer_id.clone())
+        .collect();
+
+    let uniq_env = session.apply_intent(UiIntent::RerollShop {
+        ilvl_min: 70,
+        ilvl_max: 90,
+        quality: Some(ItemQualityKind::QualityUnique),
+    });
+    assert!(uniq_env.ok, "Unique reroll failed: {:?}", uniq_env.rejection);
+    let after = uniq_env.session.unwrap();
+    let after_rare_ids: Vec<String> = after
+        .shop_rolled_items
+        .iter()
+        .filter(|o| o.quality == ItemQualityKind::QualityRare)
+        .map(|o| o.offer_id.clone())
+        .collect();
+    let after_unique_ids: Vec<String> = after
+        .shop_rolled_items
+        .iter()
+        .filter(|o| o.quality == ItemQualityKind::QualityUnique)
+        .map(|o| o.offer_id.clone())
+        .collect();
+
+    assert_eq!(before_rare_ids, after_rare_ids, "Rare offers must stay unchanged when rerolling Unique");
+    assert_ne!(before_unique_ids, after_unique_ids, "Unique offers must update on Unique reroll");
+    assert!(!after_unique_ids.is_empty());
+
+    let set_rej = session.apply_intent(UiIntent::RerollShop {
+        ilvl_min: 70,
+        ilvl_max: 90,
+        quality: Some(ItemQualityKind::QualitySet),
+    });
+    assert!(!set_rej.ok);
+    assert_eq!(
+        set_rej.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("shop_reroll_quality_unsupported")
+    );
 }

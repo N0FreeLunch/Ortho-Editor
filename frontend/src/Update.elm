@@ -120,6 +120,8 @@ type Msg
     | ChangeShopPage Int
     | SetShopIlvlMin String
     | SetShopIlvlMax String
+    | SetShopSetQuery String
+    | SetShopSelectedSet String
     | ClickRerollShop
     | ClickBuyRolledShopItem String
     | ClickSpawnShopItem String
@@ -553,6 +555,12 @@ update msg model =
         SetShopIlvlMax raw ->
             ( { model | ui = UiState.setShopIlvlMax raw model.ui }, NoOut )
 
+        SetShopSetQuery query ->
+            ( { model | ui = UiState.setShopSetQuery query model.ui }, NoOut )
+
+        SetShopSelectedSet setName ->
+            ( { model | ui = UiState.setShopSelectedSet setName model.ui }, NoOut )
+
         ClickRerollShop ->
             let
                 fallbackMin =
@@ -586,6 +594,7 @@ update msg model =
                 (Protocol.RerollShop
                     { ilvlMin = parsedMin
                     , ilvlMax = parsedMax
+                    , quality = Just model.ui.shopQualityTab
                     }
                 )
             )

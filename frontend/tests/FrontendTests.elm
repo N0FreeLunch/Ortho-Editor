@@ -4966,4 +4966,46 @@ suite =
                             rolledOut
                     ]
                     ()
+        , test "Shop disables Reroll on Low/Normal/Superior/Set and renders Set search/selector on Set tab" <|
+            \_ ->
+                let
+                    viewAModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    normalTabModel =
+                        viewAModel
+                            |> Update.update (SelectShopQualityTab QualityNormal)
+                            |> Tuple.first
+
+                    setTabModel =
+                        viewAModel
+                            |> Update.update (SelectShopQualityTab QualitySet)
+                            |> Tuple.first
+
+                    ( _, rerollUniqueOut ) =
+                        Update.update ClickRerollShop viewAModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view normalTabModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "shop-reroll-btn" ]
+                            >> Query.has [ Selector.disabled True ]
+                    , \_ ->
+                        Workspace.view setTabModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shop-reroll-btn" ]
+                                    >> Query.has [ Selector.disabled True ]
+                                , Query.find [ testId "shop-set-controls" ]
+                                    >> Query.has [ testId "shop-set-search", testId "shop-set-results", testId "shop-set-option-all" ]
+                                ]
+                    , \_ ->
+                        Expect.equal
+                            (Update.EmitIntent (Protocol.RerollShop { ilvlMin = 70, ilvlMax = 90, quality = Just QualityUnique }))
+                            rerollUniqueOut
+                    ]
+                    ()
         ]

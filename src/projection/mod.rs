@@ -8,9 +8,9 @@ pub mod host;
 pub mod manufacture;
 pub mod merc;
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use elm_rs::{Elm, ElmDecode, ElmEncode};
 use serde::{Deserialize, Serialize};
@@ -476,7 +476,7 @@ impl ContainerKind {
 }
 
 /// Authoritative item quality / tier classification projected by Rust.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub enum ItemQualityKind {
     QualityLow,
     QualityNormal,
@@ -1024,6 +1024,8 @@ pub enum UiIntent {
     RerollShop {
         ilvl_min: i32,
         ilvl_max: i32,
+        #[serde(default)]
+        quality: Option<ItemQualityKind>,
     },
     BuyRolledShopItem {
         offer_id: String,
@@ -1250,6 +1252,7 @@ pub struct EditorSession {
     shop_ilvl_min: i32,
     shop_ilvl_max: i32,
     shop_rolled_offers: Vec<(ShopRolledOfferView, Item)>,
+    shop_reroll_prefetch: Arc<Mutex<HashMap<(ItemQualityKind, i32, i32), VecDeque<Vec<(ShopRolledOfferView, Item)>>>>>,
     undo_stack: SnapshotQueue,
     redo_stack: SnapshotQueue,
 }
@@ -1482,7 +1485,7 @@ impl EditorSession {
         }
         let merc_hired = merc_state.exists() || merc_item_count > 0;
 
-        Ok(Self {
+        let mut session = Self {
             revision: 1,
             source_bytes: bytes.to_vec(),
             dirty: false,
@@ -1530,9 +1533,21 @@ impl EditorSession {
             } else {
                 Vec::new()
             },
+            shop_reroll_prefetch: Arc::new(Mutex::new(HashMap::new())),
             undo_stack: SnapshotQueue::new(DEFAULT_MAX_HISTORY_SNAPSHOTS),
             redo_stack: SnapshotQueue::new(DEFAULT_MAX_HISTORY_SNAPSHOTS),
-        })
+        };
+        if dialect_str == "d2r-v3" {
+            for q in [
+                ItemQualityKind::QualityMagic,
+                ItemQualityKind::QualityRare,
+                ItemQualityKind::QualityCrafted,
+                ItemQualityKind::QualityUnique,
+            ] {
+                session.spawn_prefetch_for_quality(q, 70, 90);
+            }
+        }
+        Ok(session)
     }
 
     /// Seeds temporary inventory dock items (used for testing dock clear flows).
@@ -2867,9 +2882,11 @@ impl EditorSession {
                 catalog_id,
                 target_container,
             } => self.apply_spawn_shop_item(&catalog_id, target_container),
-            UiIntent::RerollShop { ilvl_min, ilvl_max } => {
-                self.apply_reroll_shop(ilvl_min, ilvl_max)
-            }
+            UiIntent::RerollShop {
+                ilvl_min,
+                ilvl_max,
+                quality,
+            } => self.apply_reroll_shop(ilvl_min, ilvl_max, quality),
             UiIntent::BuyRolledShopItem {
                 offer_id,
                 target_container,
@@ -5344,10 +5361,71 @@ impl EditorSession {
         self.insert_spawned_item(item, target_container, catalog_id)
     }
 
+    fn next_reroll_seed(&mut self) -> u64 {
+        self.shop_reroll_counter = self.shop_reroll_counter.wrapping_add(1);
+        0x2026_1126_0000_u64
+            .wrapping_add(self.shop_reroll_counter.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+    }
+
+    fn spawn_prefetch_for_quality(&mut self, quality: ItemQualityKind, min_lvl: i32, max_lvl: i32) {
+        let should_spawn = self
+            .shop_reroll_prefetch
+            .lock()
+            .map(|mut map| {
+                map.retain(|&(q, lo, hi), _| q != quality || (lo == min_lvl && hi == max_lvl));
+                map.get(&(quality, min_lvl, max_lvl))
+                    .map_or(0, VecDeque::len)
+                    < 2
+            })
+            .unwrap_or(false);
+        if !should_spawn {
+            return;
+        }
+        let prefetch_seed = self.next_reroll_seed();
+        let cache = Arc::clone(&self.shop_reroll_prefetch);
+        std::thread::spawn(move || {
+            let batch = manufacture::roll_shop_offers_for_quality(
+                prefetch_seed,
+                min_lvl,
+                max_lvl,
+                quality,
+            );
+            if let Ok(mut map) = cache.lock() {
+                let q = map.entry((quality, min_lvl, max_lvl)).or_default();
+                if q.len() < 2 {
+                    q.push_back(batch);
+                }
+            }
+        });
+    }
+
+    fn take_or_roll_shop_quality(
+        &mut self,
+        quality: ItemQualityKind,
+        min_lvl: i32,
+        max_lvl: i32,
+    ) -> Vec<(ShopRolledOfferView, Item)> {
+        let cached = self
+            .shop_reroll_prefetch
+            .lock()
+            .ok()
+            .and_then(|mut map| map.get_mut(&(quality, min_lvl, max_lvl)).and_then(VecDeque::pop_front));
+        let batch = match cached {
+            Some(ready) => ready,
+            None => {
+                let seed = self.next_reroll_seed();
+                manufacture::roll_shop_offers_for_quality(seed, min_lvl, max_lvl, quality)
+            }
+        };
+        self.spawn_prefetch_for_quality(quality, min_lvl, max_lvl);
+        batch
+    }
+
     fn apply_reroll_shop(
         &mut self,
         ilvl_min: i32,
         ilvl_max: i32,
+        quality: Option<ItemQualityKind>,
     ) -> Result<(), ActionRejection> {
         if self.item_dialect != "d2r-v3" {
             return Err(ActionRejection::new(
@@ -5362,12 +5440,43 @@ impl EditorSession {
         }
         let min_lvl = ilvl_min.clamp(1, 99);
         let max_lvl = ilvl_max.clamp(min_lvl, 99);
-        self.shop_reroll_counter = self.shop_reroll_counter.wrapping_add(1);
-        let seed = 0x2026_1126_0000_u64
-            .wrapping_add(self.shop_reroll_counter.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         self.shop_ilvl_min = min_lvl;
         self.shop_ilvl_max = max_lvl;
-        self.shop_rolled_offers = manufacture::roll_shop_offers(seed, min_lvl, max_lvl);
+
+        match quality {
+            Some(q) => {
+                if !matches!(
+                    q,
+                    ItemQualityKind::QualityMagic
+                        | ItemQualityKind::QualityRare
+                        | ItemQualityKind::QualityCrafted
+                        | ItemQualityKind::QualityUnique
+                ) {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionShopSpawnFailed,
+                        "shop_reroll_quality_unsupported",
+                        "Reroll is only supported for Magic, Rare, Crafted, and Unique tabs.",
+                    )
+                    .with_target("shop"));
+                }
+                let next_batch = self.take_or_roll_shop_quality(q, min_lvl, max_lvl);
+                self.shop_rolled_offers.retain(|(o, _)| o.quality != q);
+                self.shop_rolled_offers.extend(next_batch);
+            }
+            None => {
+                const ROLL_QUALITIES: [ItemQualityKind; 4] = [
+                    ItemQualityKind::QualityMagic,
+                    ItemQualityKind::QualityRare,
+                    ItemQualityKind::QualityCrafted,
+                    ItemQualityKind::QualityUnique,
+                ];
+                let mut all = Vec::new();
+                for q in ROLL_QUALITIES {
+                    all.extend(self.take_or_roll_shop_quality(q, min_lvl, max_lvl));
+                }
+                self.shop_rolled_offers = all;
+            }
+        }
         Ok(())
     }
 
