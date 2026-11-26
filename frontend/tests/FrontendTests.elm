@@ -7,6 +7,7 @@ import Generated.Protocol as Protocol
         ( ContainerKind(..)
         , DifficultyMode(..)
         , EditMode(..)
+        , ItemEditPolicy(..)
         , ItemQualityKind(..)
         , uiIntentEncoder
         )
@@ -195,7 +196,9 @@ sampleSessionJson =
             "item_types": [],
             "affix_slots": [],
             "rare_name_1": null,
-            "rare_name_2": null
+            "rare_name_2": null,
+            "edit_policy": "Editable",
+            "max_quantity": null
           }
         ],
         "merc_items": [
@@ -229,7 +232,9 @@ sampleSessionJson =
             "item_types": [],
             "affix_slots": [],
             "rare_name_1": null,
-            "rare_name_2": null
+            "rare_name_2": null,
+            "edit_policy": "Editable",
+            "max_quantity": null
           }
         ],
         "merc_replaced_items": [],
@@ -259,7 +264,9 @@ sampleSessionJson =
             "item_types": [],
             "affix_slots": [],
             "rare_name_1": null,
-            "rare_name_2": null
+            "rare_name_2": null,
+            "edit_policy": "Editable",
+            "max_quantity": null
           }
         ],
         "selected_move_item_index": null,
@@ -1233,7 +1240,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing
+                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, maxQuantity = Nothing
                         }
 
                     viewAModel =
@@ -1388,7 +1395,7 @@ suite =
                                 , isIdentified = True
                                 , maxSockets = 0
                                 , itemTypes = []
-                                , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing
+                                , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, maxQuantity = Nothing
                                 }
                         in
                         { base
@@ -1590,7 +1597,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing
+                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, maxQuantity = Nothing
                         }
 
                     baseViewA =
@@ -1928,7 +1935,7 @@ suite =
                                                     , isIdentified = True
                                                     , maxSockets = 0
                                                     , itemTypes = []
-                                                    , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing
+                                                    , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, maxQuantity = Nothing
                                                     , detailedProperties = []
                                                     }
                                             in
@@ -4078,6 +4085,7 @@ suite =
                                                                 , isIdentified = True
                                                                 , rareName1 = Just 169
                                                                 , rareName2 = Just 94
+                                                                , editPolicy = Editable, maxQuantity = Nothing
                                                             }
 
                                                         else
@@ -4623,6 +4631,78 @@ suite =
                                 , Query.find [ testId "modal-affix-alvl-tooltip-0" ]
                                     >> Query.has [ Selector.text "requires aLvl 50", Selector.text "aLvl is 20 (iLvl 20)" ]
                                 ]
+                    ]
+                    ()
+        , test "ForgeModal locks ImmutableCompact and ImmutableQuest items with read-only banner" <|
+            \_ ->
+                let
+                    compactModal =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | items =
+                                                List.indexedMap
+                                                    (\idx it ->
+                                                        if idx == 0 then
+                                                            { it | editPolicy = ImmutableCompact }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    questModal =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | items =
+                                                List.indexedMap
+                                                    (\idx it ->
+                                                        if idx == 0 then
+                                                            { it | editPolicy = ImmutableQuest }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view compactModal
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "item-edit-policy-banner" ]
+                                    >> Query.has [ Selector.text "Read-Only (Compact Item)" ]
+                                , Query.find [ Selector.class "item-editor-body" ]
+                                    >> Query.has [ Selector.class "is-readonly-body" ]
+                                , Query.find [ testId "modal-ethereal-toggle" ]
+                                    >> Query.has [ Selector.disabled True ]
+                                ]
+                    , \_ ->
+                        Workspace.view questModal
+                            |> Query.fromHtml
+                            |> Query.find [ testId "item-edit-policy-banner" ]
+                            >> Query.has [ Selector.text "Read-Only (Quest Item)" ]
                     ]
                     ()
         ]

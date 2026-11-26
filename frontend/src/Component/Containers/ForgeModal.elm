@@ -6,7 +6,7 @@ import Component.Containers.Forge.Sockets exposing (viewUnidentifyConfirmDialog)
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
 import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
-import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemEditPolicy(..), ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -65,6 +65,29 @@ viewItemEditorModal ui session =
                             session.activeItemDraft
                                 |> Maybe.map (\d -> d.itemIndex == targetIdx && d.canRedo)
                                 |> Maybe.withDefault False
+
+                        isFullyImmutable =
+                            item.editPolicy == ImmutableCompact || item.editPolicy == ImmutableQuest
+
+                        isQuantityOnly =
+                            item.editPolicy == QuantityOnly
+
+                        editPolicyBanner =
+                            case item.editPolicy of
+                                Editable ->
+                                    text ""
+
+                                QuantityOnly ->
+                                    div [ class "item-edit-policy-banner is-quantity-only", attribute "data-testid" "item-edit-policy-banner" ]
+                                        [ text "🔒 Quantity Only — Consumables & stackables only allow Quantity edits." ]
+
+                                ImmutableCompact ->
+                                    div [ class "item-edit-policy-banner is-immutable", attribute "data-testid" "item-edit-policy-banner" ]
+                                        [ text "🔒 Read-Only (Compact Item) — Potions, scrolls, runes, and gems cannot be edited." ]
+
+                                ImmutableQuest ->
+                                    div [ class "item-edit-policy-banner is-immutable", attribute "data-testid" "item-edit-policy-banner" ]
+                                        [ text "🔒 Read-Only (Quest Item) — Quest items are locked to preserve quest progression integrity." ]
 
                         queryLower =
                             String.trim (String.toLower (ForgeState.search ui.forge))
@@ -138,7 +161,13 @@ viewItemEditorModal ui session =
                                         [ text (String.join " · " (List.take 4 item.properties)) ]
                                     ]
                                 ]
-                            , div [ class "item-editor-body" ]
+                            , editPolicyBanner
+                            , div
+                                [ classList
+                                    [ ( "item-editor-body", True )
+                                    , ( "is-readonly-body", isFullyImmutable )
+                                    ]
+                                ]
                                 [ div [ class "item-editor-col item-editor-col-1" ]
                                     [ div [ class "item-editor-col-title" ]
                                         [ span [] [ text "Base Stats & Flags" ]
@@ -149,6 +178,7 @@ viewItemEditorModal ui session =
                                         , button
                                             [ class "mini-btn"
                                             , attribute "data-testid" "modal-ethereal-toggle"
+                                            , disabled (isFullyImmutable || isQuantityOnly)
                                             , onClick (MutateItemBase item.index Nothing Nothing Nothing Nothing (Just (not item.isEthereal)))
                                             ]
                                             [ text
@@ -227,10 +257,18 @@ viewItemEditorModal ui session =
                                             text ""
                                     , case item.quantity of
                                         Just qty ->
+                                            let
+                                                maxQty =
+                                                    Maybe.withDefault session.schema.itemQuantityMax item.maxQuantity
+                                            in
                                             div [ class "item-editor-field-row" ]
                                                 [ span [ class "item-editor-field-label" ] [ text "Quantity" ]
                                                 , div [ class "stepper-stack" ]
-                                                    [ viewInlineIntInput ui "item-editor-input item-editor-prop-num" ("item_qty:" ++ String.fromInt item.index) qty "modal-quantity-input"
+                                                    [ div [ class "stepper-input-row" ]
+                                                        [ viewInlineIntInput ui "item-editor-input item-editor-prop-num" ("item_qty:" ++ String.fromInt item.index) qty "modal-quantity-input"
+                                                        , span [ class "meta-line", attribute "data-testid" "modal-quantity-max" ] [ text ("/ " ++ String.fromInt maxQty) ]
+                                                        , button [ class "mini-btn", onClick (MutateItemBase item.index Nothing Nothing Nothing (Just maxQty) Nothing) ] [ text "Max" ]
+                                                        ]
                                                     , div [ class "stepper-btn-row" ]
                                                         [ button [ class "mini-btn", onClick (MutateItemBase item.index Nothing Nothing Nothing (Just (qty - 1)) Nothing) ] [ text "-1" ]
                                                         , button [ class "mini-btn", onClick (MutateItemBase item.index Nothing Nothing Nothing (Just (qty + 1)) Nothing) ] [ text "+1" ]
@@ -379,7 +417,13 @@ viewItemEditorModal ui session =
                                     , viewSocketedItemsSection item
                                     , viewRareNameEditor ui session.rareNameCatalog item
                                     ]
-                                , div [ class "item-editor-col item-editor-col-2" ]
+                                , div
+                                    [ classList
+                                        [ ( "item-editor-col", True )
+                                        , ( "item-editor-col-2", True )
+                                        , ( "is-readonly-body", isQuantityOnly )
+                                        ]
+                                    ]
                                     ([ if List.isEmpty item.affixSlots then
                                         text ""
 
@@ -619,7 +663,13 @@ viewItemEditorModal ui session =
                                                 ]
                                            )
                                     )
-                                , div [ class "item-editor-col item-editor-col-3" ]
+                                , div
+                                    [ classList
+                                        [ ( "item-editor-col", True )
+                                        , ( "item-editor-col-3", True )
+                                        , ( "is-readonly-body", isQuantityOnly )
+                                        ]
+                                    ]
                                     [ div [ class "item-editor-col-title" ]
                                         [ span [] [ text "Search & Inject Option" ]
                                         , span [ class "meta-line" ]

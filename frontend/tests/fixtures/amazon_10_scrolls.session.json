@@ -909,7 +909,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 1,
@@ -953,7 +955,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 2,
@@ -997,7 +1001,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 3,
@@ -1041,7 +1047,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 4,
@@ -1082,7 +1090,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 5,
@@ -1123,7 +1133,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 6,
@@ -1164,7 +1176,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 7,
@@ -1205,7 +1219,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 8,
@@ -1246,7 +1262,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 9,
@@ -1287,7 +1305,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 10,
@@ -1328,7 +1348,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 11,
@@ -1369,7 +1391,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 12,
@@ -1410,7 +1434,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 13,
@@ -1451,7 +1477,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 14,
@@ -1502,7 +1530,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     },
     {
       "index": 15,
@@ -1551,7 +1581,9 @@
       ],
       "affix_slots": [],
       "rare_name_1": null,
-      "rare_name_2": null
+      "rare_name_2": null,
+      "edit_policy": "Editable",
+      "max_quantity": null
     }
   ],
   "merc_items": [],

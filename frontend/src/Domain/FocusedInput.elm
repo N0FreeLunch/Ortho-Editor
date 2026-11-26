@@ -542,14 +542,17 @@ commitItemTarget maybeSession prevUi target trimmed nextUi =
 
         ItemQuantityTarget { itemIndex } ->
             let
+                maybeItem =
+                    Spatial.findSessionItem maybeSession itemIndex
+
                 qtyMax =
-                    ItemForge.schemaQuantityMax maybeSession
+                    ItemForge.itemMaxQuantity maybeSession maybeItem
             in
             commitClampedIntent
                 "Quantity"
                 1
                 qtyMax
-                (Spatial.findSessionItem maybeSession itemIndex |> Maybe.andThen .quantity)
+                (maybeItem |> Maybe.andThen .quantity)
                 (\clamped ->
                     Protocol.MutateItemBase
                         { itemIndex = itemIndex

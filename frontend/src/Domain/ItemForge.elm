@@ -9,6 +9,7 @@ module Domain.ItemForge exposing
     , findSingleSkillBonusProp
     , findSkillChargesProp
     , itemMaxDurability
+    , itemMaxQuantity
     , maxParamForBits
     , mutateItemBase
     , mutateItemProperty
@@ -264,6 +265,14 @@ schemaQuantityMax maybeSession =
     maybeSession |> Maybe.map (.schema >> .itemQuantityMax) |> Maybe.withDefault 511
 
 
+{-| Read `maxQuantity` from an `ItemCardView` (falling back to `schemaQuantityMax`). -}
+itemMaxQuantity : Maybe SessionView -> Maybe ItemCardView -> Int
+itemMaxQuantity maybeSession maybeItem =
+    maybeItem
+        |> Maybe.andThen .maxQuantity
+        |> Maybe.withDefault (schemaQuantityMax maybeSession)
+
+
 {-| Read `maxDurability` from an `ItemCardView` (with 8-bit wire fallback `255`). -}
 itemMaxDurability : Maybe ItemCardView -> Int
 itemMaxDurability maybeItem =
@@ -297,7 +306,7 @@ mutateItemBase maybeSession ui req =
             schemaDefenseMax maybeSession
 
         qtyMax =
-            schemaQuantityMax maybeSession
+            itemMaxQuantity maybeSession maybeItem
 
         maxDur =
             itemMaxDurability maybeItem

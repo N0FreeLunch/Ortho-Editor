@@ -715,6 +715,16 @@ pub struct RuneCatalogEntryView {
     pub req_level: i32,
 }
 
+/// Authoritative editability policy projected by Rust for Item Forge & mutation guards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode, Default)]
+pub enum ItemEditPolicy {
+    #[default]
+    Editable,
+    QuantityOnly,
+    ImmutableCompact,
+    ImmutableQuest,
+}
+
 /// Projected item summary for View A container grids and View B mercenary slots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub struct ItemCardView {
@@ -747,6 +757,8 @@ pub struct ItemCardView {
     #[serde(default)]
     pub quantity: Option<i32>,
     #[serde(default)]
+    pub max_quantity: Option<i32>,
+    #[serde(default)]
     pub is_ethereal: bool,
     #[serde(default)]
     pub set_name: Option<String>,
@@ -778,6 +790,8 @@ pub struct ItemCardView {
     pub rare_name_1: Option<i32>,
     #[serde(default)]
     pub rare_name_2: Option<i32>,
+    #[serde(default)]
+    pub edit_policy: ItemEditPolicy,
 }
 
 /// Valid placement slot projected by Rust for the currently selected move item.
@@ -3250,6 +3264,7 @@ impl EditorSession {
         item: &Item,
         item_index: i32,
     ) -> Result<(), ActionRejection> {
+        ensure_item_editable(item, item_index, false)?;
         let is_v3 = item
             .body
             .d2r_v3_auxiliary
@@ -3279,14 +3294,7 @@ impl EditorSession {
         let is_alpha = self.item_dialect == "alpha";
 
         self.mutate_forge_item(item_index, |item| {
-            if item.is_compact || item.header.is_compact {
-                return Err(ActionRejection::new(
-                    RejectionCode::RejectionInvalidPlacement,
-                    "compact_item_immutable",
-                    "Compact items do not have an identification state to toggle.",
-                )
-                .with_target(format!("item_{item_index}")));
-            }
+            ensure_item_editable(item, item_index, false)?;
             let is_v3_item = item
                 .body
                 .d2r_v3_auxiliary
@@ -3808,7 +3816,13 @@ impl EditorSession {
         is_ethereal: Option<bool>,
     ) -> Result<(), ActionRejection> {
         let is_alpha_dialect = self.item_dialect == "alpha";
+        let only_quantity = quantity.is_some()
+            && defense.is_none()
+            && current_durability.is_none()
+            && max_durability.is_none()
+            && is_ethereal.is_none();
         self.mutate_forge_item(item_index, |item| {
+            ensure_item_editable(item, item_index, only_quantity)?;
 
         use crate::domain::item::ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition};
         let transition = is_ethereal.filter(|_| !is_alpha_dialect && is_v3_transition(item, is_ethereal));
@@ -5864,6 +5878,14 @@ fn build_item_card(
         current_durability: item.current_durability.map(|d| d as i32),
         max_durability: item.max_durability.map(|d| d as i32),
         quantity: item.quantity.map(|q| q as i32),
+        max_quantity: item.quantity.map(|_| {
+            crate::engine::quantity::capacity_for_v3_edit(item)
+                .or_else(|| {
+                    crate::data::DataRepository::get_item_template(item.code.trim())
+                        .and_then(|t| t.max_stack)
+                })
+                .unwrap_or(511) as i32
+        }),
         is_ethereal: item.header.is_ethereal,
         set_name: en.set_name,
         set_pieces: en.set_pieces,
@@ -5883,6 +5905,58 @@ fn build_item_card(
         affix_slots: manufacture::build_item_affix_slots(item),
         rare_name_1: item.rare_name_1.map(i32::from),
         rare_name_2: item.rare_name_2.map(i32::from),
+        edit_policy: item_edit_policy(item),
+    }
+}
+
+fn item_edit_policy(item: &Item) -> ItemEditPolicy {
+    if item.is_compact || item.header.is_compact {
+        return ItemEditPolicy::ImmutableCompact;
+    }
+    let types = crate::domain::item::type_hierarchy::get_all_item_types(item.code.trim());
+    if types.iter().any(|t| *t == "ques") {
+        return ItemEditPolicy::ImmutableQuest;
+    }
+    if types
+        .iter()
+        .any(|t| matches!(*t, "book" | "key" | "tpot" | "bowq" | "xboq"))
+    {
+        return ItemEditPolicy::QuantityOnly;
+    }
+    ItemEditPolicy::Editable
+}
+
+fn ensure_item_editable(
+    item: &Item,
+    item_index: i32,
+    allow_quantity_only: bool,
+) -> Result<(), ActionRejection> {
+    match item_edit_policy(item) {
+        ItemEditPolicy::Editable => Ok(()),
+        ItemEditPolicy::QuantityOnly => {
+            if allow_quantity_only {
+                Ok(())
+            } else {
+                Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "quantity_only_item_immutable",
+                    "Only quantity can be edited on consumable/stackable items.",
+                )
+                .with_target(format!("item_{item_index}")))
+            }
+        }
+        ItemEditPolicy::ImmutableCompact => Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "compact_item_immutable",
+            "Compact items (potions, scrolls, runes, gems) cannot be edited.",
+        )
+        .with_target(format!("item_{item_index}"))),
+        ItemEditPolicy::ImmutableQuest => Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "quest_item_immutable",
+            "Quest items cannot be edited to preserve quest progression integrity.",
+        )
+        .with_target(format!("item_{item_index}"))),
     }
 }
 
@@ -6608,6 +6682,7 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             CharacterField,
             ContainerKind,
             ItemQualityKind,
+            ItemEditPolicy,
             ShopSpawnTarget,
             QuestSemanticStatusView,
             ManufactureRollPolicy,
@@ -6621,6 +6696,7 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             EditMode,
             ContainerKind,
             ItemQualityKind,
+            ItemEditPolicy,
             ShopSpawnTarget,
             ResistanceCardView,
             CharacterSchemaView,

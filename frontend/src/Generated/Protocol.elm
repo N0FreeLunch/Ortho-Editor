@@ -165,6 +165,25 @@ itemQualityKindEncoder enum =
         QualityUnknown ->
             Json.Encode.string "QualityUnknown"
 
+type ItemEditPolicy
+    = Editable
+    | QuantityOnly
+    | ImmutableCompact
+    | ImmutableQuest
+
+
+itemEditPolicyEncoder : ItemEditPolicy -> Json.Encode.Value
+itemEditPolicyEncoder enum =
+    case enum of
+        Editable ->
+            Json.Encode.string "Editable"
+        QuantityOnly ->
+            Json.Encode.string "QuantityOnly"
+        ImmutableCompact ->
+            Json.Encode.string "ImmutableCompact"
+        ImmutableQuest ->
+            Json.Encode.string "ImmutableQuest"
+
 type ShopSpawnTarget
     = SpawnAuto
     | SpawnInventory
@@ -707,6 +726,47 @@ itemQualityKindDecoder =
                     case x of
                         "QualityUnknown" ->
                             Json.Decode.succeed QualityUnknown
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
+        ]
+
+itemEditPolicyDecoder : Json.Decode.Decoder ItemEditPolicy
+itemEditPolicyDecoder = 
+    Json.Decode.oneOf
+        [ Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "Editable" ->
+                            Json.Decode.succeed Editable
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
+        , Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "QuantityOnly" ->
+                            Json.Decode.succeed QuantityOnly
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
+        , Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "ImmutableCompact" ->
+                            Json.Decode.succeed ImmutableCompact
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
+        , Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "ImmutableQuest" ->
+                            Json.Decode.succeed ImmutableQuest
                         unexpected ->
                             Json.Decode.fail <| "Unexpected variant " ++ unexpected
                 )
@@ -1378,6 +1438,7 @@ type alias ItemCardView =
     , currentDurability : Maybe (Int)
     , maxDurability : Maybe (Int)
     , quantity : Maybe (Int)
+    , maxQuantity : Maybe (Int)
     , isEthereal : Bool
     , setName : Maybe (String)
     , setPieces : List (String)
@@ -1394,6 +1455,7 @@ type alias ItemCardView =
     , affixSlots : List (ItemAffixSlotView)
     , rareName1 : Maybe (Int)
     , rareName2 : Maybe (Int)
+    , editPolicy : ItemEditPolicy
     }
 
 
@@ -1420,6 +1482,7 @@ itemCardViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "current_durability" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "max_durability" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "quantity" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "max_quantity" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_ethereal" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "set_name" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "set_pieces" (Json.Decode.list (Json.Decode.string))))
@@ -1436,6 +1499,7 @@ itemCardViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_slots" (Json.Decode.list (itemAffixSlotViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_1" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_2" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "edit_policy" (itemEditPolicyDecoder)))
 
 
 type alias AllowedMoveTargetView =

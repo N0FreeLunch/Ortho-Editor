@@ -211,6 +211,7 @@ fn intents_mutate_state_and_reject_invalid_merc_level() {
         current_durability: None,
         max_durability: None,
         quantity: None,
+        max_quantity: None,
         is_ethereal: false,
         is_identified: true,
         max_sockets: 0,
@@ -218,6 +219,7 @@ fn intents_mutate_state_and_reject_invalid_merc_level() {
         affix_slots: vec![],
         rare_name_1: None,
         rare_name_2: None,
+        edit_policy: d2r_core::projection::ItemEditPolicy::ImmutableCompact,
     });
     let projected = session.project();
     assert!(
@@ -3089,4 +3091,54 @@ fn forge_affix_range_strict_and_free_override_symmetry() {
         delta: (a_max - ac_prop.value) + 10,
     });
     assert!(over_free.ok);
+}
+
+#[test]
+fn compact_items_project_immutable_policy_and_reject_mutations() {
+    let fixture_bytes = std::fs::read("tests/fixtures/savegames/original/amazon_10_scrolls.d2s")
+        .expect("read amazon_10_scrolls.d2s fixture");
+    let mut session = EditorSession::from_bytes(&fixture_bytes, "amazon_10_scrolls.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+    let view = session.project();
+    let compact_card = view
+        .items
+        .iter()
+        .find(|c| c.edit_policy == d2r_core::projection::ItemEditPolicy::ImmutableCompact)
+        .expect("amazon_10_scrolls.d2s should contain at least one compact item");
+
+    let base_rej = session.apply_intent(UiIntent::MutateItemBase {
+        item_index: compact_card.index,
+        defense: None,
+        current_durability: None,
+        max_durability: None,
+        quantity: None,
+        is_ethereal: Some(true),
+    });
+    assert!(!base_rej.ok);
+    assert_eq!(
+        base_rej.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("compact_item_immutable")
+    );
+
+    let prop_rej = session.apply_intent(UiIntent::AddItemProperty {
+        item_index: compact_card.index,
+        stat_id: 0,
+        value: 5,
+        param: 0,
+    });
+    assert!(!prop_rej.ok);
+    assert_eq!(
+        prop_rej.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("compact_item_immutable")
+    );
+
+    let sock_rej = session.apply_intent(UiIntent::SetItemSockets {
+        item_index: compact_card.index,
+        sockets: 2,
+    });
+    assert!(!sock_rej.ok);
+    assert_eq!(
+        sock_rej.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("compact_item_immutable")
+    );
 }
