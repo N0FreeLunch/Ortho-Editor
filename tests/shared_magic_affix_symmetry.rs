@@ -335,3 +335,38 @@ fn an_ambiguous_shared_mana_split_rejects_clear_atomically() {
     );
     assert!(session.to_save_bytes().unwrap() == source);
 }
+
+#[invariant_test]
+fn crafted_ring_replacement_keeps_shared_strength_at_its_source_position() {
+    let tree = HuffmanTree::new();
+    let make = |suffix| {
+        insert(
+            manufacture_ring_kind(ManufactureKind::ManufactureCrafted {
+                recipe_id: 80,
+                prefix_ids: vec![214],
+                suffix_ids: vec![suffix],
+            }),
+            &tree,
+        )
+    };
+    let order = |bytes: &[u8]| {
+        let stream = PlayerItemStream::read(bytes, &tree).unwrap();
+        assert_eq!(stream.dialect, ItemStreamDialect::D2rV3);
+        stream.items[0]
+            .properties
+            .iter()
+            .map(|property| property.stat_id)
+            .collect::<Vec<_>>()
+    };
+    let source = make(378);
+    let expected = make(379);
+    assert_eq!(stat(&source, &tree, 0), 7);
+    assert_eq!(stat(&expected, &tree, 0), 10);
+    assert_eq!(order(&source), [0, 7, 11, 60, 511]);
+    let changed = apply(&source, affix(1, Some(379), true));
+    assert_eq!(stat(&changed, &tree, 0), 10);
+    assert_eq!(order(&changed), order(&source));
+    assert!(changed == expected);
+    assert!(apply(&changed, affix(1, Some(379), true)) == changed);
+    assert!(apply(&changed, affix(1, Some(378), true)) == source);
+}

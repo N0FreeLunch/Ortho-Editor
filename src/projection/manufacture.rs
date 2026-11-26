@@ -2176,7 +2176,7 @@ pub(super) fn reconcile_affix_overlaps(
         )?;
         add_stat_bounds(&mut kept, recipe);
     }
-    let mut changed = false;
+    let mut updates = Vec::new();
     for (key, (kept_min, kept_max)) in kept {
         let previous = removed.get(&key);
         let next = added.get(&key);
@@ -2226,30 +2226,39 @@ pub(super) fn reconcile_affix_overlaps(
         let mut updated = property.clone();
         updated.value = desired as i32;
         updated.raw_value = (desired + i64::from(save_add)) as i32;
-        if let Some(property) = candidate
-            .properties
-            .iter_mut()
-            .find(|property| matches(property))
-        {
-            if property.value != updated.value || property.raw_value != updated.raw_value {
-                *property = updated;
-                changed = true;
+        updates.push((original_index, updated));
+    }
+
+    // Restore from the end so each retained successor is already at its source position.
+    updates.sort_unstable_by_key(|(index, _)| std::cmp::Reverse(*index));
+    let mut changed = false;
+    for (original_index, updated) in updates {
+        let successor = original.properties[original_index + 1..].iter().find_map(|next| {
+            candidate
+                .properties
+                .iter()
+                .position(|entry| (entry.stat_id, entry.param) == (next.stat_id, next.param))
+        });
+        let current = candidate.properties.iter().position(|property| {
+            (property.stat_id, property.param) == (updated.stat_id, updated.param)
+        });
+        if let Some(index) = current {
+            if successor.is_none_or(|successor| index < successor) {
+                let property = &mut candidate.properties[index];
+                if property.value != updated.value || property.raw_value != updated.raw_value {
+                    *property = updated;
+                    changed = true;
+                }
+                continue;
             }
-        } else {
-            let tail = &original.properties[original_index + 1..];
-            let position = tail.iter().find_map(|next| {
-                candidate
-                    .properties
-                    .iter()
-                    .position(|entry| (entry.stat_id, entry.param) == (next.stat_id, next.param))
-            });
-            if let Some(position) = position {
-                candidate.properties.insert(position, updated);
-            } else {
-                insert_property_before_terminator(&mut candidate.properties, updated);
-            }
-            changed = true;
+            candidate.properties.remove(index);
         }
+        if let Some(position) = successor {
+            candidate.properties.insert(position, updated);
+        } else {
+            insert_property_before_terminator(&mut candidate.properties, updated);
+        }
+        changed = true;
     }
     if changed {
         if !candidate.stats.properties.is_empty() {
