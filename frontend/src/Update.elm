@@ -134,6 +134,8 @@ type Msg
     | ContextEditItem Int
     | ContextDuplicateItem Int
     | ContextDeleteItem Int
+    | ConfirmDeleteItem Int
+    | CancelDeleteConfirm
     | OpenItemEditorModal Int
     | CloseItemEditorModal
     | SetItemEditorSearch String
@@ -881,6 +883,14 @@ update msg model =
             ( { model | ui = UiState.closeItemMenu model.ui }
             , EmitIntent (Protocol.DeleteItem { itemIndex = itemIndex })
             )
+
+        ConfirmDeleteItem itemIndex ->
+            ( { model | ui = model.ui |> UiState.closeDeleteConfirm |> UiState.closeItemMenu }
+            , EmitIntent (Protocol.DeleteItem { itemIndex = itemIndex })
+            )
+
+        CancelDeleteConfirm ->
+            ( { model | ui = UiState.closeDeleteConfirm model.ui }, NoOut )
 
         HandleKeyShortcut payload ->
             let

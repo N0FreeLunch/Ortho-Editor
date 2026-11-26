@@ -15,6 +15,7 @@ module State.UiState exposing
     , clampDropAnchor
     , clearQuickMoveOrigin
     , clearToast
+    , closeDeleteConfirm
     , closeItemMenu
     , closeItemEditorModal
     , closeMercNameDropdown
@@ -26,6 +27,7 @@ module State.UiState exposing
     , itemEditorSkillSearchQuery
     , openActionPalette
     , openContextMenu
+    , openDeleteConfirm
     , openItemEditorModal
     , openUnidentifyConfirm
     , qualityLabel
@@ -193,6 +195,16 @@ openContextMenu idx x y ui =
 closeItemMenu : UiState -> UiState
 closeItemMenu ui =
     { ui | spatial = SpatialState.closeItemMenu ui.spatial }
+
+
+openDeleteConfirm : Int -> UiState -> UiState
+openDeleteConfirm idx ui =
+    { ui | spatial = SpatialState.openDeleteConfirm idx ui.spatial }
+
+
+closeDeleteConfirm : UiState -> UiState
+closeDeleteConfirm ui =
+    { ui | spatial = SpatialState.closeDeleteConfirm ui.spatial }
 
 
 openItemEditorModal : Int -> UiState -> UiState

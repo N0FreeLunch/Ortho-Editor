@@ -17,7 +17,9 @@ Makes the global shortcut precedence hierarchy explicit as data (`ShortcutDecisi
    - `Space`: Drop held item at resolved covering-pocket anchor, or pick up hovered item.
    - `W`: Toggle weapon swap I/II.
    - `F`: Open Item Forge modal for hovered/selected item when not holding an item.
-   - Spatial quick-move hotkeys (`S/A/I/T/E/D/R/M/Q/C`):
+   - `C`: Duplicate hovered/selected item when not holding an item.
+   - `D`: Delete hovered/selected item when not holding an item.
+   - Spatial quick-move hotkeys (`S/A/I/T/E/R/M/Q`):
      - If repeating the same hotkey on a just-completed quick-move (`QuickMoveOrigin`),
        trigger Spatial Undo and restore hover to the item.
      - Otherwise resolve context-sensitive destination via `hotkeyTarget` and emit `QuickMoveItem`.
@@ -51,6 +53,7 @@ type alias KeyShortcutPayload =
 type ShortcutDecision
     = IgnoreShortcut
     | DismissForgeModal
+    | DismissDeleteConfirm
     | DismissItemMenu
     | ReleaseHeldItem
     | TriggerUndo
@@ -59,6 +62,9 @@ type ShortcutDecision
     | PickUpHoveredItem Int
     | ToggleWeaponSwapShortcut
     | OpenForgeForItem Int
+    | DuplicateHoveredItem Int
+    | OpenDeleteConfirm Int
+    | DeleteHoveredItem Int
     | SpatialUndoQuickMove { itemIndex : Int }
     | SpatialQuickMove { item : ItemCardView, destContainer : ContainerKind, sentRevision : Int }
 
@@ -111,15 +117,6 @@ hotkeyTarget currentContainer lowerKey =
                     Equipment
                 )
 
-        "d" ->
-            Just
-                (if currentContainer == Equipment then
-                    Inventory
-
-                 else
-                    Equipment
-                )
-
         "r" ->
             Just
                 (if currentContainer == MercEquipment || currentContainer == MercReplaced then
@@ -139,15 +136,6 @@ hotkeyTarget currentContainer lowerKey =
                 )
 
         "q" ->
-            Just
-                (if currentContainer == Cube then
-                    Inventory
-
-                 else
-                    Cube
-                )
-
-        "c" ->
             Just
                 (if currentContainer == Cube then
                     Inventory
@@ -180,6 +168,9 @@ decideShortcut payload maybeSession ui =
         if ForgeState.isOpen ui.forge then
             DismissForgeModal
 
+        else if SpatialState.pendingDeleteItem ui.spatial /= Nothing then
+            DismissDeleteConfirm
+
         else if SpatialState.itemMenu ui.spatial /= NoItemMenu then
             DismissItemMenu
 
@@ -200,30 +191,50 @@ decideShortcut payload maybeSession ui =
             IgnoreShortcut
 
     else if not payload.ctrlKey && not payload.altKey && not payload.metaKey then
-        if isSpace then
-            decideSpaceAction maybeSession ui heldIdx
+        case SpatialState.pendingDeleteItem ui.spatial of
+            Just confirmIdx ->
+                if lowerKey == "d" then
+                    DeleteHoveredItem confirmIdx
 
-        else if lowerKey == "w" then
-            ToggleWeaponSwapShortcut
+                else
+                    IgnoreShortcut
 
-        else if lowerKey == "f" && heldIdx == Nothing && not (ForgeState.isOpen ui.forge) then
-            case SpatialState.hoveredItemIndex ui.spatial of
-                Just hovIdx ->
-                    OpenForgeForItem hovIdx
+            Nothing ->
+                if isSpace then
+                    decideSpaceAction maybeSession ui heldIdx
 
-                Nothing ->
-                    case SpatialState.selectedItemIndex ui.spatial of
-                        Just selIdx ->
-                            OpenForgeForItem selIdx
+                else if lowerKey == "w" then
+                    ToggleWeaponSwapShortcut
+
+                else if (lowerKey == "f" || lowerKey == "c" || lowerKey == "d") && heldIdx == Nothing && not (ForgeState.isOpen ui.forge) then
+                    let
+                        targetIdx =
+                            case SpatialState.hoveredItemIndex ui.spatial of
+                                Just hovIdx ->
+                                    Just hovIdx
+
+                                Nothing ->
+                                    SpatialState.selectedItemIndex ui.spatial
+                    in
+                    case targetIdx of
+                        Just idx ->
+                            if lowerKey == "f" then
+                                OpenForgeForItem idx
+
+                            else if lowerKey == "c" then
+                                DuplicateHoveredItem idx
+
+                            else
+                                OpenDeleteConfirm idx
 
                         Nothing ->
                             IgnoreShortcut
 
-        else if heldIdx == Nothing then
-            decideSpatialQuickMove lowerKey maybeSession ui
+                else if heldIdx == Nothing then
+                    decideSpatialQuickMove lowerKey maybeSession ui
 
-        else
-            IgnoreShortcut
+                else
+                    IgnoreShortcut
 
     else
         IgnoreShortcut
@@ -332,6 +343,9 @@ applyShortcutDecision maybeSession ui decision =
             , Just Protocol.DiscardItemForgeDraft
             )
 
+        DismissDeleteConfirm ->
+            ( UiState.closeDeleteConfirm ui, Nothing )
+
         DismissItemMenu ->
             ( UiState.closeItemMenu ui, Nothing )
 
@@ -371,6 +385,21 @@ applyShortcutDecision maybeSession ui decision =
         OpenForgeForItem idx ->
             ( UiState.openItemEditorModal idx ui
             , Just (Protocol.OpenItemForgeDraft { itemIndex = idx })
+            )
+
+        DuplicateHoveredItem idx ->
+            ( UiState.closeItemMenu ui
+            , Just (Protocol.DuplicateItem { itemIndex = idx })
+            )
+
+        OpenDeleteConfirm idx ->
+            ( ui |> UiState.closeItemMenu |> UiState.openDeleteConfirm idx
+            , Nothing
+            )
+
+        DeleteHoveredItem idx ->
+            ( ui |> UiState.closeDeleteConfirm |> UiState.closeItemMenu
+            , Just (Protocol.DeleteItem { itemIndex = idx })
             )
 
         SpatialUndoQuickMove { itemIndex } ->

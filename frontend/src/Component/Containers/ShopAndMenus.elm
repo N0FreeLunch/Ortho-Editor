@@ -13,6 +13,14 @@ import Update exposing (Msg(..))
 
 viewItemMenuOverlay : UiState -> SessionView -> Html Msg
 viewItemMenuOverlay ui session =
+    div []
+        [ viewItemMenuContent ui session
+        , viewDeleteConfirmOverlay ui session
+        ]
+
+
+viewItemMenuContent : UiState -> SessionView -> Html Msg
+viewItemMenuContent ui session =
     let
         allItems =
             session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems
@@ -128,6 +136,9 @@ viewItemMenuOverlay ui session =
                                 [ text (String.toUpper (UiState.containerLabel item.container)) ]
                             ]
                             :: actionRow "pick" "🖐️" "Pick Up Item" "Space" (SelectItem (Just item.index))
+                            :: actionRow "forge" "⚒️" "Forge Item" "F" (ContextEditItem item.index)
+                            :: actionRow "duplicate" "📋" "Duplicate Item" "C" (ContextDuplicateItem item.index)
+                            :: actionRow "delete" "🗑️" "Delete Item" "D" (ContextDeleteItem item.index)
                             :: destActions
                         )
 
@@ -167,6 +178,55 @@ viewItemMenuOverlay ui session =
                     , onClick (ContextDeleteItem itemIndex)
                     ]
                     [ text "🗑️ Delete Item" ]
+                ]
+
+
+viewDeleteConfirmOverlay : UiState -> SessionView -> Html Msg
+viewDeleteConfirmOverlay ui session =
+    let
+        allItems =
+            session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems
+
+        findItem idx =
+            allItems |> List.filter (\it -> it.index == idx) |> List.head
+
+        stopClick =
+            custom "click" (Decode.succeed { message = CloseItemMenu, stopPropagation = True, preventDefault = False })
+    in
+    case SpatialState.pendingDeleteItem ui.spatial |> Maybe.andThen findItem of
+        Nothing ->
+            text ""
+
+        Just item ->
+            div
+                [ class "unidentify-confirm-overlay"
+                , attribute "data-testid" "delete-confirm-dialog"
+                , custom "click" (Decode.succeed { message = CancelDeleteConfirm, stopPropagation = True, preventDefault = False })
+                ]
+                [ div
+                    [ class "unidentify-confirm-dialog"
+                    , stopClick
+                    ]
+                    [ div [ class "unidentify-confirm-title" ] [ text "Delete Item?" ]
+                    , div [ class "unidentify-confirm-desc" ]
+                        [ text ("Delete " ++ item.nameEn ++ " (" ++ item.code ++ ")? Press D again or click Delete to confirm.") ]
+                    , div [ class "unidentify-confirm-actions" ]
+                        [ button
+                            [ type_ "button"
+                            , class "btn-danger"
+                            , attribute "data-testid" "delete-confirm-apply"
+                            , onClick (ConfirmDeleteItem item.index)
+                            ]
+                            [ text "Delete (D)" ]
+                        , button
+                            [ type_ "button"
+                            , class "btn-ghost"
+                            , attribute "data-testid" "delete-confirm-cancel"
+                            , onClick CancelDeleteConfirm
+                            ]
+                            [ text "Cancel (Esc)" ]
+                        ]
+                    ]
                 ]
 
 

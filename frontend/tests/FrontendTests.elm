@@ -1999,6 +1999,15 @@ suite =
                                 , Query.find [ testId "palette-action-pick" ]
                                     >> Event.simulate Event.click
                                     >> Event.expect (SelectItem (Just 0))
+                                , Query.find [ testId "palette-action-forge" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ContextEditItem 0)
+                                , Query.find [ testId "palette-action-duplicate" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ContextDuplicateItem 0)
+                                , Query.find [ testId "palette-action-delete" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ContextDeleteItem 0)
                                 , Query.find [ testId "palette-action-stash" ]
                                     >> Event.simulate Event.click
                                     >> Event.expect (QuickMoveItem 0 Stash)
@@ -4787,6 +4796,92 @@ suite =
 
                             _ ->
                                 Expect.fail "Expected EmitIntent (SetItemQuality ...)"
+                    ]
+                    ()
+        , test "C duplicates and D deletes the hovered item via ShortcutPolicy" <|
+            \_ ->
+                let
+                    hoveredModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (HoverItem (Just 0))
+                            |> Tuple.first
+
+                    ( _, dupOut ) =
+                        Update.update
+                            (HandleKeyShortcut
+                                { key = "c"
+                                , code = "KeyC"
+                                , ctrlKey = False
+                                , altKey = False
+                                , metaKey = False
+                                , isInput = False
+                                }
+                            )
+                            hoveredModel
+
+                    ( confirmModel, firstDelOut ) =
+                        Update.update
+                            (HandleKeyShortcut
+                                { key = "d"
+                                , code = "KeyD"
+                                , ctrlKey = False
+                                , altKey = False
+                                , metaKey = False
+                                , isInput = False
+                                }
+                            )
+                            hoveredModel
+
+                    ( _, secondDelOut ) =
+                        Update.update
+                            (HandleKeyShortcut
+                                { key = "d"
+                                , code = "KeyD"
+                                , ctrlKey = False
+                                , altKey = False
+                                , metaKey = False
+                                , isInput = False
+                                }
+                            )
+                            confirmModel
+
+                    ( dismissedModel, escOut ) =
+                        Update.update
+                            (HandleKeyShortcut
+                                { key = "Escape"
+                                , code = "Escape"
+                                , ctrlKey = False
+                                , altKey = False
+                                , metaKey = False
+                                , isInput = False
+                                }
+                            )
+                            confirmModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Expect.equal
+                            (Update.EmitIntent (Protocol.DuplicateItem { itemIndex = 0 }))
+                            dupOut
+                    , \_ ->
+                        Expect.equal Update.NoOut firstDelOut
+                    , \_ ->
+                        Workspace.view confirmModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "delete-confirm-dialog" ]
+                            >> Query.has [ Selector.text "Delete Item?" ]
+                    , \_ ->
+                        Expect.equal
+                            (Update.EmitIntent (Protocol.DeleteItem { itemIndex = 0 }))
+                            secondDelOut
+                    , \_ ->
+                        Expect.equal Update.NoOut escOut
+                    , \_ ->
+                        Workspace.view dismissedModel
+                            |> Query.fromHtml
+                            |> Query.hasNot [ testId "delete-confirm-dialog" ]
                     ]
                     ()
         ]

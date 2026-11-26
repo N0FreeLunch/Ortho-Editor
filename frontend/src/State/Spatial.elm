@@ -5,6 +5,7 @@ module State.Spatial exposing
     , PaperdollViewMode(..)
     , SpatialState
     , clearQuickMoveOrigin
+    , closeDeleteConfirm
     , closeItemMenu
     , containerFilter
     , effectivePaperdollViewMode
@@ -19,6 +20,8 @@ module State.Spatial exposing
     , itemMenu
     , openActionPalette
     , openContextMenu
+    , openDeleteConfirm
+    , pendingDeleteItem
     , quickMoveOrigin
     , resetForViewSwitch
     , selectedItemIndex
@@ -81,6 +84,7 @@ type SpatialState
         , hoveredDropSub : SubCellOffset
         , quickMoveOrigin : Maybe QuickMoveOrigin
         , itemMenu : ItemMenuState
+        , pendingDeleteItemIndex : Maybe Int
         , globalViewMode : ItemViewMode
         , paperdollView : PaperdollViewMode
         }
@@ -97,6 +101,7 @@ init =
         , hoveredDropSub = ( 1, 1 )
         , quickMoveOrigin = Nothing
         , itemMenu = NoItemMenu
+        , pendingDeleteItemIndex = Nothing
         , globalViewMode = ItemViewVectors
         , paperdollView = InheritGlobal
         }
@@ -112,6 +117,7 @@ resetForViewSwitch (SpatialState state) =
             , hoveredDropSub = ( 1, 1 )
             , quickMoveOrigin = Nothing
             , itemMenu = NoItemMenu
+            , pendingDeleteItemIndex = Nothing
         }
 
 
@@ -121,6 +127,7 @@ focusForForgeModal idx (SpatialState state) =
         { state
             | selectedItemIndex = Just idx
             , itemMenu = NoItemMenu
+            , pendingDeleteItemIndex = Nothing
         }
 
 
@@ -241,6 +248,25 @@ openContextMenu idx x y (SpatialState state) =
 closeItemMenu : SpatialState -> SpatialState
 closeItemMenu (SpatialState state) =
     SpatialState { state | itemMenu = NoItemMenu }
+
+
+pendingDeleteItem : SpatialState -> Maybe Int
+pendingDeleteItem (SpatialState state) =
+    state.pendingDeleteItemIndex
+
+
+openDeleteConfirm : Int -> SpatialState -> SpatialState
+openDeleteConfirm idx (SpatialState state) =
+    SpatialState
+        { state
+            | itemMenu = NoItemMenu
+            , pendingDeleteItemIndex = Just idx
+        }
+
+
+closeDeleteConfirm : SpatialState -> SpatialState
+closeDeleteConfirm (SpatialState state) =
+    SpatialState { state | pendingDeleteItemIndex = Nothing }
 
 
 globalViewMode : SpatialState -> ItemViewMode
