@@ -816,6 +816,18 @@ impl ItemBuilder {
         template_effects::flat_maximum_damage_channels(modifier, item_code)
     }
 
+    pub(crate) fn selected_poison_properties(
+        modifier: &AffixCreationModifier,
+        roll: &AffixRoll,
+    ) -> Result<Vec<ItemProperty>, AffixGenerationError> {
+        let mut output = BTreeMap::new();
+        add_poison_damage(&mut output, modifier, roll)?;
+        output
+            .into_iter()
+            .map(|((id, param), value)| encoded_property(id, param, value))
+            .collect()
+    }
+
     fn generate_affix_properties(
         &mut self,
         selected: &[(&str, &AffixChoice)],

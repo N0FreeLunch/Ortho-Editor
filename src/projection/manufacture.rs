@@ -1436,6 +1436,17 @@ fn affix_has_missing_options(
             return true;
         }
     }
+    for modifier in selected.iter().filter(|m| structural && uses_poison_channels(m)) {
+        if !is_poison_modifier(modifier) {
+            return true;
+        }
+        let Ok(expected) = ItemBuilder::selected_poison_properties(modifier, &AffixRoll::Maximum) else {
+            return true;
+        };
+        if !saved_poison_matches(item, &expected) {
+            return true;
+        }
+    }
     let expected_stats: Vec<(u32, u32)> = selected
         .iter()
         .filter(|m| {
@@ -1443,7 +1454,8 @@ fn affix_has_missing_options(
                 || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0
                     && !is_trigger_modifier(m)
                     && !is_charged_modifier(m)
-                    && !is_flat_maximum_damage(m))
+                    && !is_flat_maximum_damage(m)
+                    && !uses_poison_channels(m))
         })
         .flat_map(|m| m.stats.iter().map(|s| (s.stat_id, s.param)))
         .collect();
@@ -1956,16 +1968,152 @@ fn reconcile_flat_maximum_damage(
                     .iter()
                     .find(|stat| stat.id == id)
                     .map_or_else(|| format!("stat_{id}"), |stat| stat.name.to_owned());
-                let position = candidate
-                    .properties
-                    .iter()
-                    .position(|p| (p.stat_id, p.param) > (id, 0))
-                    .unwrap_or(candidate.properties.len());
-                candidate.properties.insert(
-                    position,
+                insert_property_by_key(
+                    &mut candidate.properties,
                     ItemProperty::new(id, name, 0, raw, desired as i32, Default::default()),
                 );
             }
+        }
+    }
+    if !candidate.stats.properties.is_empty() {
+        candidate.stats.properties = candidate.properties.clone();
+    }
+    candidate.bits.clear();
+    Ok(())
+}
+
+fn is_poison_modifier(modifier: &AffixCreationModifier) -> bool {
+    modifier.code == policy::POISON_DAMAGE_PROPERTY_CODE
+}
+
+fn is_poison_channel(stat_id: u32) -> bool {
+    policy::POISON_DAMAGE_CHANNELS
+        .iter()
+        .any(|&(_, id)| id == stat_id)
+}
+
+fn uses_poison_channels(modifier: &AffixCreationModifier) -> bool {
+    is_poison_modifier(modifier)
+        || modifier
+            .stats
+            .iter()
+            .any(|stat| is_poison_channel(stat.stat_id))
+}
+
+fn saved_poison_matches(item: &Item, expected: &[ItemProperty]) -> bool {
+    let saved = item
+        .properties
+        .iter()
+        .filter(|p| is_poison_channel(p.stat_id));
+    saved.clone().count() == expected.len()
+        && expected.iter().all(|effect| {
+            saved.clone().any(|property| {
+                (
+                    property.stat_id,
+                    property.param,
+                    property.value,
+                    property.raw_value,
+                ) == (effect.stat_id, effect.param, effect.value, effect.raw_value)
+                    && property.is_verified()
+                    && !property.is_opaque
+                    && property.opaque_bits.is_none()
+            })
+        })
+}
+
+fn reconcile_poison_affix(
+    original: &Item,
+    candidate: &mut Item,
+    slot: usize,
+    original_slots: [Option<u16>; 6],
+    new_id: Option<u16>,
+) -> Result<(), ActionRejection> {
+    let reject = |code, detail| {
+        ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, detail)
+            .with_target(format!("affix_slot_{slot}"))
+    };
+    let effect = |id| {
+        let mut modifiers = slot_stat_modifiers(slot, id)
+            .iter()
+            .filter(|m| uses_poison_channels(m));
+        let Some(modifier) = modifiers.next() else {
+            return Ok(None);
+        };
+        if !is_poison_modifier(modifier) {
+            return Err(reject(
+                "unsupported_poison_channel",
+                "This affix does not define one fixed poison tuple.",
+            ));
+        }
+        if modifiers.next().is_some() {
+            return Err(reject(
+                "overlapping_poison_damage",
+                "The affix declares more than one poison contribution.",
+            ));
+        }
+        ItemBuilder::selected_poison_properties(modifier, &AffixRoll::Maximum)
+            .map(Some)
+            .map_err(|error| reject(error.code, "Cannot derive the source poison properties."))
+    };
+    let old_id = original_slots[slot];
+    let before = effect(old_id)?;
+    let after = effect(new_id)?;
+    if before.is_none() && after.is_none() {
+        return Ok(());
+    }
+    for (index, id) in original_slots
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| *index != slot)
+    {
+        let modifiers = slot_stat_modifiers(index, id);
+        if id.is_some_and(|id| id > 0) && modifiers.is_empty() {
+            return Err(reject(
+                "affix_poison_owner_unresolved",
+                "An attached affix has no source definition.",
+            ));
+        }
+        if modifiers.iter().any(uses_poison_channels) {
+            return Err(reject(
+                "overlapping_poison_damage",
+                "Another affix uses the saved poison channels.",
+            ));
+        }
+    }
+    if !original.is_completely_parsed() {
+        return Err(reject(
+            "affix_poison_owner_unresolved",
+            "The saved primary list is not fully resolved.",
+        ));
+    }
+    let has_saved = original
+        .properties
+        .iter()
+        .any(|p| is_poison_channel(p.stat_id));
+    if has_saved {
+        let Some(previous) = before else {
+            return Err(reject(
+                "overlapping_poison_damage",
+                "The poison channels already contain another effect.",
+            ));
+        };
+        if !saved_poison_matches(original, &previous) {
+            return Err(reject(
+                "affix_poison_owner_unresolved",
+                "The saved poison tuple differs from the current affix.",
+            ));
+        }
+        if old_id == new_id {
+            return Ok(());
+        }
+    }
+
+    candidate
+        .properties
+        .retain(|p| !is_poison_channel(p.stat_id));
+    if let Some(properties) = after {
+        for property in properties {
+            insert_property_by_key(&mut candidate.properties, property);
         }
     }
     if !candidate.stats.properties.is_empty() {
@@ -1990,6 +2138,7 @@ pub(super) fn reconcile_affix_overlaps(
     let new_id = selected_affix_ids(candidate)[slot];
     reconcile_charged_affix(original, candidate, slot, original_slots, new_id)?;
     reconcile_flat_maximum_damage(original, candidate, slot, original_slots, new_id)?;
+    reconcile_poison_affix(original, candidate, slot, original_slots, new_id)?;
     let removed = ordinary_additive_bounds(slot_stat_modifiers(slot, old_id));
     let added = ordinary_additive_bounds(slot_stat_modifiers(slot, new_id));
     if removed.is_empty() && added.is_empty() {
@@ -2217,6 +2366,15 @@ pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
         .collect()
 }
 
+fn insert_property_by_key(properties: &mut Vec<ItemProperty>, property: ItemProperty) {
+    let key = (property.stat_id, property.param);
+    let position = properties
+        .iter()
+        .position(|p| (p.stat_id, p.param) > key)
+        .unwrap_or(properties.len());
+    properties.insert(position, property);
+}
+
 fn append_affix_property(item: &mut Item, property: ItemProperty) {
     if item
         .properties
@@ -2437,7 +2595,8 @@ pub(crate) fn apply_affix_slot_to_item(
                     !structural
                         || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0
                             && !is_charged_modifier(m)
-                            && !is_flat_maximum_damage(m))
+                            && !is_flat_maximum_damage(m)
+                            && !uses_poison_channels(m))
                 })
             {
                 if structural
