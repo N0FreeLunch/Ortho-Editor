@@ -2176,42 +2176,93 @@ pub(super) fn reconcile_affix_overlaps(
         )?;
         add_stat_bounds(&mut kept, recipe);
     }
+    let scalar_replacements = removed.keys().copied().filter(|key| {
+        old_id != new_id
+            && matches!(original.header.quality, Some(ItemQuality::Magic | ItemQuality::Rare))
+            && key.1 == 0
+            && added.contains_key(key)
+            && !kept.contains_key(key)
+    });
+    let shared = kept.iter().map(|(&key, &bounds)| (key, Some(bounds)));
+    let single = scalar_replacements.map(|key| (key, None));
     let mut updates = Vec::new();
-    for (key, (kept_min, kept_max)) in kept {
+    for (key, retained) in shared.chain(single) {
         let previous = removed.get(&key);
         let next = added.get(&key);
         if previous.is_none() && next.is_none() {
             continue;
         }
         let reject = |detail: &str| {
+            let (code, label) = if retained.is_some() {
+                ("affix_shared_stat_unresolved", "Shared")
+            } else {
+                ("affix_scalar_owner_unresolved", "Affix")
+            };
             ActionRejection::new(
                 RejectionCode::RejectionStatOutOfRange,
-                "affix_shared_stat_unresolved",
-                format!("Shared stat {}:{}: {detail}", key.0, key.1),
+                code,
+                format!("{label} stat {}:{}: {detail}", key.0, key.1),
             )
             .with_target(format!("affix_slot_{slot_index}"))
         };
+        if retained.is_none() {
+            let uses_stat = |modifier: &AffixCreationModifier| {
+                modifier.stats.iter().any(|stat| stat.stat_id == key.0)
+            };
+            let unknown_peer = original_slots.iter().enumerate().any(|(index, &id)| {
+                if index == slot || id.is_none_or(|id| id == 0) {
+                    return false;
+                }
+                let modifiers = slot_stat_modifiers(index, id);
+                modifiers.is_empty() || modifiers.iter().any(uses_stat)
+            });
+            let complex_selected = slot_stat_modifiers(slot, old_id)
+                .iter()
+                .chain(slot_stat_modifiers(slot, new_id))
+                .any(|modifier| uses_stat(modifier) && ordinary_additive_stat(modifier).is_none());
+            if !original.is_completely_parsed()
+                || original.has_class_specific_data
+                || original.class_specific_bits.is_some()
+                || original.is_runeword
+                || original.header.is_runeword
+                || unknown_peer
+                || complex_selected
+            {
+                return Err(reject("the selected slot has no provable sole ownership"));
+            }
+        }
         let matches = |property: &ItemProperty| (property.stat_id, property.param) == key;
         let mut existing = original
             .properties
             .iter()
             .enumerate()
             .filter(|(_, property)| matches(property));
-        let (original_index, property) = existing
-            .next()
-            .ok_or_else(|| reject("no saved aggregate"))?;
-        if existing.next().is_some()
-            || !property.is_verified()
+        let (original_index, property) = if let Some((index, property)) = existing.next() {
+            if existing.next().is_some() {
+                return Err(reject("the primary property is not uniquely resolved"));
+            }
+            (Some(index), property)
+        } else if retained.is_none() {
+            let mut emitted = candidate.properties.iter().filter(|property| matches(property));
+            let property = emitted.next().ok_or_else(|| reject("the new effect was not emitted"))?;
+            if emitted.next().is_some() {
+                return Err(reject("the new effect is not uniquely resolved"));
+            }
+            (None, property)
+        } else {
+            return Err(reject("no saved aggregate"));
+        };
+        if !property.is_verified()
             || property.is_opaque
             || property.opaque_bits.is_some()
         {
             return Err(reject("the primary property is not uniquely resolved"));
         }
-        let value = i64::from(property.value);
+        let value = original_index.map_or(0, |_| i64::from(property.value));
         let Some(desired) = retained_affix_result(
             value,
-            (kept_min, kept_max),
-            previous.copied(),
+            retained.unwrap_or_default(),
+            original_index.and(previous.copied()),
             next.copied(),
             old_id == new_id,
         )
@@ -2233,17 +2284,19 @@ pub(super) fn reconcile_affix_overlaps(
     updates.sort_unstable_by_key(|(index, _)| std::cmp::Reverse(*index));
     let mut changed = false;
     for (original_index, updated) in updates {
-        let successor = original.properties[original_index + 1..].iter().find_map(|next| {
-            candidate
-                .properties
-                .iter()
-                .position(|entry| (entry.stat_id, entry.param) == (next.stat_id, next.param))
+        let successor = original_index.and_then(|index| {
+            original.properties[index + 1..].iter().find_map(|next| {
+                candidate
+                    .properties
+                    .iter()
+                    .position(|entry| (entry.stat_id, entry.param) == (next.stat_id, next.param))
+            })
         });
         let current = candidate.properties.iter().position(|property| {
             (property.stat_id, property.param) == (updated.stat_id, updated.param)
         });
         if let Some(index) = current {
-            if successor.is_none_or(|successor| index < successor) {
+            if original_index.is_some() && successor.is_none_or(|successor| index < successor) {
                 let property = &mut candidate.properties[index];
                 if property.value != updated.value || property.raw_value != updated.raw_value {
                     *property = updated;
@@ -2253,7 +2306,9 @@ pub(super) fn reconcile_affix_overlaps(
             }
             candidate.properties.remove(index);
         }
-        if let Some(position) = successor {
+        if original_index.is_none() {
+            insert_property_by_key(&mut candidate.properties, updated);
+        } else if let Some(position) = successor {
             candidate.properties.insert(position, updated);
         } else {
             insert_property_before_terminator(&mut candidate.properties, updated);

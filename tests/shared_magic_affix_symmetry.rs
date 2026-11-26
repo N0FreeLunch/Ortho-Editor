@@ -370,3 +370,81 @@ fn crafted_ring_replacement_keeps_shared_strength_at_its_source_position() {
     assert!(apply(&changed, affix(1, Some(379), true)) == changed);
     assert!(apply(&changed, affix(1, Some(378), true)) == source);
 }
+
+#[invariant_test]
+fn single_owner_strength_replacement_matches_independent_magic_and_rare_rings() {
+    let tree = HuffmanTree::new();
+    for rare in [false, true] {
+        let make = |suffix| {
+            let item = if rare {
+                manufacture_ring_kind(ManufactureKind::ManufactureRare {
+                    prefix_ids: vec![26],
+                    suffix_ids: vec![suffix],
+                })
+            } else {
+                manufacture_ring(Some(26), Some(suffix))
+            };
+            insert(item, &tree)
+        };
+        let source = make(378);
+        let target = make(379);
+        let changed = apply(&source, affix(1, Some(379), true));
+        assert_eq!(stat(&source, &tree, 0), 2);
+        assert_eq!(stat(&changed, &tree, 0), 5);
+        assert_eq!(stat(&changed, &tree, 19), 20);
+        assert!(changed == target, "independent replacement for Rare={rare}");
+        assert!(apply(&changed, affix(1, Some(379), true)) == changed);
+        assert!(apply(&changed, affix(1, Some(378), true)) == source);
+    }
+}
+
+#[invariant_test]
+fn replacing_an_id_only_strength_suffix_inserts_the_missing_effect_in_order() {
+    let tree = HuffmanTree::new();
+    let base = insert(manufacture_ring(Some(26), None), &tree);
+    let staged = apply(&base, affix(1, Some(378), false));
+    let view = EditorSession::from_bytes(&staged, "staged-strength.d2s")
+        .unwrap()
+        .project();
+    assert_eq!(view.items[0].affix_slots[1].affix_id, Some(378));
+    assert!(view.items[0].affix_slots[1].missing_options);
+
+    let changed = apply(&staged, affix(1, Some(379), true));
+    let target = insert(manufacture_ring(Some(26), Some(379)), &tree);
+    assert_eq!(stat(&changed, &tree, 0), 5);
+    assert!(changed == target);
+}
+
+#[invariant_test]
+fn single_owner_strength_replacement_rejects_a_foreign_save_value() {
+    let tree = HuffmanTree::new();
+    let before = insert(manufacture_ring(Some(26), Some(378)), &tree);
+    let mut session = EditorSession::from_bytes(&before, "free-strength.d2s").unwrap();
+    assert!(
+        session
+            .apply_intent(UiIntent::SetAffixRangeStrict {
+                item_index: 0,
+                stat_id: 0,
+                param: 0,
+                strict: false,
+            })
+            .ok
+    );
+    let edited = session.apply_intent(UiIntent::MutateItemProperty {
+        item_index: 0,
+        stat_id: 0,
+        delta: 5,
+    });
+    assert!(edited.ok, "{:?}", edited.rejection);
+    let foreign = session.to_save_bytes().unwrap();
+    assert_eq!(stat(&foreign, &tree, 0), 7);
+
+    let mut session = EditorSession::from_bytes(&foreign, "foreign-strength.d2s").unwrap();
+    let rejected = session.apply_intent(affix(1, Some(379), true));
+    assert!(!rejected.ok);
+    assert_eq!(
+        rejected.rejection.unwrap().raw_code,
+        "affix_scalar_owner_unresolved"
+    );
+    assert!(session.to_save_bytes().unwrap() == foreign);
+}
