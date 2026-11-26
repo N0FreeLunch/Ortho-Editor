@@ -23,8 +23,8 @@ use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
 use crate::data::set_construction::SET_CREATION_TEMPLATES;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
 use crate::domain::item::builder::{
-    AffixChoice, AffixGenerationError, AffixRoll, LowQualityDurability, LowQualityPhysicalFields,
-    SetTemplateRoll, StaffmodChoice, SuperiorPhysicalRoll,
+    AffixChoice, AffixGenerationError, AffixRoll, FixedAffixDamage, LowQualityDurability,
+    LowQualityPhysicalFields, SetTemplateRoll, StaffmodChoice, SuperiorPhysicalRoll,
 };
 use crate::domain::item::entity::D2rV3AuxiliaryData;
 use crate::domain::item::{
@@ -1436,14 +1436,14 @@ fn affix_has_missing_options(
             return true;
         }
     }
-    for modifier in selected.iter().filter(|m| structural && uses_poison_channels(m)) {
-        if !is_poison_modifier(modifier) {
-            return true;
-        }
-        let Ok(expected) = ItemBuilder::selected_poison_properties(modifier, &AffixRoll::Maximum) else {
+    for modifier in selected.iter().filter(|m| structural && uses_fixed_damage_path(m)) {
+        let Some(group) = FixedAffixDamage::for_code(modifier.code) else {
             return true;
         };
-        if !saved_poison_matches(item, &expected) {
+        let Ok(expected) = ItemBuilder::selected_fixed_damage_properties(modifier, &AffixRoll::Maximum) else {
+            return true;
+        };
+        if !saved_fixed_damage_matches(item, group, &expected) {
             return true;
         }
     }
@@ -1455,7 +1455,7 @@ fn affix_has_missing_options(
                     && !is_trigger_modifier(m)
                     && !is_charged_modifier(m)
                     && !is_flat_maximum_damage(m)
-                    && !uses_poison_channels(m))
+                    && !uses_fixed_damage_path(m))
         })
         .flat_map(|m| m.stats.iter().map(|s| (s.stat_id, s.param)))
         .collect();
@@ -1983,29 +1983,15 @@ fn reconcile_flat_maximum_damage(
     Ok(())
 }
 
-fn is_poison_modifier(modifier: &AffixCreationModifier) -> bool {
-    modifier.code == policy::POISON_DAMAGE_PROPERTY_CODE
+fn uses_fixed_damage_path(modifier: &AffixCreationModifier) -> bool {
+    FixedAffixDamage::for_code(modifier.code).is_some() || FixedAffixDamage::POISON.touches(modifier)
 }
 
-fn is_poison_channel(stat_id: u32) -> bool {
-    policy::POISON_DAMAGE_CHANNELS
-        .iter()
-        .any(|&(_, id)| id == stat_id)
-}
-
-fn uses_poison_channels(modifier: &AffixCreationModifier) -> bool {
-    is_poison_modifier(modifier)
-        || modifier
-            .stats
-            .iter()
-            .any(|stat| is_poison_channel(stat.stat_id))
-}
-
-fn saved_poison_matches(item: &Item, expected: &[ItemProperty]) -> bool {
+fn saved_fixed_damage_matches(item: &Item, group: FixedAffixDamage, expected: &[ItemProperty]) -> bool {
     let saved = item
         .properties
         .iter()
-        .filter(|p| is_poison_channel(p.stat_id));
+        .filter(|p| group.contains(p.stat_id));
     saved.clone().count() == expected.len()
         && expected.iter().all(|effect| {
             saved.clone().any(|property| {
@@ -2022,13 +2008,29 @@ fn saved_poison_matches(item: &Item, expected: &[ItemProperty]) -> bool {
         })
 }
 
-fn reconcile_poison_affix(
+fn reconcile_fixed_affix_damage(
     original: &Item,
     candidate: &mut Item,
     slot: usize,
     original_slots: [Option<u16>; 6],
     new_id: Option<u16>,
+    group: FixedAffixDamage,
 ) -> Result<(), ActionRejection> {
+    let old_id = original_slots[slot];
+    let poison = group.code == FixedAffixDamage::POISON.code;
+    let group_selected = [old_id, new_id].into_iter().any(|id| {
+        slot_stat_modifiers(slot, id).iter().any(|modifier| {
+            group.matches(modifier.code) || (poison && group.touches(modifier))
+        })
+    });
+    if !group_selected {
+        return Ok(());
+    }
+    let owner_error = if poison {
+        "affix_poison_owner_unresolved"
+    } else {
+        "affix_elemental_owner_unresolved"
+    };
     let reject = |code, detail| {
         ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, detail)
             .with_target(format!("affix_slot_{slot}"))
@@ -2036,27 +2038,26 @@ fn reconcile_poison_affix(
     let effect = |id| {
         let mut modifiers = slot_stat_modifiers(slot, id)
             .iter()
-            .filter(|m| uses_poison_channels(m));
+            .filter(|m| group.touches(m));
         let Some(modifier) = modifiers.next() else {
             return Ok(None);
         };
-        if !is_poison_modifier(modifier) {
+        if !group.matches(modifier.code) {
             return Err(reject(
-                "unsupported_poison_channel",
-                "This affix does not define one fixed poison tuple.",
+                if poison { "unsupported_poison_channel" } else { owner_error },
+                "The selected modifier does not define an exclusive fixed damage group.",
             ));
         }
         if modifiers.next().is_some() {
             return Err(reject(
-                "overlapping_poison_damage",
-                "The affix declares more than one poison contribution.",
+                group.overlap_error,
+                "The affix declares more than one contribution to the same damage group.",
             ));
         }
-        ItemBuilder::selected_poison_properties(modifier, &AffixRoll::Maximum)
+        ItemBuilder::selected_fixed_damage_properties(modifier, &AffixRoll::Maximum)
             .map(Some)
-            .map_err(|error| reject(error.code, "Cannot derive the source poison properties."))
+            .map_err(|error| reject(error.code, "Cannot derive the source damage properties."))
     };
-    let old_id = original_slots[slot];
     let before = effect(old_id)?;
     let after = effect(new_id)?;
     if before.is_none() && after.is_none() {
@@ -2070,38 +2071,51 @@ fn reconcile_poison_affix(
         let modifiers = slot_stat_modifiers(index, id);
         if id.is_some_and(|id| id > 0) && modifiers.is_empty() {
             return Err(reject(
-                "affix_poison_owner_unresolved",
+                owner_error,
                 "An attached affix has no source definition.",
             ));
         }
-        if modifiers.iter().any(uses_poison_channels) {
+        if modifiers.iter().any(|modifier| group.touches(modifier)) {
             return Err(reject(
-                "overlapping_poison_damage",
-                "Another affix uses the saved poison channels.",
+                group.overlap_error,
+                "Another affix uses this saved damage group.",
             ));
         }
     }
     if !original.is_completely_parsed() {
         return Err(reject(
-            "affix_poison_owner_unresolved",
+            owner_error,
             "The saved primary list is not fully resolved.",
         ));
     }
     let has_saved = original
         .properties
         .iter()
-        .any(|p| is_poison_channel(p.stat_id));
+        .any(|p| group.contains(p.stat_id));
     if has_saved {
         let Some(previous) = before else {
             return Err(reject(
-                "overlapping_poison_damage",
-                "The poison channels already contain another effect.",
+                group.overlap_error,
+                "The saved damage channels already contain another effect.",
             ));
         };
-        if !saved_poison_matches(original, &previous) {
+        if !poison && (original.has_class_specific_data || original.class_specific_bits.is_some()) {
+            return Err(reject(owner_error, "The item can have another class-specific effect owner."));
+        }
+        if !poison && original.header.quality == Some(ItemQuality::Crafted) {
+            let code = original.code.trim();
+            let types = type_hierarchy::get_all_item_types(code);
+            if CRAFTED_CREATION_TEMPLATES.iter().any(|recipe| {
+                recipe.allowed_type.map_or_else(|| recipe.allowed_codes.contains(&code), |kind| types.contains(&kind))
+                    && recipe.effects.iter().any(|modifier| group.touches(modifier))
+            }) {
+                return Err(reject(owner_error, "A compatible Crafted recipe can own this damage group."));
+            }
+        }
+        if !saved_fixed_damage_matches(original, group, &previous) {
             return Err(reject(
-                "affix_poison_owner_unresolved",
-                "The saved poison tuple differs from the current affix.",
+                owner_error,
+                "The saved damage tuple differs from the current affix.",
             ));
         }
         if old_id == new_id {
@@ -2111,7 +2125,7 @@ fn reconcile_poison_affix(
 
     candidate
         .properties
-        .retain(|p| !is_poison_channel(p.stat_id));
+        .retain(|p| !group.contains(p.stat_id));
     if let Some(properties) = after {
         for property in properties {
             insert_property_by_key(&mut candidate.properties, property);
@@ -2139,7 +2153,9 @@ pub(super) fn reconcile_affix_overlaps(
     let new_id = selected_affix_ids(candidate)[slot];
     reconcile_charged_affix(original, candidate, slot, original_slots, new_id)?;
     reconcile_flat_maximum_damage(original, candidate, slot, original_slots, new_id)?;
-    reconcile_poison_affix(original, candidate, slot, original_slots, new_id)?;
+    for group in FixedAffixDamage::GROUPS {
+        reconcile_fixed_affix_damage(original, candidate, slot, original_slots, new_id, group)?;
+    }
     let old_modifiers = slot_stat_modifiers(slot, old_id);
     let new_modifiers = slot_stat_modifiers(slot, new_id);
     let removed = ordinary_additive_bounds(old_modifiers);
@@ -2463,6 +2479,101 @@ pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
         .collect()
 }
 
+fn affix_def_stat_keys(
+    modifiers: &[AffixCreationModifier],
+    structural: bool,
+) -> Vec<(u32, u32)> {
+    let mut keys = Vec::new();
+    for modifier in modifiers
+        .iter()
+        .filter(|m| !structural || m.code != policy::UNIQUE_SOCKET_PROPERTY.0)
+    {
+        if structural
+            && let Ok(Some(trigger)) =
+                ItemBuilder::selected_trigger_property(modifier, &AffixRoll::Maximum)
+        {
+            keys.push((trigger.stat_id, trigger.param));
+            continue;
+        }
+        for stat in modifier.stats {
+            keys.push((stat.stat_id, stat.param));
+        }
+    }
+    keys
+}
+
+fn remove_replaced_affix_effects(
+    candidate: &mut Item,
+    is_magic: bool,
+    slot_index: i32,
+    old_id: u16,
+) {
+    let structural = uses_v3_affix_effects(candidate);
+    let old_kind = if is_magic {
+        if slot_index == 0 { "prefix" } else { "suffix" }
+    } else if slot_index % 2 == 0 {
+        "prefix"
+    } else {
+        "suffix"
+    };
+    let Some(old_def) = AFFIX_CREATION_DEFINITIONS
+        .iter()
+        .find(|d| d.kind == old_kind && d.id == u32::from(old_id))
+    else {
+        return;
+    };
+    let old_keys = affix_def_stat_keys(old_def.modifiers, structural);
+    if old_keys.is_empty() {
+        return;
+    }
+
+    let mut other_owned_keys = Vec::new();
+    if is_magic {
+        let (other_kind, other_id) = if slot_index == 0 {
+            ("suffix", candidate.magic_suffix)
+        } else {
+            ("prefix", candidate.magic_prefix)
+        };
+        if let Some(oid) = other_id.filter(|&v| v > 0)
+            && let Some(odef) = AFFIX_CREATION_DEFINITIONS
+                .iter()
+                .find(|d| d.kind == other_kind && d.id == u32::from(oid))
+        {
+            other_owned_keys.extend(affix_def_stat_keys(odef.modifiers, structural));
+        }
+    } else {
+        for (idx, maybe_id) in candidate.rare_affixes.iter().enumerate() {
+            if idx == slot_index as usize {
+                continue;
+            }
+            if let Some(oid) = maybe_id.filter(|&v| v > 0) {
+                let kind = if idx % 2 == 0 { "prefix" } else { "suffix" };
+                if let Some(odef) = AFFIX_CREATION_DEFINITIONS
+                    .iter()
+                    .find(|d| d.kind == kind && d.id == u32::from(oid))
+                {
+                    other_owned_keys.extend(affix_def_stat_keys(odef.modifiers, structural));
+                }
+            }
+        }
+    }
+
+    let keys_to_remove: Vec<(u32, u32)> = old_keys
+        .into_iter()
+        .filter(|k| !other_owned_keys.contains(k))
+        .collect();
+    if keys_to_remove.is_empty() {
+        return;
+    }
+    candidate
+        .properties
+        .retain(|p| !keys_to_remove.contains(&(p.stat_id, p.param)));
+    candidate
+        .stats
+        .properties
+        .retain(|p| !keys_to_remove.contains(&(p.stat_id, p.param)));
+}
+
 fn insert_property_by_key(properties: &mut Vec<ItemProperty>, property: ItemProperty) {
     let key = (property.stat_id, property.param);
     let position = properties
@@ -2693,6 +2804,19 @@ pub(crate) fn apply_affix_slot_to_item(
             }
         }
 
+        let prev_affix_id = if is_magic {
+            if is_prefix {
+                candidate.magic_prefix
+            } else {
+                candidate.magic_suffix
+            }
+        } else {
+            candidate.rare_affixes[slot_index as usize]
+        };
+        if apply_effects && let Some(old_id) = prev_affix_id.filter(|&id| id > 0 && id != uid) {
+            remove_replaced_affix_effects(candidate, is_magic, slot_index, old_id);
+        }
+
         if is_magic {
             if is_prefix {
                 candidate.magic_prefix = Some(uid);
@@ -2718,7 +2842,7 @@ pub(crate) fn apply_affix_slot_to_item(
                         || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0
                             && !is_charged_modifier(m)
                             && !is_flat_maximum_damage(m)
-                            && !uses_poison_channels(m))
+                            && !uses_fixed_damage_path(m))
                 })
             {
                 if structural
@@ -2764,6 +2888,14 @@ pub(crate) fn apply_affix_slot_to_item(
             }
         }
     } else if is_magic {
+        let prev_id = if is_prefix {
+            candidate.magic_prefix
+        } else {
+            candidate.magic_suffix
+        };
+        if apply_effects && let Some(old_id) = prev_id.filter(|&id| id > 0) {
+            remove_replaced_affix_effects(candidate, true, slot_index, old_id);
+        }
         if is_prefix {
             candidate.magic_prefix = Some(0);
             if candidate.magic_suffix.is_none() {
@@ -2776,6 +2908,10 @@ pub(crate) fn apply_affix_slot_to_item(
             }
         }
     } else {
+        let prev_id = candidate.rare_affixes[slot_index as usize];
+        if apply_effects && let Some(old_id) = prev_id.filter(|&id| id > 0) {
+            remove_replaced_affix_effects(candidate, false, slot_index, old_id);
+        }
         candidate.rare_affixes[slot_index as usize] = None;
     }
 

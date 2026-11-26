@@ -1,4 +1,4 @@
-use super::{ItemBuilder, AffixChoice, AffixRoll, SuperiorPhysicalRoll};
+use super::{AffixChoice, AffixRoll, ItemBuilder, SuperiorPhysicalRoll};
 use crate::domain::item::{
     Item, ItemBitRange, ItemHeader, ItemQuality, RecordedBit,
     editor::ItemEditor,
@@ -536,7 +536,10 @@ fn recipe_superior_claw() -> Item {
         .generated_superior(
             6,
             &AffixRoll::Minimum,
-            SuperiorPhysicalRoll { current_durability: Some(49), ..Default::default() },
+            SuperiorPhysicalRoll {
+                current_durability: Some(49),
+                ..Default::default()
+            },
         )
         .expect("source-defined Superior damage and durability")
         .build();
