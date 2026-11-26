@@ -4076,6 +4076,20 @@ body.is-drag-painting * {
   gap: 10px;
 }
 
+.delete-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  background: transparent;
+}
+
+.delete-confirm-popover {
+  position: fixed;
+  width: min(320px, calc(100vw - 24px));
+  z-index: 10002;
+  animation: hud-scale-in 120ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 .unidentify-confirm-title {
   font-size: 13.5px;
   font-weight: 700;

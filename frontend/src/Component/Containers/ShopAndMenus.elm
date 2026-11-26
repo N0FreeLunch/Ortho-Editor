@@ -198,13 +198,26 @@ viewDeleteConfirmOverlay ui session =
             text ""
 
         Just item ->
+            let
+                ( posLeft, posTop ) =
+                    case SpatialState.hoverMousePos ui.spatial of
+                        Just m ->
+                            ( String.fromInt (max 12 (min (m.x + 12) (m.vw - 340))) ++ "px"
+                            , String.fromInt (max 12 (min (m.y + 12) (m.vh - 160))) ++ "px"
+                            )
+
+                        Nothing ->
+                            ( "calc(50% - 160px)", "42%" )
+            in
             div
-                [ class "unidentify-confirm-overlay"
+                [ class "delete-confirm-backdrop"
                 , attribute "data-testid" "delete-confirm-dialog"
                 , custom "click" (Decode.succeed { message = CancelDeleteConfirm, stopPropagation = True, preventDefault = False })
                 ]
                 [ div
-                    [ class "unidentify-confirm-dialog"
+                    [ class "unidentify-confirm-dialog delete-confirm-popover"
+                    , style "left" posLeft
+                    , style "top" posTop
                     , stopClick
                     ]
                     [ div [ class "unidentify-confirm-title" ] [ text "Delete Item?" ]
