@@ -809,6 +809,13 @@ impl ItemBuilder {
         template_effects::charged_skill_property(modifier, roll, item_level)
     }
 
+    pub(crate) fn selected_flat_maximum_damage_channels(
+        modifier: &AffixCreationModifier,
+        item_code: &str,
+    ) -> Result<Vec<u32>, AffixGenerationError> {
+        template_effects::flat_maximum_damage_channels(modifier, item_code)
+    }
+
     fn generate_affix_properties(
         &mut self,
         selected: &[(&str, &AffixChoice)],

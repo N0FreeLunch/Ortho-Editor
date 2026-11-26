@@ -1428,13 +1428,22 @@ fn affix_has_missing_options(
             return true;
         }
     }
+    for modifier in selected.iter().filter(|m| structural && is_flat_maximum_damage(m)) {
+        let Ok(channels) = ItemBuilder::selected_flat_maximum_damage_channels(modifier, item.code.trim()) else {
+            return true;
+        };
+        if channels.iter().any(|&id| !item.properties.iter().any(|p| (p.stat_id, p.param) == (id, 0))) {
+            return true;
+        }
+    }
     let expected_stats: Vec<(u32, u32)> = selected
         .iter()
         .filter(|m| {
             !structural
                 || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0
                     && !is_trigger_modifier(m)
-                    && !is_charged_modifier(m))
+                    && !is_charged_modifier(m)
+                    && !is_flat_maximum_damage(m))
         })
         .flat_map(|m| m.stats.iter().map(|s| (s.stat_id, s.param)))
         .collect();
@@ -1796,6 +1805,176 @@ fn reconcile_charged_affix(
     Ok(())
 }
 
+fn is_flat_maximum_damage(modifier: &AffixCreationModifier) -> bool {
+    modifier.code == policy::FLAT_MAXIMUM_DAMAGE_PROPERTY.0
+}
+
+fn retained_affix_result(
+    value: i64,
+    kept: (i64, i64),
+    previous: Option<(i64, i64)>,
+    next: Option<(i64, i64)>,
+    reapplying: bool,
+) -> Result<Option<i64>, &'static str> {
+    let (kept_min, kept_max) = kept;
+    let kept_only = (kept_min..=kept_max).contains(&value);
+    let prior_kept = if let Some((old_min, old_max)) = previous {
+        let possible_min = kept_min.max(value - old_max);
+        let possible_max = kept_max.min(value - old_min);
+        match (kept_only, possible_min <= possible_max) {
+            (true, false) => value,
+            (false, true) if reapplying => return Ok(None),
+            (false, true) if possible_min == possible_max => possible_min,
+            _ => return Err("the previous contribution cannot be isolated"),
+        }
+    } else if kept_only {
+        value
+    } else {
+        return Err("the saved value is outside the retained roll range");
+    };
+    Ok(Some(prior_kept + next.map_or(0, |(_, max)| max)))
+}
+
+fn reconcile_flat_maximum_damage(
+    original: &Item,
+    candidate: &mut Item,
+    slot: usize,
+    original_slots: [Option<u16>; 6],
+    new_id: Option<u16>,
+) -> Result<(), ActionRejection> {
+    let old_id = original_slots[slot];
+    let previous = slot_stat_modifiers(slot, old_id)
+        .iter()
+        .find(|m| is_flat_maximum_damage(m));
+    let next = slot_stat_modifiers(slot, new_id)
+        .iter()
+        .find(|m| is_flat_maximum_damage(m));
+    let Some(relevant) = previous.or(next) else {
+        return Ok(());
+    };
+    let reject = |detail: &str| {
+        ActionRejection::new(
+            RejectionCode::RejectionStatOutOfRange,
+            "affix_flat_damage_unresolved",
+            detail,
+        )
+        .with_target(format!("affix_slot_{slot}"))
+    };
+    if !original.is_completely_parsed() {
+        return Err(reject(
+            "The saved maximum damage group is not fully resolved.",
+        ));
+    }
+    let item_code = original.code.trim();
+    let channels = ItemBuilder::selected_flat_maximum_damage_channels(relevant, item_code)
+        .map_err(|error| reject(&error.to_string()))?;
+    let roll = |modifier: &AffixCreationModifier| -> Result<_, ActionRejection> {
+        ItemBuilder::selected_flat_maximum_damage_channels(modifier, item_code)
+            .map_err(|error| reject(&error.to_string()))?;
+        let (min, max) = modifier
+            .source_min
+            .zip(modifier.source_max)
+            .ok_or_else(|| reject("Missing source roll range for maximum damage."))?;
+        Ok((i64::from(min), i64::from(max)))
+    };
+    let previous_roll = previous.map(roll).transpose()?;
+    let next_roll = next.map(roll).transpose()?;
+    let mut kept = (0, 0);
+    for (index, id) in original_slots.into_iter().enumerate() {
+        let modifiers = slot_stat_modifiers(index, id);
+        if id.is_some_and(|id| id > 0) && modifiers.is_empty() {
+            return Err(reject("An attached affix has no source definition."));
+        }
+        if index != slot {
+            for modifier in modifiers.iter().filter(|m| is_flat_maximum_damage(m)) {
+                let (min, max) = roll(modifier)?;
+                kept.0 += min;
+                kept.1 += max;
+            }
+        }
+    }
+    let is_damage = |p: &ItemProperty| {
+        p.param == 0 && policy::FLAT_MAXIMUM_DAMAGE_PROPERTY.2.contains(&p.stat_id)
+    };
+    let affected = |p: &ItemProperty| p.param == 0 && channels.contains(&p.stat_id);
+    let mut properties = original.properties.iter().filter(|p| affected(p));
+    let value = if let Some(first) = properties.next() {
+        let matching = |p: &ItemProperty| {
+            p.is_verified() && !p.is_opaque && p.opaque_bits.is_none() && p.value == first.value
+        };
+        let mut seen = HashSet::from([first.stat_id]);
+        if !matching(first)
+            || properties.any(|p| !matching(p) || !seen.insert(p.stat_id))
+            || seen.len() != channels.len()
+        {
+            return Err(reject(
+                "The saved maximum damage channels do not share one complete roll.",
+            ));
+        }
+        i64::from(first.value)
+    } else {
+        0
+    };
+    if original
+        .properties
+        .iter()
+        .filter(|p| is_damage(p) && !affected(p))
+        .any(|p| !candidate.properties.contains(p))
+    {
+        return Err(reject(
+            "The edit did not retain an unrelated maximum damage field.",
+        ));
+    }
+    let Some(desired) =
+        retained_affix_result(value, kept, previous_roll, next_roll, old_id == new_id)
+            .map_err(reject)?
+    else {
+        return Ok(());
+    };
+
+    if desired == 0 {
+        candidate.properties.retain(|p| !affected(p));
+    } else {
+        for id in channels {
+            let (min, max, save_add) = stat_value_bounds(id)
+                .ok_or_else(|| reject("Missing storage width for a maximum damage channel."))?;
+            if !(i64::from(min)..=i64::from(max)).contains(&desired) {
+                return Err(reject(
+                    "A maximum damage channel exceeds its storage width.",
+                ));
+            }
+            let raw = (desired + i64::from(save_add)) as i32;
+            if let Some(property) = candidate
+                .properties
+                .iter_mut()
+                .find(|p| (p.stat_id, p.param) == (id, 0))
+            {
+                property.value = desired as i32;
+                property.raw_value = raw;
+            } else {
+                let name = crate::data::stat_costs::STAT_COSTS
+                    .iter()
+                    .find(|stat| stat.id == id)
+                    .map_or_else(|| format!("stat_{id}"), |stat| stat.name.to_owned());
+                let position = candidate
+                    .properties
+                    .iter()
+                    .position(|p| (p.stat_id, p.param) > (id, 0))
+                    .unwrap_or(candidate.properties.len());
+                candidate.properties.insert(
+                    position,
+                    ItemProperty::new(id, name, 0, raw, desired as i32, Default::default()),
+                );
+            }
+        }
+    }
+    if !candidate.stats.properties.is_empty() {
+        candidate.stats.properties = candidate.properties.clone();
+    }
+    candidate.bits.clear();
+    Ok(())
+}
+
 /// Reconcile additive properties shared by the edited slot and surviving affix or recipe owners.
 pub(super) fn reconcile_affix_overlaps(
     original: &Item,
@@ -1810,6 +1989,7 @@ pub(super) fn reconcile_affix_overlaps(
     let old_id = original_slots[slot];
     let new_id = selected_affix_ids(candidate)[slot];
     reconcile_charged_affix(original, candidate, slot, original_slots, new_id)?;
+    reconcile_flat_maximum_damage(original, candidate, slot, original_slots, new_id)?;
     let removed = ordinary_additive_bounds(slot_stat_modifiers(slot, old_id));
     let added = ordinary_additive_bounds(slot_stat_modifiers(slot, new_id));
     if removed.is_empty() && added.is_empty() {
@@ -1879,22 +2059,16 @@ pub(super) fn reconcile_affix_overlaps(
             return Err(reject("the primary property is not uniquely resolved"));
         }
         let value = i64::from(property.value);
-        let kept_only = (kept_min..=kept_max).contains(&value);
-        let prior_kept = if let Some(&(old_min, old_max)) = previous {
-            let possible_min = kept_min.max(value - old_max);
-            let possible_max = kept_max.min(value - old_min);
-            match (kept_only, possible_min <= possible_max) {
-                (true, false) => value,
-                (false, true) if old_id == new_id => continue,
-                (false, true) if possible_min == possible_max => possible_min,
-                _ => return Err(reject("the previous contribution cannot be isolated")),
-            }
-        } else if kept_only {
-            value
-        } else {
-            return Err(reject("the saved value is outside the retained roll range"));
+        let Some(desired) = retained_affix_result(
+            value,
+            (kept_min, kept_max),
+            previous.copied(),
+            next.copied(),
+            old_id == new_id,
+        )
+        .map_err(reject)? else {
+            continue;
         };
-        let desired = prior_kept + next.map_or(0, |&(_, max)| max);
         let (min, max, save_add) =
             stat_value_bounds(key.0).ok_or_else(|| reject("missing storage width"))?;
         if !(i64::from(min)..=i64::from(max)).contains(&desired) {
@@ -2261,7 +2435,9 @@ pub(crate) fn apply_affix_slot_to_item(
                 .iter()
                 .filter(|m| {
                     !structural
-                        || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0 && !is_charged_modifier(m))
+                        || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0
+                            && !is_charged_modifier(m)
+                            && !is_flat_maximum_damage(m))
                 })
             {
                 if structural

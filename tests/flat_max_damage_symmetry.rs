@@ -3,6 +3,7 @@ use d2r_core::domain::item::entity::D2rV3AuxiliaryData;
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::domain::item::{Item, ItemBuilder, ItemHeader, ItemQuality};
 use d2r_core::item::HuffmanTree;
+use d2r_core::projection::{EditorSession, UiIntent};
 use d2r_core::save::rebuild_item_section;
 use d2r_macros::{invariant_test, settled_contract_test};
 
@@ -92,10 +93,8 @@ fn proof(name: &str, bytes: &[u8]) {
     }
 }
 
-#[invariant_test]
-fn full_rare_ring_combines_all_affixes_and_matches_native_save() {
-    let tree = HuffmanTree::new();
-    let authored = base("rin", 0x0080_0010, 2_629_050_131, 28, 5)
+fn authored_rare_ring(max_damage: Option<AffixChoice>) -> Item {
+    base("rin", 0x0080_0010, 2_629_050_131, 28, 5)
         .placement(0, 0, 9, 8, 4)
         .graphics(Some(4))
         .generated_rare_affixes(
@@ -104,16 +103,144 @@ fn full_rare_ring_combines_all_affixes_and_matches_native_save() {
                 exact(239, 25),
                 exact(745, 3),
                 exact(214, 14),
-                exact(195, 1),
+                max_damage,
                 exact(389, 10),
                 exact(781, 3),
             ],
         )
         .unwrap()
-        .build();
+        .build()
+}
+
+#[invariant_test]
+fn full_rare_ring_combines_all_affixes_and_matches_native_save() {
+    let tree = HuffmanTree::new();
+    let authored = authored_rare_ring(exact(195, 1));
     assert_eq!(damage(&authored), [(22, 1), (24, 1), (160, 1)]);
     let restored = native_inverse(RARE_SAVE, 38, authored, 384, &tree);
     proof("rare-ring-full.d2s", &restored);
+}
+
+fn forge_slot(
+    item_index: i32,
+    slot_index: i32,
+    affix_id: Option<i32>,
+    apply_effects: bool,
+) -> UiIntent {
+    UiIntent::SetItemAffixSlot {
+        item_index,
+        slot_index,
+        affix_id,
+        apply_effects,
+    }
+}
+
+fn forge_edit(bytes: &[u8], intent: UiIntent) -> Vec<u8> {
+    let mut session = EditorSession::from_bytes(bytes, "forge-maximum-damage.d2s").unwrap();
+    let result = session.apply_intent(intent);
+    assert!(result.ok, "{:?}", result.rejection);
+    session.to_save_bytes().unwrap()
+}
+
+#[invariant_test]
+fn forge_fills_host_damage_channels_and_reverses_each_manufactured_control() {
+    let tree = HuffmanTree::new();
+    for (code, expected) in [
+        ("hax", &[(22, 1)][..]),
+        ("gix", &[(24, 1)][..]),
+        ("rin", &[(22, 1), (24, 1), (160, 1)][..]),
+    ] {
+        let author = |suffix| {
+            let host = base(code, 0x0080_0010, 312_123, 50, 1).placement(0, 0, 0, 0, 0);
+            let host = if code == "rin" {
+                host
+            } else {
+                host.generated_base_physical(None, None).unwrap()
+            };
+            let item = host
+                .generated_magic_affixes(exact(26, 20), suffix)
+                .unwrap()
+                .build();
+            rebuild_item_section(RARE_SAVE, &[item], &tree, false).unwrap()
+        };
+        let initial = author(None);
+        let manufactured = author(exact(195, 1));
+        let staged = forge_edit(&initial, forge_slot(0, 1, Some(195), false));
+        let session = EditorSession::from_bytes(&staged, "forge-maximum-damage.d2s").unwrap();
+        assert!(session.project().items[0].affix_slots[1].missing_options);
+        let edited = forge_edit(&staged, forge_slot(0, 1, Some(195), true));
+        assert_eq!(damage(&items(&edited, &tree)[0]), expected, "{code}");
+        assert!(edited == manufactured);
+        let session = EditorSession::from_bytes(&edited, "forge-maximum-damage.d2s").unwrap();
+        assert!(!session.project().items[0].affix_slots[1].missing_options);
+        assert!(forge_edit(&edited, forge_slot(0, 1, Some(195), true)) == edited);
+        assert!(
+            forge_edit(&edited, forge_slot(0, 1, None, true)) == initial,
+            "{code}"
+        );
+    }
+}
+
+#[invariant_test]
+fn forge_clear_and_reattach_matches_the_full_native_rare_ring_save() {
+    let tree = HuffmanTree::new();
+    let mut carrier = items(RARE_SAVE, &tree);
+    carrier[38] = authored_rare_ring(None);
+    let baseline = rebuild_item_section(RARE_SAVE, &carrier, &tree, false).unwrap();
+    assert!(forge_edit(RARE_SAVE, forge_slot(38, 3, None, true)) == baseline);
+    assert!(forge_edit(&baseline, forge_slot(38, 3, Some(195), true)) == RARE_SAVE);
+}
+
+#[invariant_test]
+fn forge_retains_a_second_flat_damage_contribution_when_editing_its_peer() {
+    let tree = HuffmanTree::new();
+    let make = |second: Option<AffixChoice>| {
+        let item = base("gix", 0x0080_0010, 312_123, 50, 1)
+            .placement(0, 0, 0, 0, 0)
+            .generated_base_physical(None, None)
+            .unwrap()
+            .generated_rare_affixes([166, 122], [None, exact(36, 2), None, second, None, None])
+            .unwrap()
+            .build();
+        rebuild_item_section(RARE_SAVE, &[item], &tree, false).unwrap()
+    };
+    let before = make(None);
+    let expected = make(exact(195, 1));
+    let edited = forge_edit(&before, forge_slot(0, 3, Some(195), true));
+    assert_eq!(damage(&items(&edited, &tree)[0]), [(24, 3)]);
+    assert!(edited == expected);
+    assert!(forge_edit(&edited, forge_slot(0, 3, None, true)) == before);
+}
+
+#[invariant_test]
+fn forge_rejects_removing_a_flat_damage_group_with_divergent_values() {
+    let tree = HuffmanTree::new();
+    let authored = authored_rare_ring(exact(195, 1));
+    let mut properties = authored.properties.clone();
+    let edited_field = properties
+        .iter_mut()
+        .find(|property| property.stat_id == 22)
+        .unwrap();
+    edited_field.value += 1;
+    edited_field.raw_value += 1;
+    let divergent = ItemBuilder::with_item(authored)
+        .properties(properties)
+        .build();
+    let mut carrier = items(RARE_SAVE, &tree);
+    carrier[38] = divergent;
+    let bytes = rebuild_item_section(RARE_SAVE, &carrier, &tree, false).unwrap();
+    assert_eq!(
+        damage(&items(&bytes, &tree)[38]),
+        [(22, 2), (24, 1), (160, 1)]
+    );
+    let mut session = EditorSession::from_bytes(&bytes, "divergent-damage.d2s").unwrap();
+    let result = session.apply_intent(forge_slot(38, 3, None, true));
+    assert!(!result.ok);
+    assert_eq!(
+        result.rejection.unwrap().raw_code,
+        "affix_flat_damage_unresolved"
+    );
+    assert!(session.to_save_bytes().unwrap() == bytes);
 }
 
 #[invariant_test]
