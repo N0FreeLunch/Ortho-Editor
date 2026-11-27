@@ -691,7 +691,6 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
 
             else
                 [ div [ class "item-tile-name" ] [ text meta.nameEn ]
-                , div [ class "item-tile-type" ] [ text meta.code ]
                 ]
 
         tileContent =
@@ -703,7 +702,6 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
                     case meta.imageUrl of
                         Just url ->
                             [ img [ class "item-tile-img", src url, alt meta.nameEn ] []
-                            , span [ class "item-tile-code-badge" ] [ text meta.code ]
                             ]
 
                         Nothing ->
