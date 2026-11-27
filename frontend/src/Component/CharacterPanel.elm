@@ -1,4 +1,4 @@
-module Component.CharacterPanel exposing (view, viewCombatLabAccordion, viewSkillTreePreview)
+module Component.CharacterPanel exposing (view, viewCombatLabAccordion, viewSkillDamageBox, viewSkillTreePreview)
 
 import Domain.Experience as Experience
 import Generated.Protocol
@@ -528,6 +528,13 @@ viewSkillDamageBox bonusLevel maybeDmg =
 
                     else
                         "+" ++ String.fromInt lo ++ " – +" ++ String.fromInt hi
+
+                gearSkillLabel =
+                    if d.itemElemSkillBonus > 0 then
+                        "장비 스킬 보정 (+" ++ String.fromInt bonusLevel ++ " Skills · +" ++ String.fromInt d.itemElemSkillBonus ++ " Elem)"
+
+                    else
+                        "장비 스킬 보정 (+" ++ String.fromInt bonusLevel ++ " Skills)"
             in
             div [ class "skill-damage-box", attribute "data-testid" "skill-damage-breakdown" ]
                 [ div [ class "skill-damage-header" ]
@@ -547,9 +554,25 @@ viewSkillDamageBox bonusLevel maybeDmg =
                     , span [ class "dmg-val" ] [ text (plusRangeText d.synergyBonusMin d.synergyBonusMax) ]
                     ]
                 , div [ class "skill-damage-row dmg-gear" ]
-                    [ span [ class "dmg-label" ] [ text ("장비 보정 (+" ++ String.fromInt bonusLevel ++ " Skills)") ]
+                    [ span [ class "dmg-label" ] [ text gearSkillLabel ]
                     , span [ class "dmg-val" ] [ text (plusRangeText d.gearBonusMin d.gearBonusMax) ]
                     ]
+                , if d.masteryPct > 0 then
+                    div [ class "skill-damage-row dmg-mastery" ]
+                        [ span [ class "dmg-label" ] [ text ("소서리스 마스터리 (+" ++ String.fromInt d.masteryPct ++ "%)") ]
+                        , span [ class "dmg-val" ] [ text (plusRangeText d.masteryBonusMin d.masteryBonusMax) ]
+                        ]
+
+                  else
+                    text ""
+                , if d.itemElemDmgPct > 0 || d.elemType /= "Physical" then
+                    div [ class "skill-damage-row dmg-elem-pct" ]
+                        [ span [ class "dmg-label" ] [ text ("아이템 계열 데미지 (+" ++ String.fromInt d.itemElemDmgPct ++ "%)") ]
+                        , span [ class "dmg-val" ] [ text (plusRangeText d.itemElemDmgBonusMin d.itemElemDmgBonusMax) ]
+                        ]
+
+                  else
+                    text ""
                 , div [ class "skill-damage-row skill-damage-total" ]
                     [ span [ class "dmg-label" ] [ text "최종 데미지 (Total)" ]
                     , span [ class "dmg-val" ] [ text (rangeText d.totalMin d.totalMax) ]

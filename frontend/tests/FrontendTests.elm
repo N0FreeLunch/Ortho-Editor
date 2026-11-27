@@ -1,5 +1,6 @@
 module FrontendTests exposing (suite)
 
+import Component.CharacterPanel as CharacterPanel
 import Component.Workspace as Workspace
 import Expect
 import Generated.Protocol as Protocol
@@ -322,6 +323,13 @@ sampleSessionJson =
               "synergy_bonus_max": 10,
               "gear_bonus_min": 0,
               "gear_bonus_max": 0,
+              "mastery_pct": 0,
+              "mastery_bonus_min": 0,
+              "mastery_bonus_max": 0,
+              "item_elem_skill_bonus": 0,
+              "item_elem_dmg_pct": 0,
+              "item_elem_dmg_bonus_min": 0,
+              "item_elem_dmg_bonus_max": 0,
               "total_min": 8,
               "total_max": 19,
               "preview_only": true
@@ -5008,4 +5016,36 @@ suite =
                             rerollUniqueOut
                     ]
                     ()
+        , test "Skill damage breakdown renders mastery, item elemental skill, and item elemental dmg rows" <|
+            \_ ->
+                let
+                    dmg =
+                        { elemType = "Fire"
+                        , pureMin = 100
+                        , pureMax = 120
+                        , synergyPct = 50
+                        , synergyBonusMin = 50
+                        , synergyBonusMax = 60
+                        , gearBonusMin = 40
+                        , gearBonusMax = 50
+                        , masteryPct = 37
+                        , masteryBonusMin = 51
+                        , masteryBonusMax = 62
+                        , itemElemSkillBonus = 2
+                        , itemElemDmgPct = 15
+                        , itemElemDmgBonusMin = 21
+                        , itemElemDmgBonusMax = 25
+                        , totalMin = 212
+                        , totalMax = 257
+                        , previewOnly = False
+                        }
+                in
+                CharacterPanel.viewSkillDamageBox 3 (Just dmg)
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.has [ Selector.text "장비 스킬 보정 (+3 Skills · +2 Elem)" ]
+                        , Query.has [ Selector.text "소서리스 마스터리 (+37%)" ]
+                        , Query.has [ Selector.text "아이템 계열 데미지 (+15%)" ]
+                        , Query.has [ Selector.text "212 – 257" ]
+                        ]
         ]

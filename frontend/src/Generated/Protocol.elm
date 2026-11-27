@@ -1537,6 +1537,13 @@ type alias SkillDamageView =
     , synergyBonusMax : Int
     , gearBonusMin : Int
     , gearBonusMax : Int
+    , masteryPct : Int
+    , masteryBonusMin : Int
+    , masteryBonusMax : Int
+    , itemElemSkillBonus : Int
+    , itemElemDmgPct : Int
+    , itemElemDmgBonusMin : Int
+    , itemElemDmgBonusMax : Int
     , totalMin : Int
     , totalMax : Int
     , previewOnly : Bool
@@ -1554,6 +1561,13 @@ skillDamageViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "synergy_bonus_max" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "gear_bonus_min" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "gear_bonus_max" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "mastery_pct" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "mastery_bonus_min" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "mastery_bonus_max" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_elem_skill_bonus" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_elem_dmg_pct" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_elem_dmg_bonus_min" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_elem_dmg_bonus_max" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "total_min" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "total_max" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "preview_only" (Json.Decode.bool)))

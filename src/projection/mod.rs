@@ -179,7 +179,7 @@ pub struct CharacterStatsView {
     pub stamina_bonus: i32,
 }
 
-/// Computed skill damage breakdown (pure skill + synergy bonus + gear +skills bonus).
+/// Computed skill damage breakdown (pure skill + synergy + mastery + item elemental bonuses).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub struct SkillDamageView {
     pub elem_type: String,
@@ -190,6 +190,20 @@ pub struct SkillDamageView {
     pub synergy_bonus_max: i32,
     pub gear_bonus_min: i32,
     pub gear_bonus_max: i32,
+    #[serde(default)]
+    pub mastery_pct: i32,
+    #[serde(default)]
+    pub mastery_bonus_min: i32,
+    #[serde(default)]
+    pub mastery_bonus_max: i32,
+    #[serde(default)]
+    pub item_elem_skill_bonus: i32,
+    #[serde(default)]
+    pub item_elem_dmg_pct: i32,
+    #[serde(default)]
+    pub item_elem_dmg_bonus_min: i32,
+    #[serde(default)]
+    pub item_elem_dmg_bonus_max: i32,
     pub total_min: i32,
     pub total_max: i32,
     pub preview_only: bool,
@@ -1591,8 +1605,7 @@ impl EditorSession {
 
         let mut frw = 0;
         let mut magic_find = 0;
-        let mut all_skills_bonus = 0;
-        let mut single_skill_bonuses: BTreeMap<u32, i32> = BTreeMap::new();
+        let mut skill_bonuses = SkillBonusAggregate::default();
         for (idx, (item, _)) in self.player_items_with_container.iter().enumerate() {
             let Some(card) = self.item_cards.get(idx) else {
                 continue;
@@ -1618,12 +1631,29 @@ impl EditorSession {
                     96 => frw += prop.value,
                     80 => magic_find += prop.value,
                     240 => magic_find += (prop.value * i32::from(self.char_level)) / 8,
-                    127 => all_skills_bonus += prop.value,
+                    127 => skill_bonuses.all_skills += prop.value,
                     83 if prop.param == u32::from(self.char_class_id) => {
-                        all_skills_bonus += prop.value;
+                        skill_bonuses.all_skills += prop.value;
+                    }
+                    188 => {
+                        let class_id = prop.param / 8;
+                        let tab_idx = (prop.param % 8) as usize;
+                        if class_id == u32::from(self.char_class_id) && tab_idx < 3 {
+                            skill_bonuses.tab_skills[tab_idx] += prop.value;
+                        }
+                    }
+                    126 => {
+                        if let Some(elem) = crate::data::skills::element_key_by_id(prop.param) {
+                            *skill_bonuses.elem_skills.entry(elem).or_insert(0) += prop.value;
+                        }
+                    }
+                    stat_id if crate::data::skills::passive_mastery_elem_by_stat_id(stat_id).is_some() => {
+                        if let Some(elem) = crate::data::skills::passive_mastery_elem_by_stat_id(stat_id) {
+                            *skill_bonuses.elem_dmg_pct.entry(elem).or_insert(0) += prop.value;
+                        }
                     }
                     107 | 97 => {
-                        *single_skill_bonuses.entry(prop.param).or_insert(0) += prop.value;
+                        *skill_bonuses.single_skills.entry(prop.param).or_insert(0) += prop.value;
                     }
                     _ => {}
                 }
@@ -1698,7 +1728,7 @@ impl EditorSession {
             frw,
             ias: sheet.ias,
             magic_find,
-            all_skills_bonus,
+            all_skills_bonus: skill_bonuses.all_skills,
             stat_points_rule_cap,
             stat_points_invested,
             life_pure,
@@ -1733,7 +1763,7 @@ impl EditorSession {
             }
         }
 
-        let skills = self.project_skills(all_skills_bonus, &single_skill_bonuses);
+        let skills = self.project_skills(&skill_bonuses);
 
         let progression = ProgressionSummaryView {
             is_expansion: self.is_expansion,
@@ -2986,11 +3016,7 @@ impl EditorSession {
         }
     }
 
-    fn project_skills(
-        &self,
-        all_skills_bonus: i32,
-        single_skill_bonuses: &BTreeMap<u32, i32>,
-    ) -> Vec<SkillNodeView> {
+    fn project_skills(&self, bonuses: &SkillBonusAggregate) -> Vec<SkillNodeView> {
         let Some(base_id) = class_skill_base_id(self.char_class_id) else {
             return Vec::new();
         };
@@ -3009,20 +3035,36 @@ impl EditorSession {
                     )
                 })
                 .unwrap_or_else(|| (format!("Skill #{sid}"), format!("Skill #{sid}"), 1));
-            let single_bonus = single_skill_bonuses.get(&sid).copied().unwrap_or(0);
-            let bonus_level = if level > 0 || single_bonus > 0 {
-                all_skills_bonus + single_bonus
+            let meta = crate::data::skill_tree_meta::skill_tree_meta(sid);
+            let single_bonus = bonuses.single_skills.get(&sid).copied().unwrap_or(0);
+            let tab_bonus = meta
+                .and_then(|m| bonuses.tab_skills.get(usize::from(m.tree_index)).copied())
+                .unwrap_or(0);
+            let elem_skill_bonus = meta
+                .and_then(|m| bonuses.elem_skills.get(m.e_type).copied())
+                .unwrap_or(0);
+            let is_active = level > 0 || single_bonus > 0;
+            let bonus_level = if is_active {
+                bonuses.all_skills + tab_bonus + elem_skill_bonus + single_bonus
             } else {
                 0
             };
-            let meta = crate::data::skill_tree_meta::skill_tree_meta(sid);
+            let item_elem_skill_bonus = if is_active { elem_skill_bonus } else { 0 };
             let (desc_en, desc_ko, prereq_ids, synergy_ids, damage) = match meta {
                 Some(m) => (
                     format_skill_desc(get_loc(m.desc_key, "en"), false),
                     format_skill_desc(get_loc(m.desc_key, "ko"), true),
                     m.prereqs.iter().map(|&id| id as i32).collect(),
                     m.synergies.iter().map(|&id| id as i32).collect(),
-                    compute_skill_damage(m, level, bonus_level, base_id, &self.skill_section.0),
+                    compute_skill_damage(
+                        m,
+                        level,
+                        bonus_level,
+                        item_elem_skill_bonus,
+                        base_id,
+                        &self.skill_section.0,
+                        bonuses,
+                    ),
                 ),
                 None => (String::new(), String::new(), Vec::new(), Vec::new(), None),
             };
@@ -3099,12 +3141,52 @@ fn scale_hit_shift(raw: i32, hit_shift: u8) -> i32 {
     ((raw as f64) * 2.0_f64.powi(i32::from(hit_shift) - 8)).round() as i32
 }
 
+#[derive(Debug, Default, Clone)]
+struct SkillBonusAggregate {
+    all_skills: i32,
+    tab_skills: [i32; 3],
+    elem_skills: BTreeMap<&'static str, i32>,
+    elem_dmg_pct: BTreeMap<&'static str, i32>,
+    single_skills: BTreeMap<u32, i32>,
+}
+
+fn sorceress_mastery_pct(
+    base_id: u32,
+    e_type: &str,
+    skill_bytes: &[u8; SKILL_SECTION_LEN],
+    bonuses: &SkillBonusAggregate,
+) -> i32 {
+    if base_id != crate::data::skill_tree_meta::SORCERESS_CLASS_BASE_SKILL_ID {
+        return 0;
+    }
+    let Some((mastery_id, elem_key, base_pct, per_lvl_pct)) =
+        crate::data::skill_tree_meta::sorceress_mastery_scaling(e_type)
+    else {
+        return 0;
+    };
+    let slot = (mastery_id - base_id) as usize;
+    let base_lvl = i32::from(skill_bytes.get(slot).copied().unwrap_or(0));
+    let single_bonus = bonuses.single_skills.get(&mastery_id).copied().unwrap_or(0);
+    if base_lvl == 0 && single_bonus == 0 {
+        return 0;
+    }
+    let meta = crate::data::skill_tree_meta::skill_tree_meta(mastery_id);
+    let tab_bonus = meta
+        .and_then(|m| bonuses.tab_skills.get(usize::from(m.tree_index)).copied())
+        .unwrap_or(0);
+    let elem_bonus = bonuses.elem_skills.get(elem_key).copied().unwrap_or(0);
+    let eff_lvl = (base_lvl + bonuses.all_skills + tab_bonus + elem_bonus + single_bonus).max(1);
+    base_pct + per_lvl_pct * eff_lvl
+}
+
 fn compute_skill_damage(
     meta: &crate::data::skill_tree_meta::SkillTreeMeta,
     pure_level: i32,
     bonus_level: i32,
+    item_elem_skill_bonus: i32,
     base_id: u32,
     skill_bytes: &[u8; SKILL_SECTION_LEN],
+    bonuses: &SkillBonusAggregate,
 ) -> Option<SkillDamageView> {
     if meta.max_dam == 0 && meta.e_max == 0 {
         return None;
@@ -3117,19 +3199,28 @@ fn compute_skill_damage(
         1
     };
 
-    let damage_at = |lvl: i32| -> (i32, i32) {
-        let raw_min = d2_bracket_raw(meta.min_dam, &meta.min_lev_dam, lvl)
-            + d2_bracket_raw(meta.e_min, &meta.e_min_lev, lvl);
-        let raw_max = d2_bracket_raw(meta.max_dam, &meta.max_lev_dam, lvl)
-            + d2_bracket_raw(meta.e_max, &meta.e_max_lev, lvl);
+    let phys_at = |lvl: i32| -> (i32, i32) {
         (
-            scale_hit_shift(raw_min, meta.hit_shift),
-            scale_hit_shift(raw_max, meta.hit_shift),
+            scale_hit_shift(d2_bracket_raw(meta.min_dam, &meta.min_lev_dam, lvl), meta.hit_shift),
+            scale_hit_shift(d2_bracket_raw(meta.max_dam, &meta.max_lev_dam, lvl), meta.hit_shift),
+        )
+    };
+    let elem_at = |lvl: i32| -> (i32, i32) {
+        (
+            scale_hit_shift(d2_bracket_raw(meta.e_min, &meta.e_min_lev, lvl), meta.hit_shift),
+            scale_hit_shift(d2_bracket_raw(meta.e_max, &meta.e_max_lev, lvl), meta.hit_shift),
         )
     };
 
-    let (pure_min, pure_max) = damage_at(calc_level);
-    let (eff_base_min, eff_base_max) = damage_at(eff_level);
+    let (pure_phys_min, pure_phys_max) = phys_at(calc_level);
+    let (pure_elem_min, pure_elem_max) = elem_at(calc_level);
+    let pure_min = pure_phys_min + pure_elem_min;
+    let pure_max = pure_phys_max + pure_elem_max;
+
+    let (eff_phys_min, eff_phys_max) = phys_at(eff_level);
+    let (eff_elem_min, eff_elem_max) = elem_at(eff_level);
+    let eff_base_min = eff_phys_min + eff_elem_min;
+    let eff_base_max = eff_phys_max + eff_elem_max;
 
     let synergy_pct: i32 = meta
         .synergy_bonuses
@@ -3149,8 +3240,29 @@ fn compute_skill_damage(
     let synergy_bonus_max = (pure_max * synergy_pct) / 100;
     let gear_bonus_min = ((eff_base_min - pure_min) * (100 + synergy_pct)) / 100;
     let gear_bonus_max = ((eff_base_max - pure_max) * (100 + synergy_pct)) / 100;
-    let total_min = (eff_base_min * (100 + synergy_pct)) / 100;
-    let total_max = (eff_base_max * (100 + synergy_pct)) / 100;
+    let eff_after_syn_min = (eff_base_min * (100 + synergy_pct)) / 100;
+    let eff_after_syn_max = (eff_base_max * (100 + synergy_pct)) / 100;
+    let elem_after_syn_min = (eff_elem_min * (100 + synergy_pct)) / 100;
+    let elem_after_syn_max = (eff_elem_max * (100 + synergy_pct)) / 100;
+
+    let mastery_pct = if meta.e_max > 0 {
+        sorceress_mastery_pct(base_id, meta.e_type, skill_bytes, bonuses)
+    } else {
+        0
+    };
+    let mastery_bonus_min = (elem_after_syn_min * mastery_pct) / 100;
+    let mastery_bonus_max = (elem_after_syn_max * mastery_pct) / 100;
+
+    let item_elem_dmg_pct = if meta.e_max > 0 && !meta.e_type.is_empty() {
+        bonuses.elem_dmg_pct.get(meta.e_type).copied().unwrap_or(0)
+    } else {
+        0
+    };
+    let item_elem_dmg_bonus_min = (elem_after_syn_min * item_elem_dmg_pct) / 100;
+    let item_elem_dmg_bonus_max = (elem_after_syn_max * item_elem_dmg_pct) / 100;
+
+    let total_min = eff_after_syn_min + mastery_bonus_min + item_elem_dmg_bonus_min;
+    let total_max = eff_after_syn_max + mastery_bonus_max + item_elem_dmg_bonus_max;
 
     let elem_label = match meta.e_type {
         "fire" => "Fire",
@@ -3175,6 +3287,13 @@ fn compute_skill_damage(
         synergy_bonus_max,
         gear_bonus_min,
         gear_bonus_max,
+        mastery_pct,
+        mastery_bonus_min,
+        mastery_bonus_max,
+        item_elem_skill_bonus,
+        item_elem_dmg_pct,
+        item_elem_dmg_bonus_min,
+        item_elem_dmg_bonus_max,
         total_min,
         total_max,
         preview_only,
@@ -3378,6 +3497,34 @@ impl EditorSession {
             )
             .with_target(format!("item_{item_index}"))
             .with_recovery(SuggestedRecovery::SuggestUndo));
+        }
+        Ok(())
+    }
+
+    fn guard_unambiguous_v3_property(
+        item: &Item,
+        item_index: i32,
+        stat_id: u32,
+    ) -> Result<(), ActionRejection> {
+        if !crate::engine::is_explicit_v105(item)
+            || !crate::domain::stats::stat_cost(stat_id).is_some_and(|stat| stat.save_param_bits > 0)
+        {
+            return Ok(());
+        }
+
+        let mut primary = item.properties.iter().filter(|p| p.stat_id == stat_id);
+        let mut mirror = item.stats.properties.iter().filter(|p| p.stat_id == stat_id);
+        let conflicting_params = primary
+            .next()
+            .zip(mirror.next())
+            .is_some_and(|(left, right)| left.param != right.param);
+        if conflicting_params || primary.next().is_some() || mirror.next().is_some() {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "ambiguous_item_property",
+                format!("Stat ID {stat_id} does not select a unique property on item index {item_index}."),
+            )
+            .with_target(format!("stat_{stat_id}")));
         }
         Ok(())
     }
@@ -4106,6 +4253,7 @@ impl EditorSession {
         Self::guard_identified_v3_property_edit(item, item_index)?;
 
         let stat_u32 = stat_id as u32;
+        Self::guard_unambiguous_v3_property(item, item_index, stat_u32)?;
         let existing_prop = item
             .properties
             .iter()
@@ -4440,6 +4588,7 @@ impl EditorSession {
         let param_u32 = validate_stat_param(stat_def.name, stat_def.save_param_bits, stat_id, param)?;
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
+            Self::guard_unambiguous_v3_property(item, item_index, stat_u32)?;
             let mut matched = false;
             for prop in &mut item.properties {
                 if prop.stat_id == stat_u32 {
@@ -4481,6 +4630,7 @@ impl EditorSession {
         }
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
+            Self::guard_unambiguous_v3_property(item, item_index, stat_u32)?;
             let before_props = item.properties.len();
             let before_stats = item.stats.properties.len();
             if stat_u32 == 17 || stat_u32 == 18 {
@@ -7086,6 +7236,38 @@ mod tests {
         assert_eq!(
             overflow_undo.rejection.map(|r| r.code),
             Some(RejectionCode::RejectionNothingToUndo)
+        );
+    }
+
+    #[test]
+    fn sorceress_fireball_damage_includes_synergy_mastery_elem_skill_and_elem_pct() {
+        let mut skill_bytes = [0u8; SKILL_SECTION_LEN];
+        // Sorceress base_id = 36: Fire Bolt (36 -> slot 0), Fire Ball (47 -> slot 11), Fire Mastery (61 -> slot 25)
+        skill_bytes[0] = 20;
+        skill_bytes[11] = 20;
+        skill_bytes[25] = 10;
+
+        let mut bonuses = SkillBonusAggregate::default();
+        bonuses.all_skills = 2;
+        bonuses.elem_skills.insert("fire", 3);
+        bonuses.elem_dmg_pct.insert("fire", 15);
+
+        let fb_meta = crate::data::skill_tree_meta::skill_tree_meta(47).expect("Fire Ball meta");
+        let bonus_level = bonuses.all_skills + 3;
+        let dmg = compute_skill_damage(fb_meta, 20, bonus_level, 3, 36, &skill_bytes, &bonuses)
+            .expect("Fire Ball damage");
+
+        assert_eq!(dmg.elem_type, "Fire");
+        assert_eq!(dmg.item_elem_skill_bonus, 3);
+        assert_eq!(dmg.item_elem_dmg_pct, 15);
+        // Fire Mastery eff_lvl = 10 + 2 (all) + 3 (fire skills) = 15 -> 23 + 7 * 15 = 128%
+        assert_eq!(dmg.mastery_pct, 128);
+        assert!(dmg.synergy_pct > 0);
+        assert!(dmg.mastery_bonus_min > 0 && dmg.mastery_bonus_max >= dmg.mastery_bonus_min);
+        assert!(dmg.item_elem_dmg_bonus_min > 0 && dmg.item_elem_dmg_bonus_max >= dmg.item_elem_dmg_bonus_min);
+        assert_eq!(
+            dmg.total_min,
+            dmg.pure_min + dmg.synergy_bonus_min + dmg.gear_bonus_min + dmg.mastery_bonus_min + dmg.item_elem_dmg_bonus_min
         );
     }
 }
