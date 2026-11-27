@@ -6,7 +6,7 @@ use crate::domain::item::{
 use crate::domain::stats::ItemProperty;
 
 mod affix_generation;
-pub(crate) use affix_generation::AffixDamageGroup;
+pub(crate) use affix_generation::{AffixDamageGroup, FlatDamageAffix};
 pub use affix_generation::{
     AffixChoice, AffixGenerationError, AffixRoll, LowQualityDurability, LowQualityPhysicalFields,
     SetTemplateRoll, StaffmodChoice, SuperiorPhysicalRoll,

@@ -198,6 +198,47 @@ fn select_slot_value(
     Ok(value)
 }
 
+/// Flat damage can have different saved channels depending on the host weapon.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlatDamageAffix {
+    Minimum,
+    Maximum,
+}
+
+impl FlatDamageAffix {
+    pub(crate) const KINDS: [Self; 2] = [Self::Minimum, Self::Maximum];
+
+    pub(crate) fn for_modifier(modifier: &AffixCreationModifier) -> Option<Self> {
+        Self::KINDS.into_iter().find(|kind| kind.matches(modifier))
+    }
+
+    pub(crate) fn matches(self, modifier: &AffixCreationModifier) -> bool {
+        match self {
+            Self::Minimum => matches!(modifier.property_functions, [source]
+                if source.function == Some(policy::JEWEL_MINIMUM_DAMAGE_FUNCTION)),
+            Self::Maximum => modifier.code == policy::FLAT_MAXIMUM_DAMAGE_PROPERTY.0,
+        }
+    }
+
+    pub(crate) fn all_channels(self) -> &'static [u32] {
+        match self {
+            Self::Minimum => policy::JEWEL_MINIMUM_DAMAGE_STATS,
+            Self::Maximum => &policy::FLAT_MAXIMUM_DAMAGE_PROPERTY.2,
+        }
+    }
+
+    pub(crate) fn channels(
+        self,
+        modifier: &AffixCreationModifier,
+        host: &str,
+    ) -> Result<Vec<u32>, AffixGenerationError> {
+        match self {
+            Self::Minimum => template_effects::flat_minimum_damage_channels(modifier, host),
+            Self::Maximum => template_effects::flat_maximum_damage_channels(modifier, host),
+        }
+    }
+}
+
 /// Damage fields written as one group by selected-affix manufacture and Forge.
 #[derive(Clone, Copy)]
 pub(crate) struct AffixDamageGroup {
@@ -485,8 +526,9 @@ fn add_effects(
         {
             continue;
         }
-        let flat_maximum_host =
-            affix_host.filter(|_| modifier.code == policy::FLAT_MAXIMUM_DAMAGE_PROPERTY.0);
+        let flat_damage = affix_host.and_then(|host| {
+            FlatDamageAffix::for_modifier(modifier).map(|kind| (kind, host))
+        });
         let functions = modifier.property_functions;
         let jewel_minimum = functions.len() == 1
             && functions[0].function == Some(policy::JEWEL_MINIMUM_DAMAGE_FUNCTION)
@@ -529,7 +571,7 @@ fn add_effects(
                             modifier.property_functions[0].stat_name == Some(cost.name)
                         })))
         });
-        if !ordinary && !jewel_minimum && !speed && flat_maximum_host.is_none() {
+        if !ordinary && !jewel_minimum && !speed && flat_damage.is_none() {
             return Err(error(
                 "unsupported_property_function",
                 format!("{owner} slot{} {}", modifier.slot, modifier.code),
@@ -563,9 +605,9 @@ fn add_effects(
             applied.armor_defense_applications += 1;
         }
         let mut effects = Vec::new();
-        if let Some(item_code) = flat_maximum_host {
+        if let Some((kind, item_code)) = flat_damage {
             effects.extend(
-                template_effects::flat_maximum_damage_channels(modifier, item_code)?
+                kind.channels(modifier, item_code)?
                     .into_iter()
                     .map(|id| (id, 0)),
             );
@@ -934,13 +976,6 @@ impl ItemBuilder {
         item_level: Option<u8>,
     ) -> Result<Option<ItemProperty>, AffixGenerationError> {
         template_effects::charged_skill_property(modifier, roll, item_level)
-    }
-
-    pub(crate) fn selected_flat_maximum_damage_channels(
-        modifier: &AffixCreationModifier,
-        item_code: &str,
-    ) -> Result<Vec<u32>, AffixGenerationError> {
-        template_effects::flat_maximum_damage_channels(modifier, item_code)
     }
 
     pub(crate) fn selected_damage_group_properties(

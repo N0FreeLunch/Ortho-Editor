@@ -26,11 +26,11 @@ pub(super) fn single_channel(modifier: &AffixCreationModifier, opcode: u32, id: 
             && stat.set_function.is_none_or(|set| set == 0))
 }
 
-pub(super) fn flat_maximum_damage_channels(
+fn validate_flat_damage_source(
     modifier: &AffixCreationModifier,
-    item_code: &str,
-) -> Result<Vec<u32>, AffixGenerationError> {
-    let (_, opcode, stats) = policy::FLAT_MAXIMUM_DAMAGE_PROPERTY;
+    opcode: u32,
+    primary: u32,
+) -> Result<(), AffixGenerationError> {
     let invalid = || error("unsupported_damage_shape", modifier.code);
     let (min, max) = modifier
         .source_min
@@ -40,7 +40,7 @@ pub(super) fn flat_maximum_damage_channels(
         || min > max
         || modifier.source_param != AffixParameter::Missing
         || modifier.resolved_parameter.is_some()
-        || !single_channel(modifier, opcode, stats[0])
+        || !single_channel(modifier, opcode, primary)
         || modifier.property_functions[0].stat_name.is_some()
         || (
             modifier.stats[0].min,
@@ -50,7 +50,45 @@ pub(super) fn flat_maximum_damage_channels(
     {
         return Err(invalid());
     }
+    Ok(())
+}
 
+pub(super) fn flat_minimum_damage_channels(
+    modifier: &AffixCreationModifier,
+    item_code: &str,
+) -> Result<Vec<u32>, AffixGenerationError> {
+    let [primary, secondary, thrown, ..] = policy::JEWEL_MINIMUM_DAMAGE_STATS else {
+        return Err(error("unsupported_damage_shape", modifier.code));
+    };
+    validate_flat_damage_source(modifier, policy::JEWEL_MINIMUM_DAMAGE_FUNCTION, *primary)?;
+    let item_code = item_code.trim();
+    let template = DataRepository::get_item_template(item_code)
+        .ok_or_else(|| error("unknown_item_code", item_code))?;
+    if template.item_type == Some(policy::JEWEL_MINIMUM_DAMAGE_TYPE) {
+        return Ok(policy::JEWEL_MINIMUM_DAMAGE_STATS.to_vec());
+    }
+    let unsupported = || error("unsupported_minimum_damage_host", item_code);
+    let item_type = template.item_type.ok_or_else(unsupported)?;
+    if !template.is_weapon {
+        return Err(unsupported());
+    }
+    let base = get_base_item_spec(item_code).ok_or_else(unsupported)?;
+    let throwable = THROWABLE_ITEM_TYPES.binary_search(&item_type).is_ok();
+    if base.min_dmg == 0 || (throwable && base.min_dmg2h > 0) {
+        return Err(unsupported());
+    }
+    let mut channels = vec![*primary];
+    channels.extend((base.min_dmg2h > 0).then_some(*secondary));
+    channels.extend(throwable.then_some(*thrown));
+    Ok(channels)
+}
+
+pub(super) fn flat_maximum_damage_channels(
+    modifier: &AffixCreationModifier,
+    item_code: &str,
+) -> Result<Vec<u32>, AffixGenerationError> {
+    let (_, opcode, stats) = policy::FLAT_MAXIMUM_DAMAGE_PROPERTY;
+    validate_flat_damage_source(modifier, opcode, stats[0])?;
     let item_code = item_code.trim();
     let template = DataRepository::get_item_template(item_code)
         .ok_or_else(|| error("unknown_item_code", item_code))?;
