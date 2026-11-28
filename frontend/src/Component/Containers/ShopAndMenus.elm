@@ -675,7 +675,6 @@ viewShopCatalogTile langMode viewMode isHolding { item, x, y } =
                     , quality = c.quality
                     , imageUrl = c.imageUrl
                     , testIdVal = "shop-item-" ++ c.catalogId
-                    , tooltipStr = displayName ++ " (" ++ c.summary ++ ") - " ++ I18n.uiStr langMode UiClickToBuy
                     , clickMsg = ClickSpawnShopItem c.catalogId
                     , hoverAttrs =
                         [ onMouseEnter (HoverShopItem (Just ("cat:" ++ c.catalogId)))
@@ -687,37 +686,6 @@ viewShopCatalogTile langMode viewMode isHolding { item, x, y } =
                     let
                         displayName =
                             I18n.resolvePair langMode ("shop_item:" ++ r.code) r.nameEn r.nameKo |> I18n.textOf
-
-                        propsList =
-                            I18n.renderPairedLines langMode ("shop_prop:" ++ r.code) r.properties r.propertiesKo
-                                |> (\_ ->
-                                        let
-                                            step enRest koRest acc =
-                                                case enRest of
-                                                    [] ->
-                                                        List.reverse acc
-
-                                                    e :: et ->
-                                                        let
-                                                            ( k, kt ) =
-                                                                case koRest of
-                                                                    kh :: kth ->
-                                                                        ( kh, kth )
-
-                                                                    [] ->
-                                                                        ( "", [] )
-                                                        in
-                                                        step et kt ((I18n.resolvePair langMode ("shop_prop:" ++ r.code) e k |> I18n.textOf) :: acc)
-                                        in
-                                        step r.properties r.propertiesKo []
-                                   )
-
-                        propsLine =
-                            if List.isEmpty propsList then
-                                ""
-
-                            else
-                                "\n" ++ String.join "\n" propsList
                     in
                     { nameEn = r.nameEn
                     , nameKo = r.nameKo
@@ -726,7 +694,6 @@ viewShopCatalogTile langMode viewMode isHolding { item, x, y } =
                     , quality = r.quality
                     , imageUrl = r.imageUrl
                     , testIdVal = "shop-rolled-" ++ r.offerId
-                    , tooltipStr = displayName ++ " (" ++ r.summary ++ ")" ++ propsLine ++ "\n" ++ I18n.uiStr langMode UiClickToBuy
                     , clickMsg = ClickBuyRolledShopItem r.offerId
                     , hoverAttrs =
                         [ onMouseEnter (HoverShopItem (Just r.offerId))
@@ -766,7 +733,6 @@ viewShopCatalogTile langMode viewMode isHolding { item, x, y } =
             , ( qualityClass meta.quality, True )
             ]
          , attribute "data-testid" meta.testIdVal
-         , title meta.tooltipStr
          , style "left" (String.fromInt (x * cellPx + 2) ++ "px")
          , style "top" (String.fromInt (y * cellPx + 2) ++ "px")
          , style "width" (String.fromInt (w * cellPx - 4) ++ "px")

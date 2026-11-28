@@ -166,6 +166,13 @@ setHoveredItem maybeIdx (SpatialState state) =
     SpatialState
         { state
             | hoveredItemIndex = maybeIdx
+            , selectedItemIndex =
+                case ( maybeIdx, state.itemMenu ) of
+                    ( Just idx, NoItemMenu ) ->
+                        Just idx
+
+                    _ ->
+                        state.selectedItemIndex
             , quickMoveOrigin = Spatial.preserveQuickMoveOriginOnHover maybeIdx state.quickMoveOrigin
             , hoverMousePos =
                 case maybeIdx of
@@ -247,7 +254,11 @@ openContextMenu idx x y (SpatialState state) =
 
 closeItemMenu : SpatialState -> SpatialState
 closeItemMenu (SpatialState state) =
-    SpatialState { state | itemMenu = NoItemMenu }
+    SpatialState
+        { state
+            | itemMenu = NoItemMenu
+            , selectedItemIndex = Nothing
+        }
 
 
 pendingDeleteItem : SpatialState -> Maybe Int

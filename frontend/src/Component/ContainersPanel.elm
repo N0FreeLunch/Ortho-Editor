@@ -9,6 +9,7 @@ import Html exposing (Html, button, div, h2, h3, img, input, li, option, section
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
 import Json.Decode as Decode
+import State.ItemForge as ForgeState
 import State.Spatial as SpatialState exposing (ItemMenuState(..), ItemViewMode(..))
 import State.UiState as UiState exposing (StashTab(..), UiState)
 import Update exposing (Msg(..))
@@ -85,7 +86,7 @@ view ui session =
                 else
                     []
                )
-            ++ (if (SpatialState.itemMenu ui.spatial) /= NoItemMenu then
+            ++ (if not isHolding && not (ForgeState.isOpen ui.forge) then
                     [ onClick CloseItemMenu ]
 
                 else
@@ -867,7 +868,13 @@ viewTempSpatialGrid langMode viewMode selectedIdx items =
                 , style "width" (String.fromInt (wCells * 40 - 4) ++ "px")
                 , style "height" (String.fromInt (hCells * 40 - 4) ++ "px")
                 , attribute "data-testid" ("temp-item-" ++ String.fromInt item.index)
-                , onClick (SelectItem (Just item.index))
+                , custom "click"
+                    (Decode.succeed
+                        { message = SelectItem (Just item.index)
+                        , stopPropagation = True
+                        , preventDefault = False
+                        }
+                    )
                 , onMouseEnter (HoverItem (Just item.index))
                 , onMouseLeave (HoverItem Nothing)
                 ]
