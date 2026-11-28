@@ -229,6 +229,17 @@ type UiKey
     | UiForgeUnidConfirmLossless
     | UiForgeUnidSwitchLossy
     | UiForgeCancel
+    | UiForgeCloseConfirmTitle
+    | UiForgeCloseConfirmDesc
+    | UiForgeCloseSaveBtn
+    | UiForgeCloseDiscardBtn
+    | UiForgeCloseCancelBtn
+    | UiForgeUniqueModeLegit
+    | UiForgeUniqueModeFree
+    | UiForgeUniqueModalTitle
+    | UiForgeUniqueSearchPlaceholder
+    | UiForgeUniqueNoMatchLegit
+    | UiForgeUniqueSwitchFreeBtn
 
 
 supportedLocales : List ( LocaleCode, String )
@@ -992,6 +1003,39 @@ uiEntry uiKey =
 
         UiForgeCancel ->
             { key = "ui.forge.cancel", en = "Cancel", ko = Just "취소" }
+
+        UiForgeCloseConfirmTitle ->
+            { key = "ui.forge.closeConfirmTitle", en = "Unsaved Item Changes", ko = Just "수정된 아이템 정보 저장" }
+
+        UiForgeCloseConfirmDesc ->
+            { key = "ui.forge.closeConfirmDesc", en = "You have unsaved edits in Item Forge Studio. Save changes before closing?", ko = Just "수정된 아이템 정보가 있습니다. 저장하고 나가시겠습니까?" }
+
+        UiForgeCloseSaveBtn ->
+            { key = "ui.forge.closeSaveBtn", en = "💾 Save & Close (S)", ko = Just "💾 저장 후 닫기 (S)" }
+
+        UiForgeCloseDiscardBtn ->
+            { key = "ui.forge.closeDiscardBtn", en = "🗑️ Discard Changes (D)", ko = Just "🗑️ 저장하지 않고 닫기 (D)" }
+
+        UiForgeCloseCancelBtn ->
+            { key = "ui.forge.closeCancelBtn", en = "Keep Editing (Esc)", ko = Just "계속 편집 (Esc)" }
+
+        UiForgeUniqueModeLegit ->
+            { key = "ui.forge.uniqueModeLegit", en = "Legit (Base Match)", ko = Just "제한 (베이스 일치)" }
+
+        UiForgeUniqueModeFree ->
+            { key = "ui.forge.uniqueModeFree", en = "Free (All Uniques)", ko = Just "프리 (모든 유니크)" }
+
+        UiForgeUniqueModalTitle ->
+            { key = "ui.forge.uniqueModalTitle", en = "Select Unique Template", ko = Just "유니크 템플릿 선택" }
+
+        UiForgeUniqueSearchPlaceholder ->
+            { key = "ui.forge.uniqueSearchPlaceholder", en = "Search unique name or base code...", ko = Just "유니크 이름 또는 베이스 코드 검색..." }
+
+        UiForgeUniqueNoMatchLegit ->
+            { key = "ui.forge.uniqueNoMatchLegit", en = "No matching unique for this base.", ko = Just "이 베이스에 해당하는 유니크가 없습니다." }
+
+        UiForgeUniqueSwitchFreeBtn ->
+            { key = "ui.forge.uniqueSwitchFreeBtn", en = "Switch to Free Mode", ko = Just "프리 모드로 전환" }
 
 
 uiResolve : DisplayLanguageMode -> UiKey -> ResolvedText

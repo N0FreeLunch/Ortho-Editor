@@ -91,6 +91,12 @@ mergeStaticCatalogs currentSession newSession =
 
             else
                 newSession.runeCatalog
+        , uniqueCatalog =
+            if List.isEmpty newSession.uniqueCatalog then
+                currentSession.uniqueCatalog
+
+            else
+                newSession.uniqueCatalog
     }
 
 

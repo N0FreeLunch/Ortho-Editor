@@ -2,12 +2,12 @@ module Component.Containers.ForgeModal exposing (viewItemEditorModal)
 
 import Component.Containers.Forge.Affixes exposing (findMatchingAffixForStat, viewAffixSlotsEditor, viewRareNameEditor)
 import Component.Containers.Forge.Shared exposing (viewItemEditorNoticeBar, viewNumericStepper, viewNumericStepperWithAction, viewParamRows)
-import Component.Containers.Forge.Sockets exposing (viewUnidentifyConfirmDialog)
+import Component.Containers.Forge.Sockets exposing (viewForgeCloseConfirmDialog, viewUnidentifyConfirmDialog)
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
 import Domain.I18n as I18n
 import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
-import Generated.Protocol as Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemEditPolicy(..), ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol as Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemEditPolicy(..), ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..), UniqueCatalogEntryView)
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -127,7 +127,6 @@ viewItemEditorModal ui session =
                         [ class "item-editor-backdrop"
                         , id "item-editor-modal"
                         , attribute "data-testid" "item-editor-modal"
-                        , onClick CloseItemEditorModal
                         ]
                         [ div [ class "item-editor-dialog", stopPropClick ]
                             [ div [ class "item-editor-header" ]
@@ -201,10 +200,18 @@ viewItemEditorModal ui session =
                                                 )
                                             ]
                                         ]
-                                    , if List.isEmpty item.allowedQualityTargets then
+                                    , if List.isEmpty item.allowedQualityTargets && item.quality /= QualityUnique then
                                         text ""
 
                                       else
+                                        let
+                                            qualityTargets =
+                                                if List.isEmpty item.allowedQualityTargets && item.quality == QualityUnique then
+                                                    [ QualityUnique ]
+
+                                                else
+                                                    item.allowedQualityTargets
+                                        in
                                         div [ class "item-editor-field-row", attribute "data-testid" "modal-quality-selector" ]
                                             [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeQuality ]
                                             , div [ class "quality-conversion-group" ]
@@ -231,25 +238,52 @@ viewItemEditorModal ui session =
                                                                     QualityCrafted ->
                                                                         "crafted"
 
+                                                                    QualityUnique ->
+                                                                        "unique"
+
                                                                     _ ->
                                                                         "other"
 
                                                             isCurrent =
                                                                 item.quality == targetQ
+
+                                                            isUniquePickerBtn =
+                                                                targetQ == QualityUnique
+
+                                                            btnDisabled =
+                                                                if isUniquePickerBtn then
+                                                                    isFullyImmutable || isQuantityOnly
+
+                                                                else
+                                                                    isFullyImmutable || isQuantityOnly || isCurrent
+
+                                                            btnActive =
+                                                                if isUniquePickerBtn then
+                                                                    isCurrent || ForgeState.uniquePickerOpen ui.forge
+
+                                                                else
+                                                                    isCurrent
+
+                                                            btnClick =
+                                                                if isUniquePickerBtn then
+                                                                    ToggleUniquePicker
+
+                                                                else
+                                                                    SetItemQuality item.index targetQ
                                                         in
                                                         button
                                                             [ type_ "button"
                                                             , classList
                                                                 [ ( "mini-btn", True )
-                                                                , ( "is-active", isCurrent )
+                                                                , ( "is-active", btnActive )
                                                                 ]
                                                             , attribute "data-testid" ("modal-quality-" ++ qTestId)
-                                                            , disabled (isFullyImmutable || isQuantityOnly || isCurrent)
-                                                            , onClick (SetItemQuality item.index targetQ)
+                                                            , disabled btnDisabled
+                                                            , onClick btnClick
                                                             ]
                                                             [ I18n.renderText (I18n.qualityLabelLocalized ui.languageMode targetQ) ]
                                                     )
-                                                    item.allowedQualityTargets
+                                                    qualityTargets
                                                 )
                                             ]
                                     , div [ class "item-editor-field-row" ]
@@ -932,7 +966,117 @@ viewItemEditorModal ui session =
                                     ]
                                 ]
                             , viewUnidentifyConfirmDialog ui item
+                            , viewForgeCloseConfirmDialog ui isDraftDirty
+                            , if ForgeState.uniquePickerOpen ui.forge && not isFullyImmutable && not isQuantityOnly then
+                                viewUniquePicker ui session item
+
+                              else
+                                text ""
                             ]
                         ]
+
+
+viewUniquePicker : UiState -> SessionView -> ItemCardView -> Html Msg
+viewUniquePicker ui session item =
+    let
+        isFree =
+            ForgeState.uniqueFreeMode ui.forge
+
+        itemBase =
+            String.trim item.code
+
+        queryLower =
+            String.toLower (String.trim (ForgeState.uniqueSearchQuery ui.forge))
+
+        baseFiltered =
+            if isFree then
+                session.uniqueCatalog
+
+            else
+                List.filter (\u -> String.trim u.baseCode == itemBase) session.uniqueCatalog
+
+        filtered =
+            if String.isEmpty queryLower then
+                baseFiltered
+
+            else
+                List.filter
+                    (\u ->
+                        String.contains queryLower (String.toLower u.nameEn)
+                            || String.contains queryLower (String.toLower u.nameKo)
+                            || String.contains queryLower (String.toLower u.baseCode)
+                            || String.contains queryLower (String.fromInt u.id)
+                    )
+                    baseFiltered
+
+        renderUniqueOption entry =
+            button
+                [ type_ "button"
+                , class "unique-picker-option"
+                , attribute "data-testid" ("modal-unique-option-" ++ String.fromInt entry.id)
+                , onClick (ConvertItemToUnique item.index entry.id isFree)
+                ]
+                [ span [ class "unique-picker-name" ] [ I18n.renderPair ui.languageMode ("unique_catalog:" ++ String.fromInt entry.id) entry.nameEn entry.nameKo ]
+                , span [ class "unique-picker-meta" ]
+                    [ text ("[" ++ entry.baseCode ++ "] · Lv " ++ String.fromInt entry.levelReq) ]
+                ]
+
+        stopPropDialog =
+            custom "click" (Decode.succeed { message = NoOp, stopPropagation = True, preventDefault = False })
+    in
+    div [ class "unidentify-confirm-overlay", attribute "data-testid" "modal-unique-picker", onClick ToggleUniquePicker ]
+        [ div [ class "unidentify-confirm-dialog unique-picker-dialog", stopPropDialog ]
+            [ div [ class "unique-picker-header" ]
+                [ div [ class "unidentify-confirm-title" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueModalTitle ]
+                , button
+                    [ type_ "button"
+                    , class "btn-ghost"
+                    , attribute "data-testid" "modal-unique-close"
+                    , onClick ToggleUniquePicker
+                    ]
+                    [ text "✕" ]
+                ]
+            , div [ class "unique-picker-modes" ]
+                [ button
+                    [ type_ "button"
+                    , classList [ ( "mini-btn", True ), ( "is-active", not isFree ) ]
+                    , attribute "data-testid" "modal-unique-mode-legit"
+                    , onClick (SetUniqueFreeMode False)
+                    ]
+                    [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueModeLegit ]
+                , button
+                    [ type_ "button"
+                    , classList [ ( "mini-btn", True ), ( "is-active", isFree ) ]
+                    , attribute "data-testid" "modal-unique-mode-free"
+                    , onClick (SetUniqueFreeMode True)
+                    ]
+                    [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueModeFree ]
+                ]
+            , input
+                [ type_ "text"
+                , class "skill-combobox-search"
+                , attribute "data-testid" "modal-unique-search"
+                , placeholder (I18n.uiStr ui.languageMode I18n.UiForgeUniqueSearchPlaceholder)
+                , value (ForgeState.uniqueSearchQuery ui.forge)
+                , onInput SetUniqueSearchQuery
+                ]
+                []
+            , if List.isEmpty baseFiltered && not isFree then
+                div [ class "unique-picker-empty" ]
+                    [ span [] [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueNoMatchLegit ]
+                    , button
+                        [ type_ "button"
+                        , class "mini-btn"
+                        , attribute "data-testid" "modal-unique-switch-free"
+                        , onClick (SetUniqueFreeMode True)
+                        ]
+                        [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueSwitchFreeBtn ]
+                    ]
+
+              else
+                div [ class "unique-picker-list" ]
+                    (List.map renderUniqueOption (List.take 120 filtered))
+            ]
+        ]
 
 

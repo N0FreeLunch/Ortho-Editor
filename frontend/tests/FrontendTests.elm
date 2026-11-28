@@ -426,6 +426,10 @@ sampleSessionJson =
         "affix_catalog": [],
         "rare_name_catalog": [],
         "rune_catalog": [],
+        "unique_catalog": [
+            { "id": 129, "base_code": "rin", "name_en": "Nagelring", "name_ko": "나겔링", "qlvl": 10, "level_req": 7 },
+            { "id": 248, "base_code": "uap", "name_en": "Harlequin Crest", "name_ko": "할리퀸 관모", "qlvl": 69, "level_req": 62 }
+        ],
         "active_item_draft": null,
         "shop_ilvl_min": 70,
         "shop_ilvl_max": 90,
@@ -1784,7 +1788,7 @@ suite =
                             |> (\s ->
                                     case String.indexes "\"shop_catalog\": [" s of
                                         idx :: _ ->
-                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"active_item_draft\": null, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
+                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"unique_catalog\": [], \"active_item_draft\": null, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
 
                                         _ ->
                                             s
@@ -5657,6 +5661,221 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "modal-unidentify-confirm" ]
                             |> Query.has [ Selector.text "미확인 전환 (무손실 · 아이템 정보 보존)", Selector.text "무손실 전환" ]
+                    ]
+                    ()
+        , test "ForgeModal dirty draft prompts Save/Discard confirmation on Escape or CloseItemEditorModal and dismisses inner dialog first" <|
+            \_ ->
+                let
+                    dirtyModalModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        let
+                                            draftCard =
+                                                List.head s.items
+                                        in
+                                        { s
+                                            | activeItemDraft =
+                                                Maybe.map
+                                                    (\card ->
+                                                        { itemIndex = card.index
+                                                        , card = card
+                                                        , dirty = True
+                                                        , canUndo = True
+                                                        , canRedo = False
+                                                        }
+                                                    )
+                                                    draftCard
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    escKey =
+                        { key = "Escape", code = "Escape", ctrlKey = False, altKey = False, metaKey = False, isInput = False }
+
+                    ( confirmViaEscModel, confirmViaEscOut ) =
+                        dirtyModalModel |> Update.update (HandleKeyShortcut escKey)
+
+                    ( confirmViaCloseBtnModel, confirmViaCloseOut ) =
+                        dirtyModalModel |> Update.update CloseItemEditorModal
+
+                    ( dismissedConfirmViaEscModel, dismissedConfirmOut ) =
+                        confirmViaEscModel |> Update.update (HandleKeyShortcut escKey)
+
+                    koConfirmModel =
+                        confirmViaEscModel
+                            |> Update.update (SetLanguageMode (LangLocaleOnly LocaleKo))
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ -> Expect.equal NoOut confirmViaEscOut
+                    , \_ -> Expect.equal NoOut confirmViaCloseOut
+                    , \_ -> Expect.equal NoOut dismissedConfirmOut
+                    , \_ ->
+                        Workspace.view confirmViaEscModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-forge-close-confirm" ]
+                                    >> Expect.all
+                                        [ Query.has [ Selector.text "Unsaved Item Changes" ]
+                                        , Query.find [ testId "modal-forge-close-save" ]
+                                            >> Event.simulate Event.click
+                                            >> Event.expect ApplyItemForgeDraft
+                                        , Query.find [ testId "modal-forge-close-discard" ]
+                                            >> Event.simulate Event.click
+                                            >> Event.expect DiscardItemForgeDraft
+                                        , Query.find [ testId "modal-forge-close-cancel" ]
+                                            >> Event.simulate Event.click
+                                            >> Event.expect DismissForgeCloseConfirm
+                                        ]
+                                , Query.find [ testId "item-editor-modal" ]
+                                    >> Query.has [ Selector.text "Base Stats & Flags" ]
+                                ]
+                    , \_ ->
+                        Workspace.view confirmViaCloseBtnModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-forge-close-confirm" ]
+                            |> Query.has [ Selector.text "Unsaved Item Changes" ]
+                    , \_ ->
+                        Workspace.view koConfirmModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-forge-close-confirm" ]
+                            |> Query.has [ Selector.text "수정된 아이템 정보 저장", Selector.text "💾 저장 후 닫기", Selector.text "🗑️ 저장하지 않고 닫기", Selector.text "계속 편집" ]
+                    , \_ ->
+                        Workspace.view dismissedConfirmViaEscModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.findAll [ testId "modal-forge-close-confirm" ]
+                                    >> Query.count (Expect.equal 0)
+                                , Query.find [ testId "item-editor-modal" ]
+                                    >> Query.has [ Selector.text "Base Stats & Flags" ]
+                                ]
+                    ]
+                    ()
+        , test "hovering another item updates selectedItemIndex and clicking non-item area clears selection" <|
+            \_ ->
+                let
+                    initialModel =
+                        loadedModel
+
+                    ( hoveredAModel, _ ) =
+                        Update.update (HoverItem (Just 0)) initialModel
+
+                    ( hoveredBModel, _ ) =
+                        Update.update (HoverItem (Just 1)) hoveredAModel
+
+                    ( clearedModel, _ ) =
+                        Update.update CloseItemMenu hoveredBModel
+
+                    ( shopHoveredModel, _ ) =
+                        Update.update (HoverShopItem (Just "cat:hp1")) hoveredBModel
+                in
+                Expect.all
+                    [ \_ -> Expect.equal (Just 0) (SpatialState.selectedItemIndex hoveredAModel.ui.spatial)
+                    , \_ -> Expect.equal (Just 1) (SpatialState.selectedItemIndex hoveredBModel.ui.spatial)
+                    , \_ -> Expect.equal Nothing (SpatialState.selectedItemIndex clearedModel.ui.spatial)
+                    , \_ -> Expect.equal Nothing (SpatialState.selectedItemIndex shopHoveredModel.ui.spatial)
+                    ]
+                    ()
+        , test "Forge close confirm handles S (save), D (discard), and Esc (cancel) even when an input had focus" <|
+            \_ ->
+                let
+                    confirmModel =
+                        { loadedModel
+                            | ui =
+                                loadedModel.ui
+                                    |> State.UiState.openItemEditorModal 0
+                                    |> State.UiState.openForgeCloseConfirm
+                        }
+
+                    ( savedModel, savedOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "s", code = "KeyS", ctrlKey = False, altKey = False, metaKey = False, isInput = True })
+                            confirmModel
+
+                    ( discardedModel, discardedOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "d", code = "KeyD", ctrlKey = False, altKey = False, metaKey = False, isInput = True })
+                            confirmModel
+                in
+                Expect.all
+                    [ \_ -> Expect.equal False (ForgeState.isOpen savedModel.ui.forge)
+                    , \_ -> Expect.equal (EmitIntent Protocol.ApplyItemForgeDraft) savedOut
+                    , \_ -> Expect.equal False (ForgeState.isOpen discardedModel.ui.forge)
+                    , \_ -> Expect.equal (EmitIntent Protocol.DiscardItemForgeDraft) discardedOut
+                    ]
+                    ()
+        , test "Unique picker filters by base in Legit mode and allows any unique in Free mode" <|
+            \_ ->
+                let
+                    whiteItemSession =
+                        Maybe.map
+                            (\s ->
+                                { s
+                                    | items =
+                                        List.indexedMap
+                                            (\i it ->
+                                                if i == 0 then
+                                                    { it
+                                                        | code = "uap"
+                                                        , quality = QualityNormal
+                                                        , allowedQualityTargets = [ QualityNormal, QualityMagic, QualityRare, QualityUnique ]
+                                                    }
+
+                                                else
+                                                    it
+                                            )
+                                            s.items
+                                }
+                            )
+                            loadedModel.session
+
+                    pickerLegitModel =
+                        { loadedModel
+                            | session = whiteItemSession
+                            , ui =
+                                loadedModel.ui
+                                    |> State.UiState.setView State.UiState.ViewA
+                                    |> State.UiState.openItemEditorModal 0
+                                    |> State.UiState.toggleUniquePicker
+                        }
+
+                    ( pickerFreeModel, _ ) =
+                        Update.update (SetUniqueFreeMode True) pickerLegitModel
+
+                    ( convertedModel, convertedOut ) =
+                        Update.update (ConvertItemToUnique 0 129 True) pickerFreeModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view pickerLegitModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-unique-option-248" ]
+                                    >> Query.has [ Selector.text "Harlequin Crest" ]
+                                , Query.findAll [ testId "modal-unique-option-129" ]
+                                    >> Query.count (Expect.equal 0)
+                                ]
+                    , \_ ->
+                        Workspace.view pickerFreeModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-unique-option-248" ]
+                                    >> Query.has [ Selector.text "Harlequin Crest" ]
+                                , Query.find [ testId "modal-unique-option-129" ]
+                                    >> Query.has [ Selector.text "Nagelring" ]
+                                ]
+                    , \_ -> Expect.equal False (ForgeState.uniquePickerOpen convertedModel.ui.forge)
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.ConvertItemToUnique { itemIndex = 0, uniqueId = 129, allowAnyBase = True }))
+                            convertedOut
                     ]
                     ()
         ]

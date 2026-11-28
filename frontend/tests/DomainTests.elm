@@ -138,7 +138,7 @@ progressionTests =
 shortcutPolicyTests : Test
 shortcutPolicyTests =
     describe "Domain.ShortcutPolicy"
-        [ test "isInput suppresses all global shortcuts including Escape and Ctrl+Z" <|
+        [ test "isInput suppresses typing/Ctrl+Z shortcuts while still allowing Escape dismissal" <|
             \_ ->
                 let
                     escInInput =
@@ -153,7 +153,7 @@ shortcutPolicyTests =
                 ( ShortcutPolicy.decideShortcut escInInput Nothing modalOpenUi
                 , ShortcutPolicy.decideShortcut undoInInput Nothing modalOpenUi
                 )
-                    |> Expect.equal ( IgnoreShortcut, IgnoreShortcut )
+                    |> Expect.equal ( DismissForgeModal, IgnoreShortcut )
         , test "Escape dismissal cascade prioritizes UnidentifyConfirm > SkillDropdown > ForgeModal > ItemMenu > IgnoreShortcut" <|
             \_ ->
                 let
@@ -173,20 +173,25 @@ shortcutPolicyTests =
                         dropdownOpen
                             |> UiState.openUnidentifyConfirm 0 UnidentifyLossy
 
+                    closeConfirmOpen =
+                        confirmOpen
+                            |> UiState.openForgeCloseConfirm
+
                     onlyMenuOpen =
                         UiState.openContextMenu 0 10 10 UiState.init
                 in
-                ( ( ShortcutPolicy.decideShortcut esc Nothing confirmOpen
+                ( ( ShortcutPolicy.decideShortcut esc Nothing closeConfirmOpen
+                  , ShortcutPolicy.decideShortcut esc Nothing confirmOpen
                   , ShortcutPolicy.decideShortcut esc Nothing dropdownOpen
-                  , ShortcutPolicy.decideShortcut esc Nothing bothOpen
                   )
-                , ( ShortcutPolicy.decideShortcut esc Nothing onlyMenuOpen
+                , ( ShortcutPolicy.decideShortcut esc Nothing bothOpen
+                  , ShortcutPolicy.decideShortcut esc Nothing onlyMenuOpen
                   , ShortcutPolicy.decideShortcut esc Nothing UiState.init
                   )
                 )
                     |> Expect.equal
-                        ( ( DismissUnidentifyConfirm, DismissSkillDropdown, DismissForgeModal )
-                        , ( DismissItemMenu, IgnoreShortcut )
+                        ( ( DismissForgeCloseConfirm, DismissUnidentifyConfirm, DismissSkillDropdown )
+                        , ( DismissForgeModal, DismissItemMenu, IgnoreShortcut )
                         )
         , test "hotkeyTarget routes containers bidirectionally and keeps a/i inventory-only" <|
             \_ ->

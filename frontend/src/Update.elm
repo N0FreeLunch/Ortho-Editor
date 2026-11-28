@@ -165,13 +165,19 @@ type Msg
     | SetItemAffixSlot Int Int (Maybe Int) Bool
     | SetItemRareName Int Int Int
     | SetItemQuality Int ItemQualityKind
+    | ToggleUniquePicker
+    | SetUniqueSearchQuery String
+    | SetUniqueFreeMode Bool
+    | ConvertItemToUnique Int Int Bool
     | SetAffixRangeStrict Int Int Int Bool
     | SetGlobalItemViewMode ItemViewMode
     | SetPaperdollItemViewMode ItemViewMode
     | ToggleItemEditorAffixApplyEffects
     | ApplyItemForgeDraft
     | DiscardItemForgeDraft
+    | DismissForgeCloseConfirm
     | HandleKeyShortcut KeyShortcutPayload
+    | NoOp
 
 
 type OutMsg
@@ -512,7 +518,23 @@ update msg model =
             ( { model | ui = UiState.setHoveredItem maybeIdx model.ui }, NoOut )
 
         HoverShopItem maybeOfferId ->
-            ( { model | ui = UiState.setHoveredShopOfferId maybeOfferId model.ui }, NoOut )
+            let
+                nextUi =
+                    case maybeOfferId of
+                        Just _ ->
+                            if SpatialState.itemMenu model.ui.spatial == SpatialState.NoItemMenu then
+                                model.ui
+                                    |> UiState.setHoveredShopOfferId maybeOfferId
+                                    |> UiState.setSelectedItem Nothing
+                                    |> UiState.setHoveredItem Nothing
+
+                            else
+                                UiState.setHoveredShopOfferId maybeOfferId model.ui
+
+                        Nothing ->
+                            UiState.setHoveredShopOfferId Nothing model.ui
+            in
+            ( { model | ui = nextUi }, NoOut )
 
         HoverDropTarget maybeTarget ->
             ( { model | ui = UiState.setHoveredDropTarget maybeTarget model.ui }, NoOut )
@@ -699,9 +721,32 @@ update msg model =
             )
 
         CloseItemEditorModal ->
-            ( { model | ui = UiState.closeItemEditorModal model.ui }
-            , EmitIntent Protocol.DiscardItemForgeDraft
+            let
+                isDraftDirty =
+                    case ( State.ItemForge.modalIndex model.ui.forge, Maybe.andThen .activeItemDraft model.session ) of
+                        ( Just targetIdx, Just draft ) ->
+                            draft.itemIndex == targetIdx && draft.dirty
+
+                        _ ->
+                            False
+            in
+            if isDraftDirty then
+                ( { model | ui = UiState.openForgeCloseConfirm model.ui }
+                , NoOut
+                )
+
+            else
+                ( { model | ui = UiState.closeItemEditorModal model.ui }
+                , EmitIntent Protocol.DiscardItemForgeDraft
+                )
+
+        DismissForgeCloseConfirm ->
+            ( { model | ui = UiState.dismissForgeCloseConfirm model.ui }
+            , NoOut
             )
+
+        NoOp ->
+            ( model, NoOut )
 
         ApplyItemForgeDraft ->
             ( { model | ui = UiState.closeItemEditorModal model.ui }
@@ -879,6 +924,26 @@ update msg model =
                 (Protocol.SetItemQuality
                     { itemIndex = itemIndex
                     , quality = quality
+                    }
+                )
+            )
+
+        ToggleUniquePicker ->
+            ( { model | ui = UiState.toggleUniquePicker model.ui }, NoOut )
+
+        SetUniqueSearchQuery query ->
+            ( { model | ui = UiState.setUniqueSearchQuery query model.ui }, NoOut )
+
+        SetUniqueFreeMode enabled ->
+            ( { model | ui = UiState.setUniqueFreeMode enabled model.ui }, NoOut )
+
+        ConvertItemToUnique itemIndex uniqueId allowAnyBase ->
+            ( { model | ui = model.ui |> UiState.closeSkillDropdown |> UiState.closeUniquePicker }
+            , EmitIntent
+                (Protocol.ConvertItemToUnique
+                    { itemIndex = itemIndex
+                    , uniqueId = uniqueId
+                    , allowAnyBase = allowAnyBase
                     }
                 )
             )

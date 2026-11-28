@@ -5,8 +5,11 @@ module State.ItemForge exposing
     , UnidentifyConfirmMode(..)
     , affixApplyEffects
     , close
+    , closeConfirm
     , closeSkillDropdown
     , closeUnidentifyConfirm
+    , closeUniquePicker
+    , dismissCloseConfirm
     , init
     , injectParam
     , injectStatId
@@ -15,6 +18,7 @@ module State.ItemForge exposing
     , modalIndex
     , notice
     , open
+    , openCloseConfirm
     , openSkillDropdown
     , openUnidentifyConfirm
     , search
@@ -29,7 +33,13 @@ module State.ItemForge exposing
     , socketRuneCode
     , toggleAffixApplyEffects
     , toggleSkillDropdown
+    , toggleUniquePicker
     , unidentifyConfirm
+    , uniqueFreeMode
+    , uniquePickerOpen
+    , uniqueSearchQuery
+    , setUniqueFreeMode
+    , setUniqueSearchQuery
     )
 
 {-| Ephemeral UI state for the 3-Column Item Forge Studio modal.
@@ -70,6 +80,10 @@ type alias ActiveModal =
     , injectParam : Int
     , socketRuneCode : String
     , unidentifyConfirm : Maybe UnidentifyConfirm
+    , closeConfirmOpen : Bool
+    , uniquePickerOpen : Bool
+    , uniqueSearchQuery : String
+    , uniqueFreeMode : Bool
     , notice : Maybe ModalNotice
     }
 
@@ -125,6 +139,10 @@ open idx (ItemForgeState state) =
                     , injectParam = defaultInjectParam
                     , socketRuneCode = defaultSocketRuneCode
                     , unidentifyConfirm = Nothing
+                    , closeConfirmOpen = False
+                    , uniquePickerOpen = False
+                    , uniqueSearchQuery = ""
+                    , uniqueFreeMode = False
                     , notice = Nothing
                     }
         }
@@ -322,6 +340,26 @@ closeUnidentifyConfirm =
     mapOpen (\active -> { active | unidentifyConfirm = Nothing })
 
 
+closeConfirm : ItemForgeState -> Bool
+closeConfirm (ItemForgeState state) =
+    case state.modal of
+        Closed ->
+            False
+
+        Open active ->
+            active.closeConfirmOpen
+
+
+openCloseConfirm : ItemForgeState -> ItemForgeState
+openCloseConfirm =
+    mapOpen (\active -> { active | closeConfirmOpen = True })
+
+
+dismissCloseConfirm : ItemForgeState -> ItemForgeState
+dismissCloseConfirm =
+    mapOpen (\active -> { active | closeConfirmOpen = False })
+
+
 notice : ItemForgeState -> Maybe ModalNotice
 notice (ItemForgeState state) =
     case state.modal of
@@ -335,3 +373,53 @@ notice (ItemForgeState state) =
 setNotice : Maybe ModalNotice -> ItemForgeState -> ItemForgeState
 setNotice nextNotice =
     mapOpen (\active -> { active | notice = nextNotice })
+
+
+uniquePickerOpen : ItemForgeState -> Bool
+uniquePickerOpen (ItemForgeState state) =
+    case state.modal of
+        Closed ->
+            False
+
+        Open active ->
+            active.uniquePickerOpen
+
+
+toggleUniquePicker : ItemForgeState -> ItemForgeState
+toggleUniquePicker =
+    mapOpen (\active -> { active | uniquePickerOpen = not active.uniquePickerOpen })
+
+
+closeUniquePicker : ItemForgeState -> ItemForgeState
+closeUniquePicker =
+    mapOpen (\active -> { active | uniquePickerOpen = False })
+
+
+uniqueSearchQuery : ItemForgeState -> String
+uniqueSearchQuery (ItemForgeState state) =
+    case state.modal of
+        Closed ->
+            ""
+
+        Open active ->
+            active.uniqueSearchQuery
+
+
+setUniqueSearchQuery : String -> ItemForgeState -> ItemForgeState
+setUniqueSearchQuery query =
+    mapOpen (\active -> { active | uniqueSearchQuery = query })
+
+
+uniqueFreeMode : ItemForgeState -> Bool
+uniqueFreeMode (ItemForgeState state) =
+    case state.modal of
+        Closed ->
+            False
+
+        Open active ->
+            active.uniqueFreeMode
+
+
+setUniqueFreeMode : Bool -> ItemForgeState -> ItemForgeState
+setUniqueFreeMode enabled =
+    mapOpen (\active -> { active | uniqueFreeMode = enabled })

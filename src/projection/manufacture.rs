@@ -3893,7 +3893,241 @@ pub fn allowed_white_quality_targets(
     if has_crafted_recipe {
         targets.push(ItemQualityKind::QualityCrafted);
     }
+    targets.push(ItemQualityKind::QualityUnique);
     targets
+}
+
+pub fn build_unique_catalog() -> Vec<super::UniqueCatalogEntryView> {
+    let mut entries = Vec::new();
+    for tmpl in UNIQUE_CREATION_TEMPLATES {
+        if !tmpl.spawnable
+            || crate::data::unique_construction::UNIQUE_CREATION_REJECTIONS
+                .iter()
+                .any(|(id, _)| *id == tmpl.id)
+        {
+            continue;
+        }
+        let Some(u) = crate::data::unique_items::UNIQUE_ITEMS
+            .iter()
+            .find(|u| u.id == tmpl.id)
+        else {
+            continue;
+        };
+        entries.push(super::UniqueCatalogEntryView {
+            id: tmpl.id as i32,
+            base_code: tmpl.code.trim().to_string(),
+            name_en: crate::localization::get_loc(u.index, "en").to_string(),
+            name_ko: crate::localization::get_loc(u.index, "ko").to_string(),
+            qlvl: u.qlvl as i32,
+            level_req: u.level_req as i32,
+        });
+    }
+    entries.sort_by(|a, b| a.name_en.cmp(&b.name_en).then_with(|| a.id.cmp(&b.id)));
+    entries
+}
+
+/// Converts a white (`Low`, `Normal`, `Superior`) or existing `Unique` item into
+/// a Unique item using the selected `unique_id`.
+/// In Legit mode (`allow_any_base == false`), `unique_id`'s template base code
+/// must match the item's current base code. In Free mode (`allow_any_base == true`),
+/// any constructible unique template may be applied while keeping the item's base.
+pub fn convert_item_to_unique(
+    item: &Item,
+    unique_id: i32,
+    allow_any_base: bool,
+    item_index: i32,
+) -> Result<Item, ActionRejection> {
+    let policy = super::item_edit_policy(item);
+    if policy != super::ItemEditPolicy::Editable
+        || item.is_compact
+        || item.header.is_compact
+        || item.header.is_runeword
+    {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "unique_conversion_unsupported",
+            format!("Item #{item_index} cannot be converted to Unique."),
+        )
+        .with_target("quality"));
+    }
+
+    let current = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
+    if !matches!(
+        current,
+        ItemQualityKind::QualityLow
+            | ItemQualityKind::QualityNormal
+            | ItemQualityKind::QualitySuperior
+            | ItemQualityKind::QualityUnique
+    ) {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "unique_conversion_unsupported",
+            format!(
+                "Item #{item_index} with quality {:?} cannot be converted to Unique.",
+                current
+            ),
+        )
+        .with_target("quality"));
+    }
+
+    let uid_u32 = u32::try_from(unique_id).map_err(|_| {
+        spawn_rejection(
+            "unknown_unique_template",
+            format!("Unique ID {unique_id} is invalid."),
+            "quality",
+        )
+    })?;
+    let uid = u16::try_from(uid_u32).map_err(|_| {
+        spawn_rejection(
+            "unknown_unique_template",
+            format!("Unique ID {unique_id} is out of range."),
+            "quality",
+        )
+    })?;
+
+    let tmpl = UNIQUE_CREATION_TEMPLATES
+        .iter()
+        .find(|t| t.id == uid_u32)
+        .ok_or_else(|| {
+            spawn_rejection(
+                "unknown_unique_template",
+                format!("Unique ID {unique_id} not found in construction catalog."),
+                "quality",
+            )
+        })?;
+    let base = item.code.trim();
+    if !allow_any_base && tmpl.code.trim() != base {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "unique_base_mismatch",
+            format!(
+                "Unique #{} requires base '{}', but item #{item_index} has base '{base}'. Enable Free mode to override.",
+                unique_id,
+                tmpl.code.trim()
+            ),
+        )
+        .with_target("quality"));
+    }
+
+    let item_level = item.level.unwrap_or(85).clamp(1, 99);
+    let seed = item
+        .id
+        .unwrap_or(0)
+        .wrapping_add(u32::from(item_level))
+        .wrapping_add(item_index.max(0) as u32);
+    let roll = ManufactureRollPolicy::RollMinimum.to_affix_roll();
+    let template = DataRepository::get_item_template(base).ok_or_else(|| {
+        spawn_rejection(
+            "unknown_base_code",
+            format!("Unknown base item code '{base}'."),
+            "quality",
+        )
+    })?;
+    let qty_opt = item.quantity;
+    let make_base_builder = || -> Result<ItemBuilder, ActionRejection> {
+        let mut b = v3_plain_base(base, seed, item_level);
+        if template.is_armor || template.is_weapon || item.is_ethereal || qty_opt.is_some() {
+            if item.is_ethereal {
+                b = b
+                    .generated_ethereal_base_physical(None, None, qty_opt)
+                    .map_err(|msg| spawn_rejection("base_physical_rejected", msg, "quality"))?;
+            } else {
+                b = b
+                    .generated_base_physical_with_quantity(None, None, qty_opt)
+                    .map_err(|msg| spawn_rejection("base_physical_rejected", msg, "quality"))?;
+            }
+        }
+        Ok(b)
+    };
+    let mut converted = match make_base_builder()?
+        .generated_unique_template_with_base_policy(uid, &roll, allow_any_base)
+    {
+        Ok(b) => b.build(),
+        Err(affix_err) => {
+            if let Some(u_entry) = crate::data::unique_items::UNIQUE_ITEMS
+                .iter()
+                .find(|u| u.id == uid_u32)
+            {
+                let mut props: Vec<ItemProperty> = u_entry
+                    .stats
+                    .iter()
+                    .filter_map(|sr| {
+                        let sc = crate::data::stat_costs::STAT_COSTS
+                            .iter()
+                            .find(|s| s.id == sr.stat_id)?;
+                        let raw_val = if sr.max >= sr.min { sr.min } else { sr.max };
+                        let effective_val =
+                            if sc.save_param_bits == 0 && raw_val == 0 && sr.param > 0 {
+                                sr.param as i32
+                            } else {
+                                raw_val
+                            };
+                        let effective_param = if sc.save_param_bits == 0 { 0 } else { sr.param };
+                        super::shop_make_property(sr.stat_id, effective_val, effective_param)
+                    })
+                    .collect();
+                props.sort_by_key(|p| p.stat_id);
+                props.push(property_terminator());
+                make_base_builder()?
+                    .quality(ItemQuality::Unique)
+                    .unique_or_set_id(Some(uid))
+                    .magic_affixes(None, None)
+                    .rare_affixes(Default::default())
+                    .quality_subtype(None)
+                    .properties(props)
+                    .properties_complete(true)
+                    .build()
+            } else {
+                return Err(affix_err_to_rejection(affix_err, "quality"));
+            }
+        }
+    };
+    if let Some(s) = item.sockets.filter(|&s| s > 0) {
+        let max_sock = compute_item_max_sockets(&converted);
+        if max_sock > 0 {
+            converted.edit().set_sockets(s.min(max_sock as u8));
+        }
+    }
+
+    converted.id = item.id.or(Some(seed | 1));
+    converted.x = item.x;
+    converted.y = item.y;
+    converted.page = item.page;
+    converted.location = item.location;
+    converted.mode = item.mode;
+    converted.header.x = item.header.x;
+    converted.header.y = item.header.y;
+    converted.header.page = item.header.page;
+    converted.header.location = item.header.location;
+    converted.header.mode = item.header.mode;
+    converted.body.x = item.body.x;
+    converted.body.y = item.body.y;
+    converted.body.page = item.body.page;
+    converted.body.location = item.body.location;
+    converted.body.mode = item.body.mode;
+    if let Some(aux) = converted.body.d2r_v3_auxiliary.as_mut() {
+        aux.stored_in = item
+            .body
+            .d2r_v3_auxiliary
+            .as_ref()
+            .and_then(|a| a.stored_in);
+        aux.alignment_padding = None;
+    }
+    converted.socketed_items = item.socketed_items.clone();
+    converted.sync_socket_payload();
+    sync_item_legacy_mirrors(&mut converted);
+
+    let huffman = HuffmanTree::new();
+    converted.to_bits_d2r_v3(&huffman).map_err(|e| {
+        ActionRejection::new(
+            RejectionCode::RejectionOpaqueBitstreamViolation,
+            "v3_unique_conversion_serialize_rejected",
+            format!("Unique conversion rejected by V3 serializer: {e}"),
+        )
+        .with_target("quality")
+    })?;
+
+    Ok(converted)
 }
 
 /// Converts a white (`Low`, `Normal`, `Superior`) item into another white,

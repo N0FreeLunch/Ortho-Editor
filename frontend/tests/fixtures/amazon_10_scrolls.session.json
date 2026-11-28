@@ -1726,7 +1726,8 @@
         "QualitySuperior",
         "QualityMagic",
         "QualityRare",
-        "QualityCrafted"
+        "QualityCrafted",
+        "QualityUnique"
       ]
     },
     {
@@ -1794,7 +1795,8 @@
         "QualityNormal",
         "QualitySuperior",
         "QualityMagic",
-        "QualityRare"
+        "QualityRare",
+        "QualityUnique"
       ]
     }
   ],
@@ -58274,6 +58276,3096 @@
       "name_en": "Zod Rune",
       "name_ko": "조드 룬",
       "req_level": 69
+    }
+  ],
+  "unique_catalog": [
+    {
+      "id": 329,
+      "base_code": "pac",
+      "name_en": "Alma Negra",
+      "name_ko": "알마 네그라",
+      "qlvl": 85,
+      "level_req": 77
+    },
+    {
+      "id": 345,
+      "base_code": "usk",
+      "name_en": "Andariel's Visage",
+      "name_ko": "안다리엘의 비지스",
+      "qlvl": 85,
+      "level_req": 83
+    },
+    {
+      "id": 381,
+      "base_code": "cm1",
+      "name_en": "Annihilus",
+      "name_ko": "애니힐러스",
+      "qlvl": 110,
+      "level_req": 70
+    },
+    {
+      "id": 373,
+      "base_code": "ulc",
+      "name_en": "Arachnid Mesh",
+      "name_ko": "아라크니드 메쉬",
+      "qlvl": 87,
+      "level_req": 80
+    },
+    {
+      "id": 382,
+      "base_code": "7sr",
+      "name_en": "Arioc's Needle",
+      "name_ko": "아리어의 니들",
+      "qlvl": 85,
+      "level_req": 81
+    },
+    {
+      "id": 251,
+      "base_code": "upl",
+      "name_en": "Arkaine's Valor",
+      "name_ko": "아케인의 발러",
+      "qlvl": 85,
+      "level_req": 85
+    },
+    {
+      "id": 141,
+      "base_code": "9bw",
+      "name_en": "Arm of King Leoric",
+      "name_ko": "암 오브 킹 로릭",
+      "qlvl": 44,
+      "level_req": 36
+    },
+    {
+      "id": 279,
+      "base_code": "baa",
+      "name_en": "Arreat's Face",
+      "name_ko": "아리앗의 페이스",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 408,
+      "base_code": "waf",
+      "name_en": "Ars Al'Diabolos",
+      "name_ko": "Ars Al'Diabolos",
+      "qlvl": 85,
+      "level_req": 80
+    },
+    {
+      "id": 410,
+      "base_code": "wac",
+      "name_en": "Ars Dul'Mephistos",
+      "name_ko": "Ars Dul'Mephistos",
+      "qlvl": 85,
+      "level_req": 78
+    },
+    {
+      "id": 409,
+      "base_code": "wae",
+      "name_en": "Ars Tor'Baalos",
+      "name_ko": "Ars Tor'Baalos",
+      "qlvl": 85,
+      "level_req": 73
+    },
+    {
+      "id": 380,
+      "base_code": "7ws",
+      "name_en": "Astreon's Iron Ward",
+      "name_ko": "애스트리언의 아이언 워드",
+      "qlvl": 68,
+      "level_req": 60
+    },
+    {
+      "id": 179,
+      "base_code": "9s8",
+      "name_en": "Athena's Wrath",
+      "name_ko": "아테네의 래쓰",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 273,
+      "base_code": "amu",
+      "name_en": "Atma's Scarab",
+      "name_ko": "아트마의 스캐럽",
+      "qlvl": 60,
+      "level_req": 60
+    },
+    {
+      "id": 220,
+      "base_code": "xth",
+      "name_en": "Atma's Wail",
+      "name_ko": "아트마의 와일",
+      "qlvl": 59,
+      "level_req": 51
+    },
+    {
+      "id": 5,
+      "base_code": "lax",
+      "name_en": "Axe of Fechmar",
+      "name_ko": "액스 오브 페크마",
+      "qlvl": 11,
+      "level_req": 8
+    },
+    {
+      "id": 301,
+      "base_code": "7cr",
+      "name_en": "Azurewrath",
+      "name_ko": "에이져래쓰",
+      "qlvl": 87,
+      "level_req": 85
+    },
+    {
+      "id": 150,
+      "base_code": "9fl",
+      "name_en": "Baezil's Vortex",
+      "name_ko": "배질의 보어텍스",
+      "qlvl": 53,
+      "level_req": 45
+    },
+    {
+      "id": 54,
+      "base_code": "sst",
+      "name_en": "Bane Ash",
+      "name_ko": "베인 애쉬",
+      "qlvl": 7,
+      "level_req": 5
+    },
+    {
+      "id": 256,
+      "base_code": "7mt",
+      "name_en": "Baranar's Star",
+      "name_ko": "바라나의 별",
+      "qlvl": 70,
+      "level_req": 65
+    },
+    {
+      "id": 286,
+      "base_code": "9tw",
+      "name_en": "Bartuc's Cut-Throat",
+      "name_ko": "바르턱스의 촙촙",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 71,
+      "base_code": "cap",
+      "name_en": "Biggin's Bonnet",
+      "name_ko": "비긴즈 보넷",
+      "qlvl": 4,
+      "level_req": 3
+    },
+    {
+      "id": 163,
+      "base_code": "9cm",
+      "name_en": "Bing Sz Wang",
+      "name_ko": "빙 쯔 왕",
+      "qlvl": 51,
+      "level_req": 43
+    },
+    {
+      "id": 221,
+      "base_code": "xul",
+      "name_en": "Black Hades",
+      "name_ko": "블랙 하이드스",
+      "qlvl": 61,
+      "level_req": 53
+    },
+    {
+      "id": 170,
+      "base_code": "9kr",
+      "name_en": "Blackbog's Sharp",
+      "name_ko": "블랙보그의 샤프",
+      "qlvl": 46,
+      "level_req": 38
+    },
+    {
+      "id": 142,
+      "base_code": "9gw",
+      "name_en": "Blackhand Key",
+      "name_ko": "블랙핸드 키",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 207,
+      "base_code": "xsk",
+      "name_en": "Blackhorn's Face",
+      "name_ko": "블랙혼의 페이스",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 178,
+      "base_code": "9vo",
+      "name_en": "Blackleach Blade",
+      "name_ko": "블랙리취 블레이드",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 252,
+      "base_code": "uml",
+      "name_en": "Blackoak Shield",
+      "name_ko": "블랙오크 쉴드",
+      "qlvl": 67,
+      "level_req": 61
+    },
+    {
+      "id": 157,
+      "base_code": "9fc",
+      "name_en": "Blade of Ali Baba",
+      "name_ko": "블레이드 오브 알리바바",
+      "qlvl": 43,
+      "level_req": 35
+    },
+    {
+      "id": 2,
+      "base_code": "2ax",
+      "name_en": "Bladebone",
+      "name_ko": "블레이드본",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 116,
+      "base_code": "hbl",
+      "name_en": "Bladebuckle",
+      "name_ko": "브레이드버클",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 66,
+      "base_code": "lwb",
+      "name_en": "Blastbark",
+      "name_ko": "블래스트바크",
+      "qlvl": 38,
+      "level_req": 28
+    },
+    {
+      "id": 80,
+      "base_code": "lea",
+      "name_en": "Blinkbat's Form",
+      "name_ko": "블링크뱃스 폼",
+      "qlvl": 16,
+      "level_req": 12
+    },
+    {
+      "id": 26,
+      "base_code": "scm",
+      "name_en": "Blood Crescent",
+      "name_ko": "블러드 크레센트",
+      "qlvl": 10,
+      "level_req": 7
+    },
+    {
+      "id": 332,
+      "base_code": "amb",
+      "name_en": "Blood Raven's Charge",
+      "name_ko": "블러드 레이븐의 차지",
+      "qlvl": 79,
+      "level_req": 71
+    },
+    {
+      "id": 103,
+      "base_code": "vgl",
+      "name_en": "Bloodfist",
+      "name_ko": "블러드피스트",
+      "qlvl": 12,
+      "level_req": 9
+    },
+    {
+      "id": 154,
+      "base_code": "9ss",
+      "name_en": "Bloodletter",
+      "name_ko": "블러드레터",
+      "qlvl": 38,
+      "level_req": 30
+    },
+    {
+      "id": 289,
+      "base_code": "7sb",
+      "name_en": "Bloodmoon",
+      "name_ko": "블러드문",
+      "qlvl": 69,
+      "level_req": 61
+    },
+    {
+      "id": 414,
+      "base_code": "7di",
+      "name_en": "Bloodpact Shard",
+      "name_ko": "Bloodpact Shard",
+      "qlvl": 73,
+      "level_req": 67
+    },
+    {
+      "id": 20,
+      "base_code": "mst",
+      "name_en": "Bloodrise",
+      "name_ko": "블러드라이즈",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 45,
+      "base_code": "brn",
+      "name_en": "Bloodthief",
+      "name_ko": "블러드씨프",
+      "qlvl": 23,
+      "level_req": 17
+    },
+    {
+      "id": 152,
+      "base_code": "9m9",
+      "name_en": "Bloodtree Stump",
+      "name_ko": "블러드트리 스텀프",
+      "qlvl": 56,
+      "level_req": 48
+    },
+    {
+      "id": 341,
+      "base_code": "nee",
+      "name_en": "Boneflame",
+      "name_ko": "본플레임",
+      "qlvl": 80,
+      "level_req": 72
+    },
+    {
+      "id": 88,
+      "base_code": "plt",
+      "name_en": "Boneflesh",
+      "name_ko": "본플레쉬",
+      "qlvl": 35,
+      "level_req": 26
+    },
+    {
+      "id": 387,
+      "base_code": "7o7",
+      "name_en": "Bonehew",
+      "name_ko": "본휴",
+      "qlvl": 72,
+      "level_req": 64
+    },
+    {
+      "id": 351,
+      "base_code": "7bw",
+      "name_en": "Boneshade",
+      "name_ko": "본쉐이드",
+      "qlvl": 84,
+      "level_req": 79
+    },
+    {
+      "id": 137,
+      "base_code": "9ga",
+      "name_en": "Boneslayer Blade",
+      "name_ko": "본슬레이어 블레이드",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 23,
+      "base_code": "mau",
+      "name_en": "Bonesnap",
+      "name_ko": "본스냅",
+      "qlvl": 32,
+      "level_req": 24
+    },
+    {
+      "id": 8,
+      "base_code": "gax",
+      "name_en": "Brainhew",
+      "name_ko": "브레인휴",
+      "qlvl": 34,
+      "level_req": 25
+    },
+    {
+      "id": 268,
+      "base_code": "rin",
+      "name_en": "Bul-Kathos' Wedding Band",
+      "name_ko": "발카서스의 웨딩 밴드",
+      "qlvl": 66,
+      "level_req": 58
+    },
+    {
+      "id": 198,
+      "base_code": "8hx",
+      "name_en": "Buriza-Do Kyanon",
+      "name_ko": "부리자-도 캬논",
+      "qlvl": 59,
+      "level_req": 41
+    },
+    {
+      "id": 130,
+      "base_code": "9ax",
+      "name_en": "Butcher's Pupil",
+      "name_ko": "부쳐의 퓨필",
+      "qlvl": 47,
+      "level_req": 39
+    },
+    {
+      "id": 100,
+      "base_code": "tow",
+      "name_en": "Bverrit Keep",
+      "name_ko": "브베리트 킵",
+      "qlvl": 26,
+      "level_req": 19
+    },
+    {
+      "id": 140,
+      "base_code": "9yw",
+      "name_en": "Carin Shard",
+      "name_ko": "캐린 샤드",
+      "qlvl": 43,
+      "level_req": 35
+    },
+    {
+      "id": 378,
+      "base_code": "rin",
+      "name_en": "Carrion Wind",
+      "name_ko": "캐리언 윈드",
+      "qlvl": 68,
+      "level_req": 60
+    },
+    {
+      "id": 310,
+      "base_code": "drb",
+      "name_en": "Cerebus' Bite",
+      "name_ko": "케레버스 바이트",
+      "qlvl": 71,
+      "level_req": 63
+    },
+    {
+      "id": 104,
+      "base_code": "mgl",
+      "name_en": "Chance Guards",
+      "name_ko": "챈스 가드",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 185,
+      "base_code": "8cs",
+      "name_en": "Chromatic Ire",
+      "name_ko": "크로마틱 아이어",
+      "qlvl": 43,
+      "level_req": 35
+    },
+    {
+      "id": 193,
+      "base_code": "8l8",
+      "name_en": "Cliffkiller",
+      "name_ko": "클리프킬러",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 165,
+      "base_code": "9b9",
+      "name_en": "Cloudcrack",
+      "name_ko": "클라우드크랙",
+      "qlvl": 53,
+      "level_req": 45
+    },
+    {
+      "id": 73,
+      "base_code": "hlm",
+      "name_en": "Coif of Glory",
+      "name_ko": "커이프 오브 글로리",
+      "qlvl": 19,
+      "level_req": 14
+    },
+    {
+      "id": 129,
+      "base_code": "9ha",
+      "name_en": "Coldkill",
+      "name_ko": "콜드킬",
+      "qlvl": 44,
+      "level_req": 36
+    },
+    {
+      "id": 155,
+      "base_code": "9sm",
+      "name_en": "Coldsteel Eye",
+      "name_ko": "콜드스틸 아이",
+      "qlvl": 39,
+      "level_req": 31
+    },
+    {
+      "id": 222,
+      "base_code": "xar",
+      "name_en": "Corpsemourn",
+      "name_ko": "커프스모온",
+      "qlvl": 63,
+      "level_req": 55
+    },
+    {
+      "id": 162,
+      "base_code": "92h",
+      "name_en": "Crainte Vomir",
+      "name_ko": "크래인트 보미르",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 383,
+      "base_code": "7mp",
+      "name_en": "Cranebeak",
+      "name_ko": "크레인비크",
+      "qlvl": 71,
+      "level_req": 63
+    },
+    {
+      "id": 271,
+      "base_code": "amu",
+      "name_en": "Crescent Moon",
+      "name_ko": "초승달",
+      "qlvl": 58,
+      "level_req": 50
+    },
+    {
+      "id": 344,
+      "base_code": "urn",
+      "name_en": "Crown of Ages",
+      "name_ko": "크라운 오브 에이지스",
+      "qlvl": 86,
+      "level_req": 82
+    },
+    {
+      "id": 206,
+      "base_code": "xrn",
+      "name_en": "Crown of Thieves",
+      "name_ko": "크라운 오브 디브스",
+      "qlvl": 57,
+      "level_req": 49
+    },
+    {
+      "id": 19,
+      "base_code": "mac",
+      "name_en": "Crushflange",
+      "name_ko": "크러쉬플랜지",
+      "qlvl": 12,
+      "level_req": 9
+    },
+    {
+      "id": 32,
+      "base_code": "wsd",
+      "name_en": "Culwen's Point",
+      "name_ko": "컬웬즈 포인트",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 143,
+      "base_code": "9cl",
+      "name_en": "Dark Clan Crusher",
+      "name_ko": "다크 클랜 크러셔",
+      "qlvl": 42,
+      "level_req": 34
+    },
+    {
+      "id": 330,
+      "base_code": "nef",
+      "name_en": "Darkforce Spawn",
+      "name_ko": "타크포스 스폰",
+      "qlvl": 72,
+      "level_req": 64
+    },
+    {
+      "id": 83,
+      "base_code": "rng",
+      "name_en": "Darkglow",
+      "name_ko": "다크글로우",
+      "qlvl": 19,
+      "level_req": 14
+    },
+    {
+      "id": 204,
+      "base_code": "xhl",
+      "name_en": "Darksight Helm",
+      "name_ko": "다크사이트 헬름",
+      "qlvl": 46,
+      "level_req": 38
+    },
+    {
+      "id": 314,
+      "base_code": "7wa",
+      "name_en": "Death Cleaver",
+      "name_ko": "데쓰 클리버",
+      "qlvl": 78,
+      "level_req": 70
+    },
+    {
+      "id": 354,
+      "base_code": "obf",
+      "name_en": "Death's Fathom",
+      "name_ko": "데쓰 패썸",
+      "qlvl": 81,
+      "level_req": 73
+    },
+    {
+      "id": 299,
+      "base_code": "7gw",
+      "name_en": "Death's Web",
+      "name_ko": "데쓰 웹",
+      "qlvl": 74,
+      "level_req": 66
+    },
+    {
+      "id": 291,
+      "base_code": "9tk",
+      "name_en": "Deathbit",
+      "name_ko": "데쓰비트",
+      "qlvl": 52,
+      "level_req": 44
+    },
+    {
+      "id": 1,
+      "base_code": "axe",
+      "name_en": "Deathspade",
+      "name_ko": "데쓰스페이드",
+      "qlvl": 12,
+      "level_req": 9
+    },
+    {
+      "id": 296,
+      "base_code": "7sp",
+      "name_en": "Demon Limb",
+      "name_ko": "데몬 림",
+      "qlvl": 71,
+      "level_req": 63
+    },
+    {
+      "id": 199,
+      "base_code": "8rx",
+      "name_en": "Demon Machine",
+      "name_ko": "데몬 머신",
+      "qlvl": 57,
+      "level_req": 49
+    },
+    {
+      "id": 340,
+      "base_code": "7s7",
+      "name_en": "Demon's Arch",
+      "name_ko": "데몬스 아치",
+      "qlvl": 76,
+      "level_req": 68
+    },
+    {
+      "id": 325,
+      "base_code": "bad",
+      "name_en": "Demonhorn's Edge",
+      "name_ko": "데몬혼스 엣지",
+      "qlvl": 69,
+      "level_req": 61
+    },
+    {
+      "id": 48,
+      "base_code": "bar",
+      "name_en": "Dimoak's Hew",
+      "name_ko": "디모악스 휴",
+      "qlvl": 11,
+      "level_req": 8
+    },
+    {
+      "id": 290,
+      "base_code": "7sm",
+      "name_en": "Djinn Slayer",
+      "name_ko": "진 슬레이어",
+      "qlvl": 73,
+      "level_req": 65
+    },
+    {
+      "id": 260,
+      "base_code": "7b7",
+      "name_en": "Doombringer",
+      "name_ko": "둠브링거",
+      "qlvl": 75,
+      "level_req": 69
+    },
+    {
+      "id": 70,
+      "base_code": "rxb",
+      "name_en": "Doomslinger",
+      "name_ko": "둠슬링어",
+      "qlvl": 38,
+      "level_req": 28
+    },
+    {
+      "id": 364,
+      "base_code": "uvg",
+      "name_en": "Dracul's Grasp",
+      "name_ko": "드라큘의 그래스프",
+      "qlvl": 84,
+      "level_req": 76
+    },
+    {
+      "id": 347,
+      "base_code": "pae",
+      "name_en": "Dragonscale",
+      "name_ko": "드래곤스케일",
+      "qlvl": 84,
+      "level_req": 80
+    },
+    {
+      "id": 412,
+      "base_code": "72h",
+      "name_en": "Dreadfang",
+      "name_ko": "Dreadfang",
+      "qlvl": 69,
+      "level_req": 61
+    },
+    {
+      "id": 216,
+      "base_code": "xrs",
+      "name_en": "Duriel's Shell",
+      "name_ko": "듀리엘의 쉘",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 74,
+      "base_code": "fhl",
+      "name_en": "Duskdeep",
+      "name_ko": "더스크디프",
+      "qlvl": 23,
+      "level_req": 17
+    },
+    {
+      "id": 274,
+      "base_code": "rin",
+      "name_en": "Dwarf Star",
+      "name_ko": "드와프 스타",
+      "qlvl": 53,
+      "level_req": 45
+    },
+    {
+      "id": 265,
+      "base_code": "6l7",
+      "name_en": "Eaglehorn",
+      "name_ko": "이글혼",
+      "qlvl": 77,
+      "level_req": 69
+    },
+    {
+      "id": 385,
+      "base_code": "7gm",
+      "name_en": "Earth Shifter",
+      "name_ko": "어스 쉬프터",
+      "qlvl": 77,
+      "level_req": 69
+    },
+    {
+      "id": 151,
+      "base_code": "9wh",
+      "name_en": "Earthshaker",
+      "name_ko": "어스쉐이커",
+      "qlvl": 51,
+      "level_req": 43
+    },
+    {
+      "id": 191,
+      "base_code": "8cb",
+      "name_en": "Endlesshail",
+      "name_ko": "앤드리스해일",
+      "qlvl": 44,
+      "level_req": 36
+    },
+    {
+      "id": 417,
+      "base_code": "amu",
+      "name_en": "Entropy Locket",
+      "name_ko": "Entropy Locket",
+      "qlvl": 60,
+      "level_req": 54
+    },
+    {
+      "id": 367,
+      "base_code": "obc",
+      "name_en": "Eschuta's Temper",
+      "name_ko": "에슈타스 템퍼",
+      "qlvl": 80,
+      "level_req": 72
+    },
+    {
+      "id": 315,
+      "base_code": "7gi",
+      "name_en": "Executioner's Justice",
+      "name_ko": "엑시큐셔너의 저스티스",
+      "qlvl": 83,
+      "level_req": 75
+    },
+    {
+      "id": 14,
+      "base_code": "clb",
+      "name_en": "Felloak",
+      "name_ko": "펠오크",
+      "qlvl": 4,
+      "level_req": 3
+    },
+    {
+      "id": 368,
+      "base_code": "7lw",
+      "name_en": "Firelizard's Talons",
+      "name_ko": "파이어리저드의 탤런스",
+      "qlvl": 75,
+      "level_req": 67
+    },
+    {
+      "id": 353,
+      "base_code": "7gs",
+      "name_en": "Flamebellow",
+      "name_ko": "플레임벨로우",
+      "qlvl": 79,
+      "level_req": 71
+    },
+    {
+      "id": 147,
+      "base_code": "9sp",
+      "name_en": "Fleshrender",
+      "name_ko": "플레쉬렌더",
+      "qlvl": 46,
+      "level_req": 38
+    },
+    {
+      "id": 304,
+      "base_code": "7kr",
+      "name_en": "Fleshripper",
+      "name_ko": "플레쉬리퍼",
+      "qlvl": 76,
+      "level_req": 68
+    },
+    {
+      "id": 106,
+      "base_code": "hgl",
+      "name_en": "Frostburn",
+      "name_ko": "프로스트번",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 365,
+      "base_code": "7ls",
+      "name_en": "Frostwind",
+      "name_ko": "프로스트윈드",
+      "qlvl": 78,
+      "level_req": 70
+    },
+    {
+      "id": 320,
+      "base_code": "7ts",
+      "name_en": "Gargoyle's Bite",
+      "name_ko": "가고일 바이트",
+      "qlvl": 78,
+      "level_req": 70
+    },
+    {
+      "id": 228,
+      "base_code": "xow",
+      "name_en": "Gerke's Sanctuary",
+      "name_ko": "게르크의 생츄어리",
+      "qlvl": 52,
+      "level_req": 44
+    },
+    {
+      "id": 359,
+      "base_code": "cm3",
+      "name_en": "Gheed's Fortune",
+      "name_ko": "기드의 포츈",
+      "qlvl": 70,
+      "level_req": 62
+    },
+    {
+      "id": 418,
+      "base_code": "utc",
+      "name_en": "Gheed's Wager",
+      "name_ko": "Gheed's Wager",
+      "qlvl": 79,
+      "level_req": 71
+    },
+    {
+      "id": 234,
+      "base_code": "xmg",
+      "name_en": "Ghoulhide",
+      "name_ko": "구울하이드",
+      "qlvl": 44,
+      "level_req": 36
+    },
+    {
+      "id": 379,
+      "base_code": "uh9",
+      "name_en": "Giant Skull",
+      "name_ko": "자이언트 스컬",
+      "qlvl": 73,
+      "level_req": 65
+    },
+    {
+      "id": 335,
+      "base_code": "7ta",
+      "name_en": "Gimmershred",
+      "name_ko": "김머쉬레드",
+      "qlvl": 78,
+      "level_req": 70
+    },
+    {
+      "id": 158,
+      "base_code": "9cr",
+      "name_en": "Ginther's Rift",
+      "name_ko": "진저스 리프트",
+      "qlvl": 45,
+      "level_req": 37
+    },
+    {
+      "id": 28,
+      "base_code": "flc",
+      "name_en": "Gleamscythe",
+      "name_ko": "글림싸이드",
+      "qlvl": 18,
+      "level_req": 13
+    },
+    {
+      "id": 244,
+      "base_code": "zmb",
+      "name_en": "Gloom's Trap",
+      "name_ko": "글룸스 트랩",
+      "qlvl": 45,
+      "level_req": 36
+    },
+    {
+      "id": 110,
+      "base_code": "tbt",
+      "name_en": "Goblin Toe",
+      "name_ko": "고블린 토우",
+      "qlvl": 30,
+      "level_req": 22
+    },
+    {
+      "id": 91,
+      "base_code": "ful",
+      "name_en": "Goldskin",
+      "name_ko": "골드스킨",
+      "qlvl": 38,
+      "level_req": 28
+    },
+    {
+      "id": 195,
+      "base_code": "8lw",
+      "name_en": "Goldstrike Arch",
+      "name_ko": "골드스트라이크 아치",
+      "qlvl": 54,
+      "level_req": 46
+    },
+    {
+      "id": 115,
+      "base_code": "tbl",
+      "name_en": "Goldwrap",
+      "name_ko": "골드랩",
+      "qlvl": 36,
+      "level_req": 27
+    },
+    {
+      "id": 241,
+      "base_code": "xhb",
+      "name_en": "Gore Rider",
+      "name_ko": "고어 라이더",
+      "qlvl": 55,
+      "level_req": 47
+    },
+    {
+      "id": 108,
+      "base_code": "vbt",
+      "name_en": "Gorefoot",
+      "name_ko": "고어풋",
+      "qlvl": 12,
+      "level_req": 9
+    },
+    {
+      "id": 6,
+      "base_code": "bax",
+      "name_en": "Goreshovel",
+      "name_ko": "고어셔벌",
+      "qlvl": 19,
+      "level_req": 14
+    },
+    {
+      "id": 12,
+      "base_code": "bwn",
+      "name_en": "Gravenspine",
+      "name_ko": "그레이븐스파인",
+      "qlvl": 27,
+      "level_req": 20
+    },
+    {
+      "id": 233,
+      "base_code": "xvg",
+      "name_en": "Gravepalm",
+      "name_ko": "그레이브팜",
+      "qlvl": 39,
+      "level_req": 32
+    },
+    {
+      "id": 79,
+      "base_code": "qui",
+      "name_en": "Greyform",
+      "name_ko": "글레이폼",
+      "qlvl": 10,
+      "level_req": 7
+    },
+    {
+      "id": 336,
+      "base_code": "ci3",
+      "name_en": "Griffon's Eye",
+      "name_ko": "그리폰의 아이",
+      "qlvl": 84,
+      "level_req": 76
+    },
+    {
+      "id": 182,
+      "base_code": "9wc",
+      "name_en": "Grim's Burning Dead",
+      "name_ko": "그림의 버닝 데드",
+      "qlvl": 52,
+      "level_req": 45
+    },
+    {
+      "id": 30,
+      "base_code": "bsd",
+      "name_en": "Griswold's Edge",
+      "name_ko": "그리스월즈엣지",
+      "qlvl": 23,
+      "level_req": 17
+    },
+    {
+      "id": 218,
+      "base_code": "xlt",
+      "name_en": "Guardian Angel",
+      "name_ko": "가디안 엔젤",
+      "qlvl": 53,
+      "level_req": 45
+    },
+    {
+      "id": 133,
+      "base_code": "9wa",
+      "name_en": "Guardian Naga",
+      "name_ko": "가디안 나가",
+      "qlvl": 56,
+      "level_req": 48
+    },
+    {
+      "id": 293,
+      "base_code": "6rx",
+      "name_en": "Gut Siphon",
+      "name_ko": "구트 쉬폰",
+      "qlvl": 79,
+      "level_req": 71
+    },
+    {
+      "id": 361,
+      "base_code": "bae",
+      "name_en": "Halaberd's Reign",
+      "name_ko": "할라버드의 레인",
+      "qlvl": 85,
+      "level_req": 77
+    },
+    {
+      "id": 146,
+      "base_code": "9ws",
+      "name_en": "Hand of Blessed Light",
+      "name_ko": "핸드 오브 블레스드 라이트",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 248,
+      "base_code": "uap",
+      "name_en": "Harlequin Crest",
+      "name_ko": "할리퀸 크레스트",
+      "qlvl": 69,
+      "level_req": 62
+    },
+    {
+      "id": 84,
+      "base_code": "scl",
+      "name_en": "Hawkmail",
+      "name_ko": "호크메일",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 390,
+      "base_code": "ush",
+      "name_en": "Head Hunter's Glory",
+      "name_ko": "헤드 헌터의 글로리",
+      "qlvl": 83,
+      "level_req": 75
+    },
+    {
+      "id": 159,
+      "base_code": "9bs",
+      "name_en": "Headstriker",
+      "name_ko": "헤드스트라이커",
+      "qlvl": 47,
+      "level_req": 39
+    },
+    {
+      "id": 169,
+      "base_code": "9di",
+      "name_en": "Heart Carver",
+      "name_ko": "하트 카버",
+      "qlvl": 44,
+      "level_req": 36
+    },
+    {
+      "id": 371,
+      "base_code": "7sc",
+      "name_en": "Heaven's Light",
+      "name_ko": "헤븐의 라이트",
+      "qlvl": 69,
+      "level_req": 61
+    },
+    {
+      "id": 93,
+      "base_code": "ltp",
+      "name_en": "Heavenly Garb",
+      "name_ko": "헤븐리 가브",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 69,
+      "base_code": "hxb",
+      "name_en": "Hellcast",
+      "name_ko": "헬캐스트",
+      "qlvl": 36,
+      "level_req": 27
+    },
+    {
+      "id": 65,
+      "base_code": "swb",
+      "name_en": "Hellclap",
+      "name_ko": "헬캡",
+      "qlvl": 36,
+      "level_req": 27
+    },
+    {
+      "id": 400,
+      "base_code": "cm2",
+      "name_en": "Hellfire Torch",
+      "name_ko": "지옥의 횃불",
+      "qlvl": 110,
+      "level_req": 75
+    },
+    {
+      "id": 236,
+      "base_code": "xhg",
+      "name_en": "Hellmouth",
+      "name_ko": "헬마우쓰",
+      "qlvl": 55,
+      "level_req": 47
+    },
+    {
+      "id": 31,
+      "base_code": "lsd",
+      "name_en": "Hellplague",
+      "name_ko": "헬플레이그",
+      "qlvl": 30,
+      "level_req": 22
+    },
+    {
+      "id": 328,
+      "base_code": "6hx",
+      "name_en": "Hellrack",
+      "name_ko": "헬랙",
+      "qlvl": 84,
+      "level_req": 76
+    },
+    {
+      "id": 254,
+      "base_code": "7bt",
+      "name_en": "Hellslayer",
+      "name_ko": "헬슬레이어",
+      "qlvl": 71,
+      "level_req": 66
+    },
+    {
+      "id": 419,
+      "base_code": "xsk",
+      "name_en": "Hellwarden's Will",
+      "name_ko": "Hellwarden's Will",
+      "qlvl": 55,
+      "level_req": 50
+    },
+    {
+      "id": 285,
+      "base_code": "pa9",
+      "name_en": "Herald of Zakarum",
+      "name_ko": "헤럴드 오브 자카럼",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 156,
+      "base_code": "9sb",
+      "name_en": "Hexfire",
+      "name_ko": "헥스파이어",
+      "qlvl": 41,
+      "level_req": 33
+    },
+    {
+      "id": 276,
+      "base_code": "amu",
+      "name_en": "Highlord's Wrath",
+      "name_ko": "하이로드의 래쓰",
+      "qlvl": 73,
+      "level_req": 65
+    },
+    {
+      "id": 280,
+      "base_code": "nea",
+      "name_en": "Homunculus",
+      "name_ko": "호우먼컬러스",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 175,
+      "base_code": "9st",
+      "name_en": "Hone Sundan",
+      "name_ko": "혼 선단",
+      "qlvl": 45,
+      "level_req": 37
+    },
+    {
+      "id": 306,
+      "base_code": "7fl",
+      "name_en": "Horizon's Tornado",
+      "name_ko": "호라즌의 토네이도",
+      "qlvl": 72,
+      "level_req": 64
+    },
+    {
+      "id": 107,
+      "base_code": "lbt",
+      "name_en": "Hotspur",
+      "name_ko": "핫스퍼",
+      "qlvl": 7,
+      "level_req": 5
+    },
+    {
+      "id": 76,
+      "base_code": "ghm",
+      "name_en": "Howltusk",
+      "name_ko": "하울터스크",
+      "qlvl": 34,
+      "level_req": 25
+    },
+    {
+      "id": 9,
+      "base_code": "gix",
+      "name_en": "Humongous",
+      "name_ko": "휴멍거스",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 181,
+      "base_code": "9h9",
+      "name_en": "Husoldal Evo",
+      "name_ko": "휴솔달 에보",
+      "qlvl": 52,
+      "level_req": 44
+    },
+    {
+      "id": 87,
+      "base_code": "spl",
+      "name_en": "Iceblink",
+      "name_ko": "아이스블링크",
+      "qlvl": 30,
+      "level_req": 22
+    },
+    {
+      "id": 68,
+      "base_code": "mxb",
+      "name_en": "Ichorsting",
+      "name_ko": "아이커스팅",
+      "qlvl": 24,
+      "level_req": 18
+    },
+    {
+      "id": 237,
+      "base_code": "xlb",
+      "name_en": "Infernostride",
+      "name_ko": "인페르노스트라이드",
+      "qlvl": 37,
+      "level_req": 29
+    },
+    {
+      "id": 212,
+      "base_code": "xtu",
+      "name_en": "Iron Pelt",
+      "name_ko": "아이언 펠트",
+      "qlvl": 41,
+      "level_req": 33
+    },
+    {
+      "id": 131,
+      "base_code": "92a",
+      "name_en": "Islestrike",
+      "name_ko": "아일스트라이크",
+      "qlvl": 51,
+      "level_req": 43
+    },
+    {
+      "id": 308,
+      "base_code": "7wb",
+      "name_en": "Jade Talon",
+      "name_ko": "제이드 탈런",
+      "qlvl": 74,
+      "level_req": 66
+    },
+    {
+      "id": 287,
+      "base_code": "dra",
+      "name_en": "Jalal's Mane",
+      "name_ko": "잘알의 메인",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 173,
+      "base_code": "9tr",
+      "name_en": "Kelpie Snare",
+      "name_ko": "켈피 스네어",
+      "qlvl": 41,
+      "level_req": 33
+    },
+    {
+      "id": 35,
+      "base_code": "gis",
+      "name_en": "Kinemil's Awl",
+      "name_ko": "키네밀즈 얼",
+      "qlvl": 31,
+      "level_req": 23
+    },
+    {
+      "id": 357,
+      "base_code": "ci2",
+      "name_en": "Kira's Guardian",
+      "name_ko": "기라의 가디안",
+      "qlvl": 85,
+      "level_req": 77
+    },
+    {
+      "id": 15,
+      "base_code": "scp",
+      "name_en": "Knell Striker",
+      "name_ko": "넬 스트라이커",
+      "qlvl": 7,
+      "level_req": 5
+    },
+    {
+      "id": 190,
+      "base_code": "8lb",
+      "name_en": "Kuko Shakaku",
+      "name_ko": "쿠코 샤카쿠",
+      "qlvl": 41,
+      "level_req": 33
+    },
+    {
+      "id": 321,
+      "base_code": "7b8",
+      "name_en": "Lacerator",
+      "name_ko": "래서레이트",
+      "qlvl": 76,
+      "level_req": 68
+    },
+    {
+      "id": 231,
+      "base_code": "xpk",
+      "name_en": "Lance Guard",
+      "name_ko": "랜스 가드",
+      "qlvl": 43,
+      "level_req": 35
+    },
+    {
+      "id": 46,
+      "base_code": "spt",
+      "name_en": "Lance of Yaggai",
+      "name_ko": "랜스 오브 야가이",
+      "qlvl": 30,
+      "level_req": 22
+    },
+    {
+      "id": 196,
+      "base_code": "8lx",
+      "name_en": "Langer Briser",
+      "name_ko": "랭거 브리저",
+      "qlvl": 40,
+      "level_req": 32
+    },
+    {
+      "id": 432,
+      "base_code": "cm3",
+      "name_en": "Latent Black Cleft",
+      "name_ko": "Latent Black Cleft",
+      "qlvl": 69,
+      "level_req": 75
+    },
+    {
+      "id": 431,
+      "base_code": "cm3",
+      "name_en": "Latent Bone Break",
+      "name_ko": "Latent Bone Break",
+      "qlvl": 69,
+      "level_req": 75
+    },
+    {
+      "id": 426,
+      "base_code": "cm3",
+      "name_en": "Latent Cold Rupture",
+      "name_ko": "Latent Cold Rupture",
+      "qlvl": 69,
+      "level_req": 75
+    },
+    {
+      "id": 429,
+      "base_code": "cm3",
+      "name_en": "Latent Crack of the Heavens",
+      "name_ko": "Latent Crack of the Heavens",
+      "qlvl": 69,
+      "level_req": 75
+    },
+    {
+      "id": 428,
+      "base_code": "cm3",
+      "name_en": "Latent Flame Rift",
+      "name_ko": "Latent Flame Rift",
+      "qlvl": 69,
+      "level_req": 75
+    },
+    {
+      "id": 430,
+      "base_code": "cm3",
+      "name_en": "Latent Rotting Fissure",
+      "name_ko": "Latent Rotting Fissure",
+      "qlvl": 69,
+      "level_req": 75
+    },
+    {
+      "id": 235,
+      "base_code": "xtg",
+      "name_en": "Lava Gout",
+      "name_ko": "라바 가우트",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 67,
+      "base_code": "lxb",
+      "name_en": "Leadcrow",
+      "name_ko": "리드크로우",
+      "qlvl": 12,
+      "level_req": 9
+    },
+    {
+      "id": 112,
+      "base_code": "lbl",
+      "name_en": "Lenymo",
+      "name_ko": "레니모",
+      "qlvl": 10,
+      "level_req": 7
+    },
+    {
+      "id": 317,
+      "base_code": "uld",
+      "name_en": "Leviathan",
+      "name_ko": "레비아탄",
+      "qlvl": 73,
+      "level_req": 65
+    },
+    {
+      "id": 230,
+      "base_code": "xsh",
+      "name_en": "Lidless Wall",
+      "name_ko": "리드리스 월",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 259,
+      "base_code": "7cr",
+      "name_en": "Lightsabre",
+      "name_ko": "라이트세이버",
+      "qlvl": 66,
+      "level_req": 58
+    },
+    {
+      "id": 282,
+      "base_code": "am7",
+      "name_en": "Lycander's Aim",
+      "name_ko": "라이캔더의 에임",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 283,
+      "base_code": "am9",
+      "name_en": "Lycander's Flank",
+      "name_ko": "라이캔더스 플랭크",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 11,
+      "base_code": "ywn",
+      "name_en": "Maelstrom",
+      "name_ko": "메일스트럼",
+      "qlvl": 19,
+      "level_req": 14
+    },
+    {
+      "id": 105,
+      "base_code": "tgl",
+      "name_en": "Magefist",
+      "name_ko": "메이지피스트",
+      "qlvl": 31,
+      "level_req": 23
+    },
+    {
+      "id": 194,
+      "base_code": "8sw",
+      "name_en": "Magewrath",
+      "name_ko": "메이지래쓰",
+      "qlvl": 51,
+      "level_req": 43
+    },
+    {
+      "id": 121,
+      "base_code": "rin",
+      "name_en": "Manald Heal",
+      "name_ko": "머날드 힐",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 322,
+      "base_code": "6ws",
+      "name_en": "Mang Song's Lesson",
+      "name_ko": "망 송의 레슨",
+      "qlvl": 86,
+      "level_req": 82
+    },
+    {
+      "id": 272,
+      "base_code": "amu",
+      "name_en": "Mara's Kaleidoscope",
+      "name_ko": "마라의 컬라이더스코프",
+      "qlvl": 80,
+      "level_req": 67
+    },
+    {
+      "id": 370,
+      "base_code": "umb",
+      "name_en": "Marrowwalk",
+      "name_ko": "메로우워커",
+      "qlvl": 74,
+      "level_req": 66
+    },
+    {
+      "id": 411,
+      "base_code": "wa6",
+      "name_en": "Measured Wrath",
+      "name_ko": "Measured Wrath",
+      "qlvl": 58,
+      "level_req": 52
+    },
+    {
+      "id": 349,
+      "base_code": "uow",
+      "name_en": "Medusa's Gaze",
+      "name_ko": "메두사의 게이즈",
+      "qlvl": 84,
+      "level_req": 76
+    },
+    {
+      "id": 255,
+      "base_code": "7ga",
+      "name_en": "Messerschmidt's Reaver",
+      "name_ko": "메서슈미트의 리버",
+      "qlvl": 75,
+      "level_req": 70
+    },
+    {
+      "id": 375,
+      "base_code": "amu",
+      "name_en": "Metalgrid",
+      "name_ko": "메탈그리드",
+      "qlvl": 85,
+      "level_req": 81
+    },
+    {
+      "id": 149,
+      "base_code": "9mt",
+      "name_en": "Moonfall",
+      "name_ko": "문폴",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 225,
+      "base_code": "xml",
+      "name_en": "Moser's Blessed Circle",
+      "name_ko": "모세의 블레스드 서클",
+      "qlvl": 39,
+      "level_req": 31
+    },
+    {
+      "id": 120,
+      "base_code": "rin",
+      "name_en": "Nagelring",
+      "name_ko": "나겔링",
+      "qlvl": 10,
+      "level_req": 7
+    },
+    {
+      "id": 300,
+      "base_code": "rin",
+      "name_en": "Nature's Peace",
+      "name_ko": "네이춰스 피스",
+      "qlvl": 77,
+      "level_req": 69
+    },
+    {
+      "id": 114,
+      "base_code": "mbl",
+      "name_en": "Nightsmoke",
+      "name_ko": "나이트스모크",
+      "qlvl": 27,
+      "level_req": 20
+    },
+    {
+      "id": 343,
+      "base_code": "uhm",
+      "name_en": "Nightwing's Veil",
+      "name_ko": "나이트윙의 베일",
+      "qlvl": 75,
+      "level_req": 67
+    },
+    {
+      "id": 117,
+      "base_code": "amu",
+      "name_en": "Nokozan Relic",
+      "name_ko": "노코잔 렐릭",
+      "qlvl": 14,
+      "level_req": 10
+    },
+    {
+      "id": 384,
+      "base_code": "7cl",
+      "name_en": "Nord's Tenderizer",
+      "name_ko": "노드의 텐더라이저",
+      "qlvl": 76,
+      "level_req": 68
+    },
+    {
+      "id": 374,
+      "base_code": "uvc",
+      "name_en": "Nosferatu's Coil",
+      "name_ko": "노스페라투의 코일",
+      "qlvl": 68,
+      "level_req": 51
+    },
+    {
+      "id": 388,
+      "base_code": "6cs",
+      "name_en": "Ondal's Wisdom",
+      "name_ko": "온달의 지혜",
+      "qlvl": 74,
+      "level_req": 66
+    },
+    {
+      "id": 358,
+      "base_code": "uui",
+      "name_en": "Ormus' Robes",
+      "name_ko": "오르무스 로브",
+      "qlvl": 83,
+      "level_req": 75
+    },
+    {
+      "id": 201,
+      "base_code": "xap",
+      "name_en": "Peasant Crown",
+      "name_ko": "페전트 크라운",
+      "qlvl": 36,
+      "level_req": 28
+    },
+    {
+      "id": 94,
+      "base_code": "buc",
+      "name_en": "Pelta Lunata",
+      "name_ko": "펠타 루나타",
+      "qlvl": 3,
+      "level_req": 2
+    },
+    {
+      "id": 180,
+      "base_code": "9pa",
+      "name_en": "Pierre Tombale Couant",
+      "name_ko": "피에르 톰 콘",
+      "qlvl": 51,
+      "level_req": 43
+    },
+    {
+      "id": 160,
+      "base_code": "9ls",
+      "name_en": "Plague Bearer",
+      "name_ko": "플레이그 베어러",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 59,
+      "base_code": "sbw",
+      "name_en": "Pluckeye",
+      "name_ko": "플럭아이",
+      "qlvl": 10,
+      "level_req": 7
+    },
+    {
+      "id": 132,
+      "base_code": "9mp",
+      "name_en": "Pompeii's Wrath",
+      "name_ko": "폼페이의 래쓰",
+      "qlvl": 53,
+      "level_req": 45
+    },
+    {
+      "id": 197,
+      "base_code": "8mx",
+      "name_en": "Pus Spitter",
+      "name_ko": "퍼스 스피터",
+      "qlvl": 44,
+      "level_req": 36
+    },
+    {
+      "id": 223,
+      "base_code": "xtp",
+      "name_en": "Que-Hegan's Wisdom",
+      "name_ko": "퀘-히간의 위즈덤",
+      "qlvl": 59,
+      "level_req": 51
+    },
+    {
+      "id": 229,
+      "base_code": "xts",
+      "name_en": "Radament's Sphere",
+      "name_ko": "라다만트의 스피어",
+      "qlvl": 58,
+      "level_req": 50
+    },
+    {
+      "id": 392,
+      "base_code": "jew",
+      "name_en": "Rainbow Facet",
+      "name_ko": "레인보우 패시트",
+      "qlvl": 85,
+      "level_req": 49
+    },
+    {
+      "id": 393,
+      "base_code": "jew",
+      "name_en": "Rainbow Facet",
+      "name_ko": "레인보우 패시트",
+      "qlvl": 85,
+      "level_req": 49
+    },
+    {
+      "id": 394,
+      "base_code": "jew",
+      "name_en": "Rainbow Facet",
+      "name_ko": "레인보우 패시트",
+      "qlvl": 85,
+      "level_req": 49
+    },
+    {
+      "id": 395,
+      "base_code": "jew",
+      "name_en": "Rainbow Facet",
+      "name_ko": "레인보우 패시트",
+      "qlvl": 85,
+      "level_req": 49
+    },
+    {
+      "id": 396,
+      "base_code": "jew",
+      "name_en": "Rainbow Facet",
+      "name_ko": "레인보우 패시트",
+      "qlvl": 85,
+      "level_req": 49
+    },
+    {
+      "id": 397,
+      "base_code": "jew",
+      "name_en": "Rainbow Facet",
+      "name_ko": "레인보우 패시트",
+      "qlvl": 85,
+      "level_req": 49
+    },
+    {
+      "id": 398,
+      "base_code": "jew",
+      "name_en": "Rainbow Facet",
+      "name_ko": "레인보우 패시트",
+      "qlvl": 85,
+      "level_req": 49
+    },
+    {
+      "id": 399,
+      "base_code": "jew",
+      "name_en": "Rainbow Facet",
+      "name_ko": "레인보우 패시트",
+      "qlvl": 85,
+      "level_req": 49
+    },
+    {
+      "id": 4,
+      "base_code": "wax",
+      "name_en": "Rakescar",
+      "name_ko": "레이크스카",
+      "qlvl": 36,
+      "level_req": 27
+    },
+    {
+      "id": 90,
+      "base_code": "gth",
+      "name_en": "Rattlecage",
+      "name_ko": "래틀케이지",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 61,
+      "base_code": "lbw",
+      "name_en": "Raven Claw",
+      "name_ko": "레이븐 클러",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 275,
+      "base_code": "rin",
+      "name_en": "Raven Frost",
+      "name_ko": "레이븐 프로스트",
+      "qlvl": 53,
+      "level_req": 45
+    },
+    {
+      "id": 350,
+      "base_code": "dre",
+      "name_en": "Ravenlore",
+      "name_ko": "레이븐로어",
+      "qlvl": 82,
+      "level_req": 74
+    },
+    {
+      "id": 294,
+      "base_code": "7ha",
+      "name_en": "Razor's Edge",
+      "name_ko": "레이저스 엣지",
+      "qlvl": 75,
+      "level_req": 67
+    },
+    {
+      "id": 183,
+      "base_code": "8ss",
+      "name_en": "Razorswitch",
+      "name_ko": "레이저스위치",
+      "qlvl": 36,
+      "level_req": 28
+    },
+    {
+      "id": 243,
+      "base_code": "zvb",
+      "name_en": "Razortail",
+      "name_ko": "레이저테일",
+      "qlvl": 39,
+      "level_req": 32
+    },
+    {
+      "id": 44,
+      "base_code": "tri",
+      "name_en": "Razortine",
+      "name_ko": "레이저타인",
+      "qlvl": 16,
+      "level_req": 12
+    },
+    {
+      "id": 184,
+      "base_code": "8ls",
+      "name_en": "Ribcracker",
+      "name_ko": "립크래커",
+      "qlvl": 39,
+      "level_req": 31
+    },
+    {
+      "id": 189,
+      "base_code": "8hb",
+      "name_en": "Riphook",
+      "name_ko": "립후크",
+      "qlvl": 39,
+      "level_req": 31
+    },
+    {
+      "id": 37,
+      "base_code": "flb",
+      "name_en": "Ripsaw",
+      "name_ko": "립서어",
+      "qlvl": 35,
+      "level_req": 26
+    },
+    {
+      "id": 25,
+      "base_code": "ssd",
+      "name_en": "Rixot's Keen",
+      "name_ko": "릭잣즈 킨",
+      "qlvl": 3,
+      "level_req": 2
+    },
+    {
+      "id": 89,
+      "base_code": "fld",
+      "name_en": "Rockfleece",
+      "name_ko": "락플리스",
+      "qlvl": 38,
+      "level_req": 28
+    },
+    {
+      "id": 202,
+      "base_code": "xkp",
+      "name_en": "Rockstopper",
+      "name_ko": "록스토퍼",
+      "qlvl": 39,
+      "level_req": 31
+    },
+    {
+      "id": 62,
+      "base_code": "cbw",
+      "name_en": "Rogue's Bow",
+      "name_ko": "로그스 보우",
+      "qlvl": 27,
+      "level_req": 20
+    },
+    {
+      "id": 313,
+      "base_code": "72a",
+      "name_en": "Rune Master",
+      "name_ko": "룬 마스터",
+      "qlvl": 80,
+      "level_req": 72
+    },
+    {
+      "id": 16,
+      "base_code": "gsc",
+      "name_en": "Rusthandle",
+      "name_ko": "러스트 핸들",
+      "qlvl": 23,
+      "level_req": 17
+    },
+    {
+      "id": 369,
+      "base_code": "uvb",
+      "name_en": "Sandstorm Trek",
+      "name_ko": "샌드스톰 트랙",
+      "qlvl": 72,
+      "level_req": 64
+    },
+    {
+      "id": 277,
+      "base_code": "amu",
+      "name_en": "Saracen's Chance",
+      "name_ko": "사라센의 찬스",
+      "qlvl": 55,
+      "level_req": 47
+    },
+    {
+      "id": 257,
+      "base_code": "7wh",
+      "name_en": "Schaefer's Hammer",
+      "name_ko": "쉐퍼의 해머",
+      "qlvl": 83,
+      "level_req": 79
+    },
+    {
+      "id": 302,
+      "base_code": "amu",
+      "name_en": "Seraph's Hymn",
+      "name_ko": "세라프의 힘",
+      "qlvl": 73,
+      "level_req": 65
+    },
+    {
+      "id": 55,
+      "base_code": "lst",
+      "name_en": "Serpent Lord",
+      "name_ko": "서펀트 로드",
+      "qlvl": 12,
+      "level_req": 9
+    },
+    {
+      "id": 309,
+      "base_code": "uhb",
+      "name_en": "Shadow Dancer",
+      "name_ko": "쉐도우 댄서",
+      "qlvl": 79,
+      "level_req": 71
+    },
+    {
+      "id": 33,
+      "base_code": "2hs",
+      "name_en": "Shadowfang",
+      "name_ko": "쉐도우팽",
+      "qlvl": 16,
+      "level_req": 12
+    },
+    {
+      "id": 215,
+      "base_code": "xhn",
+      "name_en": "Shaftstop",
+      "name_ko": "샤프트스톱",
+      "qlvl": 46,
+      "level_req": 38
+    },
+    {
+      "id": 92,
+      "base_code": "aar",
+      "name_en": "Silks of the Victor",
+      "name_ko": "실크 오브 빅터",
+      "qlvl": 38,
+      "level_req": 28
+    },
+    {
+      "id": 239,
+      "base_code": "xmb",
+      "name_en": "Silkweave",
+      "name_ko": "실크위버",
+      "qlvl": 44,
+      "level_req": 36
+    },
+    {
+      "id": 27,
+      "base_code": "sbr",
+      "name_en": "Skewer of Krintiz",
+      "name_ko": "스큐어 오브 크린티즈",
+      "qlvl": 14,
+      "level_req": 10
+    },
+    {
+      "id": 211,
+      "base_code": "xla",
+      "name_en": "Skin of the Flayed One",
+      "name_ko": "스킨 오브 플라이드 원",
+      "qlvl": 39,
+      "level_req": 31
+    },
+    {
+      "id": 210,
+      "base_code": "xea",
+      "name_en": "Skin of the Vipermagi",
+      "name_ko": "스킨 오브 바이퍼마이자이",
+      "qlvl": 37,
+      "level_req": 29
+    },
+    {
+      "id": 187,
+      "base_code": "8ws",
+      "name_en": "Skull Collector",
+      "name_ko": "스컬 콜렉터",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 3,
+      "base_code": "mpi",
+      "name_en": "Skull Splitter",
+      "name_ko": "스컬 스플리터",
+      "qlvl": 28,
+      "level_req": 21
+    },
+    {
+      "id": 217,
+      "base_code": "xpl",
+      "name_en": "Skullder's Ire",
+      "name_ko": "스컬더의 아이어",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 188,
+      "base_code": "8sb",
+      "name_en": "Skystrike",
+      "name_ko": "스카이스트라이크",
+      "qlvl": 36,
+      "level_req": 28
+    },
+    {
+      "id": 415,
+      "base_code": "rin",
+      "name_en": "Sling",
+      "name_ko": "Sling",
+      "qlvl": 58,
+      "level_req": 50
+    },
+    {
+      "id": 113,
+      "base_code": "vbl",
+      "name_en": "Snakecord",
+      "name_ko": "스네이크코드",
+      "qlvl": 16,
+      "level_req": 12
+    },
+    {
+      "id": 245,
+      "base_code": "ztb",
+      "name_en": "Snowclash",
+      "name_ko": "스노우클래쉬",
+      "qlvl": 49,
+      "level_req": 42
+    },
+    {
+      "id": 312,
+      "base_code": "umg",
+      "name_en": "Soul Drainer",
+      "name_ko": "소울 드레이너",
+      "qlvl": 82,
+      "level_req": 74
+    },
+    {
+      "id": 50,
+      "base_code": "scy",
+      "name_en": "Soul Harvest",
+      "name_ko": "소울 하베스트",
+      "qlvl": 26,
+      "level_req": 19
+    },
+    {
+      "id": 174,
+      "base_code": "9br",
+      "name_en": "Soulfeast Tine",
+      "name_ko": "소울피스트 타인",
+      "qlvl": 43,
+      "level_req": 35
+    },
+    {
+      "id": 34,
+      "base_code": "clm",
+      "name_en": "Soulflay",
+      "name_ko": "소울플레이",
+      "qlvl": 26,
+      "level_req": 19
+    },
+    {
+      "id": 85,
+      "base_code": "chn",
+      "name_en": "Sparking Mail",
+      "name_ko": "스파킹 메일",
+      "qlvl": 23,
+      "level_req": 17
+    },
+    {
+      "id": 42,
+      "base_code": "bld",
+      "name_en": "Spectral Shard",
+      "name_ko": "스펙트럴 샤드",
+      "qlvl": 34,
+      "level_req": 25
+    },
+    {
+      "id": 135,
+      "base_code": "9ba",
+      "name_en": "Spellsteel",
+      "name_ko": "스펠스틸",
+      "qlvl": 47,
+      "level_req": 39
+    },
+    {
+      "id": 363,
+      "base_code": "upk",
+      "name_en": "Spike Thorn",
+      "name_ko": "스파이크 쏜",
+      "qlvl": 78,
+      "level_req": 70
+    },
+    {
+      "id": 168,
+      "base_code": "9dg",
+      "name_en": "Spineripper",
+      "name_ko": "스파인리퍼",
+      "qlvl": 40,
+      "level_req": 32
+    },
+    {
+      "id": 176,
+      "base_code": "9p9",
+      "name_en": "Spire of Honor",
+      "name_ko": "스파이어 오브 아너",
+      "qlvl": 47,
+      "level_req": 39
+    },
+    {
+      "id": 56,
+      "base_code": "cst",
+      "name_en": "Spire of Lazarus",
+      "name_ko": "스파이어 오브 라자루스",
+      "qlvl": 24,
+      "level_req": 18
+    },
+    {
+      "id": 213,
+      "base_code": "xng",
+      "name_en": "Spirit Forge",
+      "name_ko": "스피리트 포지",
+      "qlvl": 43,
+      "level_req": 35
+    },
+    {
+      "id": 327,
+      "base_code": "drd",
+      "name_en": "Spirit Keeper",
+      "name_ko": "스피리트 키퍼",
+      "qlvl": 75,
+      "level_req": 67
+    },
+    {
+      "id": 356,
+      "base_code": "uts",
+      "name_en": "Spirit Ward",
+      "name_ko": "스피리트 워드",
+      "qlvl": 76,
+      "level_req": 68
+    },
+    {
+      "id": 203,
+      "base_code": "xlm",
+      "name_en": "Stealskull",
+      "name_ko": "스틸스컬",
+      "qlvl": 43,
+      "level_req": 35
+    },
+    {
+      "id": 348,
+      "base_code": "uul",
+      "name_en": "Steel Carapace",
+      "name_ko": "스틸 캐러패이스",
+      "qlvl": 74,
+      "level_req": 66
+    },
+    {
+      "id": 342,
+      "base_code": "7p7",
+      "name_en": "Steel Pillar",
+      "name_ko": "스틸 필라",
+      "qlvl": 77,
+      "level_req": 69
+    },
+    {
+      "id": 297,
+      "base_code": "ulm",
+      "name_en": "Steel Shade",
+      "name_ko": "스틸 쉐이드",
+      "qlvl": 70,
+      "level_req": 62
+    },
+    {
+      "id": 99,
+      "base_code": "kit",
+      "name_en": "Steelclash",
+      "name_ko": "스틸클래쉬",
+      "qlvl": 23,
+      "level_req": 17
+    },
+    {
+      "id": 24,
+      "base_code": "gma",
+      "name_en": "Steeldriver",
+      "name_ko": "스틸드라이버",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 49,
+      "base_code": "vou",
+      "name_en": "Steelgoad",
+      "name_ko": "스틸고드",
+      "qlvl": 19,
+      "level_req": 14
+    },
+    {
+      "id": 391,
+      "base_code": "uhg",
+      "name_en": "Steelrend",
+      "name_ko": "스틸렌드",
+      "qlvl": 78,
+      "level_req": 70
+    },
+    {
+      "id": 307,
+      "base_code": "7wh",
+      "name_en": "Stone Crusher",
+      "name_ko": "스톤 크러셔",
+      "qlvl": 76,
+      "level_req": 68
+    },
+    {
+      "id": 316,
+      "base_code": "amd",
+      "name_en": "Stoneraven",
+      "name_ko": "스톤레이븐",
+      "qlvl": 72,
+      "level_req": 64
+    },
+    {
+      "id": 226,
+      "base_code": "xrg",
+      "name_en": "Stormchaser",
+      "name_ko": "스톰체이서",
+      "qlvl": 43,
+      "level_req": 35
+    },
+    {
+      "id": 17,
+      "base_code": "wsp",
+      "name_en": "Stormeye",
+      "name_ko": "스톰아이",
+      "qlvl": 31,
+      "level_req": 23
+    },
+    {
+      "id": 96,
+      "base_code": "lrg",
+      "name_en": "Stormguild",
+      "name_ko": "스톰길드",
+      "qlvl": 18,
+      "level_req": 13
+    },
+    {
+      "id": 360,
+      "base_code": "7fl",
+      "name_en": "Stormlash",
+      "name_ko": "스톰래쉬",
+      "qlvl": 86,
+      "level_req": 82
+    },
+    {
+      "id": 136,
+      "base_code": "9bt",
+      "name_en": "Stormrider",
+      "name_ko": "스톰라이더",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 253,
+      "base_code": "uit",
+      "name_en": "Stormshield",
+      "name_ko": "스톰쉴드",
+      "qlvl": 77,
+      "level_req": 73
+    },
+    {
+      "id": 171,
+      "base_code": "9bl",
+      "name_en": "Stormspike",
+      "name_ko": "스톰스파이크",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 264,
+      "base_code": "7wc",
+      "name_en": "Stormspire",
+      "name_ko": "스톰스파이어",
+      "qlvl": 78,
+      "level_req": 70
+    },
+    {
+      "id": 63,
+      "base_code": "sbb",
+      "name_en": "Stormstrike",
+      "name_ko": "스톰스트라이크",
+      "qlvl": 34,
+      "level_req": 25
+    },
+    {
+      "id": 18,
+      "base_code": "spc",
+      "name_en": "Stoutnail",
+      "name_ko": "스타우트네일",
+      "qlvl": 7,
+      "level_req": 5
+    },
+    {
+      "id": 242,
+      "base_code": "zlb",
+      "name_en": "String of Ears",
+      "name_ko": "스트링 오브 이어스",
+      "qlvl": 37,
+      "level_req": 29
+    },
+    {
+      "id": 139,
+      "base_code": "9wn",
+      "name_en": "Suicide Branch",
+      "name_ko": "수어사이드 브랜치",
+      "qlvl": 41,
+      "level_req": 33
+    },
+    {
+      "id": 148,
+      "base_code": "9ma",
+      "name_en": "Sureshrill Frost",
+      "name_ko": "수어쉬릴 프로스트",
+      "qlvl": 47,
+      "level_req": 39
+    },
+    {
+      "id": 98,
+      "base_code": "spk",
+      "name_en": "Swordback Hold",
+      "name_ko": "소드백 홀드",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 167,
+      "base_code": "9gd",
+      "name_en": "Swordguard",
+      "name_ko": "소드가드",
+      "qlvl": 55,
+      "level_req": 48
+    },
+    {
+      "id": 72,
+      "base_code": "skp",
+      "name_en": "Tarnhelm",
+      "name_ko": "탄헬름",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 111,
+      "base_code": "hbt",
+      "name_en": "Tearhaunch",
+      "name_ko": "티어헌치",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 366,
+      "base_code": "uar",
+      "name_en": "Templar's Might",
+      "name_ko": "템플러의 마이트",
+      "qlvl": 82,
+      "level_req": 74
+    },
+    {
+      "id": 161,
+      "base_code": "9wd",
+      "name_en": "The Atlantean",
+      "name_ko": "애틀랜티언",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 51,
+      "base_code": "pax",
+      "name_en": "The Battlebranch",
+      "name_ko": "더 배틀브랜치",
+      "qlvl": 34,
+      "level_req": 25
+    },
+    {
+      "id": 269,
+      "base_code": "amu",
+      "name_en": "The Cat's Eye",
+      "name_ko": "캐츠 아이",
+      "qlvl": 58,
+      "level_req": 50
+    },
+    {
+      "id": 81,
+      "base_code": "hla",
+      "name_en": "The Centurion",
+      "name_ko": "더 센츄리언",
+      "qlvl": 19,
+      "level_req": 14
+    },
+    {
+      "id": 7,
+      "base_code": "btx",
+      "name_en": "The Chieftain",
+      "name_ko": "더 치프턴",
+      "qlvl": 26,
+      "level_req": 19
+    },
+    {
+      "id": 258,
+      "base_code": "7gm",
+      "name_en": "The Cranium Basher",
+      "name_ko": "크레이니엄 배셔",
+      "qlvl": 85,
+      "level_req": 87
+    },
+    {
+      "id": 40,
+      "base_code": "dir",
+      "name_en": "The Diggler",
+      "name_ko": "더 디글러",
+      "qlvl": 15,
+      "level_req": 11
+    },
+    {
+      "id": 43,
+      "base_code": "spr",
+      "name_en": "The Dragon Chang",
+      "name_ko": "운사의 용봉창",
+      "qlvl": 11,
+      "level_req": 8
+    },
+    {
+      "id": 118,
+      "base_code": "amu",
+      "name_en": "The Eye of Etlich",
+      "name_ko": "더 아이 오브 에틀릭",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 78,
+      "base_code": "msk",
+      "name_en": "The Face of Horror",
+      "name_ko": "더 페이스 오브 호러",
+      "qlvl": 27,
+      "level_req": 20
+    },
+    {
+      "id": 145,
+      "base_code": "9qs",
+      "name_en": "The Fetid Sprinkler",
+      "name_ko": "페티드 스프링클러",
+      "qlvl": 46,
+      "level_req": 38
+    },
+    {
+      "id": 153,
+      "base_code": "9gm",
+      "name_en": "The Gavel of Pain",
+      "name_ko": "게벌 오브 페인",
+      "qlvl": 53,
+      "level_req": 45
+    },
+    {
+      "id": 21,
+      "base_code": "fla",
+      "name_en": "The General's Tan Do Li Ga",
+      "name_ko": "치우천왕의 철퇴",
+      "qlvl": 28,
+      "level_req": 21
+    },
+    {
+      "id": 250,
+      "base_code": "utu",
+      "name_en": "The Gladiator's Bane",
+      "name_ko": "글래디에이터의 베인",
+      "qlvl": 85,
+      "level_req": 85
+    },
+    {
+      "id": 0,
+      "base_code": "hax",
+      "name_en": "The Gnasher",
+      "name_ko": "더 내셔",
+      "qlvl": 7,
+      "level_req": 5
+    },
+    {
+      "id": 261,
+      "base_code": "7gd",
+      "name_en": "The Grandfather",
+      "name_ko": "그랜드파더",
+      "qlvl": 85,
+      "level_req": 81
+    },
+    {
+      "id": 102,
+      "base_code": "lgl",
+      "name_en": "The Hand of Broc",
+      "name_ko": "더 헨드 오브 브록",
+      "qlvl": 7,
+      "level_req": 5
+    },
+    {
+      "id": 172,
+      "base_code": "9sr",
+      "name_en": "The Impaler",
+      "name_ko": "임페일러",
+      "qlvl": 39,
+      "level_req": 31
+    },
+    {
+      "id": 58,
+      "base_code": "wst",
+      "name_en": "The Iron Jang Bong",
+      "name_ko": "풍사의 철장봉",
+      "qlvl": 38,
+      "level_req": 28
+    },
+    {
+      "id": 41,
+      "base_code": "kri",
+      "name_en": "The Jade Tan Do",
+      "name_ko": "아사달의 단도",
+      "qlvl": 26,
+      "level_req": 19
+    },
+    {
+      "id": 119,
+      "base_code": "amu",
+      "name_en": "The Mahim-Oak Curio",
+      "name_ko": "더 마힘 오크 큐리오우",
+      "qlvl": 34,
+      "level_req": 25
+    },
+    {
+      "id": 177,
+      "base_code": "9b7",
+      "name_en": "The Meat Scraper",
+      "name_ko": "미트 스크레이퍼",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 138,
+      "base_code": "9gi",
+      "name_en": "The Minotaur",
+      "name_ko": "미노타우로스",
+      "qlvl": 53,
+      "level_req": 45
+    },
+    {
+      "id": 284,
+      "base_code": "oba",
+      "name_en": "The Oculus",
+      "name_ko": "오큘러스",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 38,
+      "base_code": "gsd",
+      "name_en": "The Patriarch",
+      "name_ko": "더 페이트리악",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 326,
+      "base_code": "7s8",
+      "name_en": "The Reaper's Toll",
+      "name_ko": "리퍼스 톨",
+      "qlvl": 83,
+      "level_req": 75
+    },
+    {
+      "id": 389,
+      "base_code": "7sc",
+      "name_en": "The Redeemer",
+      "name_ko": "리디머르",
+      "qlvl": 80,
+      "level_req": 72
+    },
+    {
+      "id": 270,
+      "base_code": "amu",
+      "name_en": "The Rising Sun",
+      "name_ko": "라이징 선",
+      "qlvl": 73,
+      "level_req": 65
+    },
+    {
+      "id": 57,
+      "base_code": "bst",
+      "name_en": "The Salamander",
+      "name_ko": "더 샐러맨더",
+      "qlvl": 28,
+      "level_req": 21
+    },
+    {
+      "id": 288,
+      "base_code": "9ta",
+      "name_en": "The Scalper",
+      "name_ko": "스캘퍼",
+      "qlvl": 65,
+      "level_req": 57
+    },
+    {
+      "id": 209,
+      "base_code": "xui",
+      "name_en": "The Spirit Shroud",
+      "name_ko": "스피리트 슈라우드",
+      "qlvl": 36,
+      "level_req": 28
+    },
+    {
+      "id": 122,
+      "base_code": "rin",
+      "name_en": "The Stone of Jordan",
+      "name_ko": "더 스톤 오브 조던",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 47,
+      "base_code": "pik",
+      "name_en": "The Tannr Gorerod",
+      "name_ko": "더 탄르 고어라드",
+      "qlvl": 36,
+      "level_req": 27
+    },
+    {
+      "id": 164,
+      "base_code": "9gs",
+      "name_en": "The Vile Husk",
+      "name_ko": "바일 하스크",
+      "qlvl": 52,
+      "level_req": 44
+    },
+    {
+      "id": 101,
+      "base_code": "gts",
+      "name_en": "The Ward",
+      "name_ko": "더 워드",
+      "qlvl": 35,
+      "level_req": 26
+    },
+    {
+      "id": 246,
+      "base_code": "zhb",
+      "name_en": "Thundergod's Vigor",
+      "name_ko": "선더갓의 비거",
+      "qlvl": 55,
+      "level_req": 47
+    },
+    {
+      "id": 338,
+      "base_code": "amf",
+      "name_en": "Thunderstroke",
+      "name_ko": "선더스트로크",
+      "qlvl": 77,
+      "level_req": 69
+    },
+    {
+      "id": 227,
+      "base_code": "xit",
+      "name_en": "Tiamat's Rebuke",
+      "name_ko": "티아마트의 리뷰크",
+      "qlvl": 46,
+      "level_req": 38
+    },
+    {
+      "id": 281,
+      "base_code": "ama",
+      "name_en": "Titan's Revenge",
+      "name_ko": "타이탄의 리벤지",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 166,
+      "base_code": "9fb",
+      "name_en": "Todesfaelle Flamme",
+      "name_ko": "토즈팰러 플렘",
+      "qlvl": 54,
+      "level_req": 46
+    },
+    {
+      "id": 298,
+      "base_code": "7pa",
+      "name_en": "Tomb Reaver",
+      "name_ko": "툼 리버",
+      "qlvl": 86,
+      "level_req": 84
+    },
+    {
+      "id": 219,
+      "base_code": "xld",
+      "name_en": "Toothrow",
+      "name_ko": "투쓰로",
+      "qlvl": 56,
+      "level_req": 48
+    },
+    {
+      "id": 10,
+      "base_code": "wnd",
+      "name_en": "Torch of Iro",
+      "name_ko": "토치 오브 이로",
+      "qlvl": 7,
+      "level_req": 5
+    },
+    {
+      "id": 109,
+      "base_code": "mbt",
+      "name_en": "Treads of Cthon",
+      "name_ko": "트레츠 오브 크던",
+      "qlvl": 20,
+      "level_req": 15
+    },
+    {
+      "id": 82,
+      "base_code": "stu",
+      "name_en": "Twitchthroe",
+      "name_ko": "트윗치쓰로",
+      "qlvl": 22,
+      "level_req": 16
+    },
+    {
+      "id": 311,
+      "base_code": "uar",
+      "name_en": "Tyrael's Might",
+      "name_ko": "티리얼의 마이트",
+      "qlvl": 87,
+      "level_req": 84
+    },
+    {
+      "id": 95,
+      "base_code": "sml",
+      "name_en": "Umbral Disk",
+      "name_ko": "엄브럴 디스크",
+      "qlvl": 12,
+      "level_req": 9
+    },
+    {
+      "id": 13,
+      "base_code": "gwn",
+      "name_en": "Ume's Lament",
+      "name_ko": "우메즈 러먼트",
+      "qlvl": 38,
+      "level_req": 28
+    },
+    {
+      "id": 77,
+      "base_code": "crn",
+      "name_en": "Undead Crown",
+      "name_ko": "언데드 크라운",
+      "qlvl": 39,
+      "level_req": 29
+    },
+    {
+      "id": 205,
+      "base_code": "xhm",
+      "name_en": "Valkyrie Wing",
+      "name_ko": "발키리 윙",
+      "qlvl": 52,
+      "level_req": 44
+    },
+    {
+      "id": 208,
+      "base_code": "xh9",
+      "name_en": "Vampire Gaze",
+      "name_ko": "뱀파이어 게이즈",
+      "qlvl": 49,
+      "level_req": 41
+    },
+    {
+      "id": 249,
+      "base_code": "uhm",
+      "name_en": "Veil of Steel",
+      "name_ko": "베일 오브 스틸",
+      "qlvl": 77,
+      "level_req": 73
+    },
+    {
+      "id": 232,
+      "base_code": "xlg",
+      "name_en": "Venom Grip",
+      "name_ko": "베넘 그립",
+      "qlvl": 37,
+      "level_req": 29
+    },
+    {
+      "id": 86,
+      "base_code": "brs",
+      "name_en": "Venom Ward",
+      "name_ko": "베넘 워드",
+      "qlvl": 27,
+      "level_req": 20
+    },
+    {
+      "id": 376,
+      "base_code": "umc",
+      "name_en": "Verdungo's Hearty Cord",
+      "name_ko": "베르던고의 하티 코드",
+      "qlvl": 71,
+      "level_req": 63
+    },
+    {
+      "id": 323,
+      "base_code": "7br",
+      "name_en": "Viperfork",
+      "name_ko": "바이퍼포크",
+      "qlvl": 79,
+      "level_req": 71
+    },
+    {
+      "id": 224,
+      "base_code": "xuc",
+      "name_en": "Visceratuant",
+      "name_ko": "비서러턴트",
+      "qlvl": 36,
+      "level_req": 28
+    },
+    {
+      "id": 97,
+      "base_code": "bsh",
+      "name_en": "Wall of the Eyeless",
+      "name_ko": "월 오브 디 아이리스",
+      "qlvl": 27,
+      "level_req": 20
+    },
+    {
+      "id": 240,
+      "base_code": "xtb",
+      "name_en": "War Traveler",
+      "name_ko": "워 트래블러",
+      "qlvl": 50,
+      "level_req": 42
+    },
+    {
+      "id": 134,
+      "base_code": "9la",
+      "name_en": "Warlord's Trust",
+      "name_ko": "워로드의 트러스트",
+      "qlvl": 43,
+      "level_req": 35
+    },
+    {
+      "id": 186,
+      "base_code": "8bs",
+      "name_en": "Warpspear",
+      "name_ko": "워프스피어",
+      "qlvl": 47,
+      "level_req": 39
+    },
+    {
+      "id": 292,
+      "base_code": "7bk",
+      "name_en": "Warshrike",
+      "name_ko": "워슈라이크",
+      "qlvl": 83,
+      "level_req": 75
+    },
+    {
+      "id": 238,
+      "base_code": "xvb",
+      "name_en": "Waterwalk",
+      "name_ko": "워터워크",
+      "qlvl": 40,
+      "level_req": 32
+    },
+    {
+      "id": 331,
+      "base_code": "6sw",
+      "name_en": "Widowmaker",
+      "name_ko": "위도우메이커",
+      "qlvl": 73,
+      "level_req": 65
+    },
+    {
+      "id": 266,
+      "base_code": "6lw",
+      "name_en": "Windforce",
+      "name_ko": "윈드포스",
+      "qlvl": 80,
+      "level_req": 73
+    },
+    {
+      "id": 337,
+      "base_code": "7m7",
+      "name_en": "Windhammer",
+      "name_ko": "윈드해머",
+      "qlvl": 76,
+      "level_req": 68
+    },
+    {
+      "id": 319,
+      "base_code": "rin",
+      "name_en": "Wisp Projector",
+      "name_ko": "위스프 프로젝터",
+      "qlvl": 84,
+      "level_req": 76
+    },
+    {
+      "id": 192,
+      "base_code": "8s8",
+      "name_en": "Witchwild String",
+      "name_ko": "윗치와일드 스트링",
+      "qlvl": 47,
+      "level_req": 39
+    },
+    {
+      "id": 60,
+      "base_code": "hbw",
+      "name_en": "Witherstring",
+      "name_ko": "위더스트링",
+      "qlvl": 18,
+      "level_req": 13
+    },
+    {
+      "id": 262,
+      "base_code": "7dg",
+      "name_en": "Wizardspike",
+      "name_ko": "위저드스파이크",
+      "qlvl": 69,
+      "level_req": 61
+    },
+    {
+      "id": 64,
+      "base_code": "lbb",
+      "name_en": "Wizendraw",
+      "name_ko": "위즌드로우",
+      "qlvl": 35,
+      "level_req": 26
+    },
+    {
+      "id": 52,
+      "base_code": "hal",
+      "name_en": "Woestave",
+      "name_ko": "워스테이브",
+      "qlvl": 38,
+      "level_req": 28
+    },
+    {
+      "id": 355,
+      "base_code": "bac",
+      "name_en": "Wolfhowl",
+      "name_ko": "울프하울",
+      "qlvl": 85,
+      "level_req": 79
+    },
+    {
+      "id": 75,
+      "base_code": "bhm",
+      "name_en": "Wormskull",
+      "name_ko": "웜스컬",
+      "qlvl": 28,
+      "level_req": 21
+    },
+    {
+      "id": 144,
+      "base_code": "9sc",
+      "name_en": "Zakarum's Hand",
+      "name_ko": "자카럼의 핸드",
+      "qlvl": 45,
+      "level_req": 37
     }
   ],
   "active_item_draft": null,

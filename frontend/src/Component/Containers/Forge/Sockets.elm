@@ -1,4 +1,4 @@
-module Component.Containers.Forge.Sockets exposing (viewUnidentifyConfirmDialog)
+module Component.Containers.Forge.Sockets exposing (viewForgeCloseConfirmDialog, viewUnidentifyConfirmDialog)
 
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
@@ -58,9 +58,12 @@ viewUnidentifyConfirmDialog ui item =
 
                         else
                             []
+
+                    stopPropDialog =
+                        custom "click" (Decode.succeed { message = NoOp, stopPropagation = True, preventDefault = False })
                 in
-                div [ class "unidentify-confirm-overlay", attribute "data-testid" "modal-unidentify-confirm" ]
-                    [ div [ class "unidentify-confirm-dialog" ]
+                div [ class "unidentify-confirm-overlay", attribute "data-testid" "modal-unidentify-confirm", onClick CloseUnidentifyConfirm ]
+                    [ div [ class "unidentify-confirm-dialog", stopPropDialog ]
                         (case confirmState.mode of
                             UnidentifyLossy ->
                                 [ div [ class "unidentify-confirm-title" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidLossyTitle ]
@@ -130,5 +133,46 @@ viewUnidentifyConfirmDialog ui item =
 
         Nothing ->
             text ""
+
+
+viewForgeCloseConfirmDialog : UiState -> Bool -> Html Msg
+viewForgeCloseConfirmDialog ui isDraftDirty =
+    if not (ForgeState.closeConfirm ui.forge && isDraftDirty) then
+        text ""
+
+    else
+        let
+            stopPropDialog =
+                custom "click" (Decode.succeed { message = NoOp, stopPropagation = True, preventDefault = False })
+        in
+        div [ class "unidentify-confirm-overlay", attribute "data-testid" "modal-forge-close-confirm", onClick DismissForgeCloseConfirm ]
+            [ div [ class "unidentify-confirm-dialog", stopPropDialog ]
+                [ div [ class "unidentify-confirm-title" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeCloseConfirmTitle ]
+                , div [ class "unidentify-confirm-desc" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeCloseConfirmDesc ]
+                , div [ class "unidentify-confirm-actions" ]
+                    [ button
+                        [ type_ "button"
+                        , class "mini-btn"
+                        , attribute "data-testid" "modal-forge-close-save"
+                        , onClick ApplyItemForgeDraft
+                        ]
+                        [ I18n.uiHtml ui.languageMode I18n.UiForgeCloseSaveBtn ]
+                    , button
+                        [ type_ "button"
+                        , class "mini-btn btn-danger-soft"
+                        , attribute "data-testid" "modal-forge-close-discard"
+                        , onClick DiscardItemForgeDraft
+                        ]
+                        [ I18n.uiHtml ui.languageMode I18n.UiForgeCloseDiscardBtn ]
+                    , button
+                        [ type_ "button"
+                        , class "btn-ghost"
+                        , attribute "data-testid" "modal-forge-close-cancel"
+                        , onClick DismissForgeCloseConfirm
+                        ]
+                        [ I18n.uiHtml ui.languageMode I18n.UiForgeCloseCancelBtn ]
+                    ]
+                ]
+            ]
 
 

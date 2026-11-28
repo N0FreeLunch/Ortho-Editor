@@ -11,7 +11,7 @@ module Domain.ShortcutPolicy exposing
 
 Makes the global shortcut precedence hierarchy explicit as data (`ShortcutDecision`):
 1. Input suppression (`payload.isInput` suppresses all global shortcuts).
-2. Escape dismissal cascade (UnidentifyConfirm -> SkillDropdown -> ForgeModal -> DeleteConfirm -> ItemMenu -> HeldItem).
+2. Escape dismissal cascade (ForgeCloseConfirm -> UnidentifyConfirm -> SkillDropdown -> OpenForgeCloseConfirm (when dirty) / DismissForgeModal (when clean) -> DeleteConfirm -> ItemMenu -> HeldItem).
 3. Modifier shortcuts (`Ctrl+Z` Undo, `Ctrl+Y` Redo).
 4. Unmodified spatial actions:
    - `Space`: Drop held item at resolved covering-pocket anchor, or pick up hovered item.
@@ -53,7 +53,12 @@ type alias KeyShortcutPayload =
 {-| Explicit domain decision produced by keyboard shortcut arbitration. -}
 type ShortcutDecision
     = IgnoreShortcut
+    | DismissForgeCloseConfirm
+    | SaveForgeCloseConfirm
+    | DiscardForgeCloseConfirm
+    | OpenForgeCloseConfirm
     | DismissUnidentifyConfirm
+    | DismissUniquePicker
     | DismissSkillDropdown
     | DismissForgeModal
     | DismissDeleteConfirm
@@ -165,17 +170,31 @@ decideShortcut payload maybeSession ui =
 
         heldIdx =
             Maybe.andThen .selectedMoveItemIndex maybeSession
-    in
-    if payload.isInput then
-        IgnoreShortcut
 
-    else if payload.key == "Escape" then
+        isForgeDraftDirty =
+            case ( ForgeState.modalIndex ui.forge, Maybe.andThen .activeItemDraft maybeSession ) of
+                ( Just targetIdx, Just draft ) ->
+                    draft.itemIndex == targetIdx && draft.dirty
+
+                _ ->
+                    False
+    in
+    if payload.key == "Escape" then
         if ForgeState.isOpen ui.forge then
-            if ForgeState.unidentifyConfirm ui.forge /= Nothing then
+            if ForgeState.closeConfirm ui.forge then
+                DismissForgeCloseConfirm
+
+            else if ForgeState.unidentifyConfirm ui.forge /= Nothing then
                 DismissUnidentifyConfirm
+
+            else if ForgeState.uniquePickerOpen ui.forge then
+                DismissUniquePicker
 
             else if ForgeState.openSkillDropdown ui.forge /= Nothing then
                 DismissSkillDropdown
+
+            else if isForgeDraftDirty then
+                OpenForgeCloseConfirm
 
             else
                 DismissForgeModal
@@ -191,6 +210,19 @@ decideShortcut payload maybeSession ui =
 
         else
             IgnoreShortcut
+
+    else if ForgeState.isOpen ui.forge && ForgeState.closeConfirm ui.forge && not payload.ctrlKey && not payload.altKey && not payload.metaKey then
+        if lowerKey == "s" then
+            SaveForgeCloseConfirm
+
+        else if lowerKey == "d" then
+            DiscardForgeCloseConfirm
+
+        else
+            IgnoreShortcut
+
+    else if payload.isInput then
+        IgnoreShortcut
 
     else if payload.ctrlKey && not payload.altKey && not payload.metaKey then
         if lowerKey == "z" then
@@ -362,8 +394,27 @@ applyShortcutDecision maybeSession ui decision =
         IgnoreShortcut ->
             ( ui, Nothing )
 
+        DismissForgeCloseConfirm ->
+            ( UiState.dismissForgeCloseConfirm ui, Nothing )
+
+        SaveForgeCloseConfirm ->
+            ( UiState.closeItemEditorModal ui
+            , Just Protocol.ApplyItemForgeDraft
+            )
+
+        DiscardForgeCloseConfirm ->
+            ( UiState.closeItemEditorModal ui
+            , Just Protocol.DiscardItemForgeDraft
+            )
+
+        OpenForgeCloseConfirm ->
+            ( UiState.openForgeCloseConfirm ui, Nothing )
+
         DismissUnidentifyConfirm ->
             ( UiState.closeUnidentifyConfirm ui, Nothing )
+
+        DismissUniquePicker ->
+            ( UiState.closeUniquePicker ui, Nothing )
 
         DismissSkillDropdown ->
             ( UiState.closeSkillDropdown ui, Nothing )

@@ -551,14 +551,14 @@ fn add_effects(
             CreationFamily::AutoMagic => &[][..],
             CreationFamily::Runeword => &[policy::RUNEWORD_ATTACK_SPEED_PROPERTY][..],
             CreationFamily::Set => &[policy::SET_ATTACK_SPEED_PROPERTY][..],
-            CreationFamily::Unique => &[
-                policy::UNIQUE_ATTACK_SPEED_PROPERTY,
-                policy::RUNEWORD_ATTACK_SPEED_PROPERTY,
-                policy::UNIQUE_CAST_SPEED_PROPERTY,
-            ][..],
+            CreationFamily::Unique => policy::AFFIX_SPEED_PROPERTIES,
             CreationFamily::Crafted => policy::CRAFTED_SPEED_PROPERTIES,
         };
-        let speed = speed_properties.iter().any(|&(code, opcode, id)| {
+        let speed_extra: &[(&str, u32, u32)] = match family {
+            CreationFamily::Unique => policy::UNIQUE_EXTRA_SPEED_PROPERTIES,
+            _ => &[],
+        };
+        let speed = speed_properties.iter().chain(speed_extra.iter()).any(|&(code, opcode, id)| {
             if modifier.code != code || !template_effects::single_channel(modifier, opcode, id) {
                 return false;
             }
@@ -1077,6 +1077,18 @@ impl ItemBuilder {
         id: u16,
         roll: &AffixRoll,
     ) -> Result<Self, AffixGenerationError> {
+        self.generated_unique_template_with_base_policy(id, roll, false)
+    }
+
+    /// Creates a public V3 Unique item from a source template.
+    /// When `allow_base_mismatch` is `true` (Free mode), keeps a non-empty
+    /// existing item base code instead of requiring it to match `source.code`.
+    pub fn generated_unique_template_with_base_policy(
+        self,
+        id: u16,
+        roll: &AffixRoll,
+        allow_base_mismatch: bool,
+    ) -> Result<Self, AffixGenerationError> {
         let identity = checked_template_id(id)?;
         if let Some((_, reason)) = UNIQUE_CREATION_REJECTIONS
             .iter()
@@ -1091,7 +1103,11 @@ impl ItemBuilder {
         if !source.spawnable {
             return Err(error("disabled_unique_template", id.to_string()));
         }
-        let mut builder = self.with_template_base(source.code)?;
+        let mut builder = if allow_base_mismatch && !self.item.body.code.trim().is_empty() {
+            self
+        } else {
+            self.with_template_base(source.code)?
+        };
         let types = builder.affix_creation_context()?;
         if builder.item.set_list_count != 0
             || builder
@@ -1120,8 +1136,13 @@ impl ItemBuilder {
         .socket_capacity;
         if let Some(capacity) = socket_capacity {
             let item = &mut builder.item;
+            let effective_code = if allow_base_mismatch {
+                item.body.code.trim()
+            } else {
+                source.code
+            };
             let limit = item.header.level.and_then(|level| {
-                crate::domain::item::socket_policy::v3_socket_limit(source.code, types, level)
+                crate::domain::item::socket_policy::v3_socket_limit(effective_code, types, level)
             });
             if limit.is_none_or(|limit| capacity > limit)
                 || item.sockets.is_some_and(|existing| existing != capacity)

@@ -21,13 +21,16 @@ module State.UiState exposing
     , closeMercNameDropdown
     , closeSkillDropdown
     , closeUnidentifyConfirm
+    , closeUniquePicker
     , containerLabel
+    , dismissForgeCloseConfirm
     , focusedDraftValue
     , init
     , itemEditorSkillSearchQuery
     , openActionPalette
     , openContextMenu
     , openDeleteConfirm
+    , openForgeCloseConfirm
     , openItemEditorModal
     , openUnidentifyConfirm
     , qualityLabel
@@ -64,12 +67,15 @@ module State.UiState exposing
     , setStashTab
     , setStatusBanner
     , setToast
+    , setUniqueFreeMode
+    , setUniqueSearchQuery
     , setView
     , toggleCombatLab
     , toggleItemEditorAffixApplyEffects
     , toggleMercNameDropdown
     , toggleSkillDropdown
     , toggleTheme
+    , toggleUniquePicker
     , updateFocusInput
     )
 
@@ -241,6 +247,36 @@ openUnidentifyConfirm itemIndex mode ui =
 closeUnidentifyConfirm : UiState -> UiState
 closeUnidentifyConfirm ui =
     { ui | forge = ItemForge.closeUnidentifyConfirm ui.forge }
+
+
+openForgeCloseConfirm : UiState -> UiState
+openForgeCloseConfirm ui =
+    { ui | forge = ItemForge.openCloseConfirm ui.forge }
+
+
+dismissForgeCloseConfirm : UiState -> UiState
+dismissForgeCloseConfirm ui =
+    { ui | forge = ItemForge.dismissCloseConfirm ui.forge }
+
+
+toggleUniquePicker : UiState -> UiState
+toggleUniquePicker ui =
+    { ui | forge = ItemForge.toggleUniquePicker ui.forge }
+
+
+closeUniquePicker : UiState -> UiState
+closeUniquePicker ui =
+    { ui | forge = ItemForge.closeUniquePicker ui.forge }
+
+
+setUniqueSearchQuery : String -> UiState -> UiState
+setUniqueSearchQuery query ui =
+    { ui | forge = ItemForge.setUniqueSearchQuery query ui.forge }
+
+
+setUniqueFreeMode : Bool -> UiState -> UiState
+setUniqueFreeMode enabled ui =
+    { ui | forge = ItemForge.setUniqueFreeMode enabled ui.forge }
 
 
 setItemEditorNotice : Maybe ModalNotice -> UiState -> UiState

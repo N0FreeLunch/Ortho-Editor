@@ -743,6 +743,16 @@ pub struct RuneCatalogEntryView {
     pub req_level: i32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct UniqueCatalogEntryView {
+    pub id: i32,
+    pub base_code: String,
+    pub name_en: String,
+    pub name_ko: String,
+    pub qlvl: i32,
+    pub level_req: i32,
+}
+
 /// Authoritative editability policy projected by Rust for Item Forge & mutation guards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode, Default)]
 pub enum ItemEditPolicy {
@@ -954,6 +964,8 @@ pub struct SessionView {
     #[serde(default)]
     pub rune_catalog: Vec<RuneCatalogEntryView>,
     #[serde(default)]
+    pub unique_catalog: Vec<UniqueCatalogEntryView>,
+    #[serde(default)]
     pub active_item_draft: Option<ItemForgeDraftView>,
     #[serde(default)]
     pub shop_ilvl_min: i32,
@@ -1127,6 +1139,11 @@ pub enum UiIntent {
     SetItemQuality {
         item_index: i32,
         quality: ItemQualityKind,
+    },
+    ConvertItemToUnique {
+        item_index: i32,
+        unique_id: i32,
+        allow_any_base: bool,
     },
     MutateItemBase {
         item_index: i32,
@@ -1977,6 +1994,11 @@ impl EditorSession {
             } else {
                 Vec::new()
             },
+            unique_catalog: if include_catalog {
+                cached_unique_catalog().to_vec()
+            } else {
+                Vec::new()
+            },
             active_item_draft: self.active_item_draft.as_ref().and_then(|draft| {
                 let idx = usize::try_from(draft.item_index).ok()?;
                 let (_, container) = self.player_items_with_container.get(idx)?;
@@ -2116,7 +2138,8 @@ impl EditorSession {
             | UiIntent::SetItemSkillCharges { item_index, .. }
             | UiIntent::SetItemAffixSlot { item_index, .. }
             | UiIntent::SetItemRareName { item_index, .. }
-            | UiIntent::SetItemQuality { item_index, .. } => {
+            | UiIntent::SetItemQuality { item_index, .. }
+            | UiIntent::ConvertItemToUnique { item_index, .. } => {
                 draft_item_idx == Some(*item_index)
             }
             _ => false,
@@ -2160,6 +2183,7 @@ impl EditorSession {
                     | UiIntent::SetItemAffixSlot { .. }
                     | UiIntent::SetItemRareName { .. }
                     | UiIntent::SetItemQuality { .. }
+                    | UiIntent::ConvertItemToUnique { .. }
                     | UiIntent::MutateItemBase { .. }
                     | UiIntent::MutateItemProperty { .. }
                     | UiIntent::AddItemProperty { .. }
@@ -3011,6 +3035,11 @@ impl EditorSession {
                 item_index,
                 quality,
             } => self.apply_set_item_quality(item_index, quality),
+            UiIntent::ConvertItemToUnique {
+                item_index,
+                unique_id,
+                allow_any_base,
+            } => self.apply_convert_item_to_unique(item_index, unique_id, allow_any_base),
             UiIntent::MutateItemBase {
                 item_index,
                 defense,
@@ -4061,6 +4090,24 @@ impl EditorSession {
     ) -> Result<(), ActionRejection> {
         self.mutate_forge_item(item_index, |item| {
             let converted = manufacture::convert_white_item_quality(item, quality, item_index)?;
+            *item = converted;
+            Ok(())
+        })
+    }
+
+    fn apply_convert_item_to_unique(
+        &mut self,
+        item_index: i32,
+        unique_id: i32,
+        allow_any_base: bool,
+    ) -> Result<(), ActionRejection> {
+        self.mutate_forge_item(item_index, |item| {
+            let converted = manufacture::convert_item_to_unique(
+                item,
+                unique_id,
+                allow_any_base,
+                item_index,
+            )?;
             *item = converted;
             Ok(())
         })
@@ -7287,6 +7334,11 @@ fn cached_rune_catalog() -> &'static [RuneCatalogEntryView] {
     RUNE_CATALOG.get_or_init(manufacture::build_rune_catalog)
 }
 
+fn cached_unique_catalog() -> &'static [UniqueCatalogEntryView] {
+    static UNIQUE_CATALOG: OnceLock<Vec<UniqueCatalogEntryView>> = OnceLock::new();
+    UNIQUE_CATALOG.get_or_init(manufacture::build_unique_catalog)
+}
+
 fn set_item_placement(
     item: &mut crate::item::Item,
     x: u8,
@@ -7374,6 +7426,7 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             AffixCatalogEntryView,
             RareNameCatalogEntryView,
             RuneCatalogEntryView,
+            UniqueCatalogEntryView,
             ItemCardView,
             AllowedMoveTargetView,
             SkillDamageView,

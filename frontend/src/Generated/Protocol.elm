@@ -373,6 +373,7 @@ type UiIntent
     | SetItemAffixSlot { itemIndex : Int, slotIndex : Int, affixId : Maybe (Int), applyEffects : Bool }
     | SetItemRareName { itemIndex : Int, rareName1 : Int, rareName2 : Int }
     | SetItemQuality { itemIndex : Int, quality : ItemQualityKind }
+    | ConvertItemToUnique { itemIndex : Int, uniqueId : Int, allowAnyBase : Bool }
     | MutateItemBase { itemIndex : Int, defense : Maybe (Int), currentDurability : Maybe (Int), maxDurability : Maybe (Int), quantity : Maybe (Int), isEthereal : Maybe (Bool) }
     | MutateItemProperty { itemIndex : Int, statId : Int, delta : Int }
     | AddItemProperty { itemIndex : Int, statId : Int, value : Int, param : Int }
@@ -480,6 +481,8 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "SetItemRareName", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "rare_name_1", (Json.Encode.int) rareName1 ), ( "rare_name_2", (Json.Encode.int) rareName2 ) ] ) ]
         SetItemQuality { itemIndex, quality } ->
             Json.Encode.object [ ( "SetItemQuality", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "quality", (itemQualityKindEncoder) quality ) ] ) ]
+        ConvertItemToUnique { itemIndex, uniqueId, allowAnyBase } ->
+            Json.Encode.object [ ( "ConvertItemToUnique", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "unique_id", (Json.Encode.int) uniqueId ), ( "allow_any_base", (Json.Encode.bool) allowAnyBase ) ] ) ]
         MutateItemBase { itemIndex, defense, currentDurability, maxDurability, quantity, isEthereal } ->
             Json.Encode.object [ ( "MutateItemBase", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "defense", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) defense ), ( "current_durability", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) currentDurability ), ( "max_durability", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) maxDurability ), ( "quantity", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) quantity ), ( "is_ethereal", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.bool)) isEthereal ) ] ) ]
         MutateItemProperty { itemIndex, statId, delta } ->
@@ -1457,6 +1460,27 @@ runeCatalogEntryViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "req_level" (Json.Decode.int)))
 
 
+type alias UniqueCatalogEntryView =
+    { id : Int
+    , baseCode : String
+    , nameEn : String
+    , nameKo : String
+    , qlvl : Int
+    , levelReq : Int
+    }
+
+
+uniqueCatalogEntryViewDecoder : Json.Decode.Decoder UniqueCatalogEntryView
+uniqueCatalogEntryViewDecoder =
+    Json.Decode.succeed UniqueCatalogEntryView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "id" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "base_code" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_en" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_ko" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "qlvl" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "level_req" (Json.Decode.int)))
+
+
 type alias ItemCardView =
     { index : Int
     , code : String
@@ -1935,6 +1959,7 @@ type alias SessionView =
     , affixCatalog : List (AffixCatalogEntryView)
     , rareNameCatalog : List (RareNameCatalogEntryView)
     , runeCatalog : List (RuneCatalogEntryView)
+    , uniqueCatalog : List (UniqueCatalogEntryView)
     , activeItemDraft : Maybe (ItemForgeDraftView)
     , shopIlvlMin : Int
     , shopIlvlMax : Int
@@ -1985,6 +2010,7 @@ sessionViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_catalog" (Json.Decode.list (affixCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_catalog" (Json.Decode.list (rareNameCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rune_catalog" (Json.Decode.list (runeCatalogEntryViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "unique_catalog" (Json.Decode.list (uniqueCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "active_item_draft" (Json.Decode.nullable (itemForgeDraftViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_ilvl_min" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_ilvl_max" (Json.Decode.int)))
