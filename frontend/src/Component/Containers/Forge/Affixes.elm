@@ -2,6 +2,7 @@ module Component.Containers.Forge.Affixes exposing (findMatchingAffixForStat, vi
 
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
+import Domain.I18n as I18n
 import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
 import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
@@ -359,12 +360,19 @@ viewRareNameEditor ui rareNameCatalog item =
                                 )
                                 candidates
 
-                    currentLabel =
+                    currentNameNode =
                         candidates
                             |> List.filter (\e -> e.id == currentId)
                             |> List.head
-                            |> Maybe.map (\e -> "#" ++ String.fromInt e.id ++ " " ++ e.nameEn ++ " (" ++ e.nameKo ++ ")")
-                            |> Maybe.withDefault ("#" ++ String.fromInt currentId)
+                            |> Maybe.map
+                                (\e ->
+                                    I18n.renderPairWithPrefix ui.languageMode
+                                        ("#" ++ String.fromInt e.id ++ " ")
+                                        ("rare_name:" ++ String.fromInt e.id)
+                                        e.nameEn
+                                        e.nameKo
+                                )
+                            |> Maybe.withDefault (text ("#" ++ String.fromInt currentId))
                 in
                 div [ class "affix-slot-row", attribute "data-testid" (selectTid ++ "-row") ]
                     [ span [ class "affix-slot-label" ] [ text labelText ]
@@ -375,7 +383,7 @@ viewRareNameEditor ui rareNameCatalog item =
                             , attribute "data-testid" (selectTid ++ "-toggle")
                             , onClick (ToggleItemEditorSkillDropdown selectTid)
                             ]
-                            [ span [ class "skill-combobox-value" ] [ text currentLabel ]
+                            [ span [ class "skill-combobox-value" ] [ currentNameNode ]
                             , span [ class "skill-combobox-arrow" ]
                                 [ text
                                     (if isOpen then
@@ -417,7 +425,12 @@ viewRareNameEditor ui rareNameCatalog item =
                                                     , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
                                                     , onClick (onPick entry.id)
                                                     ]
-                                                    [ text ("#" ++ String.fromInt entry.id ++ " " ++ entry.nameEn ++ " (" ++ entry.nameKo ++ ")") ]
+                                                    [ I18n.renderPairWithPrefix ui.languageMode
+                                                        ("#" ++ String.fromInt entry.id ++ " ")
+                                                        ("rare_name:" ++ String.fromInt entry.id)
+                                                        entry.nameEn
+                                                        entry.nameKo
+                                                    ]
                                             )
                                             (List.take 80 filtered)
                                     )

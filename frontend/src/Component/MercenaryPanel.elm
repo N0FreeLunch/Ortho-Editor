@@ -1,6 +1,6 @@
 module Component.MercenaryPanel exposing (view)
 
-import Domain.I18n as I18n exposing (DisplayLanguageMode)
+import Domain.I18n as I18n exposing (DisplayLanguageMode, UiKey(..))
 import Generated.Protocol exposing (ItemCardView, MercNameOptionView, MercStatsView, MercSubtypeOptionView, MercSummaryView)
 import Html exposing (Html, button, div, h2, h3, input, section, span, text)
 import Html.Attributes exposing (attribute, class, classList, disabled, placeholder, type_, value)
@@ -15,34 +15,37 @@ view langMode merc nameDropdownOpen nameQuery mercItems mercReplacedItems =
         [ div [ class "panel-header" ]
             [ div []
                 [ div [ class "brand-title-row" ]
-                    [ h2 [] [ text "Mercenary Summary" ]
+                    [ h2 [] [ I18n.uiHtml langMode UiMercSummary ]
                     , if merc.persistenceSupported then
                         span [ class "persisted-badge", attribute "data-testid" "merc-persisted-badge" ]
-                            [ text "Saved to .d2s" ]
+                            [ I18n.uiHtml langMode UiMercSavedBadge ]
 
                       else
                         span [ class "readonly-badge", attribute "data-testid" "merc-preview-badge" ]
-                            [ text "Read-only · Not saved to .d2s" ]
+                            [ I18n.uiHtml langMode UiMercPreviewBadge ]
                     ]
                 , div [ class "meta-line", attribute "data-testid" "merc-identity" ]
-                    [ text
-                        (if merc.hired then
-                            let
-                                namePrefix =
-                                    if String.isEmpty merc.name then
-                                        ""
+                    [ if merc.hired then
+                        let
+                            nameNode =
+                                if String.isEmpty merc.name then
+                                    []
 
-                                    else
-                                        merc.name ++ " (" ++ merc.nameKo ++ ") · "
-                            in
-                            namePrefix ++ merc.className ++ " · " ++ String.fromInt merc.equippedCount ++ " equipped"
+                                else
+                                    [ I18n.renderPair langMode ("merc_name:" ++ String.fromInt merc.nameId) merc.name merc.nameKo
+                                    , text " · "
+                                    ]
+                        in
+                        span []
+                            (nameNode
+                                ++ [ text (merc.className ++ " · " ++ String.fromInt merc.equippedCount ++ " equipped") ]
+                            )
 
-                         else if merc.persistenceSupported then
-                            "Unhired (Select Act to Hire)"
+                      else if merc.persistenceSupported then
+                        I18n.uiHtml langMode UiMercUnhiredHire
 
-                         else
-                            "Unhired (Preview by Act)"
-                        )
+                      else
+                        I18n.uiHtml langMode UiMercUnhiredPreview
                     ]
                 ]
             , viewLevelStepper merc.persistenceSupported merc.stats.level
@@ -59,10 +62,10 @@ view langMode merc nameDropdownOpen nameQuery mercItems mercReplacedItems =
             ( True, _ ) ->
                 text ""
         , div [ class "merc-act-bar", attribute "data-testid" "merc-act-selector" ]
-            [ actButton merc.persistenceSupported merc.actIndex 1 "Act 1 Rogue"
-            , actButton merc.persistenceSupported merc.actIndex 2 "Act 2 Desert"
-            , actButton merc.persistenceSupported merc.actIndex 3 "Act 3 Iron Wolf"
-            , actButton merc.persistenceSupported merc.actIndex 5 "Act 5 Barbarian"
+            [ actButton langMode merc.persistenceSupported merc.actIndex 1 UiMercAct1
+            , actButton langMode merc.persistenceSupported merc.actIndex 2 UiMercAct2
+            , actButton langMode merc.persistenceSupported merc.actIndex 3 UiMercAct3
+            , actButton langMode merc.persistenceSupported merc.actIndex 5 UiMercAct5
             ]
         , if not (List.isEmpty mercReplacedItems) then
             div [ class "merc-staging-warning", attribute "data-testid" "merc-summary-staging-warning" ]
@@ -85,11 +88,11 @@ view langMode merc nameDropdownOpen nameQuery mercItems mercReplacedItems =
 
           else
             text ""
-        , viewMercSubtypeSelector merc
-        , viewMercNameSelector merc nameDropdownOpen nameQuery
+        , viewMercSubtypeSelector langMode merc
+        , viewMercNameSelector langMode merc nameDropdownOpen nameQuery
         , viewMercStatBreakdown merc.stats
         , viewMercAuras langMode merc.stats mercItems
-        , viewMercResGrid1x4 merc.stats
+        , viewMercResGrid1x4 langMode merc.stats
         ]
 
 
@@ -162,19 +165,19 @@ stepClickDecoder _ normalDelta shiftDelta =
             )
 
 
-actButton : Bool -> Int -> Int -> String -> Html Msg
-actButton editable activeAct targetAct label =
+actButton : DisplayLanguageMode -> Bool -> Int -> Int -> UiKey -> Html Msg
+actButton langMode editable activeAct targetAct labelKey =
     button
         [ classList [ ( "seg-btn", True ), ( "is-active", activeAct == targetAct ) ]
         , attribute "data-testid" ("merc-act-" ++ String.fromInt targetAct)
         , disabled (not editable)
         , onClick (SelectMercAct targetAct)
         ]
-        [ text label ]
+        [ I18n.uiHtml langMode labelKey ]
 
 
-viewMercSubtypeSelector : MercSummaryView -> Html Msg
-viewMercSubtypeSelector merc =
+viewMercSubtypeSelector : DisplayLanguageMode -> MercSummaryView -> Html Msg
+viewMercSubtypeSelector langMode merc =
     if not merc.hired || List.isEmpty merc.availableSubtypes then
         text ""
 
@@ -191,14 +194,14 @@ viewMercSubtypeSelector merc =
                         , disabled (not merc.persistenceSupported)
                         , onClick (SelectMercSubtype merc.actIndex opt.subtypeId)
                         ]
-                        [ text (opt.label ++ " (" ++ opt.labelKo ++ ")") ]
+                        [ I18n.renderPair langMode ("merc_sub:" ++ String.fromInt opt.subtypeId) opt.label opt.labelKo ]
                 )
                 merc.availableSubtypes
             )
 
 
-viewMercNameSelector : MercSummaryView -> Bool -> String -> Html Msg
-viewMercNameSelector merc isOpen nameQuery =
+viewMercNameSelector : DisplayLanguageMode -> MercSummaryView -> Bool -> String -> Html Msg
+viewMercNameSelector langMode merc isOpen nameQuery =
     if not merc.hired || List.isEmpty merc.availableNames then
         text ""
 
@@ -215,12 +218,12 @@ viewMercNameSelector merc isOpen nameQuery =
             filtered =
                 List.filter matchesQuery merc.availableNames
 
-            selectedLabel =
+            selectedNode =
                 if String.isEmpty merc.name then
-                    "Select mercenary name..."
+                    I18n.uiHtml langMode UiMercSelectName
 
                 else
-                    merc.name ++ " (" ++ merc.nameKo ++ ")"
+                    I18n.renderPair langMode ("merc_name:" ++ String.fromInt merc.nameId) merc.name merc.nameKo
         in
         div [ class "skill-combobox", attribute "data-testid" "merc-name-selector" ]
             [ button
@@ -234,7 +237,7 @@ viewMercNameSelector merc isOpen nameQuery =
                 , disabled (not merc.persistenceSupported)
                 , onClick ToggleMercNameDropdown
                 ]
-                [ span [ class "skill-combobox-value" ] [ text selectedLabel ]
+                [ span [ class "skill-combobox-value" ] [ selectedNode ]
                 , span [ class "skill-combobox-arrow" ]
                     [ text
                         (if isOpen then
@@ -281,7 +284,7 @@ viewMercNameSelector merc isOpen nameQuery =
                                         , attribute "data-testid" ("merc-name-opt-" ++ String.fromInt opt.id)
                                         , onClick (SelectMercName opt.id)
                                         ]
-                                        [ text (opt.name ++ " (" ++ opt.nameKo ++ ")") ]
+                                        [ I18n.renderPair langMode ("merc_name:" ++ String.fromInt opt.id) opt.name opt.nameKo ]
                                 )
                                 filtered
                         )
@@ -315,19 +318,17 @@ viewMercAuras : DisplayLanguageMode -> MercStatsView -> List ItemCardView -> Htm
 viewMercAuras langMode stats mercItems =
     div [ class "merc-aura-box", attribute "data-testid" "merc-auras" ]
         [ div [ class "aura-row" ]
-            [ span [ class "aura-tag tag-innate" ] [ text "[Innate]" ]
+            [ span [ class "aura-tag tag-innate" ] [ I18n.uiHtml langMode UiMercInnate ]
             , span [ class "aura-name" ] [ text stats.innateAura ]
             ]
         , div [ class "aura-row" ]
-            [ span [ class "aura-tag tag-gear" ] [ text "[Gear]" ]
+            [ span [ class "aura-tag tag-gear" ] [ I18n.uiHtml langMode UiMercGear ]
             , span [ class "aura-name" ]
-                [ text
-                    (if List.isEmpty stats.equipmentAuras then
-                        "None"
+                [ if List.isEmpty stats.equipmentAuras then
+                    I18n.uiHtml langMode UiMercNone
 
-                     else
-                        String.join ", " stats.equipmentAuras
-                    )
+                  else
+                    text (String.join ", " stats.equipmentAuras)
                 ]
             ]
         , if List.isEmpty mercItems then
@@ -347,25 +348,25 @@ viewMercAuras langMode stats mercItems =
         ]
 
 
-viewMercResGrid1x4 : MercStatsView -> Html Msg
-viewMercResGrid1x4 stats =
+viewMercResGrid1x4 : DisplayLanguageMode -> MercStatsView -> Html Msg
+viewMercResGrid1x4 langMode stats =
     div []
-        [ h3 [ class "subhead" ] [ text "Mercenary Resistances" ]
+        [ h3 [ class "subhead" ] [ I18n.uiHtml langMode UiMercResistances ]
         , div [ class "merc-res-grid merc-res-grid-1x4", attribute "data-testid" "merc-res-grid" ]
-            [ mercResBox "fire" "Fire" stats.fireRes
-            , mercResBox "cold" "Cold" stats.coldRes
-            , mercResBox "light" "Light" stats.lightRes
-            , mercResBox "poison" "Poison" stats.poisonRes
+            [ mercResBox langMode "fire" UiResFire stats.fireRes
+            , mercResBox langMode "cold" UiResCold stats.coldRes
+            , mercResBox langMode "light" UiResLight stats.lightRes
+            , mercResBox langMode "poison" UiResPoison stats.poisonRes
             ]
         ]
 
 
-mercResBox : String -> String -> Int -> Html Msg
-mercResBox key label value =
+mercResBox : DisplayLanguageMode -> String -> UiKey -> Int -> Html Msg
+mercResBox langMode key labelKey value =
     div
         [ classList [ ( "res-card", True ), ( "merc-res-card", True ), ( "is-gold-res", value >= 75 ) ]
         , attribute "data-testid" ("merc-res-" ++ key)
         ]
-        [ span [ class "res-label" ] [ text label ]
+        [ span [ class "res-label" ] [ I18n.uiHtml langMode labelKey ]
         , span [ class "res-value" ] [ text (String.fromInt value ++ "%") ]
         ]

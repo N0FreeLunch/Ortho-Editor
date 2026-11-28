@@ -62,7 +62,7 @@ viewItemMenuContent ui session =
                                 , span [ class "action-kbd" ] [ text kbdText ]
                                 ]
 
-                        destRow testSlug icon labelText kbdText clickMsg =
+                        destRow testSlug icon labelKey kbdText clickMsg =
                             div
                                 [ class "action-palette-item"
                                 , attribute "data-testid" ("palette-action-" ++ testSlug)
@@ -70,7 +70,7 @@ viewItemMenuContent ui session =
                                 ]
                                 [ div [ class "action-palette-left" ]
                                     [ span [] [ text icon ]
-                                    , span [] [ text labelText ]
+                                    , span [] [ I18n.uiHtml ui.languageMode labelKey ]
                                     ]
                                 , span [ class "action-kbd" ] [ text kbdText ]
                                 ]
@@ -78,64 +78,64 @@ viewItemMenuContent ui session =
                         destActions =
                             case item.container of
                                 Inventory ->
-                                    [ destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
-                                    , destRow "merc" "🛡️" "Equip to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
-                                    , destRow "cube" "🔮" "Move to Cube" "Q" (QuickMoveItem item.index Cube)
+                                    [ destRow "stash" "📦" UiMoveToStash "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" UiMoveToTempInv "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "equip" "🥋" UiEquipToChar "E" (QuickMoveItem item.index Equipment)
+                                    , destRow "merc" "🛡️" UiEquipToMerc "R" (QuickMoveItem item.index MercEquipment)
+                                    , destRow "cube" "🔮" UiMoveToCube "Q" (QuickMoveItem item.index Cube)
                                     ]
 
                                 Stash ->
-                                    [ destRow "inventory" "🎒" "Move to Inventory" "A / S" (QuickMoveItem item.index Inventory)
-                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
-                                    , destRow "merc" "🛡️" "Equip to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
-                                    , destRow "cube" "🔮" "Move to Cube" "Q" (QuickMoveItem item.index Cube)
+                                    [ destRow "inventory" "🎒" UiMoveToInventory "A / S" (QuickMoveItem item.index Inventory)
+                                    , destRow "temp" "📥" UiMoveToTempInv "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "equip" "🥋" UiEquipToChar "E" (QuickMoveItem item.index Equipment)
+                                    , destRow "merc" "🛡️" UiEquipToMerc "R" (QuickMoveItem item.index MercEquipment)
+                                    , destRow "cube" "🔮" UiMoveToCube "Q" (QuickMoveItem item.index Cube)
                                     ]
 
                                 Equipment ->
-                                    [ destRow "inventory" "🎒" "Unequip to Inventory" "A / E" (QuickMoveItem item.index Inventory)
-                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , destRow "merc" "🛡️" "Give to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
+                                    [ destRow "inventory" "🎒" UiUnequipToInv "A / E" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" UiMoveToStash "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" UiMoveToTempInv "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "merc" "🛡️" UiGiveToMerc "R" (QuickMoveItem item.index MercEquipment)
                                     ]
 
                                 MercEquipment ->
-                                    [ destRow "inventory" "🎒" "Reclaim to Inventory" "A / R" (QuickMoveItem item.index Inventory)
-                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
+                                    [ destRow "inventory" "🎒" UiReclaimToInv "A / R" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" UiMoveToStash "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" UiMoveToTempInv "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "equip" "🥋" UiEquipToChar "E" (QuickMoveItem item.index Equipment)
                                     ]
 
                                 MercReplaced ->
-                                    [ destRow "inventory" "🎒" "Reclaim to Inventory" "A / R" (QuickMoveItem item.index Inventory)
-                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
+                                    [ destRow "inventory" "🎒" UiReclaimToInv "A / R" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" UiMoveToStash "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" UiMoveToTempInv "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "equip" "🥋" UiEquipToChar "E" (QuickMoveItem item.index Equipment)
                                     ]
 
                                 Cube ->
-                                    [ destRow "inventory" "🎒" "Take to Inventory" "A / Q" (QuickMoveItem item.index Inventory)
-                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
+                                    [ destRow "inventory" "🎒" UiTakeToInv "A / Q" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" UiMoveToStash "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" UiMoveToTempInv "T" (QuickMoveItem item.index TempInventory)
                                     ]
 
                                 Belt ->
-                                    [ destRow "inventory" "🎒" "Move to Inventory" "A" (QuickMoveItem item.index Inventory)
-                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
+                                    [ destRow "inventory" "🎒" UiMoveToInventory "A" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" UiMoveToStash "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" UiMoveToTempInv "T" (QuickMoveItem item.index TempInventory)
                                     ]
 
                                 TempInventory ->
-                                    [ destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , destRow "inventory" "🎒" "Move to Inventory" "A / T" (QuickMoveItem item.index Inventory)
-                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
-                                    , destRow "merc" "🛡️" "Equip to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
-                                    , destRow "cube" "🔮" "Move to Cube" "Q" (QuickMoveItem item.index Cube)
+                                    [ destRow "stash" "📦" UiMoveToStash "S" (QuickMoveItem item.index Stash)
+                                    , destRow "inventory" "🎒" UiMoveToInventory "A / T" (QuickMoveItem item.index Inventory)
+                                    , destRow "equip" "🥋" UiEquipToChar "E" (QuickMoveItem item.index Equipment)
+                                    , destRow "merc" "🛡️" UiEquipToMerc "R" (QuickMoveItem item.index MercEquipment)
+                                    , destRow "cube" "🔮" UiMoveToCube "Q" (QuickMoveItem item.index Cube)
                                     ]
 
                                 _ ->
-                                    [ destRow "inventory" "🎒" "Move to Inventory" "A" (QuickMoveItem item.index Inventory) ]
+                                    [ destRow "inventory" "🎒" UiMoveToInventory "A" (QuickMoveItem item.index Inventory) ]
                     in
                     div
                         [ class "action-palette"
@@ -234,7 +234,7 @@ viewDeleteConfirmOverlay ui session =
                     , style "top" posTop
                     , stopClick
                     ]
-                    [ div [ class "unidentify-confirm-title" ] [ text "Delete Item?" ]
+                    [ div [ class "unidentify-confirm-title" ] [ I18n.uiHtml ui.languageMode UiDeleteItemTitle ]
                     , div [ class "unidentify-confirm-desc" ]
                         [ text ("Delete " ++ (I18n.resolvePair ui.languageMode ("item:" ++ item.code) item.nameEn item.nameKo |> I18n.textOf) ++ " (" ++ item.code ++ ")? Press D again or click Delete to confirm.") ]
                     , div [ class "unidentify-confirm-actions" ]
@@ -244,14 +244,14 @@ viewDeleteConfirmOverlay ui session =
                             , attribute "data-testid" "delete-confirm-apply"
                             , onClick (ConfirmDeleteItem item.index)
                             ]
-                            [ text "Delete (D)" ]
+                            [ I18n.uiHtml ui.languageMode UiDeleteConfirmBtn ]
                         , button
                             [ type_ "button"
                             , class "btn-ghost"
                             , attribute "data-testid" "delete-confirm-cancel"
                             , onClick CancelDeleteConfirm
                             ]
-                            [ text "Cancel (Esc)" ]
+                            [ I18n.uiHtml ui.languageMode UiCancelEscBtn ]
                         ]
                     ]
                 ]

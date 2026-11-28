@@ -3,7 +3,7 @@ module Component.ContainersPanel exposing (view)
 import Component.Containers.ForgeModal exposing (viewItemEditorModal)
 import Component.Containers.Shared exposing (..)
 import Component.Containers.ShopAndMenus exposing (stashTabBtn, viewItemMenuOverlay, viewShopBody)
-import Domain.I18n as I18n exposing (DisplayLanguageMode)
+import Domain.I18n as I18n exposing (DisplayLanguageMode, UiKey(..))
 import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
@@ -173,7 +173,7 @@ viewZone1LeftStack ui session stashItems =
     div [ class "studio-col1-stack" ]
         [ section [ class "glass-panel zone1-stash-panel" ]
             [ div [ class "panel-header" ]
-                [ div [ class "panel-title" ] [ text "Stash (Zone 1)" ]
+                [ div [ class "panel-title" ] [ I18n.uiHtml ui.languageMode UiStashZone1 ]
                 , div [ class "stash-tabs" ]
                     [ stashTabBtn ui.activeStashTab PersonalStash "Personal" False
                     , stashTabBtn ui.activeStashTab (SharedStash 1) "Shared 1" True
@@ -182,14 +182,14 @@ viewZone1LeftStack ui session stashItems =
                     ]
                 ]
             , div [ class "stash-meta-bar" ]
-                [ span [] [ text "Personal Stash (10 x 10)" ]
+                [ span [] [ I18n.uiHtml ui.languageMode UiPersonalStash ]
                 , viewGoldInlineEditor ui "gold_stash" "Gold" session.stats.goldStash session.schema.goldStashMax "viewa-input-gold-stash"
                 ]
             , viewSpatialGrid Stash 10 10 "grid-10x10" ui session stashItems
             ]
         , section [ class "glass-panel zone1-shop-panel", attribute "data-testid" "item-shop-preview" ]
             [ div [ class "panel-header" ]
-                [ div [ class "panel-title" ] [ text "Item Shop" ]
+                [ div [ class "panel-title" ] [ I18n.uiHtml ui.languageMode UiItemShop ]
                 , span [ class "shop-live-pill" ] [ text "Live Spawn · Click to Add" ]
                 ]
             , viewShopBody ui session isHolding isShopDropHovered

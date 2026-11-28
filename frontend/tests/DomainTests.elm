@@ -1,6 +1,7 @@
 module DomainTests exposing (suite)
 
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
+import Domain.I18n as I18n exposing (DisplayLanguageMode(..), LocaleCode(..), ResolvedText(..))
 import Domain.ItemForge as ItemForge
 import Domain.Progression as Progression
 import Domain.SessionSync as SessionSync exposing (RevisionDecision(..))
@@ -30,6 +31,7 @@ suite =
         , itemForgeTests
         , focusedInputTests
         , sessionSyncTests
+        , i18nTests
         ]
 
 
@@ -235,6 +237,8 @@ focusedInputTests =
                 , FocusedInput.parseInputTarget "item_prop:3:7"
                 , FocusedInput.parseInputTarget "item_param:3:107"
                 , FocusedInput.parseInputTarget "item_param_lvl:3:195"
+                , FocusedInput.parseInputTarget "item_prop:3:83:0"
+                , FocusedInput.parseInputTarget "item_param:3:83:4"
                 , FocusedInput.parseInputTarget "inject_val:9"
                 , FocusedInput.parseInputTarget "inject_param:9"
                 , FocusedInput.parseInputTarget "inject_param_lvl:9"
@@ -368,5 +372,54 @@ sessionSyncTests =
                     |> Expect.equal
                         ( ( True, ItemViewVectors, False )
                         , ( Nothing, Nothing )
+                        )
+        ]
+
+
+i18nTests : Test
+i18nTests =
+    describe "Domain.I18n"
+        [ test "setLocale and setBilingual preserve EN, KO, KO+EN, and future locale transitions cleanly" <|
+            \_ ->
+                let
+                    koOnly =
+                        LangEnOnly |> I18n.setLocale LocaleKo
+
+                    koBi =
+                        koOnly |> I18n.setBilingual True
+
+                    enFromBi =
+                        koBi |> I18n.setLocale LocaleEn
+
+                    otherBi =
+                        LangEnOnly |> I18n.setLocale (LocaleOther "ja") |> I18n.setBilingual True
+                in
+                ( ( koOnly, koBi, enFromBi )
+                , ( otherBi, I18n.isBilingual enFromBi, I18n.isBilingual koBi )
+                )
+                    |> Expect.equal
+                        ( ( LangLocaleOnly LocaleKo, LangBilingual LocaleKo, LangEnOnly )
+                        , ( LangBilingual (LocaleOther "ja"), False, True )
+                        )
+        , test "resolvePair and difficultyLabel handle EN, KO, KO+EN, and empty OpaqueFallback" <|
+            \_ ->
+                ( ( I18n.resolvePair LangEnOnly "k1" "Den of Evil" "악의 소굴"
+                  , I18n.resolvePair (LangLocaleOnly LocaleKo) "k1" "Den of Evil" "악의 소굴"
+                  , I18n.resolvePair (LangBilingual LocaleKo) "k1" "Den of Evil" "악의 소굴"
+                  )
+                , ( I18n.resolvePair (LangLocaleOnly LocaleKo) "k2" "Missing Key" "  "
+                  , I18n.difficultyLabel (LangLocaleOnly LocaleKo) Nightmare
+                  , I18n.difficultyLabel (LangBilingual LocaleKo) Hell
+                  )
+                )
+                    |> Expect.equal
+                        ( ( Translated "Den of Evil"
+                          , Translated "악의 소굴"
+                          , Translated "악의 소굴 (Den of Evil)"
+                          )
+                        , ( OpaqueFallback { key = "k2", english = "Missing Key" }
+                          , Translated "악몽"
+                          , Translated "지옥 (Hell)"
+                          )
                         )
         ]

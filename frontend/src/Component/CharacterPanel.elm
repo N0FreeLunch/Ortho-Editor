@@ -29,7 +29,7 @@ view ui session =
     in
     section [ class "glass-panel col1-card", attribute "data-testid" "character-summary" ]
         [ div [ class "panel-header" ]
-            [ div [ class "panel-title" ] [ text "Character Profile & Stats" ]
+            [ div [ class "panel-title" ] [ I18n.uiHtml ui.languageMode UiCharProfileStats ]
             , span [ class "fixture-chip" ] [ text session.fixtureLabel ]
             ]
         , div [ class "identity-row" ]
@@ -68,7 +68,7 @@ view ui session =
                 ]
             , div [ class "col1-right-vitals" ]
                 [ viewVitalsGauges session.stats
-                , viewResistancesSection session.resistances
+                , viewResistancesSection ui.languageMode session.resistances
                 ]
             ]
         ]
@@ -132,7 +132,7 @@ viewStatModeStrip ui schema activeMode stats =
     in
     div [ class "res-section", attribute "data-testid" "stat-mode-panel" ]
         [ div [ class "res-header" ]
-            [ span [] [ text "Stat Mode" ]
+            [ span [] [ I18n.uiHtml ui.languageMode UiStatMode ]
             , div [ class "segmented" ]
                 [ statModeBtn Legit "Legit"
                 , statModeBtn Free "Free"
@@ -157,7 +157,7 @@ viewStatModeStrip ui schema activeMode stats =
                 , attribute "data-testid" "reset-stats-btn"
                 , onClick ClickResetStats
                 ]
-                [ text "Reset Stats" ]
+                [ I18n.uiHtml ui.languageMode UiResetStats ]
             , button
                 [ classList [ ( "mini-btn", True ), ( "is-attention", isOutOfSync ) ]
                 , attribute "data-testid" "sync-stat-points-btn"
@@ -170,10 +170,10 @@ viewStatModeStrip ui schema activeMode stats =
 
 
 viewSkillModeStrip : UiState -> CharacterSchemaView -> EditMode -> CharacterStatsView -> Html Msg
-viewSkillModeStrip _ _ activeMode _ =
+viewSkillModeStrip ui _ activeMode _ =
     div [ class "res-section", attribute "data-testid" "skill-mode-panel" ]
         [ div [ class "res-header" ]
-            [ span [] [ text "Skill Mode" ]
+            [ span [] [ I18n.uiHtml ui.languageMode UiSkillMode ]
             , div [ class "segmented" ]
                 [ modeButton activeMode Legit "Legit"
                 , modeButton activeMode Free "Free"
@@ -182,22 +182,22 @@ viewSkillModeStrip _ _ activeMode _ =
         ]
 
 
-viewResistancesSection : ResistanceCardView -> Html Msg
-viewResistancesSection res =
+viewResistancesSection : DisplayLanguageMode -> ResistanceCardView -> Html Msg
+viewResistancesSection langMode res =
     div [ class "res-section", attribute "data-testid" "resistances-panel" ]
         [ div [ class "res-header" ]
-            [ span [] [ text "Resistances" ]
+            [ span [] [ I18n.uiHtml langMode UiResistances ]
             , div [ class "segmented" ]
-                [ diffButton res.difficulty Normal "Normal"
-                , diffButton res.difficulty Nightmare "Nightmare"
-                , diffButton res.difficulty Hell "Hell"
+                [ diffButton langMode res.difficulty Normal "Normal"
+                , diffButton langMode res.difficulty Nightmare "Nightmare"
+                , diffButton langMode res.difficulty Hell "Hell"
                 ]
             ]
         , div [ class "resistance-grid res-grid-2x2" ]
-            [ resCard "Fire" res.fire res.fireCap
-            , resCard "Cold" res.cold res.coldCap
-            , resCard "Lightning" res.light res.lightCap
-            , resCard "Poison" res.poison res.poisonCap
+            [ resCard langMode "Fire" UiResFire res.fire res.fireCap
+            , resCard langMode "Cold" UiResCold res.cold res.coldCap
+            , resCard langMode "Lightning" UiResLight res.light res.lightCap
+            , resCard langMode "Poison" UiResPoison res.poison res.poisonCap
             ]
         , div [ class "meta-line" ]
             [ text
@@ -244,13 +244,13 @@ viewSkillTreePreview ui session =
         [ div [ class "skill-panel-quad-grid" ]
             [ div [ class "skill-q1-controls" ]
                 [ div [ class "panel-header" ]
-                    [ div [ class "panel-title" ] [ text ("Skill Tree (" ++ session.charClass ++ ")") ]
+                    [ div [ class "panel-title" ] [ I18n.uiHtmlWithSuffix ui.languageMode UiSkillTree (" (" ++ session.charClass ++ ")") ]
                     , button
                         [ class "btn-danger-ghost"
                         , attribute "data-testid" "reset-skills-btn"
                         , onClick ClickResetSkills
                         ]
-                        [ text "Reset Skills" ]
+                        [ I18n.uiHtml ui.languageMode UiResetSkills ]
                     ]
                 , viewSkillModeStrip ui session.schema session.skillMode session.stats
                 , div [ class "meta-line" ]
@@ -272,9 +272,9 @@ viewSkillTreePreview ui session =
                     , treeTab "tree2" "Tree III"
                     ]
                 , div [ class "skill-dep-legend", attribute "data-testid" "skill-dep-legend" ]
-                    [ span [ class "legend-item legend-prereq" ] [ span [ class "legend-dot" ] [], text "REQ 선행" ]
-                    , span [ class "legend-item legend-synergy" ] [ span [ class "legend-dot" ] [], text "SYN 시너지" ]
-                    , span [ class "legend-item legend-unlock" ] [ span [ class "legend-dot" ] [], text "NEXT 해금" ]
+                    [ span [ class "legend-item legend-prereq" ] [ span [ class "legend-dot" ] [], I18n.uiHtml ui.languageMode UiLegendPrereq ]
+                    , span [ class "legend-item legend-synergy" ] [ span [ class "legend-dot" ] [], I18n.uiHtml ui.languageMode UiLegendSynergy ]
+                    , span [ class "legend-item legend-unlock" ] [ span [ class "legend-dot" ] [], I18n.uiHtml ui.languageMode UiLegendUnlock ]
                     ]
                 , div [ class "skill-tree-preview-grid", attribute "data-testid" "skill-tree-grid" ]
                     (List.map (viewSkillNode ui.languageMode session hoveredSkill) treeSkills)
@@ -431,13 +431,13 @@ viewSkillDepsPanel langMode session hoveredSkill =
             in
             span [ class ("dep-chip " ++ cls) ] [ labelHtml ]
 
-        renderDepRow label cls ids =
+        renderDepRow labelKey cls ids =
             if List.isEmpty ids then
                 text ""
 
             else
                 div [ class "skill-detail-dep-group" ]
-                    [ div [ class "skill-detail-dep-label" ] [ text label ]
+                    [ div [ class "skill-detail-dep-label" ] [ I18n.uiHtml langMode labelKey ]
                     , div [ class "skill-detail-dep-chips" ]
                         (List.map (renderSkillChip cls) ids)
                     ]
@@ -446,21 +446,21 @@ viewSkillDepsPanel langMode session hoveredSkill =
         (case hoveredSkill of
             Nothing ->
                 [ div [ class "skill-detail-empty" ]
-                    [ text "선행 · 시너지 · 해금 스킬이 여기에 표시됩니다." ]
+                    [ I18n.uiHtml langMode UiSkillDepsEmpty ]
                 ]
 
             Just h ->
                 if List.isEmpty h.prereqIds && List.isEmpty h.synergyIds && List.isEmpty h.unlockIds then
                     [ div [ class "skill-detail-empty" ]
                         [ I18n.renderPair langMode ("skill:" ++ String.fromInt h.skillId) h.nameEn h.nameKo
-                        , text " — 선행 / 시너지 / 해금 없음"
+                        , I18n.uiHtml langMode UiSkillDepsNone
                         ]
                     ]
 
                 else
-                    [ renderDepRow "Prerequisites (선행)" "dep-prereq" h.prereqIds
-                    , renderDepRow "Synergies (시너지)" "dep-synergy" h.synergyIds
-                    , renderDepRow "Unlocks (해금)" "dep-unlock" h.unlockIds
+                    [ renderDepRow UiPrereqsLabel "dep-prereq" h.prereqIds
+                    , renderDepRow UiSynergiesLabel "dep-synergy" h.synergyIds
+                    , renderDepRow UiUnlocksLabel "dep-unlock" h.unlockIds
                     ]
         )
 
@@ -471,7 +471,7 @@ viewSkillDetailPanel langMode hoveredSkill =
         (case hoveredSkill of
             Nothing ->
                 [ div [ class "skill-detail-empty" ]
-                    [ text "스킬 노드에 커서를 올리면 상세 설명과 데미지가 표시됩니다." ]
+                    [ I18n.uiHtml langMode UiSkillDetailEmpty ]
                 ]
 
             Just h ->
@@ -591,7 +591,7 @@ viewCombatLabAccordion ui session =
             , attribute "data-testid" "combat-lab-toggle"
             , onClick ToggleCombatLab
             ]
-            [ span [] [ text "Combat Lab (Preview)" ]
+            [ span [] [ I18n.uiHtmlWithSuffix ui.languageMode UiCombatLab " (Preview)" ]
             , span []
                 [ text
                     (if ui.combatLabOpen then
@@ -632,14 +632,14 @@ viewCombatLabAccordion ui session =
         ]
 
 
-diffButton : DifficultyMode -> DifficultyMode -> String -> Html Msg
-diffButton active target label =
+diffButton : DisplayLanguageMode -> DifficultyMode -> DifficultyMode -> String -> Html Msg
+diffButton langMode active target label =
     button
         [ classList [ ( "seg-btn", True ), ( "is-active", active == target ) ]
         , attribute "data-testid" ("res-diff-" ++ String.toLower label)
         , onClick (SelectResDifficulty target)
         ]
-        [ text label ]
+        [ I18n.renderText (I18n.difficultyLabel langMode target) ]
 
 
 modeButton : EditMode -> EditMode -> String -> Html Msg
@@ -652,13 +652,13 @@ modeButton active target label =
         [ text label ]
 
 
-resCard : String -> Int -> Int -> Html Msg
-resCard label effective maxCap =
+resCard : DisplayLanguageMode -> String -> UiKey -> Int -> Int -> Html Msg
+resCard langMode slug labelKey effective maxCap =
     div
         [ classList [ ( "res-card", True ), ( "is-gold-res", effective >= 75 ) ]
-        , attribute "data-testid" ("res-card-" ++ String.toLower label)
+        , attribute "data-testid" ("res-card-" ++ String.toLower slug)
         ]
-        [ span [ class "res-label" ] [ text label ]
+        [ span [ class "res-label" ] [ I18n.uiHtml langMode labelKey ]
         , span [ class "res-value" ] [ text (String.fromInt effective ++ "%") ]
         , span [ class "res-cap" ] [ text ("Max " ++ String.fromInt maxCap ++ "%") ]
         ]

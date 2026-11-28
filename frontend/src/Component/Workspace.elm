@@ -70,7 +70,7 @@ view model =
                                         [ MercenaryPanel.view model.ui.languageMode session.merc model.ui.mercNameDropdownOpen model.ui.mercNameSearch session.mercItems session.mercReplacedItems
                                         , CharacterPanel.viewCombatLabAccordion model.ui session
                                         ]
-                                    , ProgressionPanel.view model.ui.progression session.progression
+                                    , ProgressionPanel.view model.ui.languageMode model.ui.progression session.progression
                                     ]
                                 ]
                     ]

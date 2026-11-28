@@ -3577,6 +3577,13 @@ suite =
                     htmlQuery =
                         Workspace.view loadedModel
                             |> Query.fromHtml
+
+                    ( koQueryModel, _ ) =
+                        Update.update (SetLanguageMode (LangLocaleOnly LocaleKo)) loadedModel
+
+                    koHtmlQuery =
+                        Workspace.view koQueryModel
+                            |> Query.fromHtml
                 in
                 Expect.all
                     [ \_ ->
@@ -3586,7 +3593,17 @@ suite =
                                 [ Selector.class "is-completed"
                                 , Selector.attribute
                                     (Html.Attributes.title
-                                        "a1q1 · Den of Evil (덴 오브 이블)\nStatus: Completed (0x1001)\nLook for the Den in the wilderness outside the Rogues' Camp.\n로그 캠프 밖에 있는 덴 오브 이블을 찾으시오."
+                                        "a1q1 · Den of Evil\nStatus: Completed (0x1001)\nLook for the Den in the wilderness outside the Rogues' Camp."
+                                    )
+                                ]
+                    , \_ ->
+                        koHtmlQuery
+                            |> Query.find [ testId "quest-tile-a1q1" ]
+                            |> Query.has
+                                [ Selector.class "is-completed"
+                                , Selector.attribute
+                                    (Html.Attributes.title
+                                        "a1q1 · 덴 오브 이블\nStatus: 완료 (0x1001)\n로그 캠프 밖에 있는 덴 오브 이블을 찾으시오."
                                     )
                                 ]
                     , \_ ->
@@ -3596,7 +3613,7 @@ suite =
                                 [ Selector.class "is-reward-pending"
                                 , Selector.attribute
                                     (Html.Attributes.title
-                                        "a1q2 · Sisters' Burial Grounds (베리얼 그라운드)\nStatus: Reward Pending (0x0002)\nLook for Blood Raven in the Burial Grounds next to the Cold Plains.\n콜드 플레인 부근 베리얼 그라운드에서 블러드 레이븐을 찾으시오."
+                                        "a1q2 · Sisters' Burial Grounds\nStatus: Reward Pending (0x0002)\nLook for Blood Raven in the Burial Grounds next to the Cold Plains."
                                     )
                                 ]
                     , \_ ->
@@ -3606,7 +3623,7 @@ suite =
                                 [ Selector.class "is-in-progress"
                                 , Selector.attribute
                                     (Html.Attributes.title
-                                        "a5q3 · Prison of Ice (얼음 감옥)\nStatus: In Progress (0x0004)\nLook for Anya under the Crystalline Passage by the Frozen River.\n크리스탈라인을 지나 프로즌리버에서 앤야를 찾으시오"
+                                        "a5q3 · Prison of Ice\nStatus: In Progress (0x0004)\nLook for Anya under the Crystalline Passage by the Frozen River."
                                     )
                                 ]
                     ]
@@ -4179,14 +4196,14 @@ suite =
                             |> Query.fromHtml
                             |> Expect.all
                                 [ Query.find [ testId "modal-rare-name-editor" ]
-                                    >> Query.has [ Selector.text "Rare Name (Word 1 + Word 2)", Selector.text "#169 Storm (스톰)", Selector.text "#94 Shell (쉘)" ]
+                                    >> Query.has [ Selector.text "Rare Name (Word 1 + Word 2)", Selector.text "#169 Storm", Selector.text "#94 Shell" ]
                                 ]
                     , \_ ->
                         Workspace.view openedPrefix
                             |> Query.fromHtml
                             |> Expect.all
                                 [ Query.find [ testId "modal-rare-name-1-popover" ]
-                                    >> Query.has [ Selector.text "1/2", Selector.text "#170 Shadow (섀도우)" ]
+                                    >> Query.has [ Selector.text "1/2", Selector.text "#170 Shadow" ]
                                 , Query.find [ testId "modal-rare-name-1-opt-170" ]
                                     >> Event.simulate Event.click
                                     >> Event.expect (SetItemRareName 0 170 94)
@@ -5201,3 +5218,52 @@ suite =
                     ]
                     ()
         ]
+        , test "Cycle 34 View B panels (Character, SkillTree, Mercenary, Progression) switch across EN, KO, and KO+EN" <|
+            \_ ->
+                let
+                    ( questSelectedModel, _ ) =
+                        Update.update (CycleOrSelectQuest Normal "a1q1") loadedModel
+
+                    ( koModel, _ ) =
+                        Update.update (SetLanguageMode (LangLocaleOnly LocaleKo)) questSelectedModel
+
+                    ( biModel, _ ) =
+                        Update.update (SetLanguageMode (LangBilingual LocaleKo)) questSelectedModel
+
+                    ( viewAKoModel, _ ) =
+                        Update.update (SwitchView ViewA) koModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view questSelectedModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "character-summary" ] >> Query.has [ Selector.text "Character Profile & Stats" ]
+                                , Query.find [ testId "merc-summary" ] >> Query.has [ Selector.text "Mercenary Summary", Selector.text "Act 2 Desert" ]
+                                , Query.find [ testId "progression-panel" ] >> Query.has [ Selector.text "Activate Box (Green)", Selector.text "Waypoints (5 Acts)" ]
+                                ]
+                    , \_ ->
+                        Workspace.view koModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "character-summary" ] >> Query.has [ Selector.text "캐릭터 프로필 & 능력치" ]
+                                , Query.find [ testId "skill-tree-preview" ] >> Query.has [ Selector.text "스킬 초기화", Selector.text "REQ 선행" ]
+                                , Query.find [ testId "merc-summary" ] >> Query.has [ Selector.text "용병 요약", Selector.text "2막 사막 용병", Selector.text "용병 저항력" ]
+                                , Query.find [ testId "progression-panel" ] >> Query.has [ Selector.text "활성화 박스 (초록)", Selector.text "웨이포인트 (5막)", Selector.text "난이도 퀘스트 전체" ]
+                                ]
+                    , \_ ->
+                        Workspace.view biModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "character-summary" ] >> Query.has [ Selector.text "캐릭터 프로필 & 능력치 (Character Profile & Stats)" ]
+                                , Query.find [ testId "merc-summary" ] >> Query.has [ Selector.text "용병 요약 (Mercenary Summary)" ]
+                                , Query.find [ testId "progression-panel" ] >> Query.has [ Selector.text "악몽 (Nightmare)", Selector.text "웨이포인트 (5막) (Waypoints (5 Acts))" ]
+                                ]
+                    , \_ ->
+                        Workspace.view viewAKoModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.has [ Selector.text "창고 (Zone 1)", Selector.text "개인 창고 (10 x 10)", Selector.text "아이템 상점" ]
+                                ]
+                    ]
+                    ()
