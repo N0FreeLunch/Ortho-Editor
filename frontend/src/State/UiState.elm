@@ -19,6 +19,7 @@ module State.UiState exposing
     , closeItemMenu
     , closeItemEditorModal
     , closeMercNameDropdown
+    , closeQualityConfirm
     , closeSkillDropdown
     , closeUnidentifyConfirm
     , closeUniquePicker
@@ -32,6 +33,7 @@ module State.UiState exposing
     , openDeleteConfirm
     , openForgeCloseConfirm
     , openItemEditorModal
+    , openQualityConfirm
     , openUnidentifyConfirm
     , qualityLabel
     , resolveGridDropAnchor
@@ -72,6 +74,7 @@ module State.UiState exposing
     , setView
     , toggleCombatLab
     , toggleItemEditorAffixApplyEffects
+    , toggleItemEditorAffixLegitOnly
     , toggleMercNameDropdown
     , toggleSkillDropdown
     , toggleTheme
@@ -259,6 +262,16 @@ dismissForgeCloseConfirm ui =
     { ui | forge = ItemForge.dismissCloseConfirm ui.forge }
 
 
+openQualityConfirm : ItemQualityKind -> UiState -> UiState
+openQualityConfirm targetQ ui =
+    { ui | forge = ItemForge.openQualityConfirm targetQ ui.forge }
+
+
+closeQualityConfirm : UiState -> UiState
+closeQualityConfirm ui =
+    { ui | forge = ItemForge.closeQualityConfirm ui.forge }
+
+
 toggleUniquePicker : UiState -> UiState
 toggleUniquePicker ui =
     { ui | forge = ItemForge.toggleUniquePicker ui.forge }
@@ -347,6 +360,11 @@ setItemEditorSocketRuneCode code ui =
 toggleItemEditorAffixApplyEffects : UiState -> UiState
 toggleItemEditorAffixApplyEffects ui =
     { ui | forge = ItemForge.toggleAffixApplyEffects ui.forge }
+
+
+toggleItemEditorAffixLegitOnly : UiState -> UiState
+toggleItemEditorAffixLegitOnly ui =
+    { ui | forge = ItemForge.toggleAffixLegitOnly ui.forge }
 
 
 setGlobalItemViewMode : ItemViewMode -> UiState -> UiState

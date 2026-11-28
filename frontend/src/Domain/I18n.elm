@@ -5,6 +5,10 @@ module Domain.I18n exposing
     , UiKey(..)
     , activeLocale
     , difficultyLabel
+    , formatExtraCount
+    , formatSlotApplyTooltip
+    , formatSourceVersion
+    , formatTierRank
     , localeFromCode
     , localeToCode
     , qualityLabelLocalized
@@ -182,6 +186,11 @@ type UiKey
     | UiForgeAffixSection
     | UiForgeApplyStats
     | UiForgeIdOnly
+    | UiForgeAffixLegitBtn
+    | UiForgeAffixFreeBtn
+    | UiForgeAttachAffixBtn
+    | UiForgeTierUpHint
+    | UiForgeTierDownHint
     | UiForgePrefix
     | UiForgeSuffix
     | UiForgeNoneEmpty
@@ -246,6 +255,10 @@ type UiKey
     | UiForgeUniqueRestoreAllBtn
     | UiForgeUniqueRemovedBadge
     | UiForgeUniqueClearBtn
+    | UiForgeQualityConfirmTitle
+    | UiForgeQualityConfirmDesc
+    | UiForgeQualityLosslessBtn
+    | UiForgeQualityLossyBtn
 
 
 supportedLocales : List ( LocaleCode, String )
@@ -869,6 +882,21 @@ uiEntry uiKey =
         UiForgeIdOnly ->
             { key = "ui.forge.idOnly", en = "☐ ID only", ko = Just "☐ ID만 적용" }
 
+        UiForgeAffixLegitBtn ->
+            { key = "ui.forge.affixLegitBtn", en = "🔒 Legit (aLvl)", ko = Just "🔒 정품 (aLvl)" }
+
+        UiForgeAffixFreeBtn ->
+            { key = "ui.forge.affixFreeBtn", en = "🔓 Free (All aLvl)", ko = Just "🔓 자유 (전체 aLvl)" }
+
+        UiForgeAttachAffixBtn ->
+            { key = "ui.forge.attachAffixBtn", en = "Attach Affix", ko = Just "접두/접미 연결" }
+
+        UiForgeTierUpHint ->
+            { key = "ui.forge.tierUpHint", en = "Higher tier", ko = Just "상위 티어" }
+
+        UiForgeTierDownHint ->
+            { key = "ui.forge.tierDownHint", en = "Lower tier", ko = Just "하위 티어" }
+
         UiForgePrefix ->
             { key = "ui.forge.prefix", en = "Prefix", ko = Just "접두사" }
 
@@ -1061,6 +1089,18 @@ uiEntry uiKey =
         UiForgeUniqueClearBtn ->
             { key = "ui.forge.uniqueClearBtn", en = "Clear", ko = Just "제거" }
 
+        UiForgeQualityConfirmTitle ->
+            { key = "ui.forge.qualityConfirmTitle", en = "Convert Item Quality", ko = Just "아이템 품질 변환 확인" }
+
+        UiForgeQualityConfirmDesc ->
+            { key = "ui.forge.qualityConfirmDesc", en = "Changing quality drops incompatible quality/affix metadata. Keep existing options as Custom/compatible affixes (Lossless) or clear all options (Lossy)?", ko = Just "품질을 변경하면 호환되지 않는 품질·접사 메타데이터가 제거됩니다. 기존 옵션을 유지(커스텀/호환 접사 전환 · 무손실)할까요, 아니면 옵션을 모두 초기화(손실)할까요?" }
+
+        UiForgeQualityLosslessBtn ->
+            { key = "ui.forge.qualityLosslessBtn", en = "🛡️ Keep Options (Lossless)", ko = Just "🛡️ 옵션 유지 (무손실)" }
+
+        UiForgeQualityLossyBtn ->
+            { key = "ui.forge.qualityLossyBtn", en = "⚠️ Clear Options (Lossy)", ko = Just "⚠️ 옵션 전체 클리어 (손실)" }
+
 
 uiResolve : DisplayLanguageMode -> UiKey -> ResolvedText
 uiResolve mode uiKey =
@@ -1101,3 +1141,71 @@ uiHtmlWithSuffix mode uiKey suffix =
 uiStr : DisplayLanguageMode -> UiKey -> String
 uiStr mode uiKey =
     uiResolve mode uiKey |> textOf
+
+
+formatTierRank : DisplayLanguageMode -> Int -> Int -> String
+formatTierRank mode rank total =
+    if mode == LangLocaleOnly LocaleKo then
+        String.fromInt rank ++ "/" ++ String.fromInt total ++ "등급"
+
+    else
+        "T" ++ String.fromInt rank ++ "/" ++ String.fromInt total
+
+
+formatExtraCount : DisplayLanguageMode -> Int -> String
+formatExtraCount mode extra =
+    if extra <= 0 then
+        ""
+
+    else if mode == LangLocaleOnly LocaleKo then
+        " · 외 " ++ String.fromInt extra ++ "개"
+
+    else
+        " · +" ++ String.fromInt extra
+
+
+formatSourceVersion : DisplayLanguageMode -> Maybe Int -> String
+formatSourceVersion mode maybeVer =
+    case maybeVer of
+        Just 0 ->
+            if mode == LangLocaleOnly LocaleKo then
+                "오리지널 / 클래식 (v0)"
+
+            else
+                "Original / Classic (v0)"
+
+        Just v ->
+            if mode == LangLocaleOnly LocaleKo then
+                "확장팩 / 파괴의 군주 (v" ++ String.fromInt v ++ ")"
+
+            else
+                "Expansion / LoD (v" ++ String.fromInt v ++ ")"
+
+        Nothing ->
+            ""
+
+
+formatSlotApplyTooltip : DisplayLanguageMode -> Bool -> Bool -> Int -> String
+formatSlotApplyTooltip mode isRareOrCrafted isPrefix slotIndex =
+    let
+        roleLabel =
+            uiStr mode
+                (if isPrefix then
+                    UiForgePrefix
+
+                 else
+                    UiForgeSuffix
+                )
+
+        slotTitle =
+            if isRareOrCrafted then
+                roleLabel ++ " " ++ String.fromInt ((slotIndex // 2) + 1)
+
+            else
+                roleLabel
+    in
+    if mode == LangLocaleOnly LocaleKo then
+        slotTitle ++ " (빈 슬롯)에 반영"
+
+    else
+        "Apply to " ++ slotTitle ++ " (Empty)"

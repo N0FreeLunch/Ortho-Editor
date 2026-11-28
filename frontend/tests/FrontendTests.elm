@@ -1,6 +1,7 @@
 module FrontendTests exposing (suite)
 
 import Component.CharacterPanel as CharacterPanel
+import Component.Containers.Forge.Affixes as ForgeAffixes
 import Component.Containers.Shared as ContainersShared
 import Component.Workspace as Workspace
 import Domain.I18n as I18n exposing (DisplayLanguageMode(..), LocaleCode(..))
@@ -3921,6 +3922,8 @@ suite =
                           , name = "Sturdy"
                           , nameKo = "튼튼한"
                           , rare = True
+                          , group = 0
+                          , sourceVersion = Nothing
                           , level = 4
                           , levelReq = 3
                           , includeTypes = [ "armo" ]
@@ -3933,6 +3936,8 @@ suite =
                           , name = "of Readiness"
                           , nameKo = "재빠른"
                           , rare = True
+                          , group = 0
+                          , sourceVersion = Nothing
                           , level = 5
                           , levelReq = 3
                           , includeTypes = [ "armo" ]
@@ -4080,6 +4085,8 @@ suite =
                           , name = "Sturdy"
                           , nameKo = "튼튼한"
                           , rare = True
+                          , group = 0
+                          , sourceVersion = Nothing
                           , level = 4
                           , levelReq = 3
                           , includeTypes = [ "armo" ]
@@ -4092,6 +4099,8 @@ suite =
                           , name = "of Readiness"
                           , nameKo = "재빠른"
                           , rare = True
+                          , group = 0
+                          , sourceVersion = Nothing
                           , level = 5
                           , levelReq = 3
                           , includeTypes = [ "armo" ]
@@ -4162,22 +4171,38 @@ suite =
                             |> Update.update (OpenItemEditorModal 0)
                             |> Tuple.first
                 in
-                Workspace.view model
-                    |> Query.fromHtml
-                    |> Expect.all
-                        [ Query.find [ testId "modal-prop-origin-16" ]
-                            >> Query.has [ Selector.text "🏷️ Prefix #304 Sturdy" ]
-                        , Query.find [ testId "modal-prop-origin-93" ]
-                            >> Query.has [ Selector.text "✨ Custom" ]
-                        , Query.find [ testId "modal-prop-attach-affix-93" ]
+                Expect.all
+                    [ \_ ->
+                        Workspace.view model
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-prop-origin-16" ]
+                                    >> Query.has [ Selector.text "🏷️ Prefix #304 Sturdy" ]
+                                , Query.find [ testId "modal-prop-origin-93" ]
+                                    >> Query.has [ Selector.text "✨ Custom" ]
+                                , Query.find [ testId "modal-prop-attach-affix-93" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ToggleItemEditorSkillDropdown "modal-prop-attach-affix-93")
+                                , Query.find [ testId "modal-prop-attach-quick-93" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemAffixSlot 0 1 (Just 740) False)
+                                , Query.find [ testId "modal-affix-missing-0" ]
+                                    >> Query.has [ Selector.text "⚠️ No options" ]
+                                , Query.find [ testId "modal-affix-fill-0" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemAffixSlot 0 0 (Just 304) True)
+                                ]
+                    , \_ ->
+                        model
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-prop-attach-affix-93")
+                            |> Tuple.first
+                            |> Workspace.view
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-prop-attach-affix-93-opt-740" ]
                             >> Event.simulate Event.click
                             >> Event.expect (SetItemAffixSlot 0 1 (Just 740) False)
-                        , Query.find [ testId "modal-affix-missing-0" ]
-                            >> Query.has [ Selector.text "⚠️ No options" ]
-                        , Query.find [ testId "modal-affix-fill-0" ]
-                            >> Event.simulate Event.click
-                            >> Event.expect (SetItemAffixSlot 0 0 (Just 304) True)
-                        ]
+                    ]
+                    ()
         , test "ForgeModal renders searchable Rare Name (Prefix/Suffix) comboboxes for Rare/Crafted items and emits SetItemRareName" <|
             \_ ->
                 let
@@ -4818,6 +4843,8 @@ suite =
                           , name = "Sturdy"
                           , nameKo = ""
                           , rare = True
+                          , group = 0
+                          , sourceVersion = Nothing
                           , level = 4
                           , levelReq = 3
                           , includeTypes = []
@@ -4830,6 +4857,8 @@ suite =
                           , name = "Godly"
                           , nameKo = ""
                           , rare = True
+                          , group = 0
+                          , sourceVersion = Nothing
                           , level = 50
                           , levelReq = 38
                           , includeTypes = []
@@ -5468,6 +5497,8 @@ suite =
                                                   , name = "Sturdy"
                                                   , nameKo = "튼튼한"
                                                   , rare = True
+                                                  , group = 0
+                                                  , sourceVersion = Nothing
                                                   , level = 4
                                                   , levelReq = 3
                                                   , includeTypes = [ "armo" ]
@@ -5480,6 +5511,8 @@ suite =
                                                   , name = "of Mystery"
                                                   , nameKo = ""
                                                   , rare = True
+                                                  , group = 0
+                                                  , sourceVersion = Nothing
                                                   , level = 5
                                                   , levelReq = 3
                                                   , includeTypes = [ "armo" ]
@@ -5982,6 +6015,245 @@ suite =
                                 ]
                     , \_ -> Expect.equal (EmitIntent (Protocol.RestoreUniqueEffect { itemIndex = 0, statId = Just 80, param = Just 0 })) restoredOut
                     , \_ -> Expect.equal True (ForgeState.isOpen restoredModel.ui.forge)
+                    ]
+                    ()
+        , test "Non-white item quality conversion opens Lossless/Lossy confirm modal and Esc dismisses inner confirm" <|
+            \_ ->
+                let
+                    rareItemSession =
+                        Maybe.map
+                            (\s ->
+                                { s
+                                    | items =
+                                        List.indexedMap
+                                            (\i it ->
+                                                if i == 0 then
+                                                    { it
+                                                        | code = "uap"
+                                                        , quality = QualityRare
+                                                        , allowedQualityTargets = [ QualityNormal, QualityMagic, QualityRare, QualityCrafted, QualityUnique ]
+                                                    }
+
+                                                else
+                                                    it
+                                            )
+                                            s.items
+                                }
+                            )
+                            loadedModel.session
+
+                    baseModal =
+                        { loadedModel
+                            | session = rareItemSession
+                            , ui =
+                                loadedModel.ui
+                                    |> State.UiState.setView State.UiState.ViewA
+                                    |> State.UiState.openItemEditorModal 0
+                        }
+
+                    ( confirmModal, _ ) =
+                        Update.update (OpenQualityConfirm QualityNormal) baseModal
+
+                    ( escClosedConfirmModal, _ ) =
+                        Update.update (HandleKeyShortcut { key = "Escape", code = "Escape", ctrlKey = False, altKey = False, metaKey = False, isInput = False }) confirmModal
+
+                    ( losslessModel, losslessOut ) =
+                        Update.update (ConfirmConvertQuality 0 QualityNormal True) confirmModal
+
+                    ( lossyModel, lossyOut ) =
+                        Update.update (ConfirmConvertQuality 0 QualityNormal False) confirmModal
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view confirmModal
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-quality-confirm" ]
+                                    >> Query.has [ Selector.text "Convert Item Quality" ]
+                                , Query.find [ testId "modal-quality-confirm-lossless" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ConfirmConvertQuality 0 QualityNormal True)
+                                , Query.find [ testId "modal-quality-confirm-lossy" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ConfirmConvertQuality 0 QualityNormal False)
+                                ]
+                    , \_ -> Expect.equal Nothing (ForgeState.qualityConfirmTarget escClosedConfirmModal.ui.forge)
+                    , \_ -> Expect.equal True (ForgeState.isOpen escClosedConfirmModal.ui.forge)
+                    , \_ -> Expect.equal Nothing (ForgeState.qualityConfirmTarget losslessModel.ui.forge)
+                    , \_ -> Expect.equal (EmitIntent (Protocol.ConvertItemQuality { itemIndex = 0, quality = QualityNormal, preserveOptions = True })) losslessOut
+                    , \_ -> Expect.equal Nothing (ForgeState.qualityConfirmTarget lossyModel.ui.forge)
+                    , \_ -> Expect.equal (EmitIntent (Protocol.ConvertItemQuality { itemIndex = 0, quality = QualityNormal, preserveOptions = False })) lossyOut
+                    ]
+                    ()
+        , test "Reverse affix lookup returns candidates respecting Legit aLvl and toggles Free/Legit state" <|
+            \_ ->
+                let
+                    sampleCatalog =
+                        [ { id = 10, isPrefix = True, name = "Lizard's", nameKo = "리저드", rare = True, group = 115, sourceVersion = Just 0, level = 12, levelReq = 9, includeTypes = [ "helm" ], excludeTypes = [], summary = "mana 5..10", statIds = [ 9 ] }
+                        , { id = 20, isPrefix = True, name = "Wyrm's", nameKo = "웜", rare = True, group = 115, sourceVersion = Just 100, level = 45, levelReq = 35, includeTypes = [ "helm" ], excludeTypes = [], summary = "mana 41..60", statIds = [ 9 ] }
+                        , { id = 30, isPrefix = False, name = "of Energy", nameKo = "에너지", rare = True, group = 5, sourceVersion = Just 0, level = 10, levelReq = 7, includeTypes = [], excludeTypes = [], summary = "enr 3..5", statIds = [ 1 ] }
+                        ]
+
+                    rareSession =
+                        Maybe.map
+                            (\s ->
+                                { s
+                                    | affixCatalog = sampleCatalog
+                                    , items =
+                                        List.indexedMap
+                                            (\i it ->
+                                                if i == 0 then
+                                                    { it
+                                                        | code = "msk"
+                                                        , quality = QualityRare
+                                                        , itemLevel = 26
+                                                        , affixLevel = 26
+                                                        , itemTypes = [ "helm", "armo" ]
+                                                        , affixSlots =
+                                                            [ { slotIndex = 0, isPrefix = True, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                                            , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                                            ]
+                                                    }
+
+                                                else
+                                                    it
+                                            )
+                                            s.items
+                                }
+                            )
+                            loadedModel.session
+
+                    baseModal =
+                        { loadedModel
+                            | session = rareSession
+                            , ui =
+                                loadedModel.ui
+                                    |> State.UiState.setView State.UiState.ViewA
+                                    |> State.UiState.openItemEditorModal 0
+                        }
+
+                    sampleItem =
+                        baseModal.session
+                            |> Maybe.andThen (\s -> List.head s.items)
+
+                    freeMatches =
+                        Maybe.map (\it -> ForgeAffixes.findMatchingAffixesForStat False it sampleCatalog 9) sampleItem
+                            |> Maybe.withDefault []
+
+                    legitMatches =
+                        Maybe.map (\it -> ForgeAffixes.findMatchingAffixesForStat True it sampleCatalog 9) sampleItem
+                            |> Maybe.withDefault []
+
+                    ( legitModel, _ ) =
+                        Update.update ToggleItemEditorAffixLegitOnly baseModal
+
+                    ( attachModel, attachOut ) =
+                        baseModal
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-prop-attach-affix-0-0")
+                            |> Tuple.first
+                            |> Update.update (SetItemAffixSlot 0 0 (Just 20) False)
+                in
+                Expect.all
+                    [ \_ -> Expect.equal [ 10, 20 ] (List.map (.entry >> .id) freeMatches)
+                    , \_ -> Expect.equal [ ( 1, 2 ), ( 2, 2 ) ] (List.map (\c -> ( c.tierRank, c.tierTotal )) freeMatches)
+                    , \_ -> Expect.equal [ Just 0, Just 0 ] (List.map .targetSlot freeMatches)
+                    , \_ -> Expect.equal [ 10 ] (List.map (.entry >> .id) legitMatches)
+                    , \_ -> Expect.equal [ ( 1, 2 ) ] (List.map (\c -> ( c.tierRank, c.tierTotal )) legitMatches)
+                    , \_ -> Expect.equal False (ForgeState.affixLegitOnly baseModal.ui.forge)
+                    , \_ -> Expect.equal True (ForgeState.affixLegitOnly legitModel.ui.forge)
+                    , \_ -> Expect.equal Nothing (ForgeState.openSkillDropdown attachModel.ui.forge)
+                    , \_ -> Expect.equal (EmitIntent (Protocol.SetItemAffixSlot { itemIndex = 0, slotIndex = 0, affixId = Just 20, applyEffects = False })) attachOut
+                    ]
+                    ()
+        , test "Assigned option row renders inline tier selector (▼ / T1/2 ▾ / ▲) and emits SetItemAffixSlot on tier pick" <|
+            \_ ->
+                let
+                    sampleCatalog =
+                        [ { id = 10, isPrefix = True, name = "Lizard's", nameKo = "리저드", rare = True, group = 115, sourceVersion = Just 0, level = 12, levelReq = 9, includeTypes = [ "helm" ], excludeTypes = [], summary = "mana 5..10", statIds = [ 9 ] }
+                        , { id = 20, isPrefix = True, name = "Wyrm's", nameKo = "웜", rare = True, group = 115, sourceVersion = Just 100, level = 45, levelReq = 35, includeTypes = [ "helm" ], excludeTypes = [], summary = "mana 41..60", statIds = [ 9 ] }
+                        ]
+
+                    assignedProp =
+                        { statId = 9
+                        , name = "maxmana"
+                        , labelKo = "최대 마나"
+                        , value = 25
+                        , param = 0
+                        , minValue = 0
+                        , maxValue = 100
+                        , paramBits = 0
+                        , valueLabel = "Value"
+                        , paramLabel = "Param"
+                        , paramKind = Protocol.ParamNone
+                        , paramPreview = Nothing
+                        , paramPreviewKo = Nothing
+                        , chargeSkillId = Nothing
+                        , chargeLevel = Nothing
+                        , chargeCurrent = Nothing
+                        , chargeMax = Nothing
+                        , affixSource = Just "Prefix #10 Lizard's"
+                        , affixMinValue = Just 5
+                        , affixMaxValue = Just 10
+                        , affixRangeStrict = False
+                        }
+
+                    tierModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | affixCatalog = sampleCatalog
+                                            , items =
+                                                List.indexedMap
+                                                    (\i it ->
+                                                        if i == 0 then
+                                                            { it
+                                                                | code = "msk"
+                                                                , quality = QualityMagic
+                                                                , itemLevel = 26
+                                                                , affixLevel = 26
+                                                                , itemTypes = [ "helm", "armo" ]
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 10, affixName = Just "Lizard's", affixNameKo = Just "리저드", missingOptions = False }
+                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                                                    ]
+                                                                , detailedProperties = [ assignedProp ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                            , ui =
+                                loadedModel.ui
+                                    |> State.UiState.setView State.UiState.ViewA
+                                    |> State.UiState.openItemEditorModal 0
+                        }
+
+                    ( openedPickerModel, _ ) =
+                        Update.update (ToggleItemEditorSkillDropdown "modal-prop-tier-picker-9") tierModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view tierModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-prop-tier-picker-9" ]
+                                    >> Query.has [ Selector.text "T1/2" ]
+                                , Query.find [ testId "modal-prop-tier-up-9" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemAffixSlot 0 0 (Just 20) False)
+                                ]
+                    , \_ ->
+                        Workspace.view openedPickerModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-prop-tier-picker-9-opt-20" ]
+                            |> Event.simulate Event.click
+                            |> Event.expect (SetItemAffixSlot 0 0 (Just 20) False)
                     ]
                     ()
         ]

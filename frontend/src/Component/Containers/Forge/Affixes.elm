@@ -1,4 +1,4 @@
-module Component.Containers.Forge.Affixes exposing (findMatchingAffixForStat, viewAffixSlotsEditor, viewRareNameEditor, viewUniqueEffectsEditor)
+module Component.Containers.Forge.Affixes exposing (AffixMatchCandidate, AssignedAffixTierContext, affixTierRank, findAssignedAffixTierContext, findMatchingAffixesForStat, viewAffixSlotsEditor, viewRareNameEditor, viewUniqueEffectsEditor)
 
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
@@ -20,6 +20,9 @@ viewAffixSlotsEditor ui affixCatalog item =
         isRareOrCrafted =
             item.quality == QualityRare || item.quality == QualityCrafted
 
+        legitOnly =
+            ForgeState.affixLegitOnly ui.forge
+
         effectiveAlvl =
             if item.affixLevel > 0 then
                 item.affixLevel
@@ -35,6 +38,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                 (\entry ->
                     (entry.isPrefix == isPrefix)
                         && (not isRareOrCrafted || entry.rare)
+                        && (not legitOnly || isAlvlEligible entry)
                         && (List.isEmpty entry.includeTypes || List.any (\t -> List.member t item.itemTypes) entry.includeTypes)
                         && not (List.any (\t -> List.member t item.itemTypes) entry.excludeTypes)
                 )
@@ -109,18 +113,34 @@ viewAffixSlotsEditor ui affixCatalog item =
                 currentLabelNode =
                     case slot.affixId of
                         Just aid ->
-                            I18n.renderPairWithPrefix ui.languageMode
-                                ("#" ++ String.fromInt aid ++ " ")
-                                ("affix:" ++ String.fromInt aid)
-                                (Maybe.withDefault "Affix" slot.affixName)
-                                (Maybe.withDefault "" slot.affixNameKo)
+                            let
+                                tierSuffix =
+                                    case assignedEntry of
+                                        Just cur ->
+                                            let
+                                                ( rank, total ) =
+                                                    affixTierRank item affixCatalog cur
+                                            in
+                                            " (" ++ I18n.formatTierRank ui.languageMode rank total ++ ")"
+
+                                        Nothing ->
+                                            ""
+                            in
+                            span []
+                                [ I18n.renderPairWithPrefix ui.languageMode
+                                    ("#" ++ String.fromInt aid ++ " ")
+                                    ("affix:" ++ String.fromInt aid)
+                                    (Maybe.withDefault "Affix" slot.affixName)
+                                    (Maybe.withDefault "" slot.affixNameKo)
+                                , text tierSuffix
+                                ]
 
                         Nothing ->
                             I18n.uiHtml ui.languageMode I18n.UiForgeNoneEmpty
             in
             div [ class "affix-slot-group" ]
                 ([ div [ class "affix-slot-row", attribute "data-testid" ("modal-affix-row-" ++ String.fromInt slot.slotIndex) ]
-                    [ span [ class "affix-slot-label-wrap" ]
+                    ([ span [ class "affix-slot-label-wrap" ]
                         ([ span [ class "affix-slot-label" ] [ text (slotLabel slot) ] ]
                             ++ (case outOfAlvlEntry of
                                     Just e ->
@@ -199,8 +219,13 @@ viewAffixSlotsEditor ui affixCatalog item =
                                                 alvlOk =
                                                     isAlvlEligible entry
 
+                                                ( rank, total ) =
+                                                    affixTierRank item affixCatalog entry
+
                                                 suffixText =
-                                                    " [aLvl "
+                                                    " ("
+                                                        ++ I18n.formatTierRank ui.languageMode rank total
+                                                        ++ ") [aLvl "
                                                         ++ String.fromInt entry.level
                                                         ++ "]"
                                                         ++ (if String.isEmpty entry.summary then
@@ -231,6 +256,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                                                     , ( "is-alvl-over", not alvlOk )
                                                     ]
                                                 , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
+                                                , title (I18n.formatSourceVersion ui.languageMode entry.sourceVersion)
                                                 , onClick (SetItemAffixSlot item.index slot.slotIndex (Just entry.id) (ForgeState.affixApplyEffects ui.forge))
                                                 ]
                                                 [ entryContent ]
@@ -242,15 +268,104 @@ viewAffixSlotsEditor ui affixCatalog item =
                       else
                         text ""
                     ]
-                , button
-                    [ type_ "button"
-                    , class "mini-btn"
-                    , attribute "data-testid" ("modal-affix-clear-" ++ String.fromInt slot.slotIndex)
-                    , disabled (slot.affixId == Nothing)
-                    , onClick (SetItemAffixSlot item.index slot.slotIndex Nothing False)
-                    ]
-                    [ I18n.uiHtml ui.languageMode I18n.UiForgeClear ]
                 ]
+                    ++ (let
+                            sameFamilyTiers =
+                                case assignedEntry of
+                                    Just cur ->
+                                        candidates
+                                            |> List.filter
+                                                (\e ->
+                                                    if cur.group > 0 then
+                                                        e.group == cur.group
+
+                                                    else
+                                                        e.statIds == cur.statIds
+                                                )
+                                            |> List.sortBy (\e -> ( e.level, e.id ))
+
+                                    Nothing ->
+                                        []
+
+                            lowerTier =
+                                assignedEntry
+                                    |> Maybe.andThen
+                                        (\cur ->
+                                            sameFamilyTiers
+                                                |> List.filter (\e -> e.level < cur.level || (e.level == cur.level && e.id < cur.id))
+                                                |> List.reverse
+                                                |> List.head
+                                        )
+
+                            higherTier =
+                                assignedEntry
+                                    |> Maybe.andThen
+                                        (\cur ->
+                                            sameFamilyTiers
+                                                |> List.filter (\e -> e.level > cur.level || (e.level == cur.level && e.id > cur.id))
+                                                |> List.head
+                                        )
+
+                            tierDesc hint target =
+                                I18n.uiStr ui.languageMode hint
+                                    ++ ": #"
+                                    ++ String.fromInt target.id
+                                    ++ " "
+                                    ++ (I18n.resolvePair ui.languageMode ("affix:" ++ String.fromInt target.id) target.name target.nameKo |> I18n.textOf)
+                                    ++ " [aLvl "
+                                    ++ String.fromInt target.level
+                                    ++ "]"
+                                    ++ (if String.isEmpty target.summary then
+                                            ""
+
+                                        else
+                                            " · " ++ target.summary
+                                       )
+                        in
+                        [ button
+                            [ type_ "button"
+                            , class "mini-btn"
+                            , attribute "data-testid" ("modal-affix-tier-down-" ++ String.fromInt slot.slotIndex)
+                            , disabled (lowerTier == Nothing)
+                            , title (Maybe.map (tierDesc I18n.UiForgeTierDownHint) lowerTier |> Maybe.withDefault (I18n.uiStr ui.languageMode I18n.UiForgeTierDownHint))
+                            , onClick
+                                (case lowerTier of
+                                    Just target ->
+                                        SetItemAffixSlot item.index slot.slotIndex (Just target.id) False
+
+                                    Nothing ->
+                                        NoOp
+                                )
+                            ]
+                            [ text "▼" ]
+                        , button
+                            [ type_ "button"
+                            , class "mini-btn"
+                            , attribute "data-testid" ("modal-affix-tier-up-" ++ String.fromInt slot.slotIndex)
+                            , disabled (higherTier == Nothing)
+                            , title (Maybe.map (tierDesc I18n.UiForgeTierUpHint) higherTier |> Maybe.withDefault (I18n.uiStr ui.languageMode I18n.UiForgeTierUpHint))
+                            , onClick
+                                (case higherTier of
+                                    Just target ->
+                                        SetItemAffixSlot item.index slot.slotIndex (Just target.id) False
+
+                                    Nothing ->
+                                        NoOp
+                                )
+                            ]
+                            [ text "▲" ]
+                        ]
+                       )
+                    ++ [ button
+                            [ type_ "button"
+                            , class "mini-btn"
+                            , attribute "data-testid" ("modal-affix-clear-" ++ String.fromInt slot.slotIndex)
+                            , disabled (slot.affixId == Nothing)
+                            , onClick (SetItemAffixSlot item.index slot.slotIndex Nothing False)
+                            ]
+                            [ I18n.uiHtml ui.languageMode I18n.UiForgeClear ]
+                       ]
+                    )
                 ]
                     ++ (if slot.missingOptions && slot.affixId /= Nothing then
                             [ div [ class "affix-slot-warning-row" ]
@@ -277,6 +392,20 @@ viewAffixSlotsEditor ui affixCatalog item =
     div [ class "affix-editor-section", attribute "data-testid" "modal-affix-editor" ]
         ([ div [ class "item-editor-col-title" ]
             [ span [] [ I18n.uiHtml ui.languageMode I18n.UiForgeAffixSection ]
+            , button
+                [ type_ "button"
+                , classList [ ( "mini-btn", True ), ( "is-active", legitOnly ) ]
+                , attribute "data-testid" "modal-affix-legit-toggle"
+                , onClick ToggleItemEditorAffixLegitOnly
+                ]
+                [ I18n.uiHtml ui.languageMode
+                    (if legitOnly then
+                        I18n.UiForgeAffixLegitBtn
+
+                     else
+                        I18n.UiForgeAffixFreeBtn
+                    )
+                ]
             , button
                 [ type_ "button"
                 , class "mini-btn"
@@ -382,17 +511,175 @@ viewUniqueEffectsEditor ui item =
         )
 
 
-findMatchingAffixForStat : ItemCardView -> List AffixCatalogEntryView -> Int -> Maybe ( Int, AffixCatalogEntryView )
-findMatchingAffixForStat item affixCatalog statId =
+type alias AffixMatchCandidate =
+    { targetSlot : Maybe Int
+    , entry : AffixCatalogEntryView
+    , tierRank : Int
+    , tierTotal : Int
+    }
+
+
+type alias AssignedAffixTierContext =
+    { slotIndex : Int
+    , entry : AffixCatalogEntryView
+    , tierRank : Int
+    , tierTotal : Int
+    , lowerTier : Maybe AffixCatalogEntryView
+    , higherTier : Maybe AffixCatalogEntryView
+    , peers : List AffixCatalogEntryView
+    }
+
+
+findAssignedAffixTierContext : Bool -> ItemCardView -> List AffixCatalogEntryView -> Int -> Maybe AssignedAffixTierContext
+findAssignedAffixTierContext legitOnly item affixCatalog statId =
     let
         isRareOrCrafted =
             item.quality == QualityRare || item.quality == QualityCrafted
+
+        effectiveAlvl =
+            if item.affixLevel > 0 then
+                item.affixLevel
+
+            else
+                item.itemLevel
+
+        isAlvlEligible entry =
+            effectiveAlvl <= 0 || entry.level <= effectiveAlvl
+
+        findAssigned slot =
+            slot.affixId
+                |> Maybe.andThen
+                    (\aid ->
+                        affixCatalog
+                            |> List.filter (\e -> e.isPrefix == slot.isPrefix && e.id == aid && List.member statId e.statIds)
+                            |> List.head
+                            |> Maybe.map (\entry -> ( slot.slotIndex, entry ))
+                    )
+    in
+    item.affixSlots
+        |> List.filterMap findAssigned
+        |> List.head
+        |> Maybe.map
+            (\( slotIndex, cur ) ->
+                let
+                    ( tierRank, tierTotal ) =
+                        affixTierRank item affixCatalog cur
+
+                    peers =
+                        affixCatalog
+                            |> List.filter
+                                (\e ->
+                                    (e.isPrefix == cur.isPrefix)
+                                        && (not isRareOrCrafted || e.rare)
+                                        && (not legitOnly || isAlvlEligible e)
+                                        && (List.isEmpty e.includeTypes || List.any (\t -> List.member t item.itemTypes) e.includeTypes)
+                                        && not (List.any (\t -> List.member t item.itemTypes) e.excludeTypes)
+                                        && (if cur.group > 0 then
+                                                e.group == cur.group
+
+                                            else
+                                                e.statIds == cur.statIds
+                                           )
+                                )
+                            |> List.sortBy (\e -> ( e.level, e.id ))
+
+                    lowerTier =
+                        peers
+                            |> List.filter (\e -> e.level < cur.level || (e.level == cur.level && e.id < cur.id))
+                            |> List.reverse
+                            |> List.head
+
+                    higherTier =
+                        peers
+                            |> List.filter (\e -> e.level > cur.level || (e.level == cur.level && e.id > cur.id))
+                            |> List.head
+                in
+                { slotIndex = slotIndex
+                , entry = cur
+                , tierRank = tierRank
+                , tierTotal = tierTotal
+                , lowerTier = lowerTier
+                , higherTier = higherTier
+                , peers = peers
+                }
+            )
+
+
+affixTierRank : ItemCardView -> List AffixCatalogEntryView -> AffixCatalogEntryView -> ( Int, Int )
+affixTierRank item affixCatalog entry =
+    let
+        isRareOrCrafted =
+            item.quality == QualityRare || item.quality == QualityCrafted
+
+        peers =
+            affixCatalog
+                |> List.filter
+                    (\e ->
+                        (e.isPrefix == entry.isPrefix)
+                            && (not isRareOrCrafted || e.rare)
+                            && (List.isEmpty e.includeTypes || List.any (\t -> List.member t item.itemTypes) e.includeTypes)
+                            && not (List.any (\t -> List.member t item.itemTypes) e.excludeTypes)
+                            && (if entry.group > 0 then
+                                    e.group == entry.group
+
+                                else
+                                    e.statIds == entry.statIds
+                               )
+                    )
+                |> List.sortBy (\e -> ( e.level, e.id ))
+
+        total =
+            max 1 (List.length peers)
+
+        rank =
+            peers
+                |> List.indexedMap Tuple.pair
+                |> List.filter (\( _, e ) -> e.id == entry.id)
+                |> List.head
+                |> Maybe.map (\( i, _ ) -> i + 1)
+                |> Maybe.withDefault 1
+    in
+    ( rank, total )
+
+
+findMatchingAffixesForStat : Bool -> ItemCardView -> List AffixCatalogEntryView -> Int -> List AffixMatchCandidate
+findMatchingAffixesForStat legitOnly item affixCatalog statId =
+    let
+        isRareOrCrafted =
+            item.quality == QualityRare || item.quality == QualityCrafted
+
+        effectiveAlvl =
+            if item.affixLevel > 0 then
+                item.affixLevel
+
+            else
+                item.itemLevel
+
+        isAlvlEligible entry =
+            effectiveAlvl <= 0 || entry.level <= effectiveAlvl
+
+        usedGroups isPrefix =
+            item.affixSlots
+                |> List.filter (\s -> s.isPrefix == isPrefix)
+                |> List.filterMap
+                    (\s ->
+                        s.affixId
+                            |> Maybe.andThen
+                                (\aid ->
+                                    affixCatalog
+                                        |> List.filter (\e -> e.isPrefix == isPrefix && e.id == aid && e.group > 0)
+                                        |> List.head
+                                        |> Maybe.map .group
+                                )
+                    )
 
         isEligible entry =
             List.member statId entry.statIds
                 && (not isRareOrCrafted || entry.rare)
                 && (List.isEmpty entry.includeTypes || List.any (\t -> List.member t item.itemTypes) entry.includeTypes)
                 && not (List.any (\t -> List.member t item.itemTypes) entry.excludeTypes)
+                && (not legitOnly || isAlvlEligible entry)
+                && (not isRareOrCrafted || entry.group <= 0 || not (List.member entry.group (usedGroups entry.isPrefix)))
 
         firstEmptySlot isPrefix =
             item.affixSlots
@@ -404,9 +691,30 @@ findMatchingAffixForStat item affixCatalog statId =
         |> List.filterMap
             (\entry ->
                 firstEmptySlot entry.isPrefix
-                    |> Maybe.map (\slot -> ( slot.slotIndex, entry ))
+                    |> Maybe.map
+                        (\slot ->
+                            let
+                                ( tierRank, tierTotal ) =
+                                    affixTierRank item affixCatalog entry
+                            in
+                            { targetSlot = Just slot.slotIndex
+                            , entry = entry
+                            , tierRank = tierRank
+                            , tierTotal = tierTotal
+                            }
+                        )
             )
-        |> List.head
+        |> List.sortBy
+            (\cand ->
+                ( if isAlvlEligible cand.entry then
+                    0
+
+                  else
+                    1
+                , cand.entry.level
+                , cand.entry.id
+                )
+            )
 
 
 viewRareNameEditor : UiState -> List RareNameCatalogEntryView -> ItemCardView -> Html Msg

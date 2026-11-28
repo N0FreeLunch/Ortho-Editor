@@ -4,8 +4,10 @@ module State.ItemForge exposing
     , UnidentifyConfirm
     , UnidentifyConfirmMode(..)
     , affixApplyEffects
+    , affixLegitOnly
     , close
     , closeConfirm
+    , closeQualityConfirm
     , closeSkillDropdown
     , closeUnidentifyConfirm
     , closeUniquePicker
@@ -19,8 +21,10 @@ module State.ItemForge exposing
     , notice
     , open
     , openCloseConfirm
+    , openQualityConfirm
     , openSkillDropdown
     , openUnidentifyConfirm
+    , qualityConfirmTarget
     , search
     , selectInjectStat
     , setInjectParam
@@ -32,6 +36,7 @@ module State.ItemForge exposing
     , skillSearchQuery
     , socketRuneCode
     , toggleAffixApplyEffects
+    , toggleAffixLegitOnly
     , toggleSkillDropdown
     , toggleUniquePicker
     , unidentifyConfirm
@@ -51,6 +56,7 @@ and stat-injection drafts) cannot exist or leak when the modal is closed.
 -}
 
 import Dict exposing (Dict)
+import Generated.Protocol exposing (ItemQualityKind)
 
 
 type UnidentifyConfirmMode
@@ -81,6 +87,7 @@ type alias ActiveModal =
     , socketRuneCode : String
     , unidentifyConfirm : Maybe UnidentifyConfirm
     , closeConfirmOpen : Bool
+    , qualityConfirmTarget : Maybe ItemQualityKind
     , uniquePickerOpen : Bool
     , uniqueSearchQuery : String
     , uniqueFreeMode : Bool
@@ -97,6 +104,7 @@ type ModalLifecycle
 type ItemForgeState
     = ItemForgeState
         { affixApplyEffects : Bool
+        , affixLegitOnly : Bool
         , modal : ModalLifecycle
         }
 
@@ -120,6 +128,7 @@ init : ItemForgeState
 init =
     ItemForgeState
         { affixApplyEffects = True
+        , affixLegitOnly = False
         , modal = Closed
         }
 
@@ -140,6 +149,7 @@ open idx (ItemForgeState state) =
                     , socketRuneCode = defaultSocketRuneCode
                     , unidentifyConfirm = Nothing
                     , closeConfirmOpen = False
+                    , qualityConfirmTarget = Nothing
                     , uniquePickerOpen = False
                     , uniqueSearchQuery = ""
                     , uniqueFreeMode = False
@@ -320,6 +330,16 @@ toggleAffixApplyEffects (ItemForgeState state) =
     ItemForgeState { state | affixApplyEffects = not state.affixApplyEffects }
 
 
+affixLegitOnly : ItemForgeState -> Bool
+affixLegitOnly (ItemForgeState state) =
+    state.affixLegitOnly
+
+
+toggleAffixLegitOnly : ItemForgeState -> ItemForgeState
+toggleAffixLegitOnly (ItemForgeState state) =
+    ItemForgeState { state | affixLegitOnly = not state.affixLegitOnly }
+
+
 unidentifyConfirm : ItemForgeState -> Maybe UnidentifyConfirm
 unidentifyConfirm (ItemForgeState state) =
     case state.modal of
@@ -423,3 +443,23 @@ uniqueFreeMode (ItemForgeState state) =
 setUniqueFreeMode : Bool -> ItemForgeState -> ItemForgeState
 setUniqueFreeMode enabled =
     mapOpen (\active -> { active | uniqueFreeMode = enabled })
+
+
+qualityConfirmTarget : ItemForgeState -> Maybe ItemQualityKind
+qualityConfirmTarget (ItemForgeState state) =
+    case state.modal of
+        Closed ->
+            Nothing
+
+        Open active ->
+            active.qualityConfirmTarget
+
+
+openQualityConfirm : ItemQualityKind -> ItemForgeState -> ItemForgeState
+openQualityConfirm targetQ =
+    mapOpen (\active -> { active | qualityConfirmTarget = Just targetQ })
+
+
+closeQualityConfirm : ItemForgeState -> ItemForgeState
+closeQualityConfirm =
+    mapOpen (\active -> { active | qualityConfirmTarget = Nothing })

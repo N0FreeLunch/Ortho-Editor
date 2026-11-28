@@ -170,10 +170,14 @@ type Msg
     | SetUniqueFreeMode Bool
     | ConvertItemToUnique Int Int Bool
     | RestoreUniqueEffect Int (Maybe Int) (Maybe Int)
+    | OpenQualityConfirm ItemQualityKind
+    | CloseQualityConfirm
+    | ConfirmConvertQuality Int ItemQualityKind Bool
     | SetAffixRangeStrict Int Int Int Bool
     | SetGlobalItemViewMode ItemViewMode
     | SetPaperdollItemViewMode ItemViewMode
     | ToggleItemEditorAffixApplyEffects
+    | ToggleItemEditorAffixLegitOnly
     | ApplyItemForgeDraft
     | DiscardItemForgeDraft
     | DismissForgeCloseConfirm
@@ -960,6 +964,23 @@ update msg model =
                 )
             )
 
+        OpenQualityConfirm targetQ ->
+            ( { model | ui = UiState.openQualityConfirm targetQ model.ui }, NoOut )
+
+        CloseQualityConfirm ->
+            ( { model | ui = UiState.closeQualityConfirm model.ui }, NoOut )
+
+        ConfirmConvertQuality itemIndex targetQ preserveOptions ->
+            ( { model | ui = model.ui |> UiState.closeSkillDropdown |> UiState.closeQualityConfirm }
+            , EmitIntent
+                (Protocol.ConvertItemQuality
+                    { itemIndex = itemIndex
+                    , quality = targetQ
+                    , preserveOptions = preserveOptions
+                    }
+                )
+            )
+
         SetAffixRangeStrict itemIndex statId param strict ->
             ( model
             , EmitIntent
@@ -974,6 +995,9 @@ update msg model =
 
         ToggleItemEditorAffixApplyEffects ->
             ( { model | ui = UiState.toggleItemEditorAffixApplyEffects model.ui }, NoOut )
+
+        ToggleItemEditorAffixLegitOnly ->
+            ( { model | ui = UiState.toggleItemEditorAffixLegitOnly model.ui }, NoOut )
 
         SetGlobalItemViewMode mode ->
             ( { model | ui = UiState.setGlobalItemViewMode mode model.ui }, NoOut )

@@ -1,4 +1,4 @@
-module Component.Containers.Forge.Sockets exposing (viewForgeCloseConfirmDialog, viewUnidentifyConfirmDialog)
+module Component.Containers.Forge.Sockets exposing (viewForgeCloseConfirmDialog, viewQualityConfirmDialog, viewUnidentifyConfirmDialog)
 
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
@@ -174,5 +174,51 @@ viewForgeCloseConfirmDialog ui isDraftDirty =
                     ]
                 ]
             ]
+
+
+viewQualityConfirmDialog : UiState -> ItemCardView -> Html Msg
+viewQualityConfirmDialog ui item =
+    case ForgeState.qualityConfirmTarget ui.forge of
+        Nothing ->
+            text ""
+
+        Just targetQ ->
+            let
+                stopPropDialog =
+                    custom "click" (Decode.succeed { message = NoOp, stopPropagation = True, preventDefault = False })
+
+                targetLabel =
+                    I18n.textOf (I18n.qualityLabelLocalized ui.languageMode targetQ)
+            in
+            div [ class "unidentify-confirm-overlay", attribute "data-testid" "modal-quality-confirm", onClick CloseQualityConfirm ]
+                [ div [ class "unidentify-confirm-dialog", stopPropDialog ]
+                    [ div [ class "unidentify-confirm-title" ]
+                        [ text (I18n.uiStr ui.languageMode I18n.UiForgeQualityConfirmTitle ++ " → " ++ targetLabel) ]
+                    , div [ class "unidentify-confirm-desc" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeQualityConfirmDesc ]
+                    , div [ class "unidentify-confirm-actions" ]
+                        [ button
+                            [ type_ "button"
+                            , class "mini-btn"
+                            , attribute "data-testid" "modal-quality-confirm-lossless"
+                            , onClick (ConfirmConvertQuality item.index targetQ True)
+                            ]
+                            [ I18n.uiHtml ui.languageMode I18n.UiForgeQualityLosslessBtn ]
+                        , button
+                            [ type_ "button"
+                            , class "mini-btn btn-danger-soft"
+                            , attribute "data-testid" "modal-quality-confirm-lossy"
+                            , onClick (ConfirmConvertQuality item.index targetQ False)
+                            ]
+                            [ I18n.uiHtml ui.languageMode I18n.UiForgeQualityLossyBtn ]
+                        , button
+                            [ type_ "button"
+                            , class "btn-ghost"
+                            , attribute "data-testid" "modal-quality-confirm-cancel"
+                            , onClick CloseQualityConfirm
+                            ]
+                            [ I18n.uiHtml ui.languageMode I18n.UiForgeCancel ]
+                        ]
+                    ]
+                ]
 
 

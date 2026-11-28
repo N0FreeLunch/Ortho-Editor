@@ -3485,6 +3485,15 @@ body.is-drag-painting * {
   position: relative;
   min-width: 210px;
 }
+.skill-combobox-inline {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.skill-combobox-inline .skill-combobox-popover {
+  width: 340px;
+  z-index: 60;
+}
 .skill-combobox-trigger {
   width: 100%;
   display: flex;
