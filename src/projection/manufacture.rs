@@ -38,7 +38,7 @@ use crate::domain::stats::semantics::{
 use crate::engine::formatter::format_item;
 use crate::inventory::get_item_size;
 use crate::item::HuffmanTree;
-use crate::localization::get_loc;
+use crate::localization::{get_loc, get_loc_optional, strip_d2_color_codes};
 
 use super::{
     ActionRejection, AffixCatalogEntryView, ItemAffixSlotView, ItemQualityKind,
@@ -1797,6 +1797,7 @@ pub fn build_affix_catalog() -> Vec<AffixCatalogEntryView> {
             id: def.id as i32,
             is_prefix: def.kind == "prefix",
             name: def.name.to_string(),
+            name_ko: lookup_affix_name_ko(def.name),
             rare: def.rare,
             level: def.level as i32,
             level_req: def.level_req as i32,
@@ -1819,6 +1820,21 @@ fn lookup_affix_name(is_prefix: bool, id: u16) -> Option<String> {
         .iter()
         .find(|d| d.kind == kind && d.id == u32::from(id))
         .map(|d| d.name.to_string())
+}
+
+fn lookup_affix_name_ko(name_en: &str) -> String {
+    let Some(ko_raw) = get_loc_optional(name_en, "ko") else {
+        return String::new();
+    };
+    let clean = strip_d2_color_codes(ko_raw).trim().to_string();
+    if clean.is_empty()
+        || clean.eq_ignore_ascii_case(name_en.trim())
+        || !clean.chars().any(|c| !c.is_ascii())
+    {
+        String::new()
+    } else {
+        clean
+    }
 }
 
 fn uses_v3_affix_effects(item: &Item) -> bool {
@@ -3255,11 +3271,17 @@ pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
         .map(|slot| {
             let is_prefix = slot.is_multiple_of(2);
             let id = selected[slot];
+            let affix_name = id.and_then(|id| lookup_affix_name(is_prefix, id));
+            let affix_name_ko = affix_name
+                .as_deref()
+                .map(lookup_affix_name_ko)
+                .filter(|ko| !ko.is_empty());
             ItemAffixSlotView {
                 slot_index: slot as i32,
                 is_prefix,
                 affix_id: id.map(i32::from),
-                affix_name: id.and_then(|id| lookup_affix_name(is_prefix, id)),
+                affix_name,
+                affix_name_ko,
                 missing_options: affix_has_missing_options(item, slot, &modifiers, check_shared),
             }
         })

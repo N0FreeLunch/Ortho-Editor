@@ -1298,6 +1298,7 @@ setBonusViewDecoder =
 type alias ItemPropertyView =
     { statId : Int
     , name : String
+    , labelKo : String
     , value : Int
     , param : Int
     , paramBits : Int
@@ -1307,6 +1308,7 @@ type alias ItemPropertyView =
     , paramLabel : String
     , paramKind : StatParamKind
     , paramPreview : Maybe (String)
+    , paramPreviewKo : Maybe (String)
     , chargeSkillId : Maybe (Int)
     , chargeLevel : Maybe (Int)
     , chargeCurrent : Maybe (Int)
@@ -1323,6 +1325,7 @@ itemPropertyViewDecoder =
     Json.Decode.succeed ItemPropertyView
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stat_id" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "label_ko" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "value" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_bits" (Json.Decode.int)))
@@ -1332,6 +1335,7 @@ itemPropertyViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_label" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_kind" (statParamKindDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_preview" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_preview_ko" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "charge_skill_id" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "charge_level" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "charge_current" (Json.Decode.nullable (Json.Decode.int))))
@@ -1370,6 +1374,7 @@ type alias ItemAffixSlotView =
     , isPrefix : Bool
     , affixId : Maybe (Int)
     , affixName : Maybe (String)
+    , affixNameKo : Maybe (String)
     , missingOptions : Bool
     }
 
@@ -1381,6 +1386,7 @@ itemAffixSlotViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_prefix" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_id" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_name" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_name_ko" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "missing_options" (Json.Decode.bool)))
 
 
@@ -1388,6 +1394,7 @@ type alias AffixCatalogEntryView =
     { id : Int
     , isPrefix : Bool
     , name : String
+    , nameKo : String
     , rare : Bool
     , level : Int
     , levelReq : Int
@@ -1404,6 +1411,7 @@ affixCatalogEntryViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "id" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_prefix" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_ko" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "level" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "level_req" (Json.Decode.int)))
@@ -1794,6 +1802,7 @@ statParamKindDecoder =
 type alias ParamOptionView =
     { value : Int
     , label : String
+    , labelKo : String
     }
 
 
@@ -1802,6 +1811,7 @@ paramOptionViewDecoder =
     Json.Decode.succeed ParamOptionView
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "value" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "label" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "label_ko" (Json.Decode.string)))
 
 
 type alias PackedSkillSpecView =
@@ -1860,6 +1870,7 @@ itemForgeDraftViewDecoder =
 type alias StatCatalogEntryView =
     { statId : Int
     , name : String
+    , labelKo : String
     , minValue : Int
     , maxValue : Int
     , paramBits : Int
@@ -1874,6 +1885,7 @@ statCatalogEntryViewDecoder =
     Json.Decode.succeed StatCatalogEntryView
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stat_id" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "label_ko" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "min_value" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "max_value" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_bits" (Json.Decode.int)))

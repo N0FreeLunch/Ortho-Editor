@@ -579,6 +579,8 @@ impl StatParamKind {
 pub struct ParamOptionView {
     pub value: i32,
     pub label: String,
+    #[serde(default)]
+    pub label_ko: String,
 }
 
 /// Bit-packing bounds for `ParamPackedSkill` (`skill_id * stride + level`), sourced from `domain::stats::semantics`.
@@ -640,6 +642,8 @@ struct ItemForgeDraft {
 pub struct ItemPropertyView {
     pub stat_id: i32,
     pub name: String,
+    #[serde(default)]
+    pub label_ko: String,
     pub value: i32,
     pub param: i32,
     pub param_bits: i32,
@@ -649,6 +653,8 @@ pub struct ItemPropertyView {
     pub param_label: String,
     pub param_kind: StatParamKind,
     pub param_preview: Option<String>,
+    #[serde(default)]
+    pub param_preview_ko: Option<String>,
     #[serde(default)]
     pub charge_skill_id: Option<i32>,
     #[serde(default)]
@@ -692,6 +698,8 @@ pub struct ItemAffixSlotView {
     #[serde(default)]
     pub affix_name: Option<String>,
     #[serde(default)]
+    pub affix_name_ko: Option<String>,
+    #[serde(default)]
     pub missing_options: bool,
 }
 
@@ -701,6 +709,8 @@ pub struct AffixCatalogEntryView {
     pub id: i32,
     pub is_prefix: bool,
     pub name: String,
+    #[serde(default)]
+    pub name_ko: String,
     pub rare: bool,
     pub level: i32,
     pub level_req: i32,
@@ -873,6 +883,8 @@ pub struct ShopRolledOfferView {
 pub struct StatCatalogEntryView {
     pub stat_id: i32,
     pub name: String,
+    #[serde(default)]
+    pub label_ko: String,
     pub min_value: i32,
     pub max_value: i32,
     pub param_bits: i32,
@@ -6369,6 +6381,18 @@ fn build_item_card(
                 crate::engine::stat_catalog::describe_stat_input_labels(p.stat_id);
             let param_preview =
                 crate::engine::stat_catalog::describe_stat_param_value(p.stat_id, p.param, "en");
+            let param_preview_ko =
+                crate::engine::stat_catalog::describe_stat_param_value(p.stat_id, p.param, "ko")
+                    .and_then(|ko| {
+                        let trimmed = ko.trim().to_string();
+                        if trimmed.is_empty()
+                            || param_preview.as_deref() == Some(trimmed.as_str())
+                        {
+                            None
+                        } else {
+                            Some(trimmed)
+                        }
+                    });
             let (charge_skill_id, charge_level, charge_current, charge_max) =
                 if p.stat_id == crate::domain::stats::semantics::CHARGED_SKILL_STAT_ID {
                     let (skill_id, skill_level) =
@@ -6396,6 +6420,7 @@ fn build_item_card(
             ItemPropertyView {
                 stat_id: p.stat_id as i32,
                 name: p.name.clone(),
+                label_ko: stat_label_ko(p.stat_id),
                 value: p.value,
                 param: p.param as i32,
                 param_bits,
@@ -6405,6 +6430,7 @@ fn build_item_card(
                 param_label: param_label.to_string(),
                 param_kind: StatParamKind::from_tag(kind_tag),
                 param_preview,
+                param_preview_ko,
                 charge_skill_id,
                 charge_level,
                 charge_current,
@@ -7140,6 +7166,47 @@ fn insert_property_before_terminator(
 
 const STAT_TERMINATOR_ID: u32 = 511;
 
+fn clean_stat_template(raw: &str) -> String {
+    let stripped = crate::localization::strip_d2_color_codes(raw);
+    let cleaned = stripped
+        .replace("%+d", "")
+        .replace("%+i", "")
+        .replace("%+u", "")
+        .replace("%d", "")
+        .replace("%i", "")
+        .replace("%u", "")
+        .replace("%s", "")
+        .replace("%%", "%");
+    cleaned.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn stat_label_ko(stat_id: u32) -> String {
+    let Some(cost) = crate::data::stat_costs::STAT_COSTS
+        .iter()
+        .find(|s| s.id == stat_id)
+    else {
+        return String::new();
+    };
+    let Some(desc_key) = cost.descstrpos else {
+        return String::new();
+    };
+    let Some(ko_raw) = crate::localization::get_loc_optional(desc_key, "ko") else {
+        return String::new();
+    };
+    let ko_clean = clean_stat_template(ko_raw);
+    if ko_clean.is_empty() || !ko_clean.chars().any(|c| !c.is_ascii()) {
+        return String::new();
+    }
+    let en_clean = crate::localization::get_loc_optional(desc_key, "en")
+        .map(clean_stat_template)
+        .unwrap_or_default();
+    if ko_clean == en_clean {
+        String::new()
+    } else {
+        ko_clean
+    }
+}
+
 fn cached_stat_catalog() -> &'static [StatCatalogEntryView] {
     static STAT_CATALOG: OnceLock<Vec<StatCatalogEntryView>> = OnceLock::new();
     STAT_CATALOG.get_or_init(|| {
@@ -7153,6 +7220,7 @@ fn cached_stat_catalog() -> &'static [StatCatalogEntryView] {
                 Some(StatCatalogEntryView {
                     stat_id: s.id as i32,
                     name: s.name.to_string(),
+                    label_ko: stat_label_ko(s.id),
                     min_value,
                     max_value,
                     param_bits: s.save_param_bits as i32,
@@ -7170,19 +7238,35 @@ fn cached_stat_catalog() -> &'static [StatCatalogEntryView] {
 fn cached_param_catalog() -> &'static ParamCatalogView {
     static PARAM_CATALOG: OnceLock<ParamCatalogView> = OnceLock::new();
     PARAM_CATALOG.get_or_init(|| {
-        let (classes, elements, skill_tabs, skills) =
+        let (classes_en, elements_en, skill_tabs_en, skills_en) =
             crate::engine::stat_catalog::list_param_choices("en");
-        let to_opts = |items: Vec<(i32, String)>| -> Vec<ParamOptionView> {
-            items
-                .into_iter()
-                .map(|(value, label)| ParamOptionView { value, label })
-                .collect()
-        };
+        let (classes_ko, elements_ko, skill_tabs_ko, skills_ko) =
+            crate::engine::stat_catalog::list_param_choices("ko");
+        let to_opts =
+            |en_items: Vec<(i32, String)>, ko_items: Vec<(i32, String)>| -> Vec<ParamOptionView> {
+                let ko_map: std::collections::HashMap<i32, String> =
+                    ko_items.into_iter().collect();
+                en_items
+                    .into_iter()
+                    .map(|(value, label)| {
+                        let label_ko = ko_map
+                            .get(&value)
+                            .filter(|ko| ko.as_str() != label.as_str())
+                            .cloned()
+                            .unwrap_or_default();
+                        ParamOptionView {
+                            value,
+                            label,
+                            label_ko,
+                        }
+                    })
+                    .collect()
+            };
         ParamCatalogView {
-            classes: to_opts(classes),
-            elements: to_opts(elements),
-            skill_tabs: to_opts(skill_tabs),
-            skills: to_opts(skills),
+            classes: to_opts(classes_en, classes_ko),
+            elements: to_opts(elements_en, elements_ko),
+            skill_tabs: to_opts(skill_tabs_en, skill_tabs_ko),
+            skills: to_opts(skills_en, skills_ko),
             packed_skill: PackedSkillSpecView::default(),
         }
     })

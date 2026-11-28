@@ -3824,3 +3824,67 @@ fn shop_reroll_by_quality_updates_only_requested_tier_and_rejects_static_tabs() 
         Some("shop_reroll_quality_unsupported")
     );
 }
+
+#[test]
+fn forge_catalogs_and_item_properties_project_korean_labels() {
+    let bytes = std::fs::read("tests/fixtures/savegames/original/amazon_10_scrolls.d2s")
+        .expect("read amazon_10_scrolls.d2s");
+    let session = EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+    let view = session.project();
+
+    assert!(
+        view.param_catalog
+            .classes
+            .iter()
+            .any(|opt| opt.value == 0 && !opt.label_ko.is_empty()),
+        "ParamOptionView.label_ko must be projected for classes"
+    );
+    assert!(
+        view.param_catalog
+            .skills
+            .iter()
+            .any(|opt| opt.value == 54 && !opt.label_ko.is_empty()),
+        "ParamOptionView.label_ko must be projected for translated skills"
+    );
+    assert!(
+        view.stat_catalog
+            .iter()
+            .any(|stat| stat.stat_id == 0 && !stat.label_ko.is_empty()),
+        "StatCatalogEntryView.label_ko must be projected from descstrpos"
+    );
+    assert!(
+        view.stat_catalog
+            .iter()
+            .any(|stat| stat.label_ko.is_empty()),
+        "Untranslated stat entries must emit empty label_ko for Elm Opaque fallback"
+    );
+    assert!(
+        view.affix_catalog
+            .iter()
+            .any(|affix| !affix.name_ko.is_empty()),
+        "AffixCatalogEntryView.name_ko must be projected"
+    );
+    assert!(
+        view.rune_catalog
+            .iter()
+            .any(|rune| rune.code == "r08" && !rune.name_ko.is_empty()),
+        "RuneCatalogEntryView.name_ko must be projected"
+    );
+
+    let druid_bytes = std::fs::read(
+        "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s",
+    )
+    .expect("read TESTDRUID fixture");
+    let druid_session = EditorSession::from_bytes(&druid_bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("parse TESTDRUID fixture");
+    let druid_view = druid_session.project();
+    assert!(
+        druid_view
+            .items
+            .iter()
+            .flat_map(|item| item.detailed_properties.iter())
+            .any(|prop| !prop.label_ko.is_empty()),
+        "ItemPropertyView.label_ko must be projected on items with magic properties"
+    );
+}
