@@ -1181,6 +1181,7 @@ fn try_push_shop_entry(
         image_url,
         summary,
         properties: en.properties,
+        properties_ko: ko.properties,
     });
     true
 }
@@ -1542,6 +1543,7 @@ pub fn roll_shop_offers_for_quality(
             image_url,
             summary,
             properties: en.properties,
+            properties_ko: ko.properties,
         };
         offers.push((offer, item));
         true

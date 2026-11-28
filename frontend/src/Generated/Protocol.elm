@@ -1263,6 +1263,7 @@ type alias SetBonusView =
     { active : Bool
     , requiredCount : Int
     , lines : List (String)
+    , linesKo : List (String)
     }
 
 
@@ -1272,6 +1273,7 @@ setBonusViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "active" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "required_count" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "lines" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "lines_ko" (Json.Decode.list (Json.Decode.string))))
 
 
 type alias ItemPropertyView =
@@ -1328,6 +1330,7 @@ type alias SocketedItemView =
     , quality : ItemQualityKind
     , imageUrl : Maybe (String)
     , properties : List (String)
+    , propertiesKo : List (String)
     }
 
 
@@ -1340,6 +1343,7 @@ socketedItemViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "quality" (itemQualityKindDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "image_url" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties_ko" (Json.Decode.list (Json.Decode.string))))
 
 
 type alias ItemAffixSlotView =
@@ -1441,7 +1445,9 @@ type alias ItemCardView =
     , itemLevel : Int
     , affixLevel : Int
     , baseAttributes : List (String)
+    , baseAttributesKo : List (String)
     , properties : List (String)
+    , propertiesKo : List (String)
     , detailedProperties : List (ItemPropertyView)
     , defense : Maybe (Int)
     , currentDurability : Maybe (Int)
@@ -1450,7 +1456,9 @@ type alias ItemCardView =
     , maxQuantity : Maybe (Int)
     , isEthereal : Bool
     , setName : Maybe (String)
+    , setNameKo : Maybe (String)
     , setPieces : List (String)
+    , setPiecesKo : List (String)
     , pieceSetBonuses : List (SetBonusView)
     , setBonuses : List (SetBonusView)
     , socketCount : Int
@@ -1486,7 +1494,9 @@ itemCardViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "item_level" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "affix_level" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "base_attributes" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "base_attributes_ko" (Json.Decode.list (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties_ko" (Json.Decode.list (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "detailed_properties" (Json.Decode.list (itemPropertyViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "defense" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "current_durability" (Json.Decode.nullable (Json.Decode.int))))
@@ -1495,7 +1505,9 @@ itemCardViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "max_quantity" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_ethereal" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "set_name" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "set_name_ko" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "set_pieces" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "set_pieces_ko" (Json.Decode.list (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "piece_set_bonuses" (Json.Decode.list (setBonusViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "set_bonuses" (Json.Decode.list (setBonusViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "socket_count" (Json.Decode.int)))
@@ -1626,6 +1638,7 @@ type alias ShopCatalogItemView =
     , imageUrl : Maybe (String)
     , summary : String
     , properties : List (String)
+    , propertiesKo : List (String)
     }
 
 
@@ -1643,6 +1656,7 @@ shopCatalogItemViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "image_url" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "summary" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties_ko" (Json.Decode.list (Json.Decode.string))))
 
 
 type alias ShopRolledOfferView =
@@ -1658,6 +1672,7 @@ type alias ShopRolledOfferView =
     , imageUrl : Maybe (String)
     , summary : String
     , properties : List (String)
+    , propertiesKo : List (String)
     }
 
 
@@ -1676,6 +1691,7 @@ shopRolledOfferViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "image_url" (Json.Decode.nullable (Json.Decode.string))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "summary" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties_ko" (Json.Decode.list (Json.Decode.string))))
 
 
 type StatParamKind

@@ -442,6 +442,8 @@ pub struct SetBonusView {
     pub active: bool,
     pub required_count: i32,
     pub lines: Vec<String>,
+    #[serde(default)]
+    pub lines_ko: Vec<String>,
 }
 
 /// Authoritative container classification projected by Rust for View A/B placement and intents.
@@ -676,6 +678,8 @@ pub struct SocketedItemView {
     pub image_url: Option<String>,
     #[serde(default)]
     pub properties: Vec<String>,
+    #[serde(default)]
+    pub properties_ko: Vec<String>,
 }
 
 /// Projected Magic/Rare/Crafted prefix or suffix slot on an item card.
@@ -759,7 +763,11 @@ pub struct ItemCardView {
     pub affix_level: i32,
     #[serde(default)]
     pub base_attributes: Vec<String>,
+    #[serde(default)]
+    pub base_attributes_ko: Vec<String>,
     pub properties: Vec<String>,
+    #[serde(default)]
+    pub properties_ko: Vec<String>,
     #[serde(default)]
     pub detailed_properties: Vec<ItemPropertyView>,
     #[serde(default)]
@@ -777,7 +785,11 @@ pub struct ItemCardView {
     #[serde(default)]
     pub set_name: Option<String>,
     #[serde(default)]
+    pub set_name_ko: Option<String>,
+    #[serde(default)]
     pub set_pieces: Vec<String>,
+    #[serde(default)]
+    pub set_pieces_ko: Vec<String>,
     #[serde(default)]
     pub piece_set_bonuses: Vec<SetBonusView>,
     #[serde(default)]
@@ -833,6 +845,8 @@ pub struct ShopCatalogItemView {
     pub summary: String,
     #[serde(default)]
     pub properties: Vec<String>,
+    #[serde(default)]
+    pub properties_ko: Vec<String>,
 }
 
 /// Dynamic, level-distributed rolled item offer projected for the Shop Reroll UI.
@@ -850,6 +864,8 @@ pub struct ShopRolledOfferView {
     pub image_url: Option<String>,
     pub summary: String,
     pub properties: Vec<String>,
+    #[serde(default)]
+    pub properties_ko: Vec<String>,
 }
 
 /// Complete Elm-facing read-only save session snapshot projected by Rust.
@@ -6192,15 +6208,23 @@ fn build_item_card(
             quality: ItemQualityKind::from_item(child.header.quality, child.header.is_runeword),
             image_url: resolve_item_image_url(child),
             properties: child_en.properties,
+            properties_ko: child_ko.properties,
         });
     }
-    let map_bonuses = |bonuses: Vec<crate::engine::formatter::FormattedSetBonus>| -> Vec<SetBonusView> {
-        bonuses
+    let map_bonuses = |en_bonuses: Vec<crate::engine::formatter::FormattedSetBonus>,
+                       ko_bonuses: Vec<crate::engine::formatter::FormattedSetBonus>|
+     -> Vec<SetBonusView> {
+        let mut ko_iter = ko_bonuses.into_iter();
+        en_bonuses
             .into_iter()
-            .map(|b| SetBonusView {
-                active: b.active,
-                required_count: i32::from(b.required_count),
-                lines: b.lines,
+            .map(|b| {
+                let lines_ko = ko_iter.next().map(|kb| kb.lines).unwrap_or_default();
+                SetBonusView {
+                    active: b.active,
+                    required_count: i32::from(b.required_count),
+                    lines: b.lines,
+                    lines_ko,
+                }
             })
             .collect()
     };
@@ -6288,7 +6312,9 @@ fn build_item_card(
         item_level: i32::from(en.level),
         affix_level,
         base_attributes: en.base_attributes,
+        base_attributes_ko: ko.base_attributes,
         properties: en.properties,
+        properties_ko: ko.properties,
         detailed_properties,
         defense: item.defense.map(|d| d as i32),
         current_durability: item.current_durability.map(|d| d as i32),
@@ -6304,9 +6330,11 @@ fn build_item_card(
         }),
         is_ethereal: item.header.is_ethereal,
         set_name: en.set_name,
+        set_name_ko: ko.set_name,
         set_pieces: en.set_pieces,
-        piece_set_bonuses: map_bonuses(en.piece_set_bonuses),
-        set_bonuses: map_bonuses(en.set_bonuses),
+        set_pieces_ko: ko.set_pieces,
+        piece_set_bonuses: map_bonuses(en.piece_set_bonuses, ko.piece_set_bonuses),
+        set_bonuses: map_bonuses(en.set_bonuses, ko.set_bonuses),
         socket_count,
         socketed_names,
         socketed_items,

@@ -1171,7 +1171,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 1,
@@ -1300,7 +1304,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 2,
@@ -1385,7 +1393,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 3,
@@ -1471,7 +1483,8 @@
           "required_count": 2,
           "lines": [
             "+10 to Strength"
-          ]
+          ],
+          "lines_ko": []
         }
       ],
       "set_bonuses": [
@@ -1482,14 +1495,16 @@
             "+15 to Minimum Fire Damage",
             "+15 to Maximum Fire Damage",
             "Regenerate Mana 16%"
-          ]
+          ],
+          "lines_ko": []
         },
         {
           "active": false,
           "required_count": 3,
           "lines": [
             "Lightning Resist +25%"
-          ]
+          ],
+          "lines_ko": []
         },
         {
           "active": false,
@@ -1503,7 +1518,8 @@
             "Poison Resist +25%",
             "+10% Faster Cast Rate",
             "Increase Maximum Mana 20%"
-          ]
+          ],
+          "lines_ko": []
         }
       ],
       "socket_count": 0,
@@ -1522,7 +1538,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 4,
@@ -1606,7 +1626,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 5,
@@ -1826,7 +1850,11 @@
       "rare_name_2": 124,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 6,
@@ -1912,7 +1940,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 7,
@@ -1998,7 +2030,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 8,
@@ -2045,7 +2081,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 9,
@@ -2092,7 +2132,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 10,
@@ -2177,7 +2221,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 11,
@@ -2263,7 +2311,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 12,
@@ -2490,7 +2542,11 @@
       "rare_name_2": 47,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 13,
@@ -2597,7 +2653,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 14,
@@ -2776,7 +2836,11 @@
       "rare_name_2": 94,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 15,
@@ -2883,7 +2947,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 16,
@@ -3110,7 +3178,11 @@
       "rare_name_2": 110,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 17,
@@ -3334,7 +3406,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 18,
@@ -3538,7 +3614,11 @@
       "rare_name_2": 115,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 19,
@@ -3585,7 +3665,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 20,
@@ -3632,7 +3716,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 21,
@@ -3679,7 +3767,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 22,
@@ -3726,7 +3818,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 23,
@@ -3775,7 +3871,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 24,
@@ -3983,7 +4083,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 25,
@@ -4145,7 +4249,8 @@
             "Weapons: Adds 10-14 cold damage (3 sec duration)",
             "Armor: +38 to Mana",
             "Shields: Cold Resist +40%"
-          ]
+          ],
+          "properties_ko": []
         }
       ],
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
@@ -4161,7 +4266,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 26,
@@ -4210,7 +4319,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 27,
@@ -4255,7 +4368,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 28,
@@ -4301,7 +4418,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 29,
@@ -4363,7 +4484,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 30,
@@ -4410,7 +4535,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 31,
@@ -4457,7 +4586,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 32,
@@ -4504,7 +4637,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 33,
@@ -4551,7 +4688,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 34,
@@ -4598,7 +4739,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 35,
@@ -4641,7 +4786,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 36,
@@ -4690,7 +4839,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 37,
@@ -4739,7 +4892,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 38,
@@ -4788,7 +4945,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 39,
@@ -4835,7 +4996,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 40,
@@ -4881,7 +5046,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 41,
@@ -5088,7 +5257,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 42,
@@ -5318,7 +5491,11 @@
       "rare_name_2": 84,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     }
   ],
   "merc_items": [
@@ -5408,7 +5585,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 44,
@@ -5457,7 +5638,11 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     },
     {
       "index": 45,
@@ -5642,7 +5827,11 @@
       "rare_name_2": 150,
       "edit_policy": "Editable",
       "allowed_quality_targets": [],
-      "max_quantity": null
+      "max_quantity": null,
+      "base_attributes_ko": [],
+      "properties_ko": [],
+      "set_name_ko": null,
+      "set_pieces_ko": []
     }
   ],
   "merc_replaced_items": [],
@@ -6673,7 +6862,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/zod_rune.svg",
       "summary": "Normal · r33",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r31",
@@ -6686,7 +6876,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/jah_rune.svg",
       "summary": "Normal · r31",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r30",
@@ -6699,7 +6890,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/ber_rune.svg",
       "summary": "Normal · r30",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r29",
@@ -6712,7 +6904,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/sur_rune.svg",
       "summary": "Normal · r29",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r28",
@@ -6725,7 +6918,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/lo_rune.svg",
       "summary": "Normal · r28",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r27",
@@ -6738,7 +6932,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/ohm_rune.svg",
       "summary": "Normal · r27",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r26",
@@ -6751,7 +6946,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/vex_rune.svg",
       "summary": "Normal · r26",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r24",
@@ -6764,7 +6960,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/ist_rune.svg",
       "summary": "Normal · r24",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r15",
@@ -6777,7 +6974,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/hel_rune.svg",
       "summary": "Normal · r15",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r13",
@@ -6790,7 +6988,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/shael_rune.svg",
       "summary": "Normal · r13",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:r08",
@@ -6803,7 +7002,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/rune/ral_rune.svg",
       "summary": "Normal · r08",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:hp5",
@@ -6816,7 +7016,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/potion/greater_healing_potion.svg",
       "summary": "Normal · hp5",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:mp5",
@@ -6829,7 +7030,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/potion/greater_mana_potion.svg",
       "summary": "Normal · mp5",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:rvl",
@@ -6842,7 +7044,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/potion/full_rejuv_potion.svg",
       "summary": "Normal · rvl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:tsc",
@@ -6855,7 +7058,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/scroll/town_portal_scroll.svg",
       "summary": "Normal · tsc",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:isc",
@@ -6868,7 +7072,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/scroll/identify_scroll.svg",
       "summary": "Normal · isc",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:gpv",
@@ -6881,7 +7086,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/gem/perfect_amethyst.svg",
       "summary": "Normal · gpv",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:gpw",
@@ -6894,7 +7100,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/gem/perfect_diamond.svg",
       "summary": "Normal · gpw",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:cap",
@@ -6907,7 +7114,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
       "summary": "Normal · cap",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:xrs",
@@ -6920,7 +7128,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
       "summary": "Normal · xrs",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:xtp",
@@ -6933,7 +7142,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/light_plate.svg",
       "summary": "Normal · xtp",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:uap",
@@ -6946,7 +7156,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
       "summary": "Normal · uap",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:ci3",
@@ -6959,7 +7170,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/circlet/diadem.svg",
       "summary": "Normal · ci3",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:ktr",
@@ -6972,7 +7184,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/h2h/katar.svg",
       "summary": "Normal · ktr",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:7cr",
@@ -6985,7 +7198,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
       "summary": "Normal · 7cr",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "eth:xrs",
@@ -6998,7 +7212,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
       "summary": "Ethereal · xrs",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "eth:uap",
@@ -7011,7 +7226,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
       "summary": "Ethereal · uap",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "eth:ktr",
@@ -7024,7 +7240,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/h2h/katar.svg",
       "summary": "Ethereal · ktr",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "eth:7sm",
@@ -7037,7 +7254,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/scimitar.svg",
       "summary": "Ethereal · 7sm",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "eth:jav",
@@ -7050,7 +7268,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/javelin/javelin.svg",
       "summary": "Ethereal · jav",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "low:cap:0",
@@ -7063,7 +7282,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
       "summary": "Low · cap",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "low:xrs:1",
@@ -7076,7 +7296,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
       "summary": "Low · xrs",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "low:ktr:2",
@@ -7089,7 +7310,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/h2h/katar.svg",
       "summary": "Low · ktr",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "sup:xrs:2",
@@ -7102,7 +7324,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
       "summary": "Superior · xrs",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "sup:uap:2",
@@ -7115,7 +7338,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
       "summary": "Superior · uap",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "sup:ktr:1",
@@ -7128,7 +7352,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/h2h/katar.svg",
       "summary": "Superior · ktr",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "sup:7cr:1",
@@ -7141,7 +7366,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
       "summary": "Superior · 7cr",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "magic:cm1",
@@ -7154,7 +7380,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/charm/charm_small.svg",
       "summary": "Magic · cm1",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "magic:cm3",
@@ -7167,7 +7394,8 @@
       "height": 3,
       "image_url": "/item-vectors/misc/charm/charm_large.svg",
       "summary": "Magic · cm3",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "magic:rin",
@@ -7180,7 +7408,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Magic · rin",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "magic:amu",
@@ -7193,7 +7422,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Magic · amu",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "magic:ci3",
@@ -7206,7 +7436,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/circlet/diadem.svg",
       "summary": "Magic · ci3",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "magic:jew",
@@ -7219,7 +7450,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/gem/perfect_diamond.svg",
       "summary": "Magic · jew",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "magic:cap",
@@ -7232,7 +7464,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
       "summary": "Magic · cap",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rare:rin",
@@ -7245,7 +7478,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Rare · rin",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rare:amu",
@@ -7258,7 +7492,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Rare · amu",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rare:ci3",
@@ -7271,7 +7506,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/circlet/diadem.svg",
       "summary": "Rare · ci3",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rare:cap",
@@ -7284,7 +7520,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
       "summary": "Rare · cap",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rare:ulb",
@@ -7297,7 +7534,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/boot/leather_boots.svg",
       "summary": "Rare · ulb",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rare:tbt",
@@ -7310,7 +7548,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/boot/light_plate_boots.svg",
       "summary": "Rare · tbt",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:64:fhl",
@@ -7323,7 +7562,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/full_helm.svg",
       "summary": "Crafted Recipe #64 · fhl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:65:mbt",
@@ -7336,7 +7576,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/boot/chain_boots.svg",
       "summary": "Crafted Recipe #65 · mbt",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:66:mgl",
@@ -7349,7 +7590,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/glove/bracers_m.svg",
       "summary": "Crafted Recipe #66 · mgl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:67:tbl",
@@ -7362,7 +7604,8 @@
       "height": 1,
       "image_url": "/item-vectors/armor/belt/heavy_belt.svg",
       "summary": "Crafted Recipe #67 · tbl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:68:gts",
@@ -7375,7 +7618,8 @@
       "height": 4,
       "image_url": "/item-vectors/armor/shield/gothic_shield.svg",
       "summary": "Crafted Recipe #68 · gts",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:69:fld",
@@ -7388,7 +7632,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/field_plate.svg",
       "summary": "Crafted Recipe #69 · fld",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:70:amu",
@@ -7401,7 +7646,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Crafted Recipe #70 · amu",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:71:rin",
@@ -7414,7 +7660,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Crafted Recipe #71 · rin",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:72:mac",
@@ -7427,7 +7674,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/mace/mace.svg",
       "summary": "Crafted Recipe #72 · mac",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:73:hlm",
@@ -7440,7 +7688,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/helm.svg",
       "summary": "Crafted Recipe #73 · hlm",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:74:tbt",
@@ -7453,7 +7702,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/boot/light_plate_boots.svg",
       "summary": "Crafted Recipe #74 · tbt",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:75:vgl",
@@ -7466,7 +7716,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/glove/heavy_gloves.svg",
       "summary": "Crafted Recipe #75 · vgl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:76:mbl",
@@ -7479,7 +7730,8 @@
       "height": 1,
       "image_url": "/item-vectors/armor/belt/belt_m.svg",
       "summary": "Crafted Recipe #76 · mbl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:77:spk",
@@ -7492,7 +7744,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/shield/spiked_shield.svg",
       "summary": "Crafted Recipe #77 · spk",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:78:plt",
@@ -7505,7 +7758,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/plate_mail.svg",
       "summary": "Crafted Recipe #78 · plt",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:79:amu",
@@ -7518,7 +7772,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Crafted Recipe #79 · amu",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:80:rin",
@@ -7531,7 +7786,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Crafted Recipe #80 · rin",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:81:hax",
@@ -7544,7 +7800,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/axe/hand_axe.svg",
       "summary": "Crafted Recipe #81 · hax",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:82:msk",
@@ -7557,7 +7814,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
       "summary": "Crafted Recipe #82 · msk",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:83:lbt",
@@ -7570,7 +7828,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/boot/leather_boots.svg",
       "summary": "Crafted Recipe #83 · lbt",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:84:lgl",
@@ -7583,7 +7842,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/glove/gloves_l.svg",
       "summary": "Crafted Recipe #84 · lgl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:85:vbl",
@@ -7596,7 +7856,8 @@
       "height": 1,
       "image_url": "/item-vectors/armor/belt/light_belt.svg",
       "summary": "Crafted Recipe #85 · vbl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:86:sml",
@@ -7609,7 +7870,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/shield/small_shield.svg",
       "summary": "Crafted Recipe #86 · sml",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:87:ltp",
@@ -7622,7 +7884,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/light_plate.svg",
       "summary": "Crafted Recipe #87 · ltp",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:88:amu",
@@ -7635,7 +7898,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Crafted Recipe #88 · amu",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:89:rin",
@@ -7648,7 +7912,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Crafted Recipe #89 · rin",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:90:wnd",
@@ -7661,7 +7926,8 @@
       "height": 2,
       "image_url": "/item-vectors/weapon/wand/wand.svg",
       "summary": "Crafted Recipe #90 · wnd",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:91:crn",
@@ -7674,7 +7940,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/crown.svg",
       "summary": "Crafted Recipe #91 · crn",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:92:hbt",
@@ -7687,7 +7954,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/boot/plate_boots.svg",
       "summary": "Crafted Recipe #92 · hbt",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:93:hgl",
@@ -7700,7 +7968,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/glove/gaunlets_h.svg",
       "summary": "Crafted Recipe #93 · hgl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:94:lbl",
@@ -7713,7 +7982,8 @@
       "height": 1,
       "image_url": "/item-vectors/armor/belt/sash_l.svg",
       "summary": "Crafted Recipe #94 · lbl",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:95:kit",
@@ -7726,7 +7996,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/shield/kite_shield.svg",
       "summary": "Crafted Recipe #95 · kit",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:96:brs",
@@ -7739,7 +8010,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
       "summary": "Crafted Recipe #96 · brs",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:97:amu",
@@ -7752,7 +8024,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Crafted Recipe #97 · amu",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:98:rin",
@@ -7765,7 +8038,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Crafted Recipe #98 · rin",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "craft:99:spr",
@@ -7778,7 +8052,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/spear/spear.svg",
       "summary": "Crafted Recipe #99 · spr",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:57",
@@ -7791,7 +8066,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/glove/light_gauntlets.svg",
       "summary": "Set · Arctic Gear",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:67",
@@ -7804,7 +8080,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/full_plate_mail.svg",
       "summary": "Set · Aldur's Watchtower",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:52",
@@ -7817,7 +8094,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Set · Angelical Raiment",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:51",
@@ -7830,7 +8108,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/ring_mail.svg",
       "summary": "Set · Angelical Raiment",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:53",
@@ -7843,7 +8122,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Set · Angelical Raiment",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:61",
@@ -7856,7 +8136,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/light_plate.svg",
       "summary": "Set · Arcanna's Tricks",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:60",
@@ -7869,7 +8150,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/skull_cap.svg",
       "summary": "Set · Arcanna's Tricks",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:58",
@@ -7882,7 +8164,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Set · Arcanna's Tricks",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:56",
@@ -7895,7 +8178,8 @@
       "height": 1,
       "image_url": "/item-vectors/armor/belt/light_belt.svg",
       "summary": "Set · Arctic Gear",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:55",
@@ -7908,7 +8192,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/quilted_armor.svg",
       "summary": "Set · Arctic Gear",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:44",
@@ -7921,7 +8206,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/coif_of_glory.svg",
       "summary": "Set · Berserker's Garb",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:26",
@@ -7934,7 +8220,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/chain_mail.svg",
       "summary": "Set · Cathan's Traps",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:29",
@@ -7947,7 +8234,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Set · Cathan's Traps",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:27",
@@ -7960,7 +8248,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
       "summary": "Set · Cathan's Traps",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:1",
@@ -7973,7 +8262,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Set · Civerb's Vestments",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:7",
@@ -7986,7 +8276,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/shield/umbral_disk.svg",
       "summary": "Set · Cleglaw's Brace",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:8",
@@ -7999,7 +8290,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/glove/bracers_m.svg",
       "summary": "Set · Cleglaw's Brace",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:6",
@@ -8012,7 +8304,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/hellplague.svg",
       "summary": "Set · Cleglaw's Brace",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:117",
@@ -8025,7 +8318,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/cap_hat.svg",
       "summary": "Set · Cow King's Leathers",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:99",
@@ -8038,7 +8332,8 @@
       "height": 1,
       "image_url": "/item-vectors/armor/belt/belt_m.svg",
       "summary": "Set · The Disciple",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:48",
@@ -8051,7 +8346,8 @@
       "height": 1,
       "image_url": "/item-vectors/armor/belt/sash_l.svg",
       "summary": "Set · Death's Disguise",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:102",
@@ -8064,7 +8360,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/haemosus_adament.svg",
       "summary": "Set · Heaven's Brethren",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:136",
@@ -8077,7 +8374,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/splint_mail.svg",
       "summary": "Set · Horazon's Splendor",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "set:4",
@@ -8090,7 +8388,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/shield/pelta_lunata.svg",
       "summary": "Set · Hsarus' Defense",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:16",
@@ -8103,7 +8402,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/scepter/grand_scepter.svg",
       "summary": "Unique · qlvl 23",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:58",
@@ -8116,7 +8416,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/staff/war_staff.svg",
       "summary": "Unique · qlvl 38",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:66",
@@ -8129,7 +8430,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/long_war_bow.svg",
       "summary": "Unique · qlvl 38",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:69",
@@ -8142,7 +8444,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/hellcast.svg",
       "summary": "Unique · qlvl 36",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:87",
@@ -8155,7 +8458,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/splint_mail.svg",
       "summary": "Unique · qlvl 30",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:129",
@@ -8168,7 +8472,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/axe/the_gnasher.svg",
       "summary": "Unique · qlvl 44",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:190",
@@ -8181,7 +8486,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/kuko_shakaku.svg",
       "summary": "Unique · qlvl 41",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:259",
@@ -8194,7 +8500,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/lightsabre.svg",
       "summary": "Unique · qlvl 66",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:290",
@@ -8207,7 +8514,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/blood_crescent.svg",
       "summary": "Unique · qlvl 73",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:384",
@@ -8220,7 +8528,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/club/felloak.svg",
       "summary": "Unique · qlvl 76",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:345",
@@ -8233,7 +8542,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
       "summary": "Unique · qlvl 85",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:381",
@@ -8246,7 +8556,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/quest/mephisto_soul_stone.svg",
       "summary": "Unique · qlvl 110",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:382",
@@ -8259,7 +8570,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/spear/spear.svg",
       "summary": "Unique · qlvl 85",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:179",
@@ -8272,7 +8584,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/polearm/athenas_wrath.svg",
       "summary": "Unique · qlvl 50",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:273",
@@ -8285,7 +8598,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/amulet.svg",
       "summary": "Unique · qlvl 60",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:150",
@@ -8298,7 +8612,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/mace/flail.svg",
       "summary": "Unique · qlvl 53",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:163",
@@ -8311,7 +8626,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/sword/claymore.svg",
       "summary": "Unique · qlvl 51",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:170",
@@ -8324,7 +8640,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/knife/the_jade_tan_do.svg",
       "summary": "Unique · qlvl 46",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:142",
@@ -8337,7 +8654,8 @@
       "height": 2,
       "image_url": "/item-vectors/weapon/wand/blackhand_key.svg",
       "summary": "Unique · qlvl 49",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:207",
@@ -8350,7 +8668,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
       "summary": "Unique · qlvl 49",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:178",
@@ -8363,7 +8682,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/polearm/voulge.svg",
       "summary": "Unique · qlvl 50",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:26",
@@ -8376,7 +8696,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/blood_crescent.svg",
       "summary": "Unique · qlvl 10",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:154",
@@ -8389,7 +8710,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/short_sword.svg",
       "summary": "Unique · qlvl 38",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:289",
@@ -8402,7 +8724,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/hexfire.svg",
       "summary": "Unique · qlvl 69",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:332",
@@ -8415,7 +8738,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/hellclap.svg",
       "summary": "Unique · qlvl 79",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:45",
@@ -8428,7 +8752,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/spear/brandistock.svg",
       "summary": "Unique · qlvl 23",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:152",
@@ -8441,7 +8766,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/hammer/maul.svg",
       "summary": "Unique · qlvl 56",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:88",
@@ -8454,7 +8780,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/plate_mail.svg",
       "summary": "Unique · qlvl 35",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:387",
@@ -8467,7 +8794,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/polearm/bardiche.svg",
       "summary": "Unique · qlvl 72",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:137",
@@ -8480,7 +8808,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/axe/brainhew.svg",
       "summary": "Unique · qlvl 50",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:23",
@@ -8493,7 +8822,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/hammer/bonesob.svg",
       "summary": "Unique · qlvl 32",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:268",
@@ -8506,7 +8836,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Unique · qlvl 66",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:198",
@@ -8519,7 +8850,8 @@
       "height": 4,
       "image_url": "/item-vectors/weapon/bow/hellcast.svg",
       "summary": "Unique · qlvl 59",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:100",
@@ -8532,7 +8864,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/shield/bverrit_keep.svg",
       "summary": "Unique · qlvl 26",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:378",
@@ -8545,7 +8878,8 @@
       "height": 1,
       "image_url": "/item-vectors/misc/ring/ring.svg",
       "summary": "Unique · qlvl 68",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "uniq:104",
@@ -8558,7 +8892,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/glove/bracers_m.svg",
       "summary": "Unique · qlvl 20",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rw:2:xrs",
@@ -8571,7 +8906,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
       "summary": "Runeword · r15-r13-r08 · xrs",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rw:146:xrs",
@@ -8584,7 +8920,8 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/breast_plate.svg",
       "summary": "Runeword · r13-r10-r20 · xrs",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rw:170:7cr",
@@ -8597,7 +8934,8 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
       "summary": "Runeword · r13-r18-r02 · 7cr",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "rw:176:msk",
@@ -8610,7 +8948,8 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/mask.svg",
       "summary": "Runeword · r13-r16-r07 · msk",
-            "properties": []
+      "properties": [],
+      "properties_ko": []
     }
   ],
   "stat_catalog": [
