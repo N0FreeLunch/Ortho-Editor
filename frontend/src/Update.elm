@@ -11,6 +11,7 @@ module Update exposing
     )
 
 import Domain.FocusedInput as FocusedInput
+import Domain.I18n exposing (DisplayLanguageMode)
 import Domain.ItemForge as ItemForge
 import Domain.Progression as Progression
 import Domain.SessionSync as SessionSync
@@ -105,6 +106,7 @@ type Msg
     | RestoreOriginalExperience
     | ClearBanner
     | ToggleTheme
+    | SetLanguageMode DisplayLanguageMode
     | SelectStashTab StashTab
     | ToggleCombatLab
     | SelectSkillTreeTab String
@@ -464,6 +466,9 @@ update msg model =
 
         ToggleTheme ->
             ( { model | ui = UiState.toggleTheme model.ui }, NoOut )
+
+        SetLanguageMode mode ->
+            ( { model | ui = UiState.setLanguageMode mode model.ui }, NoOut )
 
         SelectStashTab tab ->
             ( { model | ui = UiState.setStashTab tab model.ui }, NoOut )

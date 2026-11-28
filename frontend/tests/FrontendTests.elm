@@ -1,7 +1,9 @@
 module FrontendTests exposing (suite)
 
 import Component.CharacterPanel as CharacterPanel
+import Component.Containers.Shared as ContainersShared
 import Component.Workspace as Workspace
+import Domain.I18n as I18n exposing (DisplayLanguageMode(..), LocaleCode(..))
 import Expect
 import Generated.Protocol as Protocol
     exposing
@@ -179,8 +181,10 @@ sampleSessionJson =
             "item_level": 49,
             "affix_level": 49,
             "base_attributes": ["Required Level: 7"],
+            "base_attributes_ko": ["요구 레벨: 7"],
             "properties": ["+30% Better Chance of Getting Magic Items"],
-            "set_name": null, "set_pieces": [], "piece_set_bonuses": [], "set_bonuses": [],
+            "properties_ko": ["+30% 매직 아이템 발견 확률 증가"],
+            "set_name": null, "set_name_ko": null, "set_pieces": [], "set_pieces_ko": [], "piece_set_bonuses": [], "set_bonuses": [],
             "socket_count": 0,
             "socketed_names": [],
             "socketed_items": [],
@@ -211,15 +215,17 @@ sampleSessionJson =
             "item_level": 45,
             "affix_level": 45,
             "base_attributes": ["Two-Hand Damage: 24 to 105", "Durability: 25 of 50"],
+            "base_attributes_ko": ["양손 피해: 24~105", "내구도: 25/50"],
             "properties": ["Level 15 Meditation Aura When Equipped"],
-            "set_name": null, "set_pieces": [], "piece_set_bonuses": [], "set_bonuses": [],
+            "properties_ko": ["장착 시 15레벨 명상 오라 적용"],
+            "set_name": null, "set_name_ko": null, "set_pieces": [], "set_pieces_ko": [], "piece_set_bonuses": [], "set_bonuses": [],
             "socket_count": 4,
             "socketed_names": ["Ral Rune", "Tir Rune", "Tal Rune", "Sol Rune"],
             "socketed_items": [
-              { "code": "r08", "name_en": "Ral Rune", "name_ko": "랄 룬", "quality": "QualityNormal", "image_url": null, "properties": ["+30% Fire Resist"] },
-              { "code": "r03", "name_en": "Tir Rune", "name_ko": "티르 룬", "quality": "QualityNormal", "image_url": null, "properties": ["+2 to Mana After Each Kill"] },
-              { "code": "r07", "name_en": "Tal Rune", "name_ko": "탈 룬", "quality": "QualityNormal", "image_url": null, "properties": ["+30% Poison Resist"] },
-              { "code": "r12", "name_en": "Sol Rune", "name_ko": "솔 룬", "quality": "QualityNormal", "image_url": null, "properties": ["+9 to Minimum Damage"] }
+              { "code": "r08", "name_en": "Ral Rune", "name_ko": "랄 룬", "quality": "QualityNormal", "image_url": null, "properties": ["+30% Fire Resist"], "properties_ko": ["화염 저항 +30%"] },
+              { "code": "r03", "name_en": "Tir Rune", "name_ko": "티르 룬", "quality": "QualityNormal", "image_url": null, "properties": ["+2 to Mana After Each Kill"], "properties_ko": ["적 처치 시 마나 +2"] },
+              { "code": "r07", "name_en": "Tal Rune", "name_ko": "탈 룬", "quality": "QualityNormal", "image_url": null, "properties": ["+30% Poison Resist"], "properties_ko": ["독 저항 +30%"] },
+              { "code": "r12", "name_en": "Sol Rune", "name_ko": "솔 룬", "quality": "QualityNormal", "image_url": null, "properties": ["+9 to Minimum Damage"], "properties_ko": ["최소 피해 +9"] }
             ],
             "image_url": null,
             "is_belt_consumable": false,
@@ -249,8 +255,10 @@ sampleSessionJson =
             "item_level": 1,
             "affix_level": 1,
             "base_attributes": [],
+            "base_attributes_ko": [],
             "properties": [],
-            "set_name": null, "set_pieces": [], "piece_set_bonuses": [], "set_bonuses": [],
+            "properties_ko": [],
+            "set_name": null, "set_name_ko": null, "set_pieces": [], "set_pieces_ko": [], "piece_set_bonuses": [], "set_bonuses": [],
             "socket_count": 0,
             "socketed_names": [],
             "socketed_items": [],
@@ -366,7 +374,8 @@ sampleSessionJson =
             "height": 2,
             "image_url": null,
             "summary": "Unique · qlvl 85",
-            "properties": []
+            "properties": [],
+            "properties_ko": []
           },
           {
             "catalog_id": "base:r33",
@@ -379,7 +388,8 @@ sampleSessionJson =
             "height": 1,
             "image_url": null,
             "summary": "Normal · r33",
-            "properties": []
+            "properties": [],
+            "properties_ko": []
           }
         ],
         "stat_catalog": [
@@ -1237,11 +1247,15 @@ suite =
                         , itemLevel = 12
                         , affixLevel = 12
                         , baseAttributes = [ "Defense: 185", "Chance to Block: 42%", "Durability: 20 of 20" ]
+                        , baseAttributesKo = []
                         , properties = [ "Restores 45 Life" ]
+                        , propertiesKo = []
                         , setName = Just "Sigon's Complete Steel"
+                        , setNameKo = Nothing
                         , setPieces = [ "Sigon's Guard" ]
-                        , pieceSetBonuses = [ { active = True, requiredCount = 2, lines = [ "+20% Increased Chance of Blocking" ] } ]
-                        , setBonuses = [ { active = False, requiredCount = 2, lines = [ "10% Life stolen per hit" ] } ]
+                        , setPiecesKo = []
+                        , pieceSetBonuses = [ { active = True, requiredCount = 2, lines = [ "+20% Increased Chance of Blocking" ], linesKo = [] } ]
+                        , setBonuses = [ { active = False, requiredCount = 2, lines = [ "10% Life stolen per hit" ], linesKo = [] } ]
                         , socketCount = 1
                         , socketedNames = [ "Perfect Diamond" ]
                         , socketedItems = []
@@ -1392,9 +1406,13 @@ suite =
                                 , itemLevel = 1
                                 , affixLevel = 1
                                 , baseAttributes = []
+                                , baseAttributesKo = []
                                 , properties = []
+                                , propertiesKo = []
                                 , setName = Nothing
+                                , setNameKo = Nothing
                                 , setPieces = []
+                                , setPiecesKo = []
                                 , pieceSetBonuses = []
                                 , setBonuses = []
                                 , socketCount = 0
@@ -1594,9 +1612,13 @@ suite =
                         , itemLevel = 10
                         , affixLevel = 10
                         , baseAttributes = []
+                        , baseAttributesKo = []
                         , properties = []
+                        , propertiesKo = []
                         , setName = Nothing
+                        , setNameKo = Nothing
                         , setPieces = []
+                        , setPiecesKo = []
                         , pieceSetBonuses = []
                         , setBonuses = []
                         , socketCount = 0
@@ -1935,9 +1957,13 @@ suite =
                                                     , itemLevel = 10
                                                     , affixLevel = 10
                                                     , baseAttributes = []
+                                                    , baseAttributesKo = []
                                                     , properties = []
+                                                    , propertiesKo = []
                                                     , setName = Nothing
+                                                    , setNameKo = Nothing
                                                     , setPieces = []
+                                                    , setPiecesKo = []
                                                     , pieceSetBonuses = []
                                                     , setBonuses = []
                                                     , socketCount = 0
@@ -3365,7 +3391,7 @@ suite =
                     , \_ ->
                         htmlQuery
                             |> Query.find [ testId "skill-detail-panel" ]
-                            |> Query.has [ Selector.text "Firestorm", Selector.text "Unleash fiery waves", Selector.text "순수 스킬 (Pure)", Selector.text "시너지 보정 (+115%)", Selector.text "최종 데미지 (Total)" ]
+                            |> Query.has [ Selector.text "Firestorm", Selector.text "Unleash fiery waves", Selector.text "Pure Skill", Selector.text "Synergy (+115%)", Selector.text "Total Damage" ]
                     ]
                     ()
         , test "Item Forge searchable skill parameter filters catalog.skills by name or #id while keeping selected value" <|
@@ -5040,12 +5066,138 @@ suite =
                         , previewOnly = False
                         }
                 in
-                CharacterPanel.viewSkillDamageBox 3 (Just dmg)
-                    |> Query.fromHtml
-                    |> Expect.all
-                        [ Query.has [ Selector.text "장비 스킬 보정 (+3 Skills · +2 Elem)" ]
-                        , Query.has [ Selector.text "소서리스 마스터리 (+37%)" ]
-                        , Query.has [ Selector.text "아이템 계열 데미지 (+15%)" ]
-                        , Query.has [ Selector.text "212 – 257" ]
-                        ]
+                Expect.all
+                    [ \_ ->
+                        CharacterPanel.viewSkillDamageBox (LangLocaleOnly LocaleKo) 3 (Just dmg)
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.has [ Selector.text "장비 스킬 보정 (+3 Skills · +2 Elem)" ]
+                                , Query.has [ Selector.text "소서리스 마스터리 (+37%)" ]
+                                , Query.has [ Selector.text "아이템 계열 데미지 (+15%)" ]
+                                , Query.has [ Selector.text "212 – 257" ]
+                                ]
+                    , \_ ->
+                        CharacterPanel.viewSkillDamageBox LangEnOnly 3 (Just dmg)
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.has [ Selector.text "Gear Skills (+3 Skills · +2 Elem)" ]
+                                , Query.has [ Selector.text "Sorceress Mastery (+37%)" ]
+                                , Query.has [ Selector.text "Item Elem Damage (+15%)" ]
+                                ]
+                    , \_ ->
+                        CharacterPanel.viewSkillDamageBox (LangBilingual LocaleKo) 3 (Just dmg)
+                            |> Query.fromHtml
+                            |> Query.has [ Selector.text "소서리스 마스터리 (Sorceress Mastery) (+37%)" ]
+                    ]
+                    ()
+        , test "Header language select and +EN toggle switch between EN, KO, KO+EN, and future locales" <|
+            \_ ->
+                let
+                    ( koModel, _ ) =
+                        Update.update (SetLanguageMode (I18n.setLocale LocaleKo loadedModel.ui.languageMode)) loadedModel
+
+                    ( biModel, _ ) =
+                        Update.update (SetLanguageMode (I18n.setBilingual True koModel.ui.languageMode)) koModel
+
+                    ( enModel, _ ) =
+                        Update.update (SetLanguageMode (I18n.setLocale LocaleEn biModel.ui.languageMode)) biModel
+
+                    ( jaModel, _ ) =
+                        Update.update (SetLanguageMode (I18n.setLocale (LocaleOther "ja") enModel.ui.languageMode)) enModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Expect.equal (LangLocaleOnly LocaleKo) koModel.ui.languageMode
+                    , \_ ->
+                        Expect.equal (LangBilingual LocaleKo) biModel.ui.languageMode
+                    , \_ ->
+                        Expect.equal (LangLocaleOnly (LocaleOther "ja")) jaModel.ui.languageMode
+                    , \_ ->
+                        Workspace.view loadedModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.has [ testId "language-select", testId "language-bilingual-toggle" ]
+                                , Query.find [ testId "language-bilingual-toggle" ] >> Query.has [ Selector.disabled True ]
+                                ]
+                    , \_ ->
+                        Workspace.view koModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "tab-view-a" ] >> Query.has [ Selector.text "View A · 아이템" ]
+                                , Query.find [ testId "undo-btn" ] >> Query.has [ Selector.text "실행 취소" ]
+                                , Query.find [ testId "language-bilingual-toggle" ] >> Query.has [ Selector.disabled False ]
+                                ]
+                    , \_ ->
+                        Workspace.view biModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "undo-btn" ]
+                            |> Query.has [ Selector.text "실행 취소 (Undo)" ]
+                    , \_ ->
+                        Workspace.view enModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "tab-view-a" ]
+                            |> Query.has [ Selector.text "View A · Items" ]
+                    ]
+                    ()
+        , test "Item hover tooltip renders Korean descriptions, bilingual mode, and italic Opaque fallback" <|
+            \_ ->
+                let
+                    sampleItems =
+                        case loadedModel.session of
+                            Just s ->
+                                List.map
+                                    (\it ->
+                                        { it
+                                            | properties = it.properties ++ [ "Untranslated Secret Option" ]
+                                            , propertiesKo = it.propertiesKo ++ [ "" ]
+                                        }
+                                    )
+                                    s.items
+
+                            Nothing ->
+                                []
+                in
+                Expect.all
+                    [ \_ ->
+                        ContainersShared.viewHoverTooltip (LangLocaleOnly LocaleKo) (Just 0) Nothing sampleItems
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.has [ Selector.text "나겔링", Selector.text "유니크", Selector.text "요구 레벨: 7", Selector.text "+30% 매직 아이템 발견 확률 증가" ]
+                                , Query.find [ Selector.class "i18n-opaque-fallback" ] >> Query.has [ Selector.text "Untranslated Secret Option" ]
+                                ]
+                    , \_ ->
+                        ContainersShared.viewHoverTooltip (LangBilingual LocaleKo) (Just 0) Nothing sampleItems
+                            |> Query.fromHtml
+                            |> Query.has [ Selector.text "나겔링 (Nagelring)", Selector.text "+30% 매직 아이템 발견 확률 증가 (+30% Better Chance of Getting Magic Items)" ]
+                    ]
+                    ()
+        , test "I18n emits italic Opaque fallback when translation is empty or locale is unsupported" <|
+            \_ ->
+                let
+                    missingKo =
+                        I18n.resolvePair (LangLocaleOnly LocaleKo) "skill:999" "Shadow Burst" ""
+
+                    missingJa =
+                        I18n.resolve (LangLocaleOnly (LocaleOther "ja"))
+                            { key = "ui.test", en = "Runeword", ko = Just "룬어" }
+                in
+                Expect.all
+                    [ \_ ->
+                        Expect.equal
+                            (I18n.OpaqueFallback { key = "skill:999", english = "Shadow Burst" })
+                            missingKo
+                    , \_ ->
+                        Expect.equal
+                            (I18n.OpaqueFallback { key = "ui.test", english = "Runeword" })
+                            missingJa
+                    , \_ ->
+                        I18n.renderText missingKo
+                            |> Query.fromHtml
+                            |> Query.has
+                                [ Selector.class "i18n-opaque-fallback"
+                                , Selector.attribute (Html.Attributes.attribute "data-i18n-opaque" "skill:999")
+                                , Selector.text "Shadow Burst"
+                                ]
+                    ]
+                    ()
         ]

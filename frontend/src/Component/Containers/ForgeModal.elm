@@ -5,6 +5,7 @@ import Component.Containers.Forge.Shared exposing (viewItemEditorNoticeBar, view
 import Component.Containers.Forge.Sockets exposing (viewUnidentifyConfirmDialog)
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
+import Domain.I18n as I18n
 import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
 import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemEditPolicy(..), ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
@@ -131,7 +132,10 @@ viewItemEditorModal ui session =
                             [ div [ class "item-editor-header" ]
                                 [ div [ class "item-editor-title" ]
                                     [ span [] [ text "⚒️" ]
-                                    , span [] [ text ("Item Forge Studio · " ++ item.nameEn) ]
+                                    , span []
+                                        [ text "Item Forge Studio · "
+                                        , I18n.renderPair ui.languageMode ("item:" ++ item.code) item.nameEn item.nameKo
+                                        ]
                                     ]
                                 , button
                                     [ class "item-editor-close-btn"
@@ -152,13 +156,19 @@ viewItemEditorModal ui session =
                                     ]
                                 , div [ class "item-editor-preview-meta" ]
                                     [ div [ class "item-editor-preview-row1" ]
-                                        [ span [ class ("item-editor-preview-name " ++ qualityClass item.quality) ] [ text item.nameEn ]
-                                        , span [ class "item-editor-preview-pill" ] [ text (UiState.qualityLabel item.quality) ]
+                                        [ span [ class ("item-editor-preview-name " ++ qualityClass item.quality) ]
+                                            [ I18n.renderPair ui.languageMode ("item:" ++ item.code) item.nameEn item.nameKo ]
+                                        , span [ class "item-editor-preview-pill" ] [ I18n.renderText (I18n.qualityLabelLocalized ui.languageMode item.quality) ]
                                         , span [ class "item-editor-preview-sub" ] [ text ("iLvl: " ++ String.fromInt item.itemLevel) ]
                                         , span [ class "item-editor-preview-sub" ] [ text (UiState.containerLabel item.container) ]
                                         ]
                                     , div [ class "item-editor-preview-summary-line" ]
-                                        [ text (String.join " · " (List.take 4 item.properties)) ]
+                                        (I18n.renderPairedLines ui.languageMode
+                                            ("item_prop:" ++ String.fromInt item.index)
+                                            (List.take 4 item.properties)
+                                            (List.take 4 item.propertiesKo)
+                                            |> List.intersperse (text " · ")
+                                        )
                                     ]
                                 ]
                             , editPolicyBanner
@@ -465,7 +475,7 @@ viewItemEditorModal ui session =
 
                                       else
                                         text ""
-                                    , viewSocketedItemsSection item
+                                    , viewSocketedItemsSection ui.languageMode item
                                     , viewRareNameEditor ui session.rareNameCatalog item
                                     ]
                                 , div

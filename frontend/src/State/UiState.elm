@@ -48,6 +48,7 @@ module State.UiState exposing
     , setItemEditorSearch
     , setItemEditorSkillSearch
     , setItemEditorSocketRuneCode
+    , setLanguageMode
     , setMercNameSearch
     , setPaperdollItemViewMode
     , setQuickMoveOrigin
@@ -72,6 +73,7 @@ module State.UiState exposing
     , updateFocusInput
     )
 
+import Domain.I18n exposing (DisplayLanguageMode(..))
 import Domain.SpatialPlacement as Spatial exposing (DropTarget, QuickMoveOrigin, SubCellOffset)
 import Generated.Protocol exposing (ActionRejection, AllowedMoveTargetView, ContainerKind(..), ItemQualityKind(..), RejectionCode(..), SuggestedRecovery(..))
 import State.ItemForge as ItemForge exposing (ItemForgeState)
@@ -153,6 +155,7 @@ type alias UiState =
     , forge : ItemForgeState
     , mercNameSearch : String
     , mercNameDropdownOpen : Bool
+    , languageMode : DisplayLanguageMode
     }
 
 
@@ -180,6 +183,7 @@ init =
     , forge = ItemForge.init
     , mercNameSearch = ""
     , mercNameDropdownOpen = False
+    , languageMode = LangEnOnly
     }
 
 
@@ -384,6 +388,11 @@ toggleTheme ui =
                 Light ->
                     Dark
     }
+
+
+setLanguageMode : DisplayLanguageMode -> UiState -> UiState
+setLanguageMode mode ui =
+    { ui | languageMode = mode }
 
 
 setStashTab : StashTab -> UiState -> UiState

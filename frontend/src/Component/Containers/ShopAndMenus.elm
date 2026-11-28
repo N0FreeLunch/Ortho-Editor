@@ -1,6 +1,7 @@
 module Component.Containers.ShopAndMenus exposing (stashTabBtn, viewItemMenuOverlay, viewShopBody)
 
 import Component.Containers.Shared exposing (..)
+import Domain.I18n as I18n exposing (DisplayLanguageMode, UiKey(..))
 import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, ShopRolledOfferView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
@@ -48,7 +49,20 @@ viewItemMenuContent ui session =
                         posTop =
                             String.fromInt (max 10 (min y (Maybe.map (\m -> m.vh - 280) (SpatialState.hoverMousePos ui.spatial) |> Maybe.withDefault 620))) ++ "px"
 
-                        actionRow testSlug icon labelText kbdText clickMsg =
+                        actionRow testSlug icon labelKey kbdText clickMsg =
+                            div
+                                [ class "action-palette-item"
+                                , attribute "data-testid" ("palette-action-" ++ testSlug)
+                                , onClick clickMsg
+                                ]
+                                [ div [ class "action-palette-left" ]
+                                    [ span [] [ text icon ]
+                                    , span [] [ I18n.uiHtml ui.languageMode labelKey ]
+                                    ]
+                                , span [ class "action-kbd" ] [ text kbdText ]
+                                ]
+
+                        destRow testSlug icon labelText kbdText clickMsg =
                             div
                                 [ class "action-palette-item"
                                 , attribute "data-testid" ("palette-action-" ++ testSlug)
@@ -64,64 +78,64 @@ viewItemMenuContent ui session =
                         destActions =
                             case item.container of
                                 Inventory ->
-                                    [ actionRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , actionRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , actionRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
-                                    , actionRow "merc" "🛡️" "Equip to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
-                                    , actionRow "cube" "🔮" "Move to Cube" "Q" (QuickMoveItem item.index Cube)
+                                    [ destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
+                                    , destRow "merc" "🛡️" "Equip to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
+                                    , destRow "cube" "🔮" "Move to Cube" "Q" (QuickMoveItem item.index Cube)
                                     ]
 
                                 Stash ->
-                                    [ actionRow "inventory" "🎒" "Move to Inventory" "A / S" (QuickMoveItem item.index Inventory)
-                                    , actionRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , actionRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
-                                    , actionRow "merc" "🛡️" "Equip to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
-                                    , actionRow "cube" "🔮" "Move to Cube" "Q" (QuickMoveItem item.index Cube)
+                                    [ destRow "inventory" "🎒" "Move to Inventory" "A / S" (QuickMoveItem item.index Inventory)
+                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
+                                    , destRow "merc" "🛡️" "Equip to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
+                                    , destRow "cube" "🔮" "Move to Cube" "Q" (QuickMoveItem item.index Cube)
                                     ]
 
                                 Equipment ->
-                                    [ actionRow "inventory" "🎒" "Unequip to Inventory" "A / E" (QuickMoveItem item.index Inventory)
-                                    , actionRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , actionRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , actionRow "merc" "🛡️" "Give to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
+                                    [ destRow "inventory" "🎒" "Unequip to Inventory" "A / E" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "merc" "🛡️" "Give to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
                                     ]
 
                                 MercEquipment ->
-                                    [ actionRow "inventory" "🎒" "Reclaim to Inventory" "A / R" (QuickMoveItem item.index Inventory)
-                                    , actionRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , actionRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , actionRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
+                                    [ destRow "inventory" "🎒" "Reclaim to Inventory" "A / R" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
                                     ]
 
                                 MercReplaced ->
-                                    [ actionRow "inventory" "🎒" "Reclaim to Inventory" "A / R" (QuickMoveItem item.index Inventory)
-                                    , actionRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , actionRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
-                                    , actionRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
+                                    [ destRow "inventory" "🎒" "Reclaim to Inventory" "A / R" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
+                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
                                     ]
 
                                 Cube ->
-                                    [ actionRow "inventory" "🎒" "Take to Inventory" "A / Q" (QuickMoveItem item.index Inventory)
-                                    , actionRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , actionRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
+                                    [ destRow "inventory" "🎒" "Take to Inventory" "A / Q" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
                                     ]
 
                                 Belt ->
-                                    [ actionRow "inventory" "🎒" "Move to Inventory" "A" (QuickMoveItem item.index Inventory)
-                                    , actionRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , actionRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
+                                    [ destRow "inventory" "🎒" "Move to Inventory" "A" (QuickMoveItem item.index Inventory)
+                                    , destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
+                                    , destRow "temp" "📥" "Move to Temp Inv" "T" (QuickMoveItem item.index TempInventory)
                                     ]
 
                                 TempInventory ->
-                                    [ actionRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
-                                    , actionRow "inventory" "🎒" "Move to Inventory" "A / T" (QuickMoveItem item.index Inventory)
-                                    , actionRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
-                                    , actionRow "merc" "🛡️" "Equip to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
-                                    , actionRow "cube" "🔮" "Move to Cube" "Q" (QuickMoveItem item.index Cube)
+                                    [ destRow "stash" "📦" "Move to Stash" "S" (QuickMoveItem item.index Stash)
+                                    , destRow "inventory" "🎒" "Move to Inventory" "A / T" (QuickMoveItem item.index Inventory)
+                                    , destRow "equip" "🥋" "Equip to Character" "E" (QuickMoveItem item.index Equipment)
+                                    , destRow "merc" "🛡️" "Equip to Mercenary" "R" (QuickMoveItem item.index MercEquipment)
+                                    , destRow "cube" "🔮" "Move to Cube" "Q" (QuickMoveItem item.index Cube)
                                     ]
 
                                 _ ->
-                                    [ actionRow "inventory" "🎒" "Move to Inventory" "A" (QuickMoveItem item.index Inventory) ]
+                                    [ destRow "inventory" "🎒" "Move to Inventory" "A" (QuickMoveItem item.index Inventory) ]
                     in
                     div
                         [ class "action-palette"
@@ -131,14 +145,14 @@ viewItemMenuContent ui session =
                         , custom "click" (Decode.succeed { message = CloseItemMenu, stopPropagation = True, preventDefault = False })
                         ]
                         (div [ class "action-palette-header" ]
-                            [ span [] [ text "🎯 Quick Actions" ]
+                            [ span [] [ I18n.uiHtml ui.languageMode UiQuickActions ]
                             , span [ style "font-size" "10px", style "color" "var(--text-muted)", style "font-family" "monospace" ]
                                 [ text (String.toUpper (UiState.containerLabel item.container)) ]
                             ]
-                            :: actionRow "pick" "🖐️" "Pick Up Item" "Space" (SelectItem (Just item.index))
-                            :: actionRow "forge" "⚒️" "Forge Item" "F" (ContextEditItem item.index)
-                            :: actionRow "duplicate" "📋" "Duplicate Item" "C" (ContextDuplicateItem item.index)
-                            :: actionRow "delete" "🗑️" "Delete Item" "D" (ContextDeleteItem item.index)
+                            :: actionRow "pick" "🖐️" UiPickUpItem "Space" (SelectItem (Just item.index))
+                            :: actionRow "forge" "⚒️" UiForgeItem "F" (ContextEditItem item.index)
+                            :: actionRow "duplicate" "📋" UiDuplicateItem "C" (ContextDuplicateItem item.index)
+                            :: actionRow "delete" "🗑️" UiDeleteItem "D" (ContextDeleteItem item.index)
                             :: destActions
                         )
 
@@ -222,7 +236,7 @@ viewDeleteConfirmOverlay ui session =
                     ]
                     [ div [ class "unidentify-confirm-title" ] [ text "Delete Item?" ]
                     , div [ class "unidentify-confirm-desc" ]
-                        [ text ("Delete " ++ item.nameEn ++ " (" ++ item.code ++ ")? Press D again or click Delete to confirm.") ]
+                        [ text ("Delete " ++ (I18n.resolvePair ui.languageMode ("item:" ++ item.code) item.nameEn item.nameKo |> I18n.textOf) ++ " (" ++ item.code ++ ")? Press D again or click Delete to confirm.") ]
                     , div [ class "unidentify-confirm-actions" ]
                         [ button
                             [ type_ "button"
@@ -429,7 +443,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                             , attribute "data-testid" "shop-set-option-all"
                             , onClick (SetShopSelectedSet "")
                             ]
-                            [ span [] [ text "All Sets" ]
+                            [ span [] [ I18n.uiHtml ui.languageMode UiAllSets ]
                             , span [ class "meta-line" ] [ text (String.fromInt (List.length allSetNames) ++ " sets") ]
                             ]
                             :: List.map
@@ -492,7 +506,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                         )
                     , onClick ClickRerollShop
                     ]
-                    [ text "🎲 Reroll" ]
+                    [ I18n.uiHtml ui.languageMode UiReroll ]
                 ]
             ]
         , div [ class "d2-grid-wrap" ]
@@ -515,7 +529,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                        )
                 )
                 (gridBackgroundCells 10 6
-                    ++ List.map (viewShopCatalogTile (SpatialState.globalViewMode ui.spatial) isHolding) currentPageItems
+                    ++ List.map (viewShopCatalogTile ui.languageMode (SpatialState.globalViewMode ui.spatial) isHolding) currentPageItems
                     ++ (if isHolding then
                             [ div [ class "shop-sell-overlay", attribute "data-testid" "shop-sell-overlay" ]
                                 [ text "Drop Held Item Here to Dispose / Sell (Undo Supported)" ]
@@ -638,8 +652,8 @@ findShopFreeSlot w h placed =
     coords |> List.filter fits |> List.head
 
 
-viewShopCatalogTile : ItemViewMode -> Bool -> PlacedShopTile -> Html Msg
-viewShopCatalogTile viewMode isHolding { item, x, y } =
+viewShopCatalogTile : DisplayLanguageMode -> ItemViewMode -> Bool -> PlacedShopTile -> Html Msg
+viewShopCatalogTile langMode viewMode isHolding { item, x, y } =
     let
         cellPx =
             26
@@ -650,12 +664,18 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
         meta =
             case item of
                 CatalogEntry c ->
+                    let
+                        displayName =
+                            I18n.resolvePair langMode ("shop_item:" ++ c.code) c.nameEn c.nameKo |> I18n.textOf
+                    in
                     { nameEn = c.nameEn
+                    , nameKo = c.nameKo
+                    , displayName = displayName
                     , code = c.code
                     , quality = c.quality
                     , imageUrl = c.imageUrl
                     , testIdVal = "shop-item-" ++ c.catalogId
-                    , tooltipStr = c.nameEn ++ " (" ++ c.summary ++ ") - Click or Space to buy into Temp Inv"
+                    , tooltipStr = displayName ++ " (" ++ c.summary ++ ") - " ++ I18n.uiStr langMode UiClickToBuy
                     , clickMsg = ClickSpawnShopItem c.catalogId
                     , hoverAttrs =
                         [ onMouseEnter (HoverShopItem (Just ("cat:" ++ c.catalogId)))
@@ -665,19 +685,48 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
 
                 RolledEntry r ->
                     let
+                        displayName =
+                            I18n.resolvePair langMode ("shop_item:" ++ r.code) r.nameEn r.nameKo |> I18n.textOf
+
+                        propsList =
+                            I18n.renderPairedLines langMode ("shop_prop:" ++ r.code) r.properties r.propertiesKo
+                                |> (\_ ->
+                                        let
+                                            step enRest koRest acc =
+                                                case enRest of
+                                                    [] ->
+                                                        List.reverse acc
+
+                                                    e :: et ->
+                                                        let
+                                                            ( k, kt ) =
+                                                                case koRest of
+                                                                    kh :: kth ->
+                                                                        ( kh, kth )
+
+                                                                    [] ->
+                                                                        ( "", [] )
+                                                        in
+                                                        step et kt ((I18n.resolvePair langMode ("shop_prop:" ++ r.code) e k |> I18n.textOf) :: acc)
+                                        in
+                                        step r.properties r.propertiesKo []
+                                   )
+
                         propsLine =
-                            if List.isEmpty r.properties then
+                            if List.isEmpty propsList then
                                 ""
 
                             else
-                                "\n" ++ String.join "\n" r.properties
+                                "\n" ++ String.join "\n" propsList
                     in
                     { nameEn = r.nameEn
+                    , nameKo = r.nameKo
+                    , displayName = displayName
                     , code = r.code
                     , quality = r.quality
                     , imageUrl = r.imageUrl
                     , testIdVal = "shop-rolled-" ++ r.offerId
-                    , tooltipStr = r.nameEn ++ " (" ++ r.summary ++ ")" ++ propsLine ++ "\nClick or Space to buy into Temp Inv"
+                    , tooltipStr = displayName ++ " (" ++ r.summary ++ ")" ++ propsLine ++ "\n" ++ I18n.uiStr langMode UiClickToBuy
                     , clickMsg = ClickBuyRolledShopItem r.offerId
                     , hoverAttrs =
                         [ onMouseEnter (HoverShopItem (Just r.offerId))
@@ -685,12 +734,15 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
                         ]
                     }
 
+        tileNameHtml =
+            I18n.renderPair langMode ("shop_item:" ++ meta.code) meta.nameEn meta.nameKo
+
         tileTextContent =
             if w <= 1 && h <= 1 then
-                [ div [ class "item-tile-name is-compact-1x1" ] [ text meta.nameEn ] ]
+                [ div [ class "item-tile-name is-compact-1x1" ] [ tileNameHtml ] ]
 
             else
-                [ div [ class "item-tile-name" ] [ text meta.nameEn ]
+                [ div [ class "item-tile-name" ] [ tileNameHtml ]
                 ]
 
         tileContent =
@@ -701,7 +753,7 @@ viewShopCatalogTile viewMode isHolding { item, x, y } =
                 ItemViewVectors ->
                     case meta.imageUrl of
                         Just url ->
-                            [ img [ class "item-tile-img", src url, alt meta.nameEn ] []
+                            [ img [ class "item-tile-img", src url, alt meta.displayName ] []
                             ]
 
                         Nothing ->

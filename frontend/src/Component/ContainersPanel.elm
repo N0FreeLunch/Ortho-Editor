@@ -3,6 +3,7 @@ module Component.ContainersPanel exposing (view)
 import Component.Containers.ForgeModal exposing (viewItemEditorModal)
 import Component.Containers.Shared exposing (..)
 import Component.Containers.ShopAndMenus exposing (stashTabBtn, viewItemMenuOverlay, viewShopBody)
+import Domain.I18n as I18n exposing (DisplayLanguageMode)
 import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
@@ -91,20 +92,20 @@ view ui session =
                     []
                )
         )
-        [ viewMoveModeBar selectedMoveItem session.beltMoveRestrictedReason
+        [ viewMoveModeBar ui.languageMode selectedMoveItem session.beltMoveRestrictedReason
         , div [ class "studio-grid" ]
             [ viewZone1LeftStack ui session stashItems
             , viewZone2CenterStack ui session equippedItems tempInventoryItems
             , viewZone3RightStack ui session inventoryItems cubeItems beltItems
             ]
-        , viewHeldItemGhost (SpatialState.globalViewMode ui.spatial) selectedMoveItem (SpatialState.hoverMousePos ui.spatial)
+        , viewHeldItemGhost ui.languageMode (SpatialState.globalViewMode ui.spatial) selectedMoveItem (SpatialState.hoverMousePos ui.spatial)
         , if isHolding || (SpatialState.itemMenu ui.spatial) /= NoItemMenu then
             text ""
 
           else
             div []
-                [ viewHoverTooltip (SpatialState.hoveredItemIndex ui.spatial) (SpatialState.hoverMousePos ui.spatial) (session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems)
-                , viewShopHoverTooltip ui.hoveredShopOfferId (SpatialState.hoverMousePos ui.spatial) session.shopRolledItems session.shopCatalog
+                [ viewHoverTooltip ui.languageMode (SpatialState.hoveredItemIndex ui.spatial) (SpatialState.hoverMousePos ui.spatial) (session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems)
+                , viewShopHoverTooltip ui.languageMode ui.hoveredShopOfferId (SpatialState.hoverMousePos ui.spatial) session.shopRolledItems session.shopCatalog
                 ]
         , viewItemMenuOverlay ui session
         , viewItemEditorModal ui session
@@ -113,8 +114,8 @@ view ui session =
 
 
 
-viewMoveModeBar : Maybe ItemCardView -> Maybe String -> Html Msg
-viewMoveModeBar maybeSelected beltRestrictedReason =
+viewMoveModeBar : DisplayLanguageMode -> Maybe ItemCardView -> Maybe String -> Html Msg
+viewMoveModeBar langMode maybeSelected beltRestrictedReason =
     case maybeSelected of
         Nothing ->
             div [ class "move-mode-bar is-idle", attribute "data-testid" "move-mode-bar" ]
@@ -127,7 +128,10 @@ viewMoveModeBar maybeSelected beltRestrictedReason =
         Just sel ->
             div [ class "move-mode-bar", attribute "data-testid" "move-mode-bar" ]
                 [ div [ class "move-mode-meta" ]
-                    [ Html.strong [] [ text ("Holding: " ++ sel.nameEn) ]
+                    [ Html.strong []
+                        [ text "Holding: "
+                        , I18n.renderPair langMode ("item:" ++ sel.code) sel.nameEn sel.nameKo
+                        ]
                     , span [ class "meta-line" ]
                         [ text
                             ("("
@@ -203,7 +207,7 @@ viewZone2CenterStack ui session equippedItems tempInventoryItems =
 
         tempGridView =
             if List.isEmpty tempInventoryItems && not (List.isEmpty session.tempItems) then
-                viewTempSpatialGrid (SpatialState.globalViewMode ui.spatial) (SpatialState.selectedItemIndex ui.spatial) session.tempItems
+                viewTempSpatialGrid ui.languageMode (SpatialState.globalViewMode ui.spatial) (SpatialState.selectedItemIndex ui.spatial) session.tempItems
 
             else
                 viewSpatialGrid TempInventory 9 4 "grid-9x4" ui session tempInventoryItems
@@ -476,7 +480,7 @@ paperdollSlot ui session items slotSize bodyLoc colSpec rowSpec emptyLabel accep
                             ]
                        )
                 )
-                (span [ class "doll-slot-tag" ] [ text emptyLabel ] :: [ viewSizedEquipGraphic (SpatialState.effectivePaperdollViewMode ui.spatial) slotSize 40 40 item ])
+                (span [ class "doll-slot-tag" ] [ text emptyLabel ] :: [ viewSizedEquipGraphic ui.languageMode (SpatialState.effectivePaperdollViewMode ui.spatial) slotSize 40 40 item ])
 
 
 viewGearSummaryBar : CharacterStatsView -> ContainerCountsView -> Html Msg
@@ -806,7 +810,7 @@ viewMercGridProportional ui session isReplaced items =
                             ++ filledActionAttrs
                             ++ filledHoverAttrs
                         )
-                        [ viewSizedEquipGraphic (SpatialState.globalViewMode ui.spatial) slotSize 36 28 item ]
+                        [ viewSizedEquipGraphic ui.languageMode (SpatialState.globalViewMode ui.spatial) slotSize 36 28 item ]
     in
     div
         ([ class "merc-grid-proportional" ]
@@ -824,8 +828,8 @@ viewMercGridProportional ui session isReplaced items =
         ]
 
 
-viewTempSpatialGrid : ItemViewMode -> Maybe Int -> List ItemCardView -> Html Msg
-viewTempSpatialGrid viewMode selectedIdx items =
+viewTempSpatialGrid : DisplayLanguageMode -> ItemViewMode -> Maybe Int -> List ItemCardView -> Html Msg
+viewTempSpatialGrid langMode viewMode selectedIdx items =
     let
         renderAt i item =
             let
@@ -867,7 +871,7 @@ viewTempSpatialGrid viewMode selectedIdx items =
                 , onMouseEnter (HoverItem (Just item.index))
                 , onMouseLeave (HoverItem Nothing)
                 ]
-                (viewItemTileGraphic viewMode item)
+                (viewItemTileGraphic langMode viewMode item)
     in
     div [ class "d2-grid-wrap" ]
         [ div [ class "d2-grid grid-9x4" ]
@@ -1108,7 +1112,7 @@ viewSpatialGrid containerTag cols rows gridClass ui session items =
                  ]
                     ++ itemActionAttrs
                 )
-                (viewItemTileGraphic (SpatialState.globalViewMode ui.spatial) item)
+                (viewItemTileGraphic ui.languageMode (SpatialState.globalViewMode ui.spatial) item)
     in
     div [ class "d2-grid-wrap" ]
         [ div

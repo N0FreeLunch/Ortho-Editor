@@ -1,5 +1,6 @@
 module Component.MercenaryPanel exposing (view)
 
+import Domain.I18n as I18n exposing (DisplayLanguageMode)
 import Generated.Protocol exposing (ItemCardView, MercNameOptionView, MercStatsView, MercSubtypeOptionView, MercSummaryView)
 import Html exposing (Html, button, div, h2, h3, input, section, span, text)
 import Html.Attributes exposing (attribute, class, classList, disabled, placeholder, type_, value)
@@ -8,8 +9,8 @@ import Json.Decode
 import Update exposing (Msg(..))
 
 
-view : MercSummaryView -> Bool -> String -> List ItemCardView -> List ItemCardView -> Html Msg
-view merc nameDropdownOpen nameQuery mercItems mercReplacedItems =
+view : DisplayLanguageMode -> MercSummaryView -> Bool -> String -> List ItemCardView -> List ItemCardView -> Html Msg
+view langMode merc nameDropdownOpen nameQuery mercItems mercReplacedItems =
     section [ class "glass-panel merc-summary-card", attribute "data-testid" "merc-summary" ]
         [ div [ class "panel-header" ]
             [ div []
@@ -87,7 +88,7 @@ view merc nameDropdownOpen nameQuery mercItems mercReplacedItems =
         , viewMercSubtypeSelector merc
         , viewMercNameSelector merc nameDropdownOpen nameQuery
         , viewMercStatBreakdown merc.stats
-        , viewMercAuras merc.stats mercItems
+        , viewMercAuras langMode merc.stats mercItems
         , viewMercResGrid1x4 merc.stats
         ]
 
@@ -310,8 +311,8 @@ mercStatChip label baseVal bonusVal =
         ]
 
 
-viewMercAuras : MercStatsView -> List ItemCardView -> Html Msg
-viewMercAuras stats mercItems =
+viewMercAuras : DisplayLanguageMode -> MercStatsView -> List ItemCardView -> Html Msg
+viewMercAuras langMode stats mercItems =
     div [ class "merc-aura-box", attribute "data-testid" "merc-auras" ]
         [ div [ class "aura-row" ]
             [ span [ class "aura-tag tag-innate" ] [ text "[Innate]" ]
@@ -337,11 +338,8 @@ viewMercAuras stats mercItems =
                 (List.map
                     (\item ->
                         span [ class "gear-chip" ]
-                            [ text
-                                ((Maybe.withDefault "Slot" item.slotLabel)
-                                    ++ ": "
-                                    ++ item.nameEn
-                                )
+                            [ text ((Maybe.withDefault "Slot" item.slotLabel) ++ ": ")
+                            , I18n.renderPair langMode ("item:" ++ item.code) item.nameEn item.nameKo
                             ]
                     )
                     mercItems

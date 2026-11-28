@@ -1,5 +1,6 @@
 module Component.Containers.Shared exposing (..)
 
+import Domain.I18n as I18n exposing (DisplayLanguageMode, UiKey(..))
 import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, ShopRolledOfferView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
@@ -120,8 +121,18 @@ qualityClass quality =
             "q-normal"
 
 
-viewSizedEquipGraphic : ItemViewMode -> EquipSlotSize -> Int -> Int -> ItemCardView -> Html Msg
-viewSizedEquipGraphic viewMode slotSize cellW cellH item =
+viewSizedEquipGraphic : DisplayLanguageMode -> ItemViewMode -> EquipSlotSize -> Int -> Int -> ItemCardView -> Html Msg
+viewSizedEquipGraphic langMode viewMode slotSize cellW cellH item =
+    let
+        displayTitleStr =
+            I18n.resolvePair langMode ("item:" ++ item.code) item.nameEn item.nameKo |> I18n.textOf
+
+        qualityStr =
+            I18n.qualityLabelLocalized langMode item.quality |> I18n.textOf
+
+        displayNameHtml =
+            I18n.renderPair langMode ("item:" ++ item.code) item.nameEn item.nameKo
+    in
     case viewMode of
         ItemViewVectors ->
             let
@@ -137,14 +148,14 @@ viewSizedEquipGraphic viewMode slotSize cellW cellH item =
                             [ img
                                 [ class "item-tile-img"
                                 , src url
-                                , alt item.nameEn
-                                , title (item.nameEn ++ " (" ++ UiState.qualityLabel item.quality ++ ")")
+                                , alt displayTitleStr
+                                , title (displayTitleStr ++ " (" ++ qualityStr ++ ")")
                                 ]
                                 []
                             ]
 
                         Nothing ->
-                            [ div [ class "doll-item-name" ] [ text item.nameEn ] ]
+                            [ div [ class "doll-item-name" ] [ displayNameHtml ] ]
             in
             div
                 [ class "equip-item-box"
@@ -155,9 +166,17 @@ viewSizedEquipGraphic viewMode slotSize cellW cellH item =
 
         ItemViewText ->
             let
-                baseStatText =
-                    List.head item.baseAttributes
-                        |> Maybe.withDefault (UiState.qualityLabel item.quality)
+                baseStatHtml =
+                    case List.head item.baseAttributes of
+                        Just enBase ->
+                            let
+                                koBase =
+                                    List.head item.baseAttributesKo |> Maybe.withDefault ""
+                            in
+                            I18n.renderPair langMode ("item_base:" ++ String.fromInt item.index ++ ":0") enBase koBase
+
+                        Nothing ->
+                            I18n.renderText (I18n.qualityLabelLocalized langMode item.quality)
 
                 summaryNodes =
                     if List.isEmpty item.properties then
@@ -165,54 +184,67 @@ viewSizedEquipGraphic viewMode slotSize cellW cellH item =
 
                     else
                         [ div [ class "doll-item-summary" ]
-                            (item.properties
-                                |> List.take 2
-                                |> List.map (\line -> div [] [ text line ])
+                            (I18n.renderPairedLines langMode
+                                ("item_prop:" ++ String.fromInt item.index)
+                                (List.take 2 item.properties)
+                                (List.take 2 item.propertiesKo)
+                                |> List.map (\node -> div [] [ node ])
                             )
                         ]
 
                 innerNodes =
                     case slotSize of
                         Slot1x1 ->
-                            [ div [ class "doll-item-name" ] [ text item.nameEn ] ]
+                            [ div [ class "doll-item-name" ] [ displayNameHtml ] ]
 
                         Slot2x1 ->
                             [ div [ class "doll-item-text-col" ]
-                                [ div [ class "doll-item-name" ] [ text item.nameEn ]
-                                , div [ class "doll-item-basestat" ] [ text baseStatText ]
+                                [ div [ class "doll-item-name" ] [ displayNameHtml ]
+                                , div [ class "doll-item-basestat" ] [ baseStatHtml ]
                                 ]
                             ]
 
                         Slot2x2 ->
-                            [ div [ class "doll-item-name" ] [ text item.nameEn ]
-                            , div [ class "doll-item-basestat" ] [ text baseStatText ]
+                            [ div [ class "doll-item-name" ] [ displayNameHtml ]
+                            , div [ class "doll-item-basestat" ] [ baseStatHtml ]
                             ]
 
                         Slot2x4 ->
-                            [ div [ class "doll-item-name" ] [ text item.nameEn ]
-                            , div [ class "doll-item-basestat" ] [ text baseStatText ]
+                            [ div [ class "doll-item-name" ] [ displayNameHtml ]
+                            , div [ class "doll-item-basestat" ] [ baseStatHtml ]
                             ]
                                 ++ summaryNodes
             in
             div [ class "item-slot-inner" ] innerNodes
 
 
-viewItemTileText : ItemCardView -> List (Html Msg)
-viewItemTileText item =
+viewItemTileText : DisplayLanguageMode -> ItemCardView -> List (Html Msg)
+viewItemTileText langMode item =
+    let
+        nameHtml =
+            I18n.renderPair langMode ("item:" ++ item.code) item.nameEn item.nameKo
+    in
     if item.width <= 1 && item.height <= 1 then
-        [ div [ class "item-tile-name is-compact-1x1" ] [ text item.nameEn ] ]
+        [ div [ class "item-tile-name is-compact-1x1" ] [ nameHtml ] ]
 
     else
-        [ div [ class "item-tile-name" ] [ text item.nameEn ]
-        , div [ class "item-tile-type" ] [ text (UiState.qualityLabel item.quality) ]
+        [ div [ class "item-tile-name" ] [ nameHtml ]
+        , div [ class "item-tile-type" ] [ I18n.renderText (I18n.qualityLabelLocalized langMode item.quality) ]
         ]
 
 
-viewItemTileGraphic : ItemViewMode -> ItemCardView -> List (Html Msg)
-viewItemTileGraphic viewMode item =
+viewItemTileGraphic : DisplayLanguageMode -> ItemViewMode -> ItemCardView -> List (Html Msg)
+viewItemTileGraphic langMode viewMode item =
+    let
+        titleStr =
+            I18n.resolvePair langMode ("item:" ++ item.code) item.nameEn item.nameKo |> I18n.textOf
+
+        qualityStr =
+            I18n.qualityLabelLocalized langMode item.quality |> I18n.textOf
+    in
     case viewMode of
         ItemViewText ->
-            viewItemTileText item
+            viewItemTileText langMode item
 
         ItemViewVectors ->
             case item.imageUrl of
@@ -220,18 +252,18 @@ viewItemTileGraphic viewMode item =
                     [ img
                         [ class "item-tile-img"
                         , src url
-                        , alt item.nameEn
-                        , title (item.nameEn ++ " (" ++ UiState.qualityLabel item.quality ++ ")")
+                        , alt titleStr
+                        , title (titleStr ++ " (" ++ qualityStr ++ ")")
                         ]
                         []
                     ]
 
                 Nothing ->
-                    viewItemTileText item
+                    viewItemTileText langMode item
 
 
-viewHeldItemGhost : ItemViewMode -> Maybe ItemCardView -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> Html Msg
-viewHeldItemGhost viewMode maybeItem maybePos =
+viewHeldItemGhost : DisplayLanguageMode -> ItemViewMode -> Maybe ItemCardView -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> Html Msg
+viewHeldItemGhost langMode viewMode maybeItem maybePos =
     case ( maybeItem, maybePos ) of
         ( Just item, Just pos ) ->
             let
@@ -252,14 +284,14 @@ viewHeldItemGhost viewMode maybeItem maybePos =
                 , style "width" (String.fromInt wPx ++ "px")
                 , style "height" (String.fromInt hPx ++ "px")
                 ]
-                (viewItemTileGraphic viewMode item)
+                (viewItemTileGraphic langMode viewMode item)
 
         _ ->
             text ""
 
 
-viewHoverTooltip : Maybe Int -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> List ItemCardView -> Html Msg
-viewHoverTooltip maybeIdx maybePos items =
+viewHoverTooltip : DisplayLanguageMode -> Maybe Int -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> List ItemCardView -> Html Msg
+viewHoverTooltip langMode maybeIdx maybePos items =
     case maybeIdx |> Maybe.andThen (\idx -> List.filter (\it -> it.index == idx) items |> List.head) of
         Nothing ->
             text ""
@@ -343,16 +375,33 @@ viewHoverTooltip maybeIdx maybePos items =
 
                     else
                         [ div [ class "tooltip-basestat" ]
-                            (List.map (\line -> div [] [ text line ]) item.baseAttributes)
+                            (I18n.renderPairedLines langMode
+                                ("item_base:" ++ String.fromInt item.index)
+                                item.baseAttributes
+                                item.baseAttributesKo
+                                |> List.map (\node -> div [] [ node ])
+                            )
                         ]
 
                 socketedNodes =
-                    if List.isEmpty item.socketedNames then
+                    if not (List.isEmpty item.socketedItems) then
+                        [ div [ class "tooltip-runes" ]
+                            (I18n.uiHtml langMode UiSocketedPrefix
+                                :: List.intersperse (text ", ")
+                                    (List.map
+                                        (\ch -> I18n.renderPair langMode ("socketed:" ++ ch.code) ch.nameEn ch.nameKo)
+                                        item.socketedItems
+                                    )
+                            )
+                        ]
+
+                    else if List.isEmpty item.socketedNames then
                         []
 
                     else
                         [ div [ class "tooltip-runes" ]
-                            [ text ("Socketed: " ++ String.join ", " item.socketedNames) ]
+                            [ I18n.uiHtmlWithSuffix langMode UiSocketedPrefix (String.join ", " item.socketedNames)
+                            ]
                         ]
 
                 unidentifiedNodes =
@@ -360,19 +409,27 @@ viewHoverTooltip maybeIdx maybePos items =
                         []
 
                     else
-                        [ div [ class "tooltip-unidentified", attribute "data-testid" "tooltip-unidentified" ] [ text "Unidentified" ] ]
+                        [ div [ class "tooltip-unidentified", attribute "data-testid" "tooltip-unidentified" ] [ I18n.uiHtml langMode UiUnidentified ] ]
 
                 setDetailNodes =
-                    viewSetDetails items item
+                    viewSetDetails langMode items item
+
+                propNodes =
+                    I18n.renderPairedLines langMode
+                        ("item_prop:" ++ String.fromInt item.index)
+                        item.properties
+                        item.propertiesKo
+                        |> List.map (\propNode -> div [ class "tooltip-prop" ] [ propNode ])
             in
             div ([ class "item-tooltip", attribute "data-testid" "item-hover-tooltip" ] ++ posAttrs)
-                ([ div [ class ("tooltip-title " ++ qualityClass item.quality) ] [ text item.nameEn ]
+                ([ div [ class ("tooltip-title " ++ qualityClass item.quality) ]
+                    [ I18n.renderPair langMode ("item:" ++ item.code) item.nameEn item.nameKo ]
                  ]
                     ++ unidentifiedNodes
                     ++ [ div [ class "tooltip-base" ]
-                            [ text
-                                (UiState.qualityLabel item.quality
-                                    ++ " · ilvl "
+                            [ I18n.renderText (I18n.qualityLabelLocalized langMode item.quality)
+                            , text
+                                (" · ilvl "
                                     ++ String.fromInt item.itemLevel
                                     ++ " · "
                                     ++ item.code
@@ -388,13 +445,13 @@ viewHoverTooltip maybeIdx maybePos items =
                        ]
                     ++ baseStatsNodes
                     ++ socketedNodes
-                    ++ List.map (\prop -> div [ class "tooltip-prop" ] [ text prop ]) item.properties
+                    ++ propNodes
                     ++ setDetailNodes
                 )
 
 
-viewShopHoverTooltip : Maybe String -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> List ShopRolledOfferView -> List ShopCatalogItemView -> Html Msg
-viewShopHoverTooltip maybeHoverKey maybePos offers catalog =
+viewShopHoverTooltip : DisplayLanguageMode -> Maybe String -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> List ShopRolledOfferView -> List ShopCatalogItemView -> Html Msg
+viewShopHoverTooltip langMode maybeHoverKey maybePos offers catalog =
     let
         resolved =
             case maybeHoverKey of
@@ -413,10 +470,12 @@ viewShopHoverTooltip maybeHoverKey maybePos offers catalog =
                             |> Maybe.map
                                 (\c ->
                                     { nameEn = c.nameEn
+                                    , nameKo = c.nameKo
                                     , code = c.code
                                     , quality = c.quality
                                     , summary = c.summary
                                     , properties = c.properties
+                                    , propertiesKo = c.propertiesKo
                                     }
                                 )
 
@@ -427,10 +486,12 @@ viewShopHoverTooltip maybeHoverKey maybePos offers catalog =
                             |> Maybe.map
                                 (\o ->
                                     { nameEn = o.nameEn
+                                    , nameKo = o.nameKo
                                     , code = o.code
                                     , quality = o.quality
                                     , summary = o.summary
                                     , properties = o.properties
+                                    , propertiesKo = o.propertiesKo
                                     }
                                 )
     in
@@ -474,26 +535,34 @@ viewShopHoverTooltip maybeHoverKey maybePos offers catalog =
 
                         Nothing ->
                             []
+
+                propNodes =
+                    I18n.renderPairedLines langMode
+                        ("shop_prop:" ++ offer.code)
+                        offer.properties
+                        offer.propertiesKo
+                        |> List.map (\propNode -> div [ class "tooltip-prop" ] [ propNode ])
             in
             div ([ class "item-tooltip", attribute "data-testid" "shop-hover-tooltip" ] ++ posAttrs)
-                ([ div [ class ("tooltip-title " ++ qualityClass offer.quality) ] [ text offer.nameEn ]
+                ([ div [ class ("tooltip-title " ++ qualityClass offer.quality) ]
+                    [ I18n.renderPair langMode ("shop_item:" ++ offer.code) offer.nameEn offer.nameKo ]
                  , div [ class "tooltip-base" ]
-                    [ text
-                        (UiState.qualityLabel offer.quality
-                            ++ " · "
+                    [ I18n.renderText (I18n.qualityLabelLocalized langMode offer.quality)
+                    , text
+                        (" · "
                             ++ offer.summary
                             ++ " · "
                             ++ offer.code
                         )
                     ]
                  ]
-                    ++ List.map (\prop -> div [ class "tooltip-prop" ] [ text prop ]) offer.properties
-                    ++ [ div [ class "tooltip-base", style "margin-top" "4px" ] [ text "Click to buy into Inventory" ] ]
+                    ++ propNodes
+                    ++ [ div [ class "tooltip-base", style "margin-top" "4px" ] [ I18n.uiHtml langMode UiClickToBuy ] ]
                 )
 
 
-viewSetDetails : List ItemCardView -> ItemCardView -> List (Html msg)
-viewSetDetails allItems item =
+viewSetDetails : DisplayLanguageMode -> List ItemCardView -> ItemCardView -> List (Html msg)
+viewSetDetails langMode allItems item =
     let
         equippedNames =
             allItems
@@ -503,7 +572,7 @@ viewSetDetails allItems item =
         isPieceEquipped pieceName =
             List.any (\eqName -> eqName == pieceName || String.contains pieceName eqName) equippedNames
 
-        renderBonusGroup unitLabel bonus =
+        renderBonusGroup unitKey bonus =
             let
                 groupClass =
                     if bonus.active then
@@ -512,12 +581,12 @@ viewSetDetails allItems item =
                     else
                         "item-set-bonus"
 
-                stateLabel =
+                stateNode =
                     if bonus.active then
-                        "Active"
+                        I18n.uiHtml langMode UiSetActive
 
                     else
-                        "Inactive"
+                        I18n.uiHtml langMode UiSetInactive
 
                 optionClass =
                     if bonus.active then
@@ -530,15 +599,21 @@ viewSetDetails allItems item =
                 [ class groupClass ]
                 [ div [ class "item-set-bonus-header" ]
                     [ div [ class "item-set-count" ]
-                        [ text (String.fromInt bonus.requiredCount ++ " " ++ unitLabel) ]
-                    , div [ class "item-detail-set-state" ] [ text stateLabel ]
+                        [ I18n.uiHtmlWithPrefix langMode (String.fromInt bonus.requiredCount ++ " ") unitKey
+                        ]
+                    , div [ class "item-detail-set-state" ] [ stateNode ]
                     ]
                 , div [ class "item-set-options" ]
-                    (List.map (\line -> div [ class optionClass ] [ text line ]) bonus.lines)
+                    (I18n.renderPairedLines langMode
+                        ("set_bonus:" ++ item.code ++ ":" ++ String.fromInt bonus.requiredCount)
+                        bonus.lines
+                        bonus.linesKo
+                        |> List.map (\lineNode -> div [ class optionClass ] [ lineNode ])
+                    )
                 ]
 
         pieceBonusNodes =
-            List.map (renderBonusGroup "ITEMS") item.pieceSetBonuses
+            List.map (renderBonusGroup UiSetItemsUnit) item.pieceSetBonuses
 
         setGroupNodes =
             case ( item.setName, List.isEmpty item.setBonuses, List.isEmpty item.setPieces ) of
@@ -550,13 +625,36 @@ viewSetDetails allItems item =
                         headerNodes =
                             case item.setName of
                                 Just name ->
-                                    [ div [ class "tooltip-set-name" ] [ text name ] ]
+                                    [ div [ class "tooltip-set-name" ]
+                                        [ I18n.renderPair langMode ("set_name:" ++ item.code) name (Maybe.withDefault "" item.setNameKo) ]
+                                    ]
 
                                 Nothing ->
                                     []
 
                         bonusNodes =
-                            List.map (renderBonusGroup "SET") item.setBonuses
+                            List.map (renderBonusGroup UiSetBonusUnit) item.setBonuses
+
+                        pairedPieces =
+                            let
+                                pairStep enRest koRest acc =
+                                    case enRest of
+                                        [] ->
+                                            List.reverse acc
+
+                                        enP :: enTail ->
+                                            let
+                                                ( koP, koTail ) =
+                                                    case koRest of
+                                                        k :: kt ->
+                                                            ( k, kt )
+
+                                                        [] ->
+                                                            ( "", [] )
+                                            in
+                                            pairStep enTail koTail (( enP, koP ) :: acc)
+                            in
+                            pairStep item.setPieces item.setPiecesKo []
 
                         pieceNodes =
                             if List.isEmpty item.setPieces then
@@ -564,17 +662,17 @@ viewSetDetails allItems item =
 
                             else
                                 [ div [ class "item-set-pieces" ]
-                                    (List.map
-                                        (\piece ->
+                                    (List.indexedMap
+                                        (\idx ( pieceEn, pieceKo ) ->
                                             span
                                                 [ classList
                                                     [ ( "item-set-piece-chip", True )
-                                                    , ( "is-equipped", isPieceEquipped piece )
+                                                    , ( "is-equipped", isPieceEquipped pieceEn )
                                                     ]
                                                 ]
-                                                [ text piece ]
+                                                [ I18n.renderPair langMode ("set_piece:" ++ item.code ++ ":" ++ String.fromInt idx) pieceEn pieceKo ]
                                         )
-                                        item.setPieces
+                                        pairedPieces
                                     )
                                 ]
                     in
@@ -628,8 +726,8 @@ viewGoldInlineEditor ui fieldKey labelText currentVal maxVal tid =
         ]
 
 
-viewSocketedItemsSection : ItemCardView -> Html Msg
-viewSocketedItemsSection item =
+viewSocketedItemsSection : DisplayLanguageMode -> ItemCardView -> Html Msg
+viewSocketedItemsSection langMode item =
     let
         filledCount =
             List.length item.socketedItems
@@ -646,34 +744,44 @@ viewSocketedItemsSection item =
     else
         div [ class "socketed-viewer", attribute "data-testid" "socketed-items-viewer" ]
             [ div [ class "socketed-viewer-header" ]
-                [ span [] [ text "Socketed Gems / Runes" ]
+                [ span [] [ I18n.uiHtml langMode UiSocketedGemsRunes ]
                 , span [] [ text (String.fromInt filledCount ++ " / " ++ String.fromInt totalCount) ]
                 ]
             , div [ class "socketed-slot-list" ]
-                (List.map viewSocketedSlotCard item.socketedItems
+                (List.map (viewSocketedSlotCard langMode) item.socketedItems
                     ++ List.repeat emptyCount
-                        (div [ class "socketed-empty-slot" ] [ text "Empty Socket" ])
+                        (div [ class "socketed-empty-slot" ] [ I18n.uiHtml langMode UiEmptySocket ])
                 )
             ]
 
 
-viewSocketedSlotCard : SocketedItemView -> Html Msg
-viewSocketedSlotCard child =
+viewSocketedSlotCard : DisplayLanguageMode -> SocketedItemView -> Html Msg
+viewSocketedSlotCard langMode child =
+    let
+        nameStr =
+            I18n.resolvePair langMode ("socketed:" ++ child.code) child.nameEn child.nameKo |> I18n.textOf
+    in
     div [ class "socketed-slot-card" ]
         [ case child.imageUrl of
             Just url ->
-                img [ class "socketed-slot-thumb", src url, alt child.nameEn ] []
+                img [ class "socketed-slot-thumb", src url, alt nameStr ] []
 
             Nothing ->
                 span [ class "item-editor-stat-id-badge" ] [ text child.code ]
         , div [ class "socketed-slot-body" ]
-            [ div [ class ("socketed-slot-name " ++ qualityClass child.quality) ] [ text child.nameEn ]
+            [ div [ class ("socketed-slot-name " ++ qualityClass child.quality) ]
+                [ I18n.renderPair langMode ("socketed:" ++ child.code) child.nameEn child.nameKo ]
             , if List.isEmpty child.properties then
                 text ""
 
               else
                 ul [ class "socketed-slot-props" ]
-                    (List.map (\line -> li [] [ text line ]) child.properties)
+                    (I18n.renderPairedLines langMode
+                        ("socketed_prop:" ++ child.code)
+                        child.properties
+                        child.propertiesKo
+                        |> List.map (\node -> li [] [ node ])
+                    )
             ]
         ]
 

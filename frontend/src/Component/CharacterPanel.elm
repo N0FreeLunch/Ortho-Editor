@@ -1,6 +1,7 @@
 module Component.CharacterPanel exposing (view, viewCombatLabAccordion, viewSkillDamageBox, viewSkillTreePreview)
 
 import Domain.Experience as Experience
+import Domain.I18n as I18n exposing (DisplayLanguageMode(..), LocaleCode(..), UiKey(..))
 import Generated.Protocol
     exposing
         ( CharacterSchemaView
@@ -263,7 +264,7 @@ viewSkillTreePreview ui session =
                         )
                     ]
                 ]
-            , viewSkillDepsPanel session hoveredSkill
+            , viewSkillDepsPanel ui.languageMode session hoveredSkill
             , div [ class "skill-q3-tree" ]
                 [ div [ class "skill-subtabs" ]
                     [ treeTab "tree0" "Tree I"
@@ -276,15 +277,15 @@ viewSkillTreePreview ui session =
                     , span [ class "legend-item legend-unlock" ] [ span [ class "legend-dot" ] [], text "NEXT 해금" ]
                     ]
                 , div [ class "skill-tree-preview-grid", attribute "data-testid" "skill-tree-grid" ]
-                    (List.map (viewSkillNode session hoveredSkill) treeSkills)
+                    (List.map (viewSkillNode ui.languageMode session hoveredSkill) treeSkills)
                 ]
-            , viewSkillDetailPanel hoveredSkill
+            , viewSkillDetailPanel ui.languageMode hoveredSkill
             ]
         ]
 
 
-viewSkillNode : SessionView -> Maybe SkillNodeView -> SkillNodeView -> Html Msg
-viewSkillNode session hoveredSkill s =
+viewSkillNode : DisplayLanguageMode -> SessionView -> Maybe SkillNodeView -> SkillNodeView -> Html Msg
+viewSkillNode langMode session hoveredSkill s =
     let
         maxRank =
             case session.skillMode of
@@ -368,7 +369,8 @@ viewSkillNode session hoveredSkill s =
         ]
         (depTag
             ++ [ div [ class "skill-node-header" ]
-                    [ span [ class "skill-node-name" ] [ text s.nameEn ]
+                    [ span [ class "skill-node-name" ]
+                        [ I18n.renderPair langMode ("skill:" ++ String.fromInt s.skillId) s.nameEn s.nameKo ]
                     , span [ class "skill-node-req" ] [ text ("Lv " ++ String.fromInt s.reqLevel) ]
                     ]
                , div [ class "node-split-overlay" ]
@@ -409,15 +411,25 @@ viewSkillNode session hoveredSkill s =
         )
 
 
-viewSkillDepsPanel : SessionView -> Maybe SkillNodeView -> Html Msg
-viewSkillDepsPanel session hoveredSkill =
+viewSkillDepsPanel : DisplayLanguageMode -> SessionView -> Maybe SkillNodeView -> Html Msg
+viewSkillDepsPanel langMode session hoveredSkill =
     let
-        skillNameById sid =
+        skillNodeById sid =
             session.skills
                 |> List.filter (\sk -> sk.skillId == sid)
                 |> List.head
-                |> Maybe.map .nameEn
-                |> Maybe.withDefault ("Skill #" ++ String.fromInt sid)
+
+        renderSkillChip cls sid =
+            let
+                labelHtml =
+                    case skillNodeById sid of
+                        Just sk ->
+                            I18n.renderPair langMode ("skill:" ++ String.fromInt sid) sk.nameEn sk.nameKo
+
+                        Nothing ->
+                            text ("Skill #" ++ String.fromInt sid)
+            in
+            span [ class ("dep-chip " ++ cls) ] [ labelHtml ]
 
         renderDepRow label cls ids =
             if List.isEmpty ids then
@@ -427,10 +439,7 @@ viewSkillDepsPanel session hoveredSkill =
                 div [ class "skill-detail-dep-group" ]
                     [ div [ class "skill-detail-dep-label" ] [ text label ]
                     , div [ class "skill-detail-dep-chips" ]
-                        (List.map
-                            (\sid -> span [ class ("dep-chip " ++ cls) ] [ text (skillNameById sid) ])
-                            ids
-                        )
+                        (List.map (renderSkillChip cls) ids)
                     ]
     in
     div [ class "skill-deps-panel", attribute "data-testid" "skill-deps-panel" ]
@@ -443,7 +452,9 @@ viewSkillDepsPanel session hoveredSkill =
             Just h ->
                 if List.isEmpty h.prereqIds && List.isEmpty h.synergyIds && List.isEmpty h.unlockIds then
                     [ div [ class "skill-detail-empty" ]
-                        [ text (h.nameEn ++ " — 선행 / 시너지 / 해금 없음") ]
+                        [ I18n.renderPair langMode ("skill:" ++ String.fromInt h.skillId) h.nameEn h.nameKo
+                        , text " — 선행 / 시너지 / 해금 없음"
+                        ]
                     ]
 
                 else
@@ -454,8 +465,8 @@ viewSkillDepsPanel session hoveredSkill =
         )
 
 
-viewSkillDetailPanel : Maybe SkillNodeView -> Html Msg
-viewSkillDetailPanel hoveredSkill =
+viewSkillDetailPanel : DisplayLanguageMode -> Maybe SkillNodeView -> Html Msg
+viewSkillDetailPanel langMode hoveredSkill =
     div [ class "skill-detail-panel", attribute "data-testid" "skill-detail-panel" ]
         (case hoveredSkill of
             Nothing ->
@@ -472,12 +483,8 @@ viewSkillDetailPanel hoveredSkill =
                         else
                             0
                 in
-                [ div [ class "skill-detail-title" ] [ text h.nameEn ]
-                , if String.isEmpty h.nameKo || h.nameKo == h.nameEn then
-                    text ""
-
-                  else
-                    div [ class "skill-detail-subtitle" ] [ text h.nameKo ]
+                [ div [ class "skill-detail-title" ]
+                    [ I18n.renderPair langMode ("skill:" ++ String.fromInt h.skillId) h.nameEn h.nameKo ]
                 , div [ class "skill-detail-meta" ]
                     [ text
                         ("Req Lv "
@@ -492,23 +499,19 @@ viewSkillDetailPanel hoveredSkill =
                                )
                         )
                     ]
-                , if String.isEmpty h.descEn then
+                , if String.isEmpty (String.trim h.descEn) && String.isEmpty (String.trim h.descKo) then
                     text ""
 
                   else
-                    p [ class "skill-detail-desc" ] [ text h.descEn ]
-                , if String.isEmpty h.descKo || h.descKo == h.descEn then
-                    text ""
-
-                  else
-                    p [ class "skill-detail-desc skill-detail-desc-ko" ] [ text h.descKo ]
-                , viewSkillDamageBox h.bonusLevel h.damage
+                    p [ class "skill-detail-desc" ]
+                        [ I18n.renderPair langMode ("skill_desc:" ++ String.fromInt h.skillId) h.descEn h.descKo ]
+                , viewSkillDamageBox langMode h.bonusLevel h.damage
                 ]
         )
 
 
-viewSkillDamageBox : Int -> Maybe SkillDamageView -> Html Msg
-viewSkillDamageBox bonusLevel maybeDmg =
+viewSkillDamageBox : DisplayLanguageMode -> Int -> Maybe SkillDamageView -> Html Msg
+viewSkillDamageBox langMode bonusLevel maybeDmg =
     case maybeDmg of
         Nothing ->
             text ""
@@ -529,37 +532,37 @@ viewSkillDamageBox bonusLevel maybeDmg =
                     else
                         "+" ++ String.fromInt lo ++ " – +" ++ String.fromInt hi
 
-                gearSkillLabel =
+                gearSuffix =
                     if d.itemElemSkillBonus > 0 then
-                        "장비 스킬 보정 (+" ++ String.fromInt bonusLevel ++ " Skills · +" ++ String.fromInt d.itemElemSkillBonus ++ " Elem)"
+                        " (+" ++ String.fromInt bonusLevel ++ " Skills · +" ++ String.fromInt d.itemElemSkillBonus ++ " Elem)"
 
                     else
-                        "장비 스킬 보정 (+" ++ String.fromInt bonusLevel ++ " Skills)"
+                        " (+" ++ String.fromInt bonusLevel ++ " Skills)"
             in
             div [ class "skill-damage-box", attribute "data-testid" "skill-damage-breakdown" ]
                 [ div [ class "skill-damage-header" ]
-                    [ span [] [ text ("Damage · " ++ d.elemType) ]
+                    [ span [] [ I18n.uiHtmlWithSuffix langMode UiDamageHeader (" · " ++ d.elemType) ]
                     , if d.previewOnly then
-                        span [ class "skill-damage-preview-tag" ] [ text "Lv 1 Preview" ]
+                        span [ class "skill-damage-preview-tag" ] [ I18n.uiHtml langMode UiLv1Preview ]
 
                       else
                         text ""
                     ]
                 , div [ class "skill-damage-row" ]
-                    [ span [ class "dmg-label" ] [ text "순수 스킬 (Pure)" ]
+                    [ span [ class "dmg-label" ] [ I18n.uiHtml langMode UiDmgPure ]
                     , span [ class "dmg-val" ] [ text (rangeText d.pureMin d.pureMax) ]
                     ]
                 , div [ class "skill-damage-row dmg-synergy" ]
-                    [ span [ class "dmg-label" ] [ text ("시너지 보정 (+" ++ String.fromInt d.synergyPct ++ "%)") ]
+                    [ span [ class "dmg-label" ] [ I18n.uiHtmlWithSuffix langMode UiDmgSynergy (" (+" ++ String.fromInt d.synergyPct ++ "%)") ]
                     , span [ class "dmg-val" ] [ text (plusRangeText d.synergyBonusMin d.synergyBonusMax) ]
                     ]
                 , div [ class "skill-damage-row dmg-gear" ]
-                    [ span [ class "dmg-label" ] [ text gearSkillLabel ]
+                    [ span [ class "dmg-label" ] [ I18n.uiHtmlWithSuffix langMode UiDmgGearSkills gearSuffix ]
                     , span [ class "dmg-val" ] [ text (plusRangeText d.gearBonusMin d.gearBonusMax) ]
                     ]
                 , if d.masteryPct > 0 then
                     div [ class "skill-damage-row dmg-mastery" ]
-                        [ span [ class "dmg-label" ] [ text ("소서리스 마스터리 (+" ++ String.fromInt d.masteryPct ++ "%)") ]
+                        [ span [ class "dmg-label" ] [ I18n.uiHtmlWithSuffix langMode UiDmgMastery (" (+" ++ String.fromInt d.masteryPct ++ "%)") ]
                         , span [ class "dmg-val" ] [ text (plusRangeText d.masteryBonusMin d.masteryBonusMax) ]
                         ]
 
@@ -567,14 +570,14 @@ viewSkillDamageBox bonusLevel maybeDmg =
                     text ""
                 , if d.itemElemDmgPct > 0 || d.elemType /= "Physical" then
                     div [ class "skill-damage-row dmg-elem-pct" ]
-                        [ span [ class "dmg-label" ] [ text ("아이템 계열 데미지 (+" ++ String.fromInt d.itemElemDmgPct ++ "%)") ]
+                        [ span [ class "dmg-label" ] [ I18n.uiHtmlWithSuffix langMode UiDmgItemElem (" (+" ++ String.fromInt d.itemElemDmgPct ++ "%)") ]
                         , span [ class "dmg-val" ] [ text (plusRangeText d.itemElemDmgBonusMin d.itemElemDmgBonusMax) ]
                         ]
 
                   else
                     text ""
                 , div [ class "skill-damage-row skill-damage-total" ]
-                    [ span [ class "dmg-label" ] [ text "최종 데미지 (Total)" ]
+                    [ span [ class "dmg-label" ] [ I18n.uiHtml langMode UiDmgTotal ]
                     , span [ class "dmg-val" ] [ text (rangeText d.totalMin d.totalMax) ]
                     ]
                 ]

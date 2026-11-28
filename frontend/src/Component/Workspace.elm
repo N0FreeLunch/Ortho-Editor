@@ -4,10 +4,11 @@ import Component.CharacterPanel as CharacterPanel
 import Component.ContainersPanel as ContainersPanel
 import Component.MercenaryPanel as MercenaryPanel
 import Component.ProgressionPanel as ProgressionPanel
+import Domain.I18n as I18n exposing (DisplayLanguageMode(..), LocaleCode(..), UiKey(..))
 import Generated.Protocol exposing (RejectionCode(..), SessionView, SuggestedRecovery(..))
-import Html exposing (Html, button, div, h1, h2, p, section, span, text)
-import Html.Attributes exposing (attribute, class, classList, disabled, title, type_)
-import Html.Events exposing (onClick)
+import Html exposing (Html, button, div, h1, h2, input, label, option, p, section, select, span, text)
+import Html.Attributes exposing (attribute, checked, class, classList, disabled, selected, title, type_, value)
+import Html.Events exposing (onCheck, onClick, onInput)
 import State.Progression as ProgressionState
 import State.Spatial as SpatialState exposing (ItemViewMode(..))
 import State.UiState exposing (ThemeMode(..), Toast, ViewTab(..))
@@ -28,7 +29,7 @@ view model =
             Just banner ->
                 div [ class "status-banner", attribute "data-testid" "status-banner" ]
                     [ span [] [ text banner ]
-                    , button [ class "btn-ghost", onClick ClearBanner ] [ text "Dismiss" ]
+                    , button [ class "btn-ghost", onClick ClearBanner ] [ I18n.uiHtml model.ui.languageMode UiDismiss ]
                     ]
 
             Nothing ->
@@ -36,8 +37,8 @@ view model =
         , case model.session of
             Nothing ->
                 section [ class "empty-state", attribute "data-testid" "empty-session" ]
-                    [ h2 [] [ text "No save loaded" ]
-                    , p [] [ text "Waiting for Rust host to emit a SessionView snapshot over ports." ]
+                    [ h2 [] [ I18n.uiHtml model.ui.languageMode UiNoSaveLoaded ]
+                    , p [] [ I18n.uiHtml model.ui.languageMode UiWaitingSession ]
                     ]
 
             Just session ->
@@ -66,7 +67,7 @@ view model =
                                 , CharacterPanel.viewSkillTreePreview model.ui session
                                 , div [ class "spec-lower-bento" ]
                                     [ div [ class "spec-lower-left" ]
-                                        [ MercenaryPanel.view session.merc model.ui.mercNameDropdownOpen model.ui.mercNameSearch session.mercItems session.mercReplacedItems
+                                        [ MercenaryPanel.view model.ui.languageMode session.merc model.ui.mercNameDropdownOpen model.ui.mercNameSearch session.mercItems session.mercReplacedItems
                                         , CharacterPanel.viewCombatLabAccordion model.ui session
                                         ]
                                     , ProgressionPanel.view model.ui.progression session.progression
@@ -96,10 +97,19 @@ viewTopHeader model =
         themeLabel =
             case model.ui.theme of
                 Dark ->
-                    "Theme: Dark"
+                    I18n.uiHtml model.ui.languageMode UiThemeDark
 
                 Light ->
-                    "Theme: Light"
+                    I18n.uiHtml model.ui.languageMode UiThemeLight
+
+        langMode =
+            model.ui.languageMode
+
+        activeLoc =
+            I18n.activeLocale langMode
+
+        bilingualChecked =
+            I18n.isBilingual langMode
 
         heroBadge =
             case model.session of
@@ -133,7 +143,7 @@ viewTopHeader model =
                     , attribute "data-testid" "tab-view-a"
                     , onClick (SwitchView ViewA)
                     ]
-                    [ text "View A · Items" ]
+                    [ I18n.uiHtml langMode UiTabViewA ]
                 , button
                     [ classList
                         [ ( "view-tab-btn", True )
@@ -144,7 +154,7 @@ viewTopHeader model =
                     , attribute "data-testid" "tab-view-b"
                     , onClick (SwitchView ViewB)
                     ]
-                    [ text "View B · Character & Progression" ]
+                    [ I18n.uiHtml langMode UiTabViewB ]
                 ]
             , div
                 [ class "amulet-view-toggle global-item-view-toggle"
@@ -198,21 +208,56 @@ viewTopHeader model =
                     , title "Undo last state change (Rust snapshot)"
                     , onClick ClickUndo
                     ]
-                    [ text "Undo" ]
+                    [ I18n.uiHtml langMode UiUndo ]
                 , button
                     [ attribute "data-testid" "redo-btn"
                     , disabled (not (model.session |> Maybe.map .canRedo |> Maybe.withDefault False))
                     , title "Redo last undone state change (Rust snapshot)"
                     , onClick ClickRedo
                     ]
-                    [ text "Redo" ]
+                    [ I18n.uiHtml langMode UiRedo ]
+                ]
+            , div
+                [ class "lang-selector-group"
+                , attribute "data-testid" "language-mode-toggle"
+                ]
+                [ select
+                    [ class "lang-select"
+                    , attribute "data-testid" "language-select"
+                    , attribute "aria-label" "Display language"
+                    , onInput (\code -> SetLanguageMode (I18n.setLocale (I18n.localeFromCode code) langMode))
+                    ]
+                    (List.map
+                        (\( loc, displayName ) ->
+                            option
+                                [ value (I18n.localeToCode loc)
+                                , selected (activeLoc == loc)
+                                ]
+                                [ text displayName ]
+                        )
+                        I18n.supportedLocales
+                    )
+                , label
+                    [ class "lang-bilingual-label"
+                    , title "Show selected language alongside English"
+                    ]
+                    [ input
+                        [ type_ "checkbox"
+                        , attribute "data-testid" "language-bilingual-toggle"
+                        , checked bilingualChecked
+                        , disabled (activeLoc == LocaleEn)
+                        , onCheck (\isChecked -> SetLanguageMode (I18n.setBilingual isChecked langMode))
+                        ]
+                        []
+                    , span [] [ text "+EN" ]
+                    ]
                 ]
             , button
                 [ class "theme-toggle-btn"
                 , attribute "data-testid" "theme-toggle-btn"
                 , onClick ToggleTheme
                 ]
-                [ text themeLabel ]
+                [ themeLabel ]
             ]
         ]
 
