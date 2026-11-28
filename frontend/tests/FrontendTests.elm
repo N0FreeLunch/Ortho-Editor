@@ -4719,6 +4719,15 @@ suite =
                         }
                             |> Update.update (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossy)
                             |> Tuple.first
+
+                    escKey =
+                        { key = "Escape", code = "Escape", ctrlKey = False, altKey = False, metaKey = False, isInput = False }
+
+                    ( escClosesConfirmOnlyModel, escConfirmOut ) =
+                        lossyConfirmModel |> Update.update (HandleKeyShortcut escKey)
+
+                    ( escThenClosesForgeModel, escForgeOut ) =
+                        escClosesConfirmOnlyModel |> Update.update (HandleKeyShortcut escKey)
                 in
                 Expect.all
                     [ \_ ->
@@ -4770,6 +4779,24 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "modal-unidentify-confirm-apply" ]
                             |> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
+                    , \_ ->
+                        Expect.equal NoOut escConfirmOut
+                    , \_ ->
+                        Workspace.view escClosesConfirmOnlyModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.findAll [ testId "modal-unidentify-confirm" ]
+                                    >> Query.count (Expect.equal 0)
+                                , Query.find [ testId "item-editor-modal" ]
+                                    >> Query.has [ Selector.text "Base Stats & Flags" ]
+                                ]
+                    , \_ ->
+                        Expect.equal (EmitIntent Protocol.DiscardItemForgeDraft) escForgeOut
+                    , \_ ->
+                        Workspace.view escThenClosesForgeModel
+                            |> Query.fromHtml
+                            |> Query.findAll [ testId "item-editor-modal" ]
+                            |> Query.count (Expect.equal 0)
                     ]
                     ()
         , test "ForgeModal affix combobox colors options by item aLvl and shows hover tooltip for out-of-aLvl slots" <|

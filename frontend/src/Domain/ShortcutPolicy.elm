@@ -11,7 +11,7 @@ module Domain.ShortcutPolicy exposing
 
 Makes the global shortcut precedence hierarchy explicit as data (`ShortcutDecision`):
 1. Input suppression (`payload.isInput` suppresses all global shortcuts).
-2. Escape dismissal cascade (ForgeModal -> ItemMenu -> HeldItem).
+2. Escape dismissal cascade (UnidentifyConfirm -> SkillDropdown -> ForgeModal -> DeleteConfirm -> ItemMenu -> HeldItem).
 3. Modifier shortcuts (`Ctrl+Z` Undo, `Ctrl+Y` Redo).
 4. Unmodified spatial actions:
    - `Space`: Drop held item at resolved covering-pocket anchor, or pick up hovered item.
@@ -53,6 +53,8 @@ type alias KeyShortcutPayload =
 {-| Explicit domain decision produced by keyboard shortcut arbitration. -}
 type ShortcutDecision
     = IgnoreShortcut
+    | DismissUnidentifyConfirm
+    | DismissSkillDropdown
     | DismissForgeModal
     | DismissDeleteConfirm
     | DismissItemMenu
@@ -169,7 +171,14 @@ decideShortcut payload maybeSession ui =
 
     else if payload.key == "Escape" then
         if ForgeState.isOpen ui.forge then
-            DismissForgeModal
+            if ForgeState.unidentifyConfirm ui.forge /= Nothing then
+                DismissUnidentifyConfirm
+
+            else if ForgeState.openSkillDropdown ui.forge /= Nothing then
+                DismissSkillDropdown
+
+            else
+                DismissForgeModal
 
         else if SpatialState.pendingDeleteItem ui.spatial /= Nothing then
             DismissDeleteConfirm
@@ -352,6 +361,12 @@ applyShortcutDecision maybeSession ui decision =
     case decision of
         IgnoreShortcut ->
             ( ui, Nothing )
+
+        DismissUnidentifyConfirm ->
+            ( UiState.closeUnidentifyConfirm ui, Nothing )
+
+        DismissSkillDropdown ->
+            ( UiState.closeSkillDropdown ui, Nothing )
 
         DismissForgeModal ->
             ( UiState.closeItemEditorModal ui

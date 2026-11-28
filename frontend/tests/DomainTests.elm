@@ -154,7 +154,7 @@ shortcutPolicyTests =
                 , ShortcutPolicy.decideShortcut undoInInput Nothing modalOpenUi
                 )
                     |> Expect.equal ( IgnoreShortcut, IgnoreShortcut )
-        , test "Escape dismissal cascade prioritizes ForgeModal > ItemMenu > IgnoreShortcut" <|
+        , test "Escape dismissal cascade prioritizes UnidentifyConfirm > SkillDropdown > ForgeModal > ItemMenu > IgnoreShortcut" <|
             \_ ->
                 let
                     esc =
@@ -165,14 +165,29 @@ shortcutPolicyTests =
                             |> UiState.openContextMenu 0 10 10
                             |> UiState.openItemEditorModal 0
 
+                    dropdownOpen =
+                        bothOpen
+                            |> UiState.toggleSkillDropdown "modal-affix-slot-0"
+
+                    confirmOpen =
+                        dropdownOpen
+                            |> UiState.openUnidentifyConfirm 0 UnidentifyLossy
+
                     onlyMenuOpen =
                         UiState.openContextMenu 0 10 10 UiState.init
                 in
-                ( ShortcutPolicy.decideShortcut esc Nothing bothOpen
-                , ShortcutPolicy.decideShortcut esc Nothing onlyMenuOpen
-                , ShortcutPolicy.decideShortcut esc Nothing UiState.init
+                ( ( ShortcutPolicy.decideShortcut esc Nothing confirmOpen
+                  , ShortcutPolicy.decideShortcut esc Nothing dropdownOpen
+                  , ShortcutPolicy.decideShortcut esc Nothing bothOpen
+                  )
+                , ( ShortcutPolicy.decideShortcut esc Nothing onlyMenuOpen
+                  , ShortcutPolicy.decideShortcut esc Nothing UiState.init
+                  )
                 )
-                    |> Expect.equal ( DismissForgeModal, DismissItemMenu, IgnoreShortcut )
+                    |> Expect.equal
+                        ( ( DismissUnidentifyConfirm, DismissSkillDropdown, DismissForgeModal )
+                        , ( DismissItemMenu, IgnoreShortcut )
+                        )
         , test "hotkeyTarget routes containers bidirectionally and keeps a/i inventory-only" <|
             \_ ->
                 [ ShortcutPolicy.hotkeyTarget Inventory "s"
