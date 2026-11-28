@@ -5,6 +5,7 @@ module Domain.ItemForge exposing
     , effectivePropBounds
     , effectivePropBoundsWithSource
     , findCatalogStat
+    , findItemCardProperty
     , findItemProperty
     , findSingleSkillBonusProp
     , findSkillChargesProp
@@ -15,12 +16,14 @@ module Domain.ItemForge exposing
     , mutateItemProperty
     , packSkillParam
     , packedSkillSpecFromSession
+    , propertyEditIntent
     , rangeNotice
     , schemaDefenseMax
     , schemaQuantityMax
     , setInjectParam
     , setInjectValue
     , setItemPropertyParam
+    , supportsPropertyKey
     , unpackSkillParam
     )
 
@@ -187,10 +190,50 @@ findCatalogStat maybeSession statId =
 
 
 {-| Look up a detailed property on an item (respecting active Forge draft precedence). -}
-findItemProperty : Maybe SessionView -> Int -> Int -> Maybe ItemPropertyView
-findItemProperty maybeSession itemIndex statId =
+supportsPropertyKey : String -> Int -> Bool
+supportsPropertyKey dialect paramBits =
+    dialect == "d2r-v3" && paramBits > 0
+
+
+findItemProperty : Maybe SessionView -> Int -> Int -> Maybe Int -> Maybe ItemPropertyView
+findItemProperty maybeSession itemIndex statId savedParam =
     Spatial.findSessionItem maybeSession itemIndex
-        |> Maybe.andThen (\it -> it.detailedProperties |> List.filter (\p -> p.statId == statId) |> List.head)
+        |> Maybe.andThen (\item -> findItemCardProperty item statId savedParam)
+
+
+findItemCardProperty : ItemCardView -> Int -> Maybe Int -> Maybe ItemPropertyView
+findItemCardProperty item statId savedParam =
+    let
+        matching =
+            List.filter (\p -> p.statId == statId && Maybe.withDefault p.param savedParam == p.param) item.detailedProperties
+    in
+    case ( savedParam, matching ) of
+        ( Just _, [ prop ] ) ->
+            Just prop
+
+        ( Nothing, prop :: _ ) ->
+            Just prop
+
+        _ ->
+            Nothing
+
+
+propertyEditIntent : Int -> Int -> Maybe Int -> Protocol.ItemPropertyEdit -> UiIntent
+propertyEditIntent itemIndex statId savedParam edit =
+    case savedParam of
+        Just param ->
+            Protocol.EditItemProperty { itemIndex = itemIndex, statId = statId, param = param, edit = edit }
+
+        Nothing ->
+            case edit of
+                Protocol.AdjustPropertyValue { delta } ->
+                    Protocol.MutateItemProperty { itemIndex = itemIndex, statId = statId, delta = delta }
+
+                Protocol.ChangePropertyParam { newParam } ->
+                    Protocol.SetItemPropertyParam { itemIndex = itemIndex, statId = statId, param = newParam }
+
+                Protocol.RemoveProperty ->
+                    Protocol.RemoveItemProperty { itemIndex = itemIndex, statId = statId }
 
 
 {-| Canonical D2 wire stat ID for `+N to <Skill>` (`item_single_skill`). -}
@@ -361,9 +404,9 @@ mutateItemBase maybeSession ui req =
 {-| Apply a delta to an item property, clamping against `effectivePropBounds`, surfacing
 a Forge notice when open, and suppressing no-op intents when already at boundary.
 -}
-mutateItemProperty : Maybe SessionView -> UiState -> Int -> Int -> Int -> ( UiState, Maybe UiIntent )
-mutateItemProperty maybeSession ui itemIndex statId delta =
-    case findItemProperty maybeSession itemIndex statId of
+mutateItemProperty : Maybe SessionView -> UiState -> Int -> Int -> Maybe Int -> Int -> ( UiState, Maybe UiIntent )
+mutateItemProperty maybeSession ui itemIndex statId savedParam delta =
+    case findItemProperty maybeSession itemIndex statId savedParam of
         Just prop ->
             let
                 ( effMin, effMax ) =
@@ -395,33 +438,24 @@ mutateItemProperty maybeSession ui itemIndex statId delta =
 
             else
                 ( nextUi
-                , Just
-                    (Protocol.MutateItemProperty
-                        { itemIndex = itemIndex
-                        , statId = statId
-                        , delta = actualDelta
-                        }
-                    )
+                , Just (propertyEditIntent itemIndex statId savedParam (Protocol.AdjustPropertyValue { delta = actualDelta }))
                 )
 
         Nothing ->
-            ( ui
-            , Just
-                (Protocol.MutateItemProperty
-                    { itemIndex = itemIndex
-                    , statId = statId
-                    , delta = delta
-                    }
-                )
-            )
+            case savedParam of
+                Just _ ->
+                    ( ui, Nothing )
+
+                Nothing ->
+                    ( ui, Just (propertyEditIntent itemIndex statId Nothing (Protocol.AdjustPropertyValue { delta = delta })) )
 
 
 {-| Set an item property's parameter value, clamping against `maxParamForBits` and
 suppressing no-op intents when unchanged.
 -}
-setItemPropertyParam : Maybe SessionView -> UiState -> Int -> Int -> Int -> ( UiState, Maybe UiIntent )
-setItemPropertyParam maybeSession ui itemIndex statId param =
-    case findItemProperty maybeSession itemIndex statId of
+setItemPropertyParam : Maybe SessionView -> UiState -> Int -> Int -> Maybe Int -> Int -> ( UiState, Maybe UiIntent )
+setItemPropertyParam maybeSession ui itemIndex statId savedParam param =
+    case findItemProperty maybeSession itemIndex statId savedParam of
         Just prop ->
             let
                 maxParam =
@@ -456,25 +490,16 @@ setItemPropertyParam maybeSession ui itemIndex statId param =
 
             else
                 ( UiState.closeSkillDropdown nextUi
-                , Just
-                    (Protocol.SetItemPropertyParam
-                        { itemIndex = itemIndex
-                        , statId = statId
-                        , param = clamped
-                        }
-                    )
+                , Just (propertyEditIntent itemIndex statId savedParam (Protocol.ChangePropertyParam { newParam = clamped }))
                 )
 
         Nothing ->
-            ( UiState.closeSkillDropdown ui
-            , Just
-                (Protocol.SetItemPropertyParam
-                    { itemIndex = itemIndex
-                    , statId = statId
-                    , param = param
-                    }
-                )
-            )
+            case savedParam of
+                Just _ ->
+                    ( UiState.closeSkillDropdown ui, Nothing )
+
+                Nothing ->
+                    ( UiState.closeSkillDropdown ui, Just (propertyEditIntent itemIndex statId Nothing (Protocol.ChangePropertyParam { newParam = param })) )
 
 
 {-| Update the Forge "Inject Stat" value buffer, clamping against the selected catalog stat's range. -}

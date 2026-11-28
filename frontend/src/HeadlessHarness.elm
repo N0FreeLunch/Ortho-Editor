@@ -334,6 +334,12 @@ commandDecoder =
                             (Json.Decode.field "itemIndex" Json.Decode.int)
                             (Json.Decode.field "statId" Json.Decode.int)
 
+                    "RemoveForgeProperty" ->
+                        Json.Decode.map3 (\itemIndex statId param -> EditForgeProperty itemIndex statId param Protocol.RemoveProperty)
+                            (Json.Decode.field "itemIndex" Json.Decode.int)
+                            (Json.Decode.field "statId" Json.Decode.int)
+                            (Json.Decode.field "param" Json.Decode.int)
+
                     "SetItemPropertyParam" ->
                         Json.Decode.map3 SetItemPropertyParam
                             (Json.Decode.field "itemIndex" Json.Decode.int)

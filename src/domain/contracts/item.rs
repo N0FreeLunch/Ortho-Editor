@@ -130,15 +130,37 @@ impl FromStr for ItemStatOpWireDto {
             .parse::<u32>()
             .map_err(|_| format!("Invalid stat_id: {}", id_field))?;
 
-        let op_str = op_field.trim();
-        let op = if let Some(stripped) = op_str.strip_prefix('=') {
-            let val = stripped.parse::<i32>().map_err(|_| format!("Invalid number: {}", stripped))?;
-            NumericOp::Set(val)
-        } else {
-            NumericOp::<i32>::from_str(op_str)?
-        };
+        Ok(ItemStatOpWireDto { stat_id, op: parse_stat_operation(op_field)? })
+    }
+}
 
-        Ok(ItemStatOpWireDto { stat_id, op })
+fn parse_stat_operation(input: &str) -> Result<NumericOp<i32>, String> {
+    let input = input.trim();
+    if let Some(value) = input.strip_prefix('=') {
+        value.parse::<i32>().map(NumericOp::Set).map_err(|_| format!("Invalid number: {value}"))
+    } else {
+        NumericOp::<i32>::from_str(input)
+    }
+}
+
+/// Value operation on one existing parameterized V3 primary item property.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeyedItemStatOpWireDto {
+    pub stat_id: u32,
+    pub param: u32,
+    pub op: NumericOp<i32>,
+}
+
+impl FromStr for KeyedItemStatOpWireDto {
+    type Err = String;
+
+    fn from_str(input: &str) -> Result<Self, Self::Err> {
+        let invalid = || format!("Expected 'stat_id:param:op' format, found: {input}");
+        let (stat_id, tail) = input.split_once(':').ok_or_else(invalid)?;
+        let (param, operation) = tail.split_once(':').ok_or_else(invalid)?;
+        let stat_id = stat_id.trim().parse().map_err(|_| invalid())?;
+        let param = param.trim().parse().map_err(|_| invalid())?;
+        Ok(Self { stat_id, param, op: parse_stat_operation(operation)? })
     }
 }
 
@@ -225,6 +247,10 @@ pub struct ItemWireDto {
     /// Ordered property modifications, applied after the named stat fields.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stats: Vec<ItemStatOpWireDto>,
+
+    /// Ordered operations on existing primary properties, applied after ID-only stats.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keyed_stats: Vec<KeyedItemStatOpWireDto>,
 }
 
 /// Errors occurring during item mutation contract validation or resolution.
@@ -292,6 +318,15 @@ pub struct ItemMutationContract {
     pub replenish_durability: Option<i32>,
     pub replenish_quantity: Option<i32>,
     pub stats: Vec<(u32, i32)>,
+    pub keyed_stats: Vec<KeyedItemStatValue>,
+}
+
+/// Evaluated value for one saved primary property key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyedItemStatValue {
+    pub stat_id: u32,
+    pub param: u32,
+    pub value: i32,
 }
 
 /// Boundary validator applying domain rules and invariants to item mutations.
@@ -363,6 +398,36 @@ impl ItemBoundaryValidator {
             ));
         }
         Ok(())
+    }
+
+    pub(crate) fn validate_unambiguous_v3_stat(item: &Item, stat_id: u32) -> Result<(), FieldViolation> {
+        if !crate::engine::is_explicit_v105(item)
+            || !crate::domain::stats::stat_cost(stat_id).is_some_and(|stat| stat.save_param_bits > 0)
+        {
+            return Ok(());
+        }
+
+        let mut matches = item.properties
+            .iter()
+            .chain(item.set_attributes.iter().flatten())
+            .chain(&item.runeword_attributes)
+            .filter(|property| property.stat_id == stat_id);
+        if matches.nth(1).is_some() {
+            return Err(FieldViolation::new(
+                "ambiguous_item_property",
+                format!("Stat ID {stat_id} matches multiple properties on the item."),
+                "Omit the ambiguous stat operation.",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn keyed_stat_violation(message: &'static str) -> FieldViolation {
+        FieldViolation::new(
+            "item_property_key_unresolved",
+            message,
+            "Select an existing writable property key on an identified V3 item and use its saved value range.",
+        )
     }
 
     /// Validates an inbound wire DTO against domain boundaries and current item state.
@@ -681,7 +746,8 @@ impl ItemBoundaryValidator {
             || dto.replenish_durability.is_some()
             || dto.replenish_quantity.is_some()
             || dto.is_indestructible.is_some()
-            || !dto.stats.is_empty();
+            || !dto.stats.is_empty()
+            || !dto.keyed_stats.is_empty();
         if has_property_edit
             && let Some(item) = current_item
         {
@@ -807,6 +873,12 @@ impl ItemBoundaryValidator {
         for (idx, stat_op) in dto.stats.iter().enumerate() {
             let field_name = format!("item.stats[{}].value", idx);
             let stat_id = stat_op.stat_id;
+            if let Some(item) = current_item
+                && let Err(violation) = Self::validate_unambiguous_v3_stat(item, stat_id)
+            {
+                errors.entry(field_name).or_default().push(violation);
+                continue;
+            }
             let current = evaluated_stats
                 .iter()
                 .find_map(|&(id, value)| (id == stat_id).then_some(value))
@@ -830,6 +902,38 @@ impl ItemBoundaryValidator {
                 Err(violation) => {
                     errors.entry(field_name).or_default().push(violation);
                 }
+            }
+        }
+
+        let mut evaluated_keyed_stats: Vec<KeyedItemStatValue> = Vec::new();
+        for (index, request) in dto.keyed_stats.iter().enumerate() {
+            let field = format!("item.keyed_stats[{index}].value");
+            let Some(item) = current_item else {
+                errors.entry(field).or_default().push(Self::keyed_stat_violation("A saved item is required"));
+                continue;
+            };
+            let (position, bounds, _) = match ItemEditor::primary_parameterized_stat(item, request.stat_id, request.param) {
+                Ok(target) => target,
+                Err(message) => {
+                    errors.entry(field).or_default().push(Self::keyed_stat_violation(message));
+                    continue;
+                }
+            };
+            let previous = evaluated_keyed_stats.iter_mut().find(|change| {
+                change.stat_id == request.stat_id && change.param == request.param
+            });
+            let current = previous.as_ref().map(|change| change.value).or_else(|| {
+                evaluated_stats.iter().find_map(|&(id, value)| (id == request.stat_id).then_some(value))
+            }).unwrap_or(item.properties[position].value);
+            match Self::evaluate_i32_op(&field, request.op, current, *bounds.start(), *bounds.end()) {
+                Ok(value) => {
+                    if let Some(change) = previous {
+                        change.value = value;
+                    } else {
+                        evaluated_keyed_stats.push(KeyedItemStatValue { stat_id: request.stat_id, param: request.param, value });
+                    }
+                }
+                Err(violation) => errors.entry(field).or_default().push(violation),
             }
         }
 
@@ -892,6 +996,7 @@ impl ItemBoundaryValidator {
             replenish_durability: evaluated_rep_dur,
             replenish_quantity: evaluated_rep_quant,
             stats: evaluated_stats,
+            keyed_stats: evaluated_keyed_stats,
         })
     }
 

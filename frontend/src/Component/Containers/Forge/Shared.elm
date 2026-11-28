@@ -227,6 +227,13 @@ viewNumericStepperWithAction ui fieldKey tid currentVal onSet trailingNodes =
 viewItemEditorNoticeBar : UiState -> CharacterSchemaView -> List StatCatalogEntryView -> PackedSkillSpecView -> ItemCardView -> Html Msg
 viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
     let
+        focusedProperty itemIndex statId savedParam =
+            if itemIndex == item.index then
+                ItemForge.findItemCardProperty item statId savedParam
+
+            else
+                Nothing
+
         focusedHint =
             ui.focusedInput
                 |> Maybe.andThen (.key >> FocusedInput.parseInputTarget)
@@ -246,10 +253,8 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                             ItemQuantityTarget _ ->
                                 Just ("Quantity: allowed range 1 .. " ++ String.fromInt schema.itemQuantityMax)
 
-                            ItemPropertyValueTarget { statId } ->
-                                item.detailedProperties
-                                    |> List.filter (\p -> p.statId == statId)
-                                    |> List.head
+                            ItemPropertyValueTarget { itemIndex, statId, savedParam } ->
+                                focusedProperty itemIndex statId savedParam
                                     |> Maybe.map
                                         (\p ->
                                             let
@@ -276,10 +281,8 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                                                 ++ affixSuffix
                                         )
 
-                            ItemPropertyParamTarget { statId } ->
-                                item.detailedProperties
-                                    |> List.filter (\p -> p.statId == statId)
-                                    |> List.head
+                            ItemPropertyParamTarget { itemIndex, statId, savedParam } ->
+                                focusedProperty itemIndex statId savedParam
                                     |> Maybe.map
                                         (\p ->
                                             let
@@ -302,10 +305,8 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                                                 ++ previewSuffix
                                         )
 
-                            ItemPropertySkillLevelTarget { statId } ->
-                                item.detailedProperties
-                                    |> List.filter (\p -> p.statId == statId)
-                                    |> List.head
+                            ItemPropertySkillLevelTarget { itemIndex, statId, savedParam } ->
+                                focusedProperty itemIndex statId savedParam
                                     |> Maybe.map
                                         (\p ->
                                             "#"

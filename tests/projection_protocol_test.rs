@@ -200,7 +200,9 @@ fn intents_mutate_state_and_reject_invalid_merc_level() {
         properties: vec![],
         properties_ko: vec![],
         set_name: None,
+        set_name_ko: None,
         set_pieces: vec![],
+        set_pieces_ko: vec![],
         piece_set_bonuses: vec![],
         set_bonuses: vec![],
         socket_count: 0,
@@ -1811,6 +1813,388 @@ fn manufacture_and_stash(
             .expect("moved card");
     }
     card
+}
+
+fn saved_class_skill_pair() -> (i32, Vec<u8>, Vec<u8>) {
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
+    };
+
+    let bytes = fixture_bytes("tests/fixtures/savegames/retail/amazon_initial.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "class-property-keys.d2s").unwrap();
+    let item_index = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "amu".into(),
+            kind: ManufactureKind::ManufactureMagic {
+                prefix_id: None,
+                suffix_id: Some(313),
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: vec![],
+            automagic_row_id: None,
+        },
+    )
+    .index;
+    assert!(
+        session
+            .apply_intent(UiIntent::AddItemProperty {
+                item_index,
+                stat_id: 83,
+                value: 1,
+                param: 0,
+            })
+            .ok
+    );
+    let one = session.to_save_bytes().unwrap();
+    assert!(
+        session
+            .apply_intent(UiIntent::SetItemAffixSlot {
+                item_index,
+                slot_index: 0,
+                affix_id: Some(579),
+                apply_effects: true,
+            })
+            .ok
+    );
+    let two = session.to_save_bytes().unwrap();
+    assert_eq!(
+        saved_parameterized_rows(&two, item_index, 83),
+        [(0, 1), (4, 2)]
+    );
+    (item_index, one, two)
+}
+
+fn saved_parameterized_rows(bytes: &[u8], item_index: i32, stat_id: u32) -> Vec<(u32, i32)> {
+    use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
+    use d2r_core::item::HuffmanTree;
+
+    let stream = PlayerItemStream::read(bytes, &HuffmanTree::new()).unwrap();
+    assert_eq!(stream.dialect, ItemStreamDialect::D2rV3);
+    assert!(stream.diagnostics.is_empty());
+    stream.items[item_index as usize]
+        .properties
+        .iter()
+        .filter(|property| property.stat_id == stat_id)
+        .map(|property| (property.param, property.value))
+        .collect()
+}
+
+#[test]
+fn forge_rejects_ambiguous_id_only_class_property_edits() {
+    let (item_index, one, two) = saved_class_skill_pair();
+    let delta = || UiIntent::MutateItemProperty {
+        item_index,
+        stat_id: 83,
+        delta: 2,
+    };
+    let mut single = EditorSession::from_bytes(&one, "single-class.d2s").unwrap();
+    assert!(single.apply_intent(delta()).ok);
+    assert_eq!(
+        saved_parameterized_rows(&single.to_save_bytes().unwrap(), item_index, 83),
+        [(0, 3)]
+    );
+
+    for draft in [false, true] {
+        let mut session = EditorSession::from_bytes(&two, "two-classes.d2s").unwrap();
+        if draft {
+            assert!(
+                session
+                    .apply_intent(UiIntent::OpenItemForgeDraft { item_index })
+                    .ok
+            );
+        }
+        let before = session.project();
+        for intent in [
+            delta(),
+            UiIntent::RemoveItemProperty {
+                item_index,
+                stat_id: 83,
+            },
+            UiIntent::SetItemPropertyParam {
+                item_index,
+                stat_id: 83,
+                param: 1,
+            },
+        ] {
+            let result = session.apply_intent(intent);
+            assert!(!result.ok);
+            assert_eq!(
+                result.rejection.unwrap().raw_code,
+                "ambiguous_item_property"
+            );
+            assert_eq!(session.to_save_bytes().unwrap(), two);
+            let after = session.project();
+            assert_eq!(before.can_undo, after.can_undo);
+            assert_eq!(before.active_item_draft, after.active_item_draft);
+        }
+    }
+}
+
+#[test]
+fn save_mutation_validator_rejects_ambiguous_id_only_raw_stat() {
+    use d2r_core::domain::contracts::{
+        ItemStatOpWireDto, ItemTarget, ItemWireDto, NumericOp, SaveMutationDto,
+        SaveMutationPipeline, SaveMutationValidator,
+    };
+    use d2r_core::item::HuffmanTree;
+
+    let (item_index, one, two) = saved_class_skill_pair();
+    let tree = HuffmanTree::new();
+    let dto = SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(item_index as usize),
+            stats: vec![ItemStatOpWireDto::new(83, NumericOp::Add(2))],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let contract = SaveMutationValidator::validate(&dto, &one, &tree).unwrap();
+    let edited = SaveMutationPipeline::execute(&one, &contract, &tree).unwrap();
+    assert_eq!(saved_parameterized_rows(&edited, item_index, 83), [(0, 3)]);
+    let rejection = SaveMutationValidator::validate(&dto, &two, &tree).unwrap_err();
+    assert!(
+        rejection
+            .errors
+            .values()
+            .flatten()
+            .any(|violation| violation.code == "ambiguous_item_property")
+    );
+    let reused = SaveMutationPipeline::execute(&two, &contract, &tree).unwrap_err();
+    assert!(
+        reused
+            .errors
+            .values()
+            .flatten()
+            .any(|violation| violation.code == "ambiguous_item_property")
+    );
+    assert_eq!(
+        saved_parameterized_rows(&two, item_index, 83),
+        [(0, 1), (4, 2)]
+    );
+}
+
+#[test]
+fn native_druid_pelt_requires_skill_id_and_preserves_the_other_bonus() {
+    let original = fixture_bytes(
+        "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest5_ArreatSummitComplete.d2s",
+    );
+    let item_index = 17;
+    let stat_id = 107;
+    assert_eq!(
+        saved_parameterized_rows(&original, item_index, 107),
+        [(231, 2), (245, 2)]
+    );
+    let mut session = EditorSession::from_bytes(&original, "druid-staffmods.d2s").unwrap();
+    for request in [
+        UiIntent::MutateItemProperty {
+            item_index,
+            stat_id,
+            delta: -1,
+        },
+        UiIntent::RemoveItemProperty {
+            item_index,
+            stat_id,
+        },
+        UiIntent::SetItemPropertyParam {
+            item_index,
+            stat_id,
+            param: 231,
+        },
+    ] {
+        let result = session.apply_intent(request);
+        assert!(!result.ok);
+        assert_eq!(
+            result.rejection.unwrap().raw_code,
+            "ambiguous_item_property"
+        );
+        assert_eq!(session.to_save_bytes().unwrap(), original);
+    }
+
+    let edit = |bonus| UiIntent::SetItemSingleSkillBonus {
+        item_index,
+        skill_id: 245,
+        bonus,
+    };
+    let result = session.apply_intent(edit(1));
+    assert!(result.ok, "{:?}", result.rejection);
+    let edited = session.to_save_bytes().unwrap();
+    assert_eq!(
+        saved_parameterized_rows(&edited, item_index, 107),
+        [(231, 2), (245, 1)]
+    );
+    let mut reopened = EditorSession::from_bytes(&edited, "druid-staffmods.d2s").unwrap();
+    assert!(reopened.apply_intent(edit(2)).ok);
+    assert_eq!(reopened.to_save_bytes().unwrap(), original);
+}
+
+#[test]
+fn keyed_primary_property_intents_reverse_native_edits() {
+    use d2r_core::domain::item::stream::PlayerItemStream;
+    use d2r_core::item::HuffmanTree;
+    use d2r_core::projection::ItemPropertyEdit;
+
+    let original = fixture_bytes(
+        "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest5_ArreatSummitComplete.d2s",
+    );
+    let item_index = 17;
+    let stat_id = 107;
+    let packet = serde_json::json!({"EditItemProperty": {
+        "item_index": item_index, "stat_id": stat_id, "param": 245,
+        "edit": {"AdjustPropertyValue": {"delta": -1}}
+    }});
+    let request: UiIntent = serde_json::from_value(packet.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&request).unwrap(), packet);
+    let mut session = EditorSession::from_bytes(&original, "druid-keyed.d2s").unwrap();
+    let result = session.apply_intent(request);
+    assert!(result.ok, "{:?}", result.rejection);
+    let changed = session.to_save_bytes().unwrap();
+    assert_eq!(
+        saved_parameterized_rows(&changed, item_index, 107),
+        [(231, 2), (245, 1)]
+    );
+    let stream = PlayerItemStream::read(&original, &HuffmanTree::new()).unwrap();
+    let range = &stream.items[item_index as usize].range;
+    assert_eq!(original.len(), changed.len());
+    assert!(
+        original
+            .iter()
+            .zip(&changed)
+            .enumerate()
+            .all(|(byte, (before, after))| {
+                before == after
+                    || (12..16).contains(&byte)
+                    || (range.start..range.end).contains(&(byte as u64 * 8))
+            })
+    );
+
+    let keyed = |param, edit| UiIntent::EditItemProperty {
+        item_index,
+        stat_id,
+        param,
+        edit,
+    };
+    let mut session = EditorSession::from_bytes(&changed, "druid-keyed.d2s").unwrap();
+    assert!(
+        session
+            .apply_intent(keyed(
+                245,
+                ItemPropertyEdit::AdjustPropertyValue { delta: 1 }
+            ))
+            .ok
+    );
+    assert_eq!(session.to_save_bytes().unwrap(), original);
+
+    assert!(
+        session
+            .apply_intent(keyed(
+                245,
+                ItemPropertyEdit::ChangePropertyParam { new_param: 244 }
+            ))
+            .ok
+    );
+    let rekeyed = session.to_save_bytes().unwrap();
+    assert_eq!(
+        saved_parameterized_rows(&rekeyed, item_index, 107),
+        [(231, 2), (244, 2)]
+    );
+    let mut session = EditorSession::from_bytes(&rekeyed, "druid-keyed.d2s").unwrap();
+    assert!(
+        session
+            .apply_intent(keyed(
+                244,
+                ItemPropertyEdit::ChangePropertyParam { new_param: 245 }
+            ))
+            .ok
+    );
+    assert_eq!(session.to_save_bytes().unwrap(), original);
+
+    assert!(
+        session
+            .apply_intent(keyed(231, ItemPropertyEdit::RemoveProperty))
+            .ok
+    );
+    let removed = session.to_save_bytes().unwrap();
+    assert_eq!(
+        saved_parameterized_rows(&removed, item_index, 107),
+        [(245, 2)]
+    );
+    let mut session = EditorSession::from_bytes(&removed, "druid-keyed.d2s").unwrap();
+    assert!(
+        session
+            .apply_intent(UiIntent::AddItemProperty {
+                item_index,
+                stat_id,
+                param: 231,
+                value: 2
+            })
+            .ok
+    );
+    assert_eq!(session.to_save_bytes().unwrap(), original);
+}
+
+#[test]
+fn keyed_add_and_collision_keep_distinct_class_rows() {
+    use d2r_core::projection::ItemPropertyEdit;
+
+    let (item_index, one, _) = saved_class_skill_pair();
+    let stat_id = 83;
+    let mut session = EditorSession::from_bytes(&one, "class-keyed.d2s").unwrap();
+    let add = |param| UiIntent::AddItemProperty {
+        item_index,
+        stat_id,
+        param,
+        value: 2,
+    };
+    let added = session.apply_intent(add(4));
+    assert!(added.ok, "{:?}", added.rejection);
+    let original = session.to_save_bytes().unwrap();
+    assert_eq!(
+        saved_parameterized_rows(&original, item_index, 83),
+        [(0, 1), (4, 2)]
+    );
+    let mut session = EditorSession::from_bytes(&original, "class-keyed.d2s").unwrap();
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft { item_index })
+            .ok
+    );
+    let before = session.project();
+    let keyed = |param, edit| UiIntent::EditItemProperty {
+        item_index,
+        stat_id,
+        param,
+        edit,
+    };
+    for (request, code) in [
+        (add(4), "stat_already_exists"),
+        (
+            keyed(4, ItemPropertyEdit::ChangePropertyParam { new_param: 0 }),
+            "stat_already_exists",
+        ),
+        (
+            keyed(3, ItemPropertyEdit::RemoveProperty),
+            "item_property_key_unresolved",
+        ),
+        (add(8), "stat_param_out_of_range"),
+    ] {
+        let result = session.apply_intent(request);
+        assert!(!result.ok);
+        assert_eq!(result.rejection.unwrap().raw_code, code);
+        assert_eq!(session.to_save_bytes().unwrap(), original);
+        let after = session.project();
+        assert_eq!(before.active_item_draft, after.active_item_draft);
+        assert_eq!(before.can_undo, after.can_undo);
+    }
+    let result = session.apply_intent(keyed(4, ItemPropertyEdit::RemoveProperty));
+    assert!(result.ok, "{:?}", result.rejection);
+    assert_eq!(session.to_save_bytes().unwrap(), original);
+    assert!(session.apply_intent(UiIntent::ApplyItemForgeDraft).ok);
+    assert_eq!(session.to_save_bytes().unwrap(), one);
 }
 
 #[test]

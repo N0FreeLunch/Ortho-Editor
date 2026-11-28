@@ -951,6 +951,14 @@ pub struct SessionView {
     pub shop_rolled_items: Vec<ShopRolledOfferView>,
 }
 
+/// An edit of an existing primary property selected by its saved key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub enum ItemPropertyEdit {
+    AdjustPropertyValue { delta: i32 },
+    ChangePropertyParam { new_param: i32 },
+    RemoveProperty,
+}
+
 /// Typed user intents sent from Elm `Main`/`HeadlessHarness` to the Rust store.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub enum UiIntent {
@@ -1135,6 +1143,12 @@ pub enum UiIntent {
         item_index: i32,
         stat_id: i32,
         param: i32,
+    },
+    EditItemProperty {
+        item_index: i32,
+        stat_id: i32,
+        param: i32,
+        edit: ItemPropertyEdit,
     },
     OpenItemForgeDraft {
         item_index: i32,
@@ -2081,6 +2095,7 @@ impl EditorSession {
             | UiIntent::AddItemProperty { item_index, .. }
             | UiIntent::RemoveItemProperty { item_index, .. }
             | UiIntent::SetItemPropertyParam { item_index, .. }
+            | UiIntent::EditItemProperty { item_index, .. }
             | UiIntent::SetItemIdentified { item_index, .. }
             | UiIntent::SetItemSockets { item_index, .. }
             | UiIntent::InsertSocketedRune { item_index, .. }
@@ -2138,6 +2153,7 @@ impl EditorSession {
                     | UiIntent::AddItemProperty { .. }
                     | UiIntent::RemoveItemProperty { .. }
                     | UiIntent::SetItemPropertyParam { .. }
+                    | UiIntent::EditItemProperty { .. }
                     | UiIntent::ApplyItemForgeDraft
                     | UiIntent::QuickMoveItem { .. }
                     | UiIntent::DuplicateItem { .. }
@@ -3002,7 +3018,7 @@ impl EditorSession {
                 item_index,
                 stat_id,
                 delta,
-            } => self.apply_mutate_item_property(item_index, stat_id, delta),
+            } => self.apply_mutate_item_property(item_index, stat_id, None, delta),
             UiIntent::AddItemProperty {
                 item_index,
                 stat_id,
@@ -3012,12 +3028,15 @@ impl EditorSession {
             UiIntent::RemoveItemProperty {
                 item_index,
                 stat_id,
-            } => self.apply_remove_item_property(item_index, stat_id),
+            } => self.apply_remove_item_property(item_index, stat_id, None),
             UiIntent::SetItemPropertyParam {
                 item_index,
                 stat_id,
                 param,
-            } => self.apply_set_item_property_param(item_index, stat_id, param),
+            } => self.apply_set_item_property_param(item_index, stat_id, None, param),
+            UiIntent::EditItemProperty { item_index, stat_id, param, edit } => {
+                self.apply_edit_item_property(item_index, stat_id, param, edit)
+            }
             UiIntent::OpenItemForgeDraft { item_index } => {
                 self.apply_open_item_forge_draft(item_index)
             }
@@ -4257,10 +4276,60 @@ impl EditorSession {
         })
     }
 
+    fn apply_edit_item_property(
+        &mut self,
+        item_index: i32,
+        stat_id: i32,
+        param: i32,
+        edit: ItemPropertyEdit,
+    ) -> Result<(), ActionRejection> {
+        let stat = u32::try_from(stat_id)
+            .ok()
+            .and_then(crate::domain::stats::stat_cost)
+            .filter(|stat| stat.save_param_bits > 0)
+            .ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "item_property_key_unsupported",
+                    format!("Stat ID {stat_id} does not have a saved parameter."),
+                )
+                .with_target(format!("stat_{stat_id}"))
+            })?;
+        let key = Some(validate_stat_param(stat.name, stat.save_param_bits, stat_id, param)?);
+        match edit {
+            ItemPropertyEdit::AdjustPropertyValue { delta } =>
+                self.apply_mutate_item_property(item_index, stat_id, key, delta),
+            ItemPropertyEdit::ChangePropertyParam { new_param } =>
+                self.apply_set_item_property_param(item_index, stat_id, key, new_param),
+            ItemPropertyEdit::RemoveProperty =>
+                self.apply_remove_item_property(item_index, stat_id, key),
+        }
+    }
+
+    fn guard_item_property_selector(
+        item: &mut Item,
+        item_index: i32,
+        stat_id: u32,
+        param: Option<u32>,
+    ) -> Result<(), ActionRejection> {
+        if let Some(param) = param {
+            return crate::domain::item::ItemEditor::primary_property_index(item, stat_id, param).map(|_| ()).map_err(|message| {
+                ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "item_property_key_unresolved",
+                    message,
+                )
+                .with_target(format!("stat_{stat_id}_{param}"))
+            });
+        }
+        Self::guard_unambiguous_v3_property(item, item_index, stat_id)
+    }
+
     fn apply_mutate_item_property(
         &mut self,
         item_index: i32,
         stat_id: i32,
+        target_param: Option<u32>,
         delta: i32,
     ) -> Result<(), ActionRejection> {
         let index = self.validate_player_item_idx(item_index)?;
@@ -4269,12 +4338,15 @@ impl EditorSession {
         Self::guard_identified_v3_property_edit(item, item_index)?;
 
         let stat_u32 = stat_id as u32;
-        Self::guard_unambiguous_v3_property(item, item_index, stat_u32)?;
+        Self::guard_item_property_selector(item, item_index, stat_u32, target_param)?;
+        let matches_target = |property: &ItemProperty| {
+            property.stat_id == stat_u32 && target_param.is_none_or(|param| property.param == param)
+        };
         let existing_prop = item
             .properties
             .iter()
-            .find(|p| p.stat_id == stat_u32)
-            .or_else(|| item.stats.properties.iter().find(|p| p.stat_id == stat_u32))
+            .find(|p| matches_target(p))
+            .or_else(|| item.stats.properties.iter().find(|p| matches_target(p)))
             .map(|p| (p.value, p.param));
         let Some((prev_val, prop_param)) = existing_prop else {
             return Err(ActionRejection::new(
@@ -4345,7 +4417,7 @@ impl EditorSession {
         let partner_add_18 = stat_value_bounds(18).map(|(_, _, sa)| sa).unwrap_or(save_add);
 
         let update_prop = |prop: &mut crate::domain::stats::ItemProperty| -> bool {
-            let sa = if prop.stat_id == stat_u32 {
+            let sa = if matches_target(prop) {
                 save_add
             } else if sync_ed_pair && prop.stat_id == 17 {
                 partner_add_17
@@ -4506,6 +4578,26 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}")));
             }
 
+            let has_parameterized_sibling = crate::engine::is_explicit_v105(item)
+                && stat_def.save_param_bits > 0
+                && item.properties.iter().chain(&item.stats.properties).any(|p| p.stat_id == stat_u32);
+            if has_parameterized_sibling {
+                let reject = |message| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "item_property_key_unresolved",
+                        message,
+                    )
+                    .with_target(format!("stat_{stat_id}_{param_u32}"))
+                };
+                crate::domain::item::ItemEditor::validate_primary_property_list(item).map_err(reject)?;
+                let mut params = BTreeSet::new();
+                if item.properties.iter().filter(|p| p.stat_id == stat_u32).any(|p| {
+                    !p.is_verified() || p.is_opaque || p.opaque_bits.is_some() || !params.insert(p.param)
+                }) {
+                    return Err(reject("Existing property keys are unresolved."));
+                }
+            }
             let already_exists = if is_ed_pair {
                 item.properties
                     .iter()
@@ -4516,8 +4608,9 @@ impl EditorSession {
                         .iter()
                         .any(|p| p.stat_id == 17 || p.stat_id == 18)
             } else {
-                item.properties.iter().any(|p| p.stat_id == stat_u32)
-                    || item.stats.properties.iter().any(|p| p.stat_id == stat_u32)
+                item.properties.iter().chain(&item.stats.properties).any(|p| {
+                    p.stat_id == stat_u32 && (!has_parameterized_sibling || p.param == param_u32)
+                })
             };
             if already_exists {
                 return Err(ActionRejection::new(
@@ -4558,8 +4651,19 @@ impl EditorSession {
                     value,
                     crate::domain::item::entity::ItemBitRange::default(),
                 );
-                insert_property_before_terminator(&mut item.properties, new_prop.clone());
-                insert_property_before_terminator(&mut item.stats.properties, new_prop);
+                if has_parameterized_sibling {
+                    let pos = item.properties.iter()
+                        .position(|p| p.stat_id == stat_u32 && p.param > param_u32)
+                        .or_else(|| item.properties.iter().rposition(|p| p.stat_id == stat_u32).map(|i| i + 1))
+                        .expect("validated existing primary property");
+                    item.properties.insert(pos, new_prop.clone());
+                    if !item.stats.properties.is_empty() {
+                        item.stats.properties.insert(pos, new_prop);
+                    }
+                } else {
+                    insert_property_before_terminator(&mut item.properties, new_prop.clone());
+                    insert_property_before_terminator(&mut item.stats.properties, new_prop);
+                }
             }
             Ok(())
         })
@@ -4569,6 +4673,7 @@ impl EditorSession {
         &mut self,
         item_index: i32,
         stat_id: i32,
+        target_param: Option<u32>,
         param: i32,
     ) -> Result<(), ActionRejection> {
         let stat_u32 = u32::try_from(stat_id).map_err(|_| {
@@ -4604,16 +4709,30 @@ impl EditorSession {
         let param_u32 = validate_stat_param(stat_def.name, stat_def.save_param_bits, stat_id, param)?;
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            Self::guard_unambiguous_v3_property(item, item_index, stat_u32)?;
+            Self::guard_item_property_selector(item, item_index, stat_u32, target_param)?;
+            if let Some(target_param) = target_param
+                && target_param != param_u32
+                && item.properties.iter().any(|p| p.stat_id == stat_u32 && p.param == param_u32)
+            {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "stat_already_exists",
+                    "A property already uses the destination key.",
+                )
+                .with_target(format!("stat_{stat_id}_{param}")));
+            }
+            let matches_target = |property: &ItemProperty| {
+                property.stat_id == stat_u32 && target_param.is_none_or(|param| property.param == param)
+            };
             let mut matched = false;
             for prop in &mut item.properties {
-                if prop.stat_id == stat_u32 {
+                if matches_target(prop) {
                     prop.param = param_u32;
                     matched = true;
                 }
             }
             for prop in &mut item.stats.properties {
-                if prop.stat_id == stat_u32 {
+                if matches_target(prop) {
                     prop.param = param_u32;
                     matched = true;
                 }
@@ -4634,6 +4753,7 @@ impl EditorSession {
         &mut self,
         item_index: i32,
         stat_id: i32,
+        target_param: Option<u32>,
     ) -> Result<(), ActionRejection> {
         let stat_u32 = stat_id as u32;
         if stat_u32 == 511 {
@@ -4646,15 +4766,17 @@ impl EditorSession {
         }
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            Self::guard_unambiguous_v3_property(item, item_index, stat_u32)?;
+            Self::guard_item_property_selector(item, item_index, stat_u32, target_param)?;
             let before_props = item.properties.len();
             let before_stats = item.stats.properties.len();
             if stat_u32 == 17 || stat_u32 == 18 {
                 item.properties.retain(|p| p.stat_id != 17 && p.stat_id != 18);
                 item.stats.properties.retain(|p| p.stat_id != 17 && p.stat_id != 18);
             } else {
-                item.properties.retain(|p| p.stat_id != stat_u32);
-                item.stats.properties.retain(|p| p.stat_id != stat_u32);
+                let keep = |p: &ItemProperty| p.stat_id != stat_u32
+                    || target_param.is_some_and(|param| p.param != param);
+                item.properties.retain(keep);
+                item.stats.properties.retain(keep);
             }
 
             if item.properties.len() == before_props && item.stats.properties.len() == before_stats {
@@ -7137,6 +7259,7 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             ManufactureStaffmodView,
             ManufactureKind,
             ManufactureItemSpec,
+            ItemPropertyEdit,
             UiIntent,
         ],
         decoders: [

@@ -131,6 +131,7 @@ type Msg
     | TriggerToastUndo
     | MutateItemBase Int (Maybe Int) (Maybe Int) (Maybe Int) (Maybe Int) (Maybe Bool)
     | MutateItemProperty Int Int Int
+    | EditForgeProperty Int Int Int Protocol.ItemPropertyEdit
     | OpenActionPalette Int Int Int
     | OpenContextMenu Int Int Int
     | CloseItemMenu
@@ -649,7 +650,22 @@ update msg model =
         MutateItemProperty itemIndex statId delta ->
             let
                 ( nextUi, maybeIntent ) =
-                    ItemForge.mutateItemProperty model.session model.ui itemIndex statId delta
+                    ItemForge.mutateItemProperty model.session model.ui itemIndex statId Nothing delta
+            in
+            ( { model | ui = nextUi }, maybeIntentToOutMsg maybeIntent )
+
+        EditForgeProperty itemIndex statId param edit ->
+            let
+                ( nextUi, maybeIntent ) =
+                    case edit of
+                        Protocol.AdjustPropertyValue { delta } ->
+                            ItemForge.mutateItemProperty model.session model.ui itemIndex statId (Just param) delta
+
+                        Protocol.ChangePropertyParam { newParam } ->
+                            ItemForge.setItemPropertyParam model.session model.ui itemIndex statId (Just param) newParam
+
+                        Protocol.RemoveProperty ->
+                            ( model.ui, Just (ItemForge.propertyEditIntent itemIndex statId (Just param) edit) )
             in
             ( { model | ui = nextUi }, maybeIntentToOutMsg maybeIntent )
 
@@ -738,7 +754,7 @@ update msg model =
         SetItemPropertyParam itemIndex statId param ->
             let
                 ( nextUi, maybeIntent ) =
-                    ItemForge.setItemPropertyParam model.session model.ui itemIndex statId param
+                    ItemForge.setItemPropertyParam model.session model.ui itemIndex statId Nothing param
             in
             ( { model | ui = nextUi }, maybeIntentToOutMsg maybeIntent )
 

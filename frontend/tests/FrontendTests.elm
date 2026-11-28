@@ -4210,6 +4210,120 @@ suite =
                                 ]
                     ]
                     ()
+        , test "Forge preserves the row key for repeated class properties" <|
+            \_ ->
+                let
+                    classProp param amount =
+                        { statId = 83, name = "Class skills", value = amount, param = param
+                        , paramBits = 3, minValue = 0, maxValue = if param == 4 then 5 else 7
+                        , valueLabel = "Bonus", paramLabel = "Class", paramKind = Protocol.ParamClass
+                        , paramPreview = Nothing, chargeSkillId = Nothing, chargeLevel = Nothing
+                        , chargeCurrent = Nothing, chargeMax = Nothing, affixSource = Nothing
+                        , affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
+                        }
+
+                    entry =
+                        { statId = 83, name = "Class skills", minValue = 0, maxValue = 7
+                        , paramBits = 3, valueLabel = "Bonus", paramLabel = "Class", paramKind = Protocol.ParamClass
+                        }
+
+                    model =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | items = List.map (\item -> if item.index == 0 then { item | detailedProperties = [ classProp 0 1, classProp 4 2 ] } else item) s.items
+                                            , statCatalog = [ entry ]
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    focusSecond =
+                        model
+                            |> Update.update (FocusField "item_prop:0:83:4" "2")
+                            |> Tuple.first
+
+                    ( _, valueOut ) =
+                        focusSecond
+                            |> Update.update (EditFocusedInput "5")
+                            |> Tuple.first
+                            |> Update.update CommitFocusedInput
+
+                    ( _, staleOut ) =
+                        model
+                            |> Update.update (FocusField "item_prop:0:83:5" "2")
+                            |> Tuple.first
+                            |> Update.update (EditFocusedInput "5")
+                            |> Tuple.first
+                            |> Update.update CommitFocusedInput
+
+                    keyedOut param edit =
+                        EmitIntent (Protocol.EditItemProperty { itemIndex = 0, statId = 83, param = param, edit = edit })
+
+                    viewNode nodeId current =
+                        Workspace.view current
+                            |> Query.fromHtml
+                            |> Query.find [ Selector.attribute (Html.Attributes.attribute "data-testid" nodeId) ]
+
+                    selected =
+                        Update.update (SelectItemEditorInjectStat 83 2) model |> Tuple.first
+
+                    distinct =
+                        Update.update (SetItemEditorInjectParam "1") selected |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Expect.equal (keyedOut 4 (Protocol.AdjustPropertyValue { delta = 3 })) valueOut
+                    , \_ -> Expect.equal NoOut staleOut
+                    , \_ ->
+                        viewNode "modal-prop-input-83-4" model
+                            |> Event.simulate Event.focus
+                            |> Event.expect (FocusField "item_prop:0:83:4" "2")
+                    , \_ ->
+                        viewNode "item-editor-notice" focusSecond
+                            |> Query.has [ Selector.text "allowed range 0 .. 5" ]
+                    , \_ ->
+                        viewNode "modal-prop-increment-83-4" model
+                            |> Event.simulate Event.click
+                            |> Event.expect (EditForgeProperty 0 83 4 (Protocol.AdjustPropertyValue { delta = 1 }))
+                    , \_ ->
+                        Update.update (EditForgeProperty 0 83 4 (Protocol.AdjustPropertyValue { delta = 1 })) model
+                            |> Tuple.second
+                            |> Expect.equal (keyedOut 4 (Protocol.AdjustPropertyValue { delta = 1 }))
+                    , \_ ->
+                        viewNode "modal-prop-param-input-83-4" model
+                            |> Event.simulate (Event.input "1")
+                            |> Event.expect (EditForgeProperty 0 83 4 (Protocol.ChangePropertyParam { newParam = 1 }))
+                    , \_ ->
+                        Update.update (EditForgeProperty 0 83 4 (Protocol.ChangePropertyParam { newParam = 1 })) model
+                            |> Tuple.second
+                            |> Expect.equal (keyedOut 4 (Protocol.ChangePropertyParam { newParam = 1 }))
+                    , \_ ->
+                        viewNode "modal-remove-prop-83-0" model
+                            |> Event.simulate Event.click
+                            |> Event.expect (EditForgeProperty 0 83 0 Protocol.RemoveProperty)
+                    , \_ ->
+                        Update.update (EditForgeProperty 0 83 0 Protocol.RemoveProperty) model
+                            |> Tuple.second
+                            |> Expect.equal (keyedOut 0 Protocol.RemoveProperty)
+                    , \_ ->
+                        viewNode "item-editor-stat-results" model
+                            |> Query.has [ Selector.attribute (Html.Attributes.attribute "data-testid" "modal-catalog-stat-83") ]
+                    , \_ ->
+                        viewNode "btn-inject-stat" selected
+                            |> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
+                    , \_ ->
+                        viewNode "btn-inject-stat" distinct
+                            |> Event.simulate Event.click
+                            |> Event.expect (AddItemProperty 0 83 2 1)
+                    ]
+                    ()
         , test "ForgeModal enforces affix min/max bounds when affixRangeStrict is True and toggles to Free Range" <|
             \_ ->
                 let
@@ -5217,7 +5331,6 @@ suite =
                                 ]
                     ]
                     ()
-        ]
         , test "Cycle 34 View B panels (Character, SkillTree, Mercenary, Progression) switch across EN, KO, and KO+EN" <|
             \_ ->
                 let
@@ -5267,3 +5380,4 @@ suite =
                                 ]
                     ]
                     ()
+        ]

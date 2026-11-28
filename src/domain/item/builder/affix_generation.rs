@@ -509,7 +509,10 @@ fn add_effects(
         {
             continue;
         }
-        if matches!(family, CreationFamily::Unique | CreationFamily::Runeword)
+        if matches!(
+            family,
+            CreationFamily::Unique | CreationFamily::Runeword | CreationFamily::Affix { .. }
+        )
             && template_effects::apply_class_skill(output, modifier, roll)?
         {
             continue;
@@ -976,6 +979,13 @@ impl ItemBuilder {
         item_level: Option<u8>,
     ) -> Result<Option<ItemProperty>, AffixGenerationError> {
         template_effects::charged_skill_property(modifier, roll, item_level)
+    }
+
+    pub(crate) fn selected_class_skill_property(
+        modifier: &AffixCreationModifier,
+        roll: &AffixRoll,
+    ) -> Result<Option<ItemProperty>, AffixGenerationError> {
+        template_effects::class_skill_property(modifier, roll)
     }
 
     pub(crate) fn selected_damage_group_properties(

@@ -311,6 +311,22 @@ manufactureItemSpecEncoder struct =
         ]
 
 
+type ItemPropertyEdit
+    = AdjustPropertyValue { delta : Int }
+    | ChangePropertyParam { newParam : Int }
+    | RemoveProperty
+
+
+itemPropertyEditEncoder : ItemPropertyEdit -> Json.Encode.Value
+itemPropertyEditEncoder enum =
+    case enum of
+        AdjustPropertyValue { delta } ->
+            Json.Encode.object [ ( "AdjustPropertyValue", Json.Encode.object [ ( "delta", (Json.Encode.int) delta ) ] ) ]
+        ChangePropertyParam { newParam } ->
+            Json.Encode.object [ ( "ChangePropertyParam", Json.Encode.object [ ( "new_param", (Json.Encode.int) newParam ) ] ) ]
+        RemoveProperty ->
+            Json.Encode.string "RemoveProperty"
+
 type UiIntent
     = SelectResDifficulty { difficulty : DifficultyMode }
     | SelectSkillMode { mode : EditMode }
@@ -362,6 +378,7 @@ type UiIntent
     | AddItemProperty { itemIndex : Int, statId : Int, value : Int, param : Int }
     | RemoveItemProperty { itemIndex : Int, statId : Int }
     | SetItemPropertyParam { itemIndex : Int, statId : Int, param : Int }
+    | EditItemProperty { itemIndex : Int, statId : Int, param : Int, edit : ItemPropertyEdit }
     | OpenItemForgeDraft { itemIndex : Int }
     | ApplyItemForgeDraft
     | DiscardItemForgeDraft
@@ -473,6 +490,8 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "RemoveItemProperty", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "stat_id", (Json.Encode.int) statId ) ] ) ]
         SetItemPropertyParam { itemIndex, statId, param } ->
             Json.Encode.object [ ( "SetItemPropertyParam", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "stat_id", (Json.Encode.int) statId ), ( "param", (Json.Encode.int) param ) ] ) ]
+        EditItemProperty { itemIndex, statId, param, edit } ->
+            Json.Encode.object [ ( "EditItemProperty", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "stat_id", (Json.Encode.int) statId ), ( "param", (Json.Encode.int) param ), ( "edit", (itemPropertyEditEncoder) edit ) ] ) ]
         OpenItemForgeDraft { itemIndex } ->
             Json.Encode.object [ ( "OpenItemForgeDraft", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ) ] ) ]
         ApplyItemForgeDraft ->

@@ -137,7 +137,7 @@ pub fn try_apply_item_mutation(
     // Mutate the target item using ItemEditor
     {
         let item = &mut items[target_idx];
-        if !contract.stats.is_empty()
+        if (!contract.stats.is_empty() || !contract.keyed_stats.is_empty())
             && let Err(violation) =
                 ItemBoundaryValidator::validate_v3_property_edit(item, contract.is_identified)
         {
@@ -145,6 +145,14 @@ pub fn try_apply_item_mutation(
                 "item.stats".into(),
                 vec![violation],
             )])));
+        }
+        for (index, &(stat_id, _)) in contract.stats.iter().enumerate() {
+            if let Err(violation) = ItemBoundaryValidator::validate_unambiguous_v3_stat(item, stat_id) {
+                return Err(ItemContractError::FieldViolations(std::collections::HashMap::from([(
+                    format!("item.stats[{index}].value"),
+                    vec![violation],
+                )])));
+            }
         }
         if item.body.d2r_v3_auxiliary.is_some()
             && let Some(sockets) = contract.sockets
@@ -253,6 +261,15 @@ pub fn try_apply_item_mutation(
         }
 
         apply_stats(&mut editor);
+
+        for (index, change) in contract.keyed_stats.iter().enumerate() {
+            editor
+                .set_primary_stat_value(change.stat_id, change.param, change.value)
+                .map_err(|message| ItemContractError::FieldViolations(std::collections::HashMap::from([(
+                    format!("item.keyed_stats[{index}].value"),
+                    vec![ItemBoundaryValidator::keyed_stat_violation(message)],
+                )])))?;
+        }
 
         let updated = editor.commit();
         let edits_stack_bonus = contract.stats.iter().any(|&(id, _)| {

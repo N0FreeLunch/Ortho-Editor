@@ -324,6 +324,43 @@ function createClosedLoopDriver() {
   };
 }
 
+test("Forge removes and restores one native skill key through Elm and Rust", async () => {
+  const driver = createClosedLoopDriver();
+  const relativePath = "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest5_ArreatSummitComplete.d2s";
+  const originalHex = fs.readFileSync(path.join(repoRoot, relativePath)).toString("hex");
+  const itemIndex = 17;
+  const rows = (item) => item.detailed_properties.filter((p) => p.stat_id === 107).map((p) => [p.param, p.value]);
+  const skillRows = (resp) => rows(resp.envelope.session.items.find((item) => item.index === itemIndex));
+  try {
+    const loaded = await driver.requestHost({ cmd: "load_fixture_path", path: relativePath });
+    assert.equal(loaded.resp.ok, true);
+    assert.deepEqual(skillRows(loaded.resp), [[231, 2], [245, 2]]);
+
+    await driver.stepCommand({ kind: "OpenItemForgeDraft", itemIndex });
+    const removed = await driver.stepCommand({ kind: "RemoveForgeProperty", itemIndex, statId: 107, param: 231 });
+    assert.deepEqual(removed.emittedIntents, [{ EditItemProperty: { item_index: itemIndex, stat_id: 107, param: 231, edit: "RemoveProperty" } }]);
+    assert.equal(removed.resp.ok, true);
+    assert.deepEqual(rows(removed.resp.envelope.session.active_item_draft.card), [[245, 2]]);
+    assert.deepEqual(skillRows(removed.resp), [[231, 2], [245, 2]]);
+    const applied = await driver.stepCommand({ kind: "ApplyItemForgeDraft" });
+    assert.equal(applied.resp.ok, true);
+    const intermediate = await driver.exportAndReload("druid-pelt-key-removed.d2s");
+    assert.deepEqual(skillRows(intermediate.reloaded), [[245, 2]]);
+
+    await driver.stepCommand({ kind: "OpenItemForgeDraft", itemIndex });
+    const restored = await driver.stepCommand({ kind: "AddItemProperty", itemIndex, statId: 107, value: 2, param: 231 });
+    assert.equal(restored.resp.ok, true);
+    assert.deepEqual(rows(restored.resp.envelope.session.active_item_draft.card), [[231, 2], [245, 2]]);
+    const restoredApply = await driver.stepCommand({ kind: "ApplyItemForgeDraft" });
+    assert.equal(restoredApply.resp.ok, true);
+    const final = await driver.exportAndReload("druid-pelt-key-restored.d2s");
+    assert.equal(final.exported.export_hex.toLowerCase(), originalHex);
+    assert.deepEqual(skillRows(final.reloaded), [[231, 2], [245, 2]]);
+  } finally {
+    await driver.close();
+  }
+});
+
 test("Closed-loop scenario 1: full multi-step browser journey across Elm HeadlessHarness and live Rust EditorSession", async () => {
   const driver = createClosedLoopDriver();
   try {

@@ -94,7 +94,7 @@ impl<'a> ItemEditor<'a> {
         let param = encode_skill_param(u32::from(skill), u32::from(level))
             .filter(|&value| u16::try_from(value).is_ok())
             .ok_or("Skill or level exceeds the charged skill field")?;
-        let index = self.primary_property_index(CHARGED_SKILL_STAT_ID, param)?;
+        let index = Self::primary_property_index(self.item, CHARGED_SKILL_STAT_ID, param)?;
         let property = &self.item.properties[index];
         if property.raw_value != property.value || u16::try_from(property.value).is_err() {
             return Err("Primary charged skill value is inconsistent");
@@ -104,7 +104,7 @@ impl<'a> ItemEditor<'a> {
             return Err("Current charges exceed the stored maximum");
         }
         let value = encode_skill_charges_value(current, maximum as u8);
-        self.write_primary_property_value(index, value);
+        self.write_primary_property_value(index, value, value);
         Ok(self)
     }
 
@@ -122,17 +122,16 @@ impl<'a> ItemEditor<'a> {
         if !fits(value) {
             return Err("Single-skill bonus exceeds the saved field");
         }
-        let index = self.primary_property_index(stat_id, u32::from(skill))?;
+        let index = Self::primary_property_index(self.item, stat_id, u32::from(skill))?;
         let property = &self.item.properties[index];
         if property.raw_value != property.value || !fits(property.value) {
             return Err("Primary single-skill bonus is inconsistent");
         }
-        self.write_primary_property_value(index, value);
+        self.write_primary_property_value(index, value, value);
         Ok(self)
     }
 
-    fn primary_property_index(&self, stat_id: u32, param: u32) -> Result<usize, &'static str> {
-        let item = &self.item;
+    pub(crate) fn validate_primary_property_list(item: &Item) -> Result<(), &'static str> {
         if !crate::engine::is_explicit_v105(item)
             || !item.header.is_identified
             || item.header.is_compact
@@ -148,6 +147,11 @@ impl<'a> ItemEditor<'a> {
         if !item.stats.properties.is_empty() && item.stats.properties != item.properties {
             return Err("Primary property representations disagree");
         }
+        Ok(())
+    }
+
+    pub(crate) fn primary_property_index(item: &Item, stat_id: u32, param: u32) -> Result<usize, &'static str> {
+        Self::validate_primary_property_list(item)?;
         let mut matches = item
             .properties
             .iter()
@@ -164,11 +168,46 @@ impl<'a> ItemEditor<'a> {
         Ok(index)
     }
 
-    fn write_primary_property_value(&mut self, index: usize, value: i32) {
+    pub(crate) fn primary_parameterized_stat(
+        item: &Item,
+        stat_id: u32,
+        param: u32,
+    ) -> Result<(usize, std::ops::RangeInclusive<i32>, i32), &'static str> {
+        let stat = crate::domain::stats::stat_cost(stat_id)
+            .filter(|stat| (1..=32).contains(&stat.save_param_bits) && (1..=32).contains(&stat.save_bits))
+            .ok_or("Stat does not have a writable saved parameter and value")?;
+        if u64::from(param) >= (1_u64 << stat.save_param_bits) {
+            return Err("Parameter exceeds its saved field");
+        }
+        let index = Self::primary_property_index(item, stat_id, param)?;
+        let raw_max = ((1_i64 << stat.save_bits) - 1).min(i64::from(i32::MAX));
+        let min = i32::try_from(-i64::from(stat.save_add)).map_err(|_| "Invalid saved value offset")?;
+        let max = (raw_max - i64::from(stat.save_add)).min(i64::from(i32::MAX)) as i32;
+        let bounds = min..=max;
+        let property = &item.properties[index];
+        if !bounds.contains(&property.value)
+            || property.value.checked_add(stat.save_add) != Some(property.raw_value)
+        {
+            return Err("Primary property value or raw encoding is unresolved");
+        }
+        Ok((index, bounds, stat.save_add))
+    }
+
+    /// Sets the value of one verified parameterized property in the V3 primary list.
+    pub fn set_primary_stat_value(&mut self, stat_id: u32, param: u32, value: i32) -> Result<&mut Self, &'static str> {
+        let (index, bounds, save_add) = Self::primary_parameterized_stat(self.item, stat_id, param)?;
+        if !bounds.contains(&value) {
+            return Err("Property value exceeds its saved field");
+        }
+        self.write_primary_property_value(index, value, value + save_add);
+        Ok(self)
+    }
+
+    fn write_primary_property_value(&mut self, index: usize, value: i32, raw_value: i32) {
         let property = &mut self.item.properties[index];
         if property.value != value {
             property.value = value;
-            property.raw_value = value;
+            property.raw_value = raw_value;
             if !self.item.stats.properties.is_empty() {
                 self.item.stats.properties[index] = property.clone();
             }

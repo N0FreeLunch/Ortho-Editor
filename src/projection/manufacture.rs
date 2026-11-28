@@ -1891,6 +1891,19 @@ fn affix_has_missing_options(
             return true;
         }
     }
+    for modifier in selected.iter().filter(|m| structural && is_class_skill_modifier(m)) {
+        let Ok(Some(expected)) =
+            ItemBuilder::selected_class_skill_property(modifier, &AffixRoll::Maximum)
+        else {
+            return true;
+        };
+        if recipe_property_witness(item, (expected.stat_id, expected.param), |saved| {
+            (saved.value, saved.raw_value) == (expected.value, expected.raw_value)
+        }) != Some(true)
+        {
+            return true;
+        }
+    }
     for (kind, modifier) in selected
         .iter()
         .filter(|_| structural)
@@ -1928,6 +1941,7 @@ fn affix_has_missing_options(
                 || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0
                     && !is_trigger_modifier(m)
                     && !is_charged_modifier(m)
+                    && !is_class_skill_modifier(m)
                     && FlatDamageAffix::for_modifier(m).is_none()
                     && !uses_damage_group_path(m))
         })
@@ -2162,6 +2176,109 @@ fn crafted_recipe_bounds(
 
 fn is_charged_modifier(modifier: &AffixCreationModifier) -> bool {
     modifier.code == policy::CHARGED_SKILL_PROPERTY.0
+}
+
+fn is_class_skill_modifier(modifier: &AffixCreationModifier) -> bool {
+    modifier
+        .property_functions
+        .iter()
+        .any(|source| source.function == Some(policy::CLASS_SKILL_PROPERTY.0))
+}
+
+fn reconcile_class_skill_affix(
+    original: &Item,
+    candidate: &mut Item,
+    slot: usize,
+    original_slots: [Option<u16>; 6],
+    new_id: Option<u16>,
+) -> Result<(), ActionRejection> {
+    let reject = |detail| {
+        ActionRejection::new(
+            RejectionCode::RejectionStatOutOfRange,
+            "affix_class_skill_unresolved",
+            detail,
+        )
+        .with_target(format!("affix_slot_{slot}"))
+    };
+    let encode = |index, id| {
+        let mut effects = slot_stat_modifiers(index, id)
+            .iter()
+            .filter(|m| is_class_skill_modifier(m));
+        let Some(effect) = effects.next() else {
+            return Ok(None);
+        };
+        if effects.next().is_some() || effect.source_min != effect.source_max {
+            return Err(reject("The class skill affix must have one fixed effect."));
+        }
+        ItemBuilder::selected_class_skill_property(effect, &AffixRoll::Maximum)
+            .map_err(|_| reject("Cannot encode the class skill affix."))
+    };
+    let previous = encode(slot, original_slots[slot])?;
+    let next = encode(slot, new_id)?;
+    if previous.is_none() && next.is_none() {
+        return Ok(());
+    }
+    let key = |property: &ItemProperty| (property.stat_id, property.param);
+    let previous_key = previous.as_ref().map(key);
+    let next_key = next.as_ref().map(key);
+    if !original.is_completely_parsed() {
+        return Err(reject("The saved property list is incomplete."));
+    }
+    if original.header.quality == Some(ItemQuality::Crafted)
+        && !crafted_recipe_bounds(
+            original,
+            &HashSet::new(),
+            &HashSet::from([policy::CLASS_SKILL_PROPERTY.1]),
+        )
+        .is_ok_and(|bounds| bounds.is_empty())
+    {
+        return Err(reject("The Crafted recipe may own a class skill effect."));
+    }
+    for (other_slot, id) in original_slots.into_iter().enumerate().filter(|(i, _)| *i != slot) {
+        if let Some(other_key) = encode(other_slot, id)?.as_ref().map(key)
+            && (Some(other_key) == previous_key || Some(other_key) == next_key)
+        {
+            return Err(reject("Another affix owns this class skill key."));
+        }
+    }
+    if let Some(expected) = &previous {
+        let saved_key = key(expected);
+        let witness = recipe_property_witness(original, saved_key, |saved| {
+            (saved.value, saved.raw_value) == (expected.value, expected.raw_value)
+        });
+        if witness.is_none()
+            || (witness == Some(false) && original.properties.iter().any(|p| key(p) == saved_key))
+        {
+            return Err(reject("The saved class skill effect does not match its affix."));
+        }
+        if witness == Some(true) && previous == next {
+            return Ok(());
+        }
+    }
+    if let Some(next_key) = next_key
+        && previous_key != Some(next_key)
+        && original.properties.iter().any(|p| key(p) == next_key)
+    {
+        return Err(reject("The new class skill key already has a saved effect."));
+    }
+
+    if let Some(index) = candidate.properties.iter().position(|p| Some(key(p)) == previous_key) {
+        if previous_key == next_key && let Some(property) = next {
+            candidate.properties[index] = property;
+        } else {
+            candidate.properties.remove(index);
+            if let Some(property) = next {
+                insert_property_by_key(&mut candidate.properties, property);
+            }
+        }
+    } else if let Some(property) = next {
+        insert_property_by_key(&mut candidate.properties, property);
+    }
+    if !candidate.stats.properties.is_empty() {
+        candidate.stats.properties = candidate.properties.clone();
+    }
+    candidate.bits.clear();
+    Ok(())
 }
 
 fn valid_saved_charged_property(property: &ItemProperty) -> bool {
@@ -2809,6 +2926,7 @@ pub(super) fn reconcile_affix_overlaps(
     let original_slots = selected_affix_ids(original);
     let old_id = original_slots[slot];
     let new_id = selected_affix_ids(candidate)[slot];
+    reconcile_class_skill_affix(original, candidate, slot, original_slots, new_id)?;
     reconcile_charged_affix(original, candidate, slot, original_slots, new_id)?;
     for kind in FlatDamageAffix::KINDS {
         reconcile_flat_damage(original, candidate, slot, original_slots, new_id, kind)?;
@@ -3075,6 +3193,15 @@ pub(crate) fn resolve_property_affix_info(
             sum_max = sum_max.saturating_add(maximum);
         };
         for modifier in def.modifiers {
+            if structural && is_class_skill_modifier(modifier) {
+                if let Ok(Some(property)) =
+                    ItemBuilder::selected_class_skill_property(modifier, &AffixRoll::Maximum)
+                    && (property.stat_id, property.param) == (stat_id, param)
+                {
+                    add_bounds(property.value, property.value);
+                }
+                continue;
+            }
             if structural && is_trigger_modifier(modifier) {
                 if modifier.stats.iter().any(|s| s.stat_id == stat_id)
                     && let Ok(Some(trigger)) =
@@ -3146,7 +3273,7 @@ fn affix_def_stat_keys(
     let mut keys = Vec::new();
     for modifier in modifiers
         .iter()
-        .filter(|m| !structural || m.code != policy::UNIQUE_SOCKET_PROPERTY.0)
+        .filter(|m| !structural || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0 && !is_class_skill_modifier(m)))
     {
         if structural
             && let Ok(Some(trigger)) =
@@ -3501,6 +3628,7 @@ pub(crate) fn apply_affix_slot_to_item(
                     !structural
                         || (m.code != policy::UNIQUE_SOCKET_PROPERTY.0
                             && !is_charged_modifier(m)
+                            && !is_class_skill_modifier(m)
                             && FlatDamageAffix::for_modifier(m).is_none()
                             && !uses_damage_group_path(m))
                 })

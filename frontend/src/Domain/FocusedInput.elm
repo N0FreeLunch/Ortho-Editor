@@ -26,13 +26,17 @@ import State.UiState as UiState exposing (UiState)
 
 
 {-| Strongly-typed target for every editable text/numeric input in the editor. -}
+type alias PropertyTarget =
+    { itemIndex : Int, statId : Int, savedParam : Maybe Int }
+
+
 type InputTarget
     = CharNameTarget
     | CharExperienceTarget
     | CharFieldTarget CharacterField
-    | ItemPropertyValueTarget { itemIndex : Int, statId : Int }
-    | ItemPropertyParamTarget { itemIndex : Int, statId : Int }
-    | ItemPropertySkillLevelTarget { itemIndex : Int, statId : Int }
+    | ItemPropertyValueTarget PropertyTarget
+    | ItemPropertyParamTarget PropertyTarget
+    | ItemPropertySkillLevelTarget PropertyTarget
     | InjectStatValueTarget { statId : Int }
     | InjectStatParamTarget { statId : Int }
     | InjectStatSkillLevelTarget { statId : Int }
@@ -94,19 +98,46 @@ parseInputTarget key =
             Nothing ->
                 case String.split ":" key of
                     [ "item_prop", itemIdxStr, statIdStr ] ->
-                        Maybe.map2 (\i s -> ItemPropertyValueTarget { itemIndex = i, statId = s })
+                        Maybe.map2 (\i s -> ItemPropertyValueTarget { itemIndex = i, statId = s, savedParam = Nothing })
                             (String.toInt itemIdxStr)
                             (String.toInt statIdStr)
 
                     [ "item_param", itemIdxStr, statIdStr ] ->
-                        Maybe.map2 (\i s -> ItemPropertyParamTarget { itemIndex = i, statId = s })
+                        Maybe.map2 (\i s -> ItemPropertyParamTarget { itemIndex = i, statId = s, savedParam = Nothing })
                             (String.toInt itemIdxStr)
                             (String.toInt statIdStr)
 
                     [ "item_param_lvl", itemIdxStr, statIdStr ] ->
-                        Maybe.map2 (\i s -> ItemPropertySkillLevelTarget { itemIndex = i, statId = s })
+                        Maybe.map2 (\i s -> ItemPropertySkillLevelTarget { itemIndex = i, statId = s, savedParam = Nothing })
                             (String.toInt itemIdxStr)
                             (String.toInt statIdStr)
+
+                    [ kind, itemIdxStr, statIdStr, paramStr ] ->
+                        let
+                            target =
+                                Maybe.map3 (\i s p -> { itemIndex = i, statId = s, savedParam = Just p })
+                                    (String.toInt itemIdxStr)
+                                    (String.toInt statIdStr)
+                                    (String.toInt paramStr)
+                        in
+                        case kind of
+                            "item_prop" ->
+                                Maybe.map ItemPropertyValueTarget target
+
+                            "item_param" ->
+                                Maybe.map ItemPropertyParamTarget target
+
+                            "item_param_lvl" ->
+                                Maybe.map ItemPropertySkillLevelTarget target
+
+                            "skill_charges" ->
+                                Maybe.map3 (\i sk lvl -> SkillChargesTarget { itemIndex = i, skillId = sk, level = lvl })
+                                    (String.toInt itemIdxStr)
+                                    (String.toInt statIdStr)
+                                    (String.toInt paramStr)
+
+                            _ ->
+                                Nothing
 
                     [ "inject_val", statIdStr ] ->
                         String.toInt statIdStr
@@ -136,12 +167,6 @@ parseInputTarget key =
                         Maybe.map2 (\i sk -> SingleSkillBonusTarget { itemIndex = i, skillId = sk })
                             (String.toInt itemIdxStr)
                             (String.toInt skillIdStr)
-
-                    [ "skill_charges", itemIdxStr, skillIdStr, lvlStr ] ->
-                        Maybe.map3 (\i sk lvl -> SkillChargesTarget { itemIndex = i, skillId = sk, level = lvl })
-                            (String.toInt itemIdxStr)
-                            (String.toInt skillIdStr)
-                            (String.toInt lvlStr)
 
                     _ ->
                         Nothing
@@ -349,12 +374,20 @@ commitItemTarget maybeSession prevUi target trimmed nextUi =
 
         commitClampedIntent label minVal maxVal unchangedVal toIntent =
             commitClampedUi label minVal maxVal unchangedVal (\clamped uiState -> ( uiState, Just (toIntent clamped) ))
+
+        commitPropertyIntent savedParam property label minVal maxVal unchangedVal toIntent =
+            case ( savedParam, property ) of
+                ( Just _, Nothing ) ->
+                    ( nextUi, Nothing )
+
+                _ ->
+                    commitClampedIntent label minVal maxVal unchangedVal toIntent
     in
     case target of
-        ItemPropertyValueTarget { itemIndex, statId } ->
+        ItemPropertyValueTarget { itemIndex, statId, savedParam } ->
             let
                 maybeProp =
-                    ItemForge.findItemProperty maybeSession itemIndex statId
+                    ItemForge.findItemProperty maybeSession itemIndex statId savedParam
 
                 ( label, minVal, maxVal ) =
                     maybeProp
@@ -371,23 +404,20 @@ commitItemTarget maybeSession prevUi target trimmed nextUi =
                 currentVal =
                     maybeProp |> Maybe.map .value
             in
-            commitClampedIntent
+            commitPropertyIntent savedParam maybeProp
                 label
                 minVal
                 maxVal
                 currentVal
                 (\clamped ->
-                    Protocol.MutateItemProperty
-                        { itemIndex = itemIndex
-                        , statId = statId
-                        , delta = clamped - Maybe.withDefault clamped currentVal
-                        }
+                    ItemForge.propertyEditIntent itemIndex statId savedParam
+                        (Protocol.AdjustPropertyValue { delta = clamped - Maybe.withDefault clamped currentVal })
                 )
 
-        ItemPropertyParamTarget { itemIndex, statId } ->
+        ItemPropertyParamTarget { itemIndex, statId, savedParam } ->
             let
                 maybeProp =
-                    ItemForge.findItemProperty maybeSession itemIndex statId
+                    ItemForge.findItemProperty maybeSession itemIndex statId savedParam
 
                 ( label, maxParam, currentParam ) =
                     case maybeProp of
@@ -400,23 +430,20 @@ commitItemTarget maybeSession prevUi target trimmed nextUi =
                         Nothing ->
                             ( "Property #" ++ String.fromInt statId ++ " Param", 65535, Nothing )
             in
-            commitClampedIntent
+            commitPropertyIntent savedParam maybeProp
                 label
                 0
                 maxParam
                 currentParam
                 (\clamped ->
-                    Protocol.SetItemPropertyParam
-                        { itemIndex = itemIndex
-                        , statId = statId
-                        , param = clamped
-                        }
+                    ItemForge.propertyEditIntent itemIndex statId savedParam
+                        (Protocol.ChangePropertyParam { newParam = clamped })
                 )
 
-        ItemPropertySkillLevelTarget { itemIndex, statId } ->
+        ItemPropertySkillLevelTarget { itemIndex, statId, savedParam } ->
             let
                 maybeProp =
-                    ItemForge.findItemProperty maybeSession itemIndex statId
+                    ItemForge.findItemProperty maybeSession itemIndex statId savedParam
 
                 packedSpec =
                     ItemForge.packedSkillSpecFromSession maybeSession
@@ -432,17 +459,14 @@ commitItemTarget maybeSession prevUi target trimmed nextUi =
                         |> Maybe.map (\p -> "#" ++ String.fromInt statId ++ " " ++ p.name ++ " Skill Level")
                         |> Maybe.withDefault ("Property #" ++ String.fromInt statId ++ " Skill Level")
             in
-            commitClampedIntent
+            commitPropertyIntent savedParam maybeProp
                 label
                 packedSpec.minLevel
                 packedSpec.maxLevel
                 (Just unpacked.level)
                 (\clamped ->
-                    Protocol.SetItemPropertyParam
-                        { itemIndex = itemIndex
-                        , statId = statId
-                        , param = ItemForge.packSkillParam packedSpec unpacked.skillId clamped
-                        }
+                    ItemForge.propertyEditIntent itemIndex statId savedParam
+                        (Protocol.ChangePropertyParam { newParam = ItemForge.packSkillParam packedSpec unpacked.skillId clamped })
                 )
 
         InjectStatValueTarget { statId } ->

@@ -170,14 +170,33 @@ pub(super) fn apply_class_skill(
     modifier: &AffixCreationModifier,
     roll: &AffixRoll,
 ) -> Result<bool, AffixGenerationError> {
-    let (opcode, stat_id) = policy::CLASS_SKILL_PROPERTY;
-    let [source] = modifier.property_functions else {
+    let Some(property) = class_skill_property(modifier, roll)? else {
         return Ok(false);
     };
-    if source.function != Some(opcode) {
-        return Ok(false);
+    let key = (property.stat_id, property.param);
+    if output.contains_key(&key) {
+        return Err(error("overlapping_class_skill", modifier.code));
+    }
+    output.insert(key, property.value);
+    Ok(true)
+}
+
+pub(super) fn class_skill_property(
+    modifier: &AffixCreationModifier,
+    roll: &AffixRoll,
+) -> Result<Option<ItemProperty>, AffixGenerationError> {
+    let (opcode, stat_id) = policy::CLASS_SKILL_PROPERTY;
+    if !modifier
+        .property_functions
+        .iter()
+        .any(|source| source.function == Some(opcode))
+    {
+        return Ok(None);
     }
     let invalid = || error("invalid_class_skill_operands", modifier.code);
+    let [source] = modifier.property_functions else {
+        return Err(invalid());
+    };
     let (Some(min), Some(max), AffixParameter::Integer(class)) =
         (modifier.source_min, modifier.source_max, source.value)
     else {
@@ -186,7 +205,10 @@ pub(super) fn apply_class_skill(
     let class = u32::try_from(class).map_err(|_| invalid())?;
     if min < 1
         || min > max
-        || modifier.resolved_parameter.is_some()
+        || !matches!(
+            (&modifier.source_param, modifier.resolved_parameter),
+            (AffixParameter::Missing, None) | (AffixParameter::Integer(0), Some(0))
+        )
         || source.slot != 1
         || source.set_function.is_some_and(|set| set != 0)
         || !matches!(modifier.stats, [stat] if (stat.stat_id,stat.function,stat.param,stat.min,stat.max)==(stat_id,Some(opcode),0,min,max)
@@ -194,13 +216,7 @@ pub(super) fn apply_class_skill(
     {
         return Err(invalid());
     }
-    if output.contains_key(&(stat_id, class)) {
-        return Err(error("overlapping_class_skill", modifier.code));
-    }
-    let value = select_value(modifier, roll, min, max)?;
-    encoded_property(stat_id, class, value)?;
-    output.insert((stat_id, class), value);
-    Ok(true)
+    encoded_property(stat_id, class, select_value(modifier, roll, min, max)?).map(Some)
 }
 
 pub(super) fn apply_parameterized_skill(

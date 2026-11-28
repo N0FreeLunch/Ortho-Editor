@@ -7,7 +7,7 @@ import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
 import Domain.I18n as I18n
 import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
-import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemEditPolicy(..), ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol as Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemEditPolicy(..), ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -101,7 +101,7 @@ viewItemEditorModal ui session =
                             session.statCatalog
                                 |> List.filter
                                     (\s ->
-                                        not (List.member s.statId existingStatIds)
+                                        (ItemForge.supportsPropertyKey session.itemDialect s.paramBits || not (List.member s.statId existingStatIds))
                                             && (String.isEmpty queryLower
                                                     || String.contains queryLower (String.toLower s.name)
                                                     || String.contains queryLower (String.fromInt s.statId)
@@ -508,12 +508,47 @@ viewItemEditorModal ui session =
                                                 [ div []
                                                     (List.map
                                                         (\prop ->
-                                                            div [ class "item-editor-prop-row", attribute "data-testid" ("modal-prop-row-" ++ String.fromInt prop.statId) ]
+                                                            let
+                                                                keyed =
+                                                                    ItemForge.supportsPropertyKey session.itemDialect prop.paramBits
+
+                                                                rowId =
+                                                                    String.fromInt prop.statId
+                                                                        ++ (if keyed && List.length (List.filter ((==) prop.statId) existingStatIds) > 1 then
+                                                                                "-" ++ String.fromInt prop.param
+
+                                                                            else
+                                                                                ""
+                                                                           )
+
+                                                                fieldKey kind =
+                                                                    kind ++ ":" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId
+                                                                        ++ (if keyed then
+                                                                                ":" ++ String.fromInt prop.param
+
+                                                                            else
+                                                                                ""
+                                                                           )
+
+                                                                rowEdit edit legacy =
+                                                                    if keyed then
+                                                                        EditForgeProperty item.index prop.statId prop.param edit
+
+                                                                    else
+                                                                        legacy
+
+                                                                adjust delta =
+                                                                    rowEdit (Protocol.AdjustPropertyValue { delta = delta }) (MutateItemProperty item.index prop.statId delta)
+
+                                                                changeParam newParam =
+                                                                    rowEdit (Protocol.ChangePropertyParam { newParam = newParam }) (SetItemPropertyParam item.index prop.statId newParam)
+                                                            in
+                                                            div [ class "item-editor-prop-row", attribute "data-testid" ("modal-prop-row-" ++ rowId) ]
                                                                 ([ div [ class "item-editor-prop-header" ]
                                                                     [ div [ class "item-editor-prop-title" ]
                                                                         ([ span [ class "item-editor-stat-id-badge" ] [ text ("#" ++ String.fromInt prop.statId) ]
                                                                          , span [] [ text prop.name ]
-                                                                         , if prop.param /= 0 then
+                                                                         , if keyed || prop.param /= 0 then
                                                                              span [ class "item-editor-stat-id-badge" ] [ text ("p:" ++ String.fromInt prop.param) ]
 
                                                                            else
@@ -523,7 +558,7 @@ viewItemEditorModal ui session =
                                                                                     Just src ->
                                                                                         [ span
                                                                                             [ class "item-editor-stat-id-badge"
-                                                                                            , attribute "data-testid" ("modal-prop-origin-" ++ String.fromInt prop.statId)
+                                                                                            , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
                                                                                             ]
                                                                                             [ text ("🏷️ " ++ src) ]
                                                                                         ]
@@ -539,7 +574,7 @@ viewItemEditorModal ui session =
                                                                                             in
                                                                                             [ span
                                                                                                 [ class "item-editor-stat-id-badge"
-                                                                                                , attribute "data-testid" ("modal-prop-origin-" ++ String.fromInt prop.statId)
+                                                                                            , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
                                                                                                 ]
                                                                                                 [ text "✨ Custom" ]
                                                                                             ]
@@ -548,7 +583,7 @@ viewItemEditorModal ui session =
                                                                                                             [ button
                                                                                                                 [ type_ "button"
                                                                                                                 , class "mini-btn"
-                                                                                                                , attribute "data-testid" ("modal-prop-attach-affix-" ++ String.fromInt prop.statId)
+                                                                                                                , attribute "data-testid" ("modal-prop-attach-affix-" ++ rowId)
                                                                                                                 , title "Attach matching affix to empty slot without overwriting value"
                                                                                                                 , onClick (SetItemAffixSlot item.index emptySlotIdx (Just matchEntry.id) False)
                                                                                                                 ]
@@ -562,9 +597,9 @@ viewItemEditorModal ui session =
                                                                         )
                                                                     , button
                                                                         [ class "item-editor-prop-delete-btn"
-                                                                        , attribute "data-testid" ("modal-remove-prop-" ++ String.fromInt prop.statId)
+                                                                        , attribute "data-testid" ("modal-remove-prop-" ++ rowId)
                                                                         , title "Remove property"
-                                                                        , onClick (RemoveItemProperty item.index prop.statId)
+                                                                        , onClick (rowEdit Protocol.RemoveProperty (RemoveItemProperty item.index prop.statId))
                                                                         ]
                                                                         [ text "🗑️" ]
                                                                     ]
@@ -627,9 +662,9 @@ viewItemEditorModal ui session =
                                                                                             [ div [ class "stepper-input-row" ]
                                                                                                 ([ viewInlineIntInput ui
                                                                                                     "item-editor-input item-editor-prop-num"
-                                                                                                    ("item_prop:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
+                                                                                                    (fieldKey "item_prop")
                                                                                                     prop.value
-                                                                                                    ("modal-prop-input-" ++ String.fromInt prop.statId)
+                                                                                                    ("modal-prop-input-" ++ rowId)
                                                                                                  , span [ class "item-editor-param-label" ]
                                                                                                     [ text
                                                                                                         (prop.valueLabel
@@ -652,7 +687,7 @@ viewItemEditorModal ui session =
                                                                                                                 [ button
                                                                                                                     [ type_ "button"
                                                                                                                     , class "mini-btn"
-                                                                                                                    , attribute "data-testid" ("modal-prop-affix-range-toggle-" ++ String.fromInt prop.statId)
+                                                                                                                    , attribute "data-testid" ("modal-prop-affix-range-toggle-" ++ rowId)
                                                                                                                     , title
                                                                                                                         (if prop.affixRangeStrict then
                                                                                                                             "Affix range locked (click for Free)"
@@ -677,10 +712,10 @@ viewItemEditorModal ui session =
                                                                                                        )
                                                                                                 )
                                                                                             , div [ class "stepper-btn-row" ]
-                                                                                                [ button [ class "mini-btn", disabled (isAffixClamped && prop.value - 1 < effMin), onClick (MutateItemProperty item.index prop.statId -1) ] [ text "-1" ]
-                                                                                                , button [ class "mini-btn", disabled (isAffixClamped && prop.value + 1 > effMax), onClick (MutateItemProperty item.index prop.statId 1) ] [ text "+1" ]
-                                                                                                , button [ class "mini-btn", disabled (isAffixClamped && prop.value - 10 < effMin), onClick (MutateItemProperty item.index prop.statId -10) ] [ text "-10" ]
-                                                                                                , button [ class "mini-btn", disabled (isAffixClamped && prop.value + 10 > effMax), onClick (MutateItemProperty item.index prop.statId 10) ] [ text "+10" ]
+                                                                                                [ button [ class "mini-btn", disabled (isAffixClamped && prop.value - 1 < effMin), onClick (adjust -1) ] [ text "-1" ]
+                                                                                                , button [ class "mini-btn", attribute "data-testid" ("modal-prop-increment-" ++ rowId), disabled (isAffixClamped && prop.value + 1 > effMax), onClick (adjust 1) ] [ text "+1" ]
+                                                                                                , button [ class "mini-btn", disabled (isAffixClamped && prop.value - 10 < effMin), onClick (adjust -10) ] [ text "-10" ]
+                                                                                                , button [ class "mini-btn", disabled (isAffixClamped && prop.value + 10 > effMax), onClick (adjust 10) ] [ text "+10" ]
                                                                                                 ]
                                                                                             ]
                                                                                         ]
@@ -693,12 +728,12 @@ viewItemEditorModal ui session =
                                                                                                     rawInput =
                                                                                                         viewNumericStepper
                                                                                                             ui
-                                                                                                            ("item_param:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
-                                                                                                            ("modal-prop-param-input-" ++ String.fromInt prop.statId)
+                                                                                                            (fieldKey "item_param")
+                                                                                                            ("modal-prop-param-input-" ++ rowId)
                                                                                                             0
                                                                                                             maxParam
                                                                                                             prop.param
-                                                                                                            (\newParam -> SetItemPropertyParam item.index prop.statId newParam)
+                                                                                                            changeParam
                                                                                                 in
                                                                                                 viewParamRows
                                                                                                     ui
@@ -707,9 +742,9 @@ viewItemEditorModal ui session =
                                                                                                     prop.paramLabel
                                                                                                     maxParam
                                                                                                     prop.param
-                                                                                                    ("item_param_lvl:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.statId)
-                                                                                                    ("modal-prop-param-input-" ++ String.fromInt prop.statId)
-                                                                                                    (\newParam -> SetItemPropertyParam item.index prop.statId newParam)
+                                                                                                    (fieldKey "item_param_lvl")
+                                                                                                    ("modal-prop-param-input-" ++ rowId)
+                                                                                                    changeParam
                                                                                                     rawInput
                                                                                                     prop.paramPreview
 
@@ -793,6 +828,17 @@ viewItemEditorModal ui session =
                                             let
                                                 maxParam =
                                                     ItemForge.maxParamForBits sel.paramBits
+
+                                                injectParam =
+                                                    ForgeState.injectParam ui.forge
+
+                                                occupied =
+                                                    List.any
+                                                        (\prop ->
+                                                            prop.statId == sel.statId
+                                                                && (not (ItemForge.supportsPropertyKey session.itemDialect sel.paramBits) || prop.param == injectParam)
+                                                        )
+                                                        item.detailedProperties
                                             in
                                             div [ class "item-editor-injector-panel", attribute "data-testid" "item-editor-injector-panel" ]
                                                 ([ div [ class "item-editor-prop-title" ] [ text ("#" ++ String.fromInt sel.statId ++ " " ++ sel.name) ]
@@ -807,7 +853,8 @@ viewItemEditorModal ui session =
                                                         , button
                                                             [ class "mini-btn"
                                                             , attribute "data-testid" "btn-inject-stat"
-                                                            , onClick (AddItemProperty item.index sel.statId (ForgeState.injectValue ui.forge) (ForgeState.injectParam ui.forge))
+                                                            , disabled occupied
+                                                            , onClick (AddItemProperty item.index sel.statId (ForgeState.injectValue ui.forge) injectParam)
                                                             ]
                                                             [ text "➕ Add" ]
                                                         ]
