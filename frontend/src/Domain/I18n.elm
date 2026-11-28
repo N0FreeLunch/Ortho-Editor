@@ -5,7 +5,6 @@ module Domain.I18n exposing
     , UiKey(..)
     , activeLocale
     , difficultyLabel
-    , isBilingual
     , localeFromCode
     , localeToCode
     , qualityLabelLocalized
@@ -15,7 +14,6 @@ module Domain.I18n exposing
     , renderText
     , resolve
     , resolvePair
-    , setBilingual
     , setLocale
     , supportedLocales
     , textOf
@@ -26,7 +24,7 @@ module Domain.I18n exposing
     , uiStr
     )
 
-{-| Localization primitives supporting single-language, bilingual, and italic Opaque
+{-| Localization primitives supporting single-language selection and italic Opaque
 fallback rendering when a target language lacks a translation.
 -}
 
@@ -44,7 +42,6 @@ type LocaleCode
 type DisplayLanguageMode
     = LangEnOnly
     | LangLocaleOnly LocaleCode
-    | LangBilingual LocaleCode
 
 
 type ResolvedText
@@ -89,7 +86,6 @@ type UiKey
     | UiDeleteItem
     | UiReroll
     | UiAllSets
-    | UiBilingualToggle
     | UiActivateBox
     | UiDeactivateBox
     | UiQuestsTitle5
@@ -277,49 +273,15 @@ activeLocale mode =
         LangLocaleOnly loc ->
             loc
 
-        LangBilingual loc ->
-            loc
-
-
-isBilingual : DisplayLanguageMode -> Bool
-isBilingual mode =
-    case mode of
-        LangBilingual LocaleEn ->
-            False
-
-        LangBilingual _ ->
-            True
-
-        _ ->
-            False
-
 
 setLocale : LocaleCode -> DisplayLanguageMode -> DisplayLanguageMode
-setLocale loc currentMode =
+setLocale loc _ =
     case loc of
         LocaleEn ->
             LangEnOnly
 
         _ ->
-            if isBilingual currentMode then
-                LangBilingual loc
-
-            else
-                LangLocaleOnly loc
-
-
-setBilingual : Bool -> DisplayLanguageMode -> DisplayLanguageMode
-setBilingual enabled currentMode =
-    case activeLocale currentMode of
-        LocaleEn ->
-            LangEnOnly
-
-        loc ->
-            if enabled then
-                LangBilingual loc
-
-            else
-                LangLocaleOnly loc
+            LangLocaleOnly loc
 
 
 {-| Resolves a localized record according to the active display language mode.
@@ -350,9 +312,6 @@ resolve mode entry =
         LangLocaleOnly LocaleEn ->
             Translated entry.en
 
-        LangBilingual LocaleEn ->
-            Translated entry.en
-
         LangLocaleOnly LocaleKo ->
             case trimmedKo of
                 Just koStr ->
@@ -361,22 +320,7 @@ resolve mode entry =
                 Nothing ->
                     OpaqueFallback { key = entry.key, english = entry.en }
 
-        LangBilingual LocaleKo ->
-            case trimmedKo of
-                Just koStr ->
-                    if koStr == trimmedEn then
-                        Translated koStr
-
-                    else
-                        Translated (koStr ++ " (" ++ trimmedEn ++ ")")
-
-                Nothing ->
-                    OpaqueFallback { key = entry.key, english = entry.en }
-
         LangLocaleOnly (LocaleOther _) ->
-            OpaqueFallback { key = entry.key, english = entry.en }
-
-        LangBilingual (LocaleOther _) ->
             OpaqueFallback { key = entry.key, english = entry.en }
 
 
@@ -619,9 +563,6 @@ uiEntry uiKey =
 
         UiAllSets ->
             { key = "ui.shop.allSets", en = "All Sets", ko = Just "전체 세트" }
-
-        UiBilingualToggle ->
-            { key = "ui.lang.bilingual", en = "+EN", ko = Just "+영문" }
 
         UiActivateBox ->
             { key = "ui.prog.activateBox", en = "Activate Box (Green)", ko = Just "활성화 박스 (초록)" }

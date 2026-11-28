@@ -4587,21 +4587,6 @@ body.is-drag-painting * {
   border-color: var(--accent-gold, #c9a24a);
 }
 
-.lang-bilingual-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted, #94a3b8);
-  cursor: pointer;
-  user-select: none;
-}
-
-.lang-bilingual-label input:disabled + span {
-  opacity: 0.45;
-}
-
 .i18n-opaque-fallback {
   font-style: italic;
   opacity: 0.88;

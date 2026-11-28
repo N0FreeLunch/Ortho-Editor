@@ -108,9 +108,6 @@ viewTopHeader model =
         activeLoc =
             I18n.activeLocale langMode
 
-        bilingualChecked =
-            I18n.isBilingual langMode
-
         heroBadge =
             case model.session of
                 Nothing ->
@@ -237,20 +234,6 @@ viewTopHeader model =
                         )
                         I18n.supportedLocales
                     )
-                , label
-                    [ class "lang-bilingual-label"
-                    , title "Show selected language alongside English"
-                    ]
-                    [ input
-                        [ type_ "checkbox"
-                        , attribute "data-testid" "language-bilingual-toggle"
-                        , checked bilingualChecked
-                        , disabled (activeLoc == LocaleEn)
-                        , onCheck (\isChecked -> SetLanguageMode (I18n.setBilingual isChecked langMode))
-                        ]
-                        []
-                    , span [] [ text "+EN" ]
-                    ]
                 ]
             , button
                 [ class "theme-toggle-btn"

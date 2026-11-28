@@ -5246,23 +5246,16 @@ suite =
                                 , Query.has [ Selector.text "Sorceress Mastery (+37%)" ]
                                 , Query.has [ Selector.text "Item Elem Damage (+15%)" ]
                                 ]
-                    , \_ ->
-                        CharacterPanel.viewSkillDamageBox (LangBilingual LocaleKo) 3 (Just dmg)
-                            |> Query.fromHtml
-                            |> Query.has [ Selector.text "소서리스 마스터리 (Sorceress Mastery) (+37%)" ]
                     ]
                     ()
-        , test "Header language select and +EN toggle switch between EN, KO, KO+EN, and future locales" <|
+        , test "Header language select switches between EN, KO, and future locales without +EN toggle" <|
             \_ ->
                 let
                     ( koModel, _ ) =
                         Update.update (SetLanguageMode (I18n.setLocale LocaleKo loadedModel.ui.languageMode)) loadedModel
 
-                    ( biModel, _ ) =
-                        Update.update (SetLanguageMode (I18n.setBilingual True koModel.ui.languageMode)) koModel
-
                     ( enModel, _ ) =
-                        Update.update (SetLanguageMode (I18n.setLocale LocaleEn biModel.ui.languageMode)) biModel
+                        Update.update (SetLanguageMode (I18n.setLocale LocaleEn koModel.ui.languageMode)) koModel
 
                     ( jaModel, _ ) =
                         Update.update (SetLanguageMode (I18n.setLocale (LocaleOther "ja") enModel.ui.languageMode)) enModel
@@ -5271,15 +5264,13 @@ suite =
                     [ \_ ->
                         Expect.equal (LangLocaleOnly LocaleKo) koModel.ui.languageMode
                     , \_ ->
-                        Expect.equal (LangBilingual LocaleKo) biModel.ui.languageMode
-                    , \_ ->
                         Expect.equal (LangLocaleOnly (LocaleOther "ja")) jaModel.ui.languageMode
                     , \_ ->
                         Workspace.view loadedModel
                             |> Query.fromHtml
                             |> Expect.all
-                                [ Query.has [ testId "language-select", testId "language-bilingual-toggle" ]
-                                , Query.find [ testId "language-bilingual-toggle" ] >> Query.has [ Selector.disabled True ]
+                                [ Query.has [ testId "language-select" ]
+                                , Query.findAll [ testId "language-bilingual-toggle" ] >> Query.count (Expect.equal 0)
                                 ]
                     , \_ ->
                         Workspace.view koModel
@@ -5287,13 +5278,8 @@ suite =
                             |> Expect.all
                                 [ Query.find [ testId "tab-view-a" ] >> Query.has [ Selector.text "View A · 아이템" ]
                                 , Query.find [ testId "undo-btn" ] >> Query.has [ Selector.text "실행 취소" ]
-                                , Query.find [ testId "language-bilingual-toggle" ] >> Query.has [ Selector.disabled False ]
+                                , Query.findAll [ testId "language-bilingual-toggle" ] >> Query.count (Expect.equal 0)
                                 ]
-                    , \_ ->
-                        Workspace.view biModel
-                            |> Query.fromHtml
-                            |> Query.find [ testId "undo-btn" ]
-                            |> Query.has [ Selector.text "실행 취소 (Undo)" ]
                     , \_ ->
                         Workspace.view enModel
                             |> Query.fromHtml
@@ -5301,7 +5287,7 @@ suite =
                             |> Query.has [ Selector.text "View A · Items" ]
                     ]
                     ()
-        , test "Item hover tooltip renders Korean descriptions, bilingual mode, and italic Opaque fallback" <|
+        , test "Item hover tooltip renders Korean descriptions and italic Opaque fallback" <|
             \_ ->
                 let
                     sampleItems =
@@ -5319,20 +5305,12 @@ suite =
                             Nothing ->
                                 []
                 in
-                Expect.all
-                    [ \_ ->
-                        ContainersShared.viewHoverTooltip (LangLocaleOnly LocaleKo) (Just 0) Nothing sampleItems
-                            |> Query.fromHtml
-                            |> Expect.all
-                                [ Query.has [ Selector.text "나겔링", Selector.text "유니크", Selector.text "요구 레벨: 7", Selector.text "+30% 매직 아이템 발견 확률 증가" ]
-                                , Query.find [ Selector.class "i18n-opaque-fallback" ] >> Query.has [ Selector.text "Untranslated Secret Option" ]
-                                ]
-                    , \_ ->
-                        ContainersShared.viewHoverTooltip (LangBilingual LocaleKo) (Just 0) Nothing sampleItems
-                            |> Query.fromHtml
-                            |> Query.has [ Selector.text "나겔링 (Nagelring)", Selector.text "+30% 매직 아이템 발견 확률 증가 (+30% Better Chance of Getting Magic Items)" ]
-                    ]
-                    ()
+                ContainersShared.viewHoverTooltip (LangLocaleOnly LocaleKo) (Just 0) Nothing sampleItems
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.has [ Selector.text "나겔링", Selector.text "유니크", Selector.text "요구 레벨: 7", Selector.text "+30% 매직 아이템 발견 확률 증가" ]
+                        , Query.find [ Selector.class "i18n-opaque-fallback" ] >> Query.has [ Selector.text "Untranslated Secret Option" ]
+                        ]
         , test "I18n emits italic Opaque fallback when translation is empty or locale is unsupported" <|
             \_ ->
                 let
@@ -5362,7 +5340,7 @@ suite =
                                 ]
                     ]
                     ()
-        , test "Cycle 34 View B panels (Character, SkillTree, Mercenary, Progression) switch across EN, KO, and KO+EN" <|
+        , test "Cycle 34 View B panels (Character, SkillTree, Mercenary, Progression) switch across EN and KO" <|
             \_ ->
                 let
                     ( questSelectedModel, _ ) =
@@ -5370,9 +5348,6 @@ suite =
 
                     ( koModel, _ ) =
                         Update.update (SetLanguageMode (LangLocaleOnly LocaleKo)) questSelectedModel
-
-                    ( biModel, _ ) =
-                        Update.update (SetLanguageMode (LangBilingual LocaleKo)) questSelectedModel
 
                     ( viewAKoModel, _ ) =
                         Update.update (SwitchView ViewA) koModel
@@ -5394,14 +5369,6 @@ suite =
                                 , Query.find [ testId "skill-tree-preview" ] >> Query.has [ Selector.text "스킬 초기화", Selector.text "REQ 선행" ]
                                 , Query.find [ testId "merc-summary" ] >> Query.has [ Selector.text "용병 요약", Selector.text "2막 사막 용병", Selector.text "용병 저항력" ]
                                 , Query.find [ testId "progression-panel" ] >> Query.has [ Selector.text "활성화 박스 (초록)", Selector.text "웨이포인트 (5막)", Selector.text "난이도 퀘스트 전체" ]
-                                ]
-                    , \_ ->
-                        Workspace.view biModel
-                            |> Query.fromHtml
-                            |> Expect.all
-                                [ Query.find [ testId "character-summary" ] >> Query.has [ Selector.text "캐릭터 프로필 & 능력치 (Character Profile & Stats)" ]
-                                , Query.find [ testId "merc-summary" ] >> Query.has [ Selector.text "용병 요약 (Mercenary Summary)" ]
-                                , Query.find [ testId "progression-panel" ] >> Query.has [ Selector.text "악몽 (Nightmare)", Selector.text "웨이포인트 (5막) (Waypoints (5 Acts))" ]
                                 ]
                     , \_ ->
                         Workspace.view viewAKoModel
@@ -5567,11 +5534,6 @@ suite =
                             |> Update.update (SetLanguageMode (LangLocaleOnly LocaleKo))
                             |> Tuple.first
 
-                    biModal =
-                        forgeSessionModel
-                            |> Update.update (SetLanguageMode (LangBilingual LocaleKo))
-                            |> Tuple.first
-
                     koRuneSearch =
                         koModal
                             |> Update.update (ToggleItemEditorSkillDropdown "modal-socket-rune-select")
@@ -5636,11 +5598,6 @@ suite =
                                         , Selector.text "untranslated_stat"
                                         ]
                                 ]
-                    , \_ ->
-                        Workspace.view biModal
-                            |> Query.fromHtml
-                            |> Query.find [ testId "modal-socket-rune-select" ]
-                            |> Query.has [ Selector.text "R01 · 엘 룬 (El Rune)" ]
                     , \_ ->
                         Workspace.view koRuneSearch
                             |> Query.fromHtml

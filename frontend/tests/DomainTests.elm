@@ -381,47 +381,41 @@ sessionSyncTests =
 i18nTests : Test
 i18nTests =
     describe "Domain.I18n"
-        [ test "setLocale and setBilingual preserve EN, KO, KO+EN, and future locale transitions cleanly" <|
+        [ test "setLocale switches cleanly between EN, KO, and future locales" <|
             \_ ->
                 let
                     koOnly =
                         LangEnOnly |> I18n.setLocale LocaleKo
 
-                    koBi =
-                        koOnly |> I18n.setBilingual True
+                    enFromKo =
+                        koOnly |> I18n.setLocale LocaleEn
 
-                    enFromBi =
-                        koBi |> I18n.setLocale LocaleEn
-
-                    otherBi =
-                        LangEnOnly |> I18n.setLocale (LocaleOther "ja") |> I18n.setBilingual True
+                    otherLoc =
+                        LangEnOnly |> I18n.setLocale (LocaleOther "ja")
                 in
-                ( ( koOnly, koBi, enFromBi )
-                , ( otherBi, I18n.isBilingual enFromBi, I18n.isBilingual koBi )
-                )
+                ( koOnly, enFromKo, otherLoc )
                     |> Expect.equal
-                        ( ( LangLocaleOnly LocaleKo, LangBilingual LocaleKo, LangEnOnly )
-                        , ( LangBilingual (LocaleOther "ja"), False, True )
+                        ( LangLocaleOnly LocaleKo
+                        , LangEnOnly
+                        , LangLocaleOnly (LocaleOther "ja")
                         )
-        , test "resolvePair and difficultyLabel handle EN, KO, KO+EN, and empty OpaqueFallback" <|
+        , test "resolvePair and difficultyLabel handle EN, KO, and empty OpaqueFallback" <|
             \_ ->
                 ( ( I18n.resolvePair LangEnOnly "k1" "Den of Evil" "악의 소굴"
                   , I18n.resolvePair (LangLocaleOnly LocaleKo) "k1" "Den of Evil" "악의 소굴"
-                  , I18n.resolvePair (LangBilingual LocaleKo) "k1" "Den of Evil" "악의 소굴"
                   )
                 , ( I18n.resolvePair (LangLocaleOnly LocaleKo) "k2" "Missing Key" "  "
                   , I18n.difficultyLabel (LangLocaleOnly LocaleKo) Nightmare
-                  , I18n.difficultyLabel (LangBilingual LocaleKo) Hell
+                  , I18n.difficultyLabel LangEnOnly Hell
                   )
                 )
                     |> Expect.equal
                         ( ( Translated "Den of Evil"
                           , Translated "악의 소굴"
-                          , Translated "악의 소굴 (Den of Evil)"
                           )
                         , ( OpaqueFallback { key = "k2", english = "Missing Key" }
                           , Translated "악몽"
-                          , Translated "지옥 (Hell)"
+                          , Translated "Hell"
                           )
                         )
         ]
