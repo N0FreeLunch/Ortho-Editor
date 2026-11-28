@@ -1,6 +1,6 @@
 module Component.Containers.ForgeModal exposing (viewItemEditorModal)
 
-import Component.Containers.Forge.Affixes exposing (findMatchingAffixForStat, viewAffixSlotsEditor, viewRareNameEditor)
+import Component.Containers.Forge.Affixes exposing (findMatchingAffixForStat, viewAffixSlotsEditor, viewRareNameEditor, viewUniqueEffectsEditor)
 import Component.Containers.Forge.Shared exposing (viewItemEditorNoticeBar, viewNumericStepper, viewNumericStepperWithAction, viewParamRows)
 import Component.Containers.Forge.Sockets exposing (viewForgeCloseConfirmDialog, viewUnidentifyConfirmDialog)
 import Component.Containers.Shared exposing (..)
@@ -528,11 +528,14 @@ viewItemEditorModal ui session =
                                         , ( "is-readonly-body", isQuantityOnly )
                                         ]
                                     ]
-                                    ([ if List.isEmpty item.affixSlots then
-                                        text ""
+                                    ([ if not (List.isEmpty item.uniqueEffects) then
+                                        viewUniqueEffectsEditor ui item
+
+                                       else if not (List.isEmpty item.affixSlots) then
+                                        viewAffixSlotsEditor ui session.affixCatalog item
 
                                        else
-                                        viewAffixSlotsEditor ui session.affixCatalog item
+                                        text ""
                                      , div [ class "item-editor-col-title" ]
                                         [ span [] [ I18n.uiHtmlWithSuffix ui.languageMode I18n.UiForgeExistingProperties (" (" ++ String.fromInt (List.length item.detailedProperties) ++ ")") ]
                                         , span [ class "meta-line" ] [ text "COL 2" ]
@@ -599,15 +602,24 @@ viewItemEditorModal ui session =
                                                                          ]
                                                                             ++ (case prop.affixSource of
                                                                                     Just src ->
-                                                                                        [ span
-                                                                                            [ class "item-editor-stat-id-badge"
-                                                                                            , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
+                                                                                        if item.quality == QualityUnique then
+                                                                                            [ span
+                                                                                                [ class "item-editor-unique-origin-badge"
+                                                                                                , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
+                                                                                                ]
+                                                                                                [ text ("✨ " ++ I18n.uiStr ui.languageMode I18n.UiForgeUniqueGrantedLabel ++ " · " ++ src) ]
                                                                                             ]
-                                                                                            [ text ("🏷️ " ++ src) ]
-                                                                                        ]
+
+                                                                                        else
+                                                                                            [ span
+                                                                                                [ class "item-editor-stat-id-badge"
+                                                                                                , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
+                                                                                                ]
+                                                                                                [ text ("🏷️ " ++ src) ]
+                                                                                            ]
 
                                                                                     Nothing ->
-                                                                                        if List.isEmpty item.affixSlots then
+                                                                                        if List.isEmpty item.affixSlots && List.isEmpty item.uniqueEffects then
                                                                                             []
 
                                                                                         else

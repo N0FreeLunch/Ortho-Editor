@@ -240,6 +240,12 @@ type UiKey
     | UiForgeUniqueSearchPlaceholder
     | UiForgeUniqueNoMatchLegit
     | UiForgeUniqueSwitchFreeBtn
+    | UiForgeUniqueEffectsTitle
+    | UiForgeUniqueGrantedLabel
+    | UiForgeUniqueRestoreBtn
+    | UiForgeUniqueRestoreAllBtn
+    | UiForgeUniqueRemovedBadge
+    | UiForgeUniqueClearBtn
 
 
 supportedLocales : List ( LocaleCode, String )
@@ -1036,6 +1042,24 @@ uiEntry uiKey =
 
         UiForgeUniqueSwitchFreeBtn ->
             { key = "ui.forge.uniqueSwitchFreeBtn", en = "Switch to Free Mode", ko = Just "프리 모드로 전환" }
+
+        UiForgeUniqueEffectsTitle ->
+            { key = "ui.forge.uniqueEffectsTitle", en = "Unique Options", ko = Just "유니크 고유 옵션" }
+
+        UiForgeUniqueGrantedLabel ->
+            { key = "ui.forge.uniqueGrantedLabel", en = "Granted by Unique", ko = Just "유니크 부여" }
+
+        UiForgeUniqueRestoreBtn ->
+            { key = "ui.forge.uniqueRestoreBtn", en = "Restore", ko = Just "부활" }
+
+        UiForgeUniqueRestoreAllBtn ->
+            { key = "ui.forge.uniqueRestoreAllBtn", en = "Restore All", ko = Just "전체 부활" }
+
+        UiForgeUniqueRemovedBadge ->
+            { key = "ui.forge.uniqueRemovedBadge", en = "Removed", ko = Just "삭제됨" }
+
+        UiForgeUniqueClearBtn ->
+            { key = "ui.forge.uniqueClearBtn", en = "Clear", ko = Just "제거" }
 
 
 uiResolve : DisplayLanguageMode -> UiKey -> ResolvedText

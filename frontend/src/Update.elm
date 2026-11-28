@@ -169,6 +169,7 @@ type Msg
     | SetUniqueSearchQuery String
     | SetUniqueFreeMode Bool
     | ConvertItemToUnique Int Int Bool
+    | RestoreUniqueEffect Int (Maybe Int) (Maybe Int)
     | SetAffixRangeStrict Int Int Int Bool
     | SetGlobalItemViewMode ItemViewMode
     | SetPaperdollItemViewMode ItemViewMode
@@ -944,6 +945,17 @@ update msg model =
                     { itemIndex = itemIndex
                     , uniqueId = uniqueId
                     , allowAnyBase = allowAnyBase
+                    }
+                )
+            )
+
+        RestoreUniqueEffect itemIndex maybeStatId maybeParam ->
+            ( { model | ui = UiState.closeSkillDropdown model.ui }
+            , EmitIntent
+                (Protocol.RestoreUniqueEffect
+                    { itemIndex = itemIndex
+                    , statId = maybeStatId
+                    , param = maybeParam
                     }
                 )
             )

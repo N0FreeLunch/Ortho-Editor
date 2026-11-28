@@ -200,6 +200,8 @@ sampleSessionJson =
             "max_sockets": 0,
             "item_types": [],
             "affix_slots": [],
+            "unique_version": null,
+            "unique_effects": [],
             "rare_name_1": null,
             "rare_name_2": null,
             "edit_policy": "Editable",
@@ -239,6 +241,8 @@ sampleSessionJson =
             "max_sockets": 4,
             "item_types": [],
             "affix_slots": [],
+            "unique_version": null,
+            "unique_effects": [],
             "rare_name_1": null,
             "rare_name_2": null,
             "edit_policy": "Editable",
@@ -274,6 +278,8 @@ sampleSessionJson =
             "max_sockets": 0,
             "item_types": [],
             "affix_slots": [],
+            "unique_version": null,
+            "unique_effects": [],
             "rare_name_1": null,
             "rare_name_2": null,
             "edit_policy": "Editable",
@@ -427,8 +433,8 @@ sampleSessionJson =
         "rare_name_catalog": [],
         "rune_catalog": [],
         "unique_catalog": [
-            { "id": 129, "base_code": "rin", "name_en": "Nagelring", "name_ko": "나겔링", "qlvl": 10, "level_req": 7 },
-            { "id": 248, "base_code": "uap", "name_en": "Harlequin Crest", "name_ko": "할리퀸 관모", "qlvl": 69, "level_req": 62 }
+            { "id": 129, "base_code": "rin", "name_en": "Nagelring", "name_ko": "나겔링", "qlvl": 10, "level_req": 7, "version": "d2r-v105" },
+            { "id": 248, "base_code": "uap", "name_en": "Harlequin Crest", "name_ko": "할리퀸 관모", "qlvl": 69, "level_req": 62, "version": "d2r-v105" }
         ],
         "active_item_draft": null,
         "shop_ilvl_min": 70,
@@ -1276,7 +1282,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
+                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
                         }
 
                     viewAModel =
@@ -1435,7 +1441,7 @@ suite =
                                 , isIdentified = True
                                 , maxSockets = 0
                                 , itemTypes = []
-                                , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
+                                , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
                                 }
                         in
                         { base
@@ -1641,7 +1647,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
+                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
                         }
 
                     baseViewA =
@@ -1985,7 +1991,7 @@ suite =
                                                     , isIdentified = True
                                                     , maxSockets = 0
                                                     , itemTypes = []
-                                                    , affixSlots = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
+                                                    , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
                                                     , detailedProperties = []
                                                     }
                                             in
@@ -5876,6 +5882,106 @@ suite =
                         Expect.equal
                             (EmitIntent (Protocol.ConvertItemToUnique { itemIndex = 0, uniqueId = 129, allowAnyBase = True }))
                             convertedOut
+                    ]
+                    ()
+        , test "Unique item shows Unique Options recorder, version badge, Granted by Unique origin, FIX/FREE toggle, and Restore button" <|
+            \_ ->
+                let
+                    uniqueItemSession =
+                        Maybe.map
+                            (\s ->
+                                { s
+                                    | items =
+                                        List.indexedMap
+                                            (\i it ->
+                                                if i == 0 then
+                                                    { it
+                                                        | code = "uap"
+                                                        , quality = QualityUnique
+                                                        , uniqueVersion = Just "d2r-v105"
+                                                        , uniqueEffects =
+                                                            [ { statId = 127
+                                                              , param = 0
+                                                              , name = "item_allskills"
+                                                              , labelKo = "모든 기술 상승"
+                                                              , minValue = 2
+                                                              , maxValue = 2
+                                                              , activeValue = Just 2
+                                                              , templateVersion = "d2r-v105"
+                                                              }
+                                                            , { statId = 80
+                                                              , param = 0
+                                                              , name = "item_magicbonus"
+                                                              , labelKo = "마법 아이템 발견 확률"
+                                                              , minValue = 50
+                                                              , maxValue = 50
+                                                              , activeValue = Nothing
+                                                              , templateVersion = "d2r-v105"
+                                                              }
+                                                            ]
+                                                        , detailedProperties =
+                                                            [ { statId = 127
+                                                              , name = "item_allskills"
+                                                              , labelKo = "모든 기술 상승"
+                                                              , value = 2
+                                                              , param = 0
+                                                              , paramBits = 0
+                                                              , minValue = 0
+                                                              , maxValue = 7
+                                                              , valueLabel = "Value"
+                                                              , paramLabel = "Param"
+                                                              , paramKind = Protocol.ParamNone
+                                                              , paramPreview = Nothing
+                                                              , paramPreviewKo = Nothing
+                                                              , chargeSkillId = Nothing
+                                                              , chargeLevel = Nothing
+                                                              , chargeCurrent = Nothing
+                                                              , chargeMax = Nothing
+                                                              , affixSource = Just "Unique #248 Harlequin Crest"
+                                                              , affixMinValue = Just 2
+                                                              , affixMaxValue = Just 2
+                                                              , affixRangeStrict = True
+                                                              }
+                                                            ]
+                                                    }
+
+                                                else
+                                                    it
+                                            )
+                                            s.items
+                                }
+                            )
+                            loadedModel.session
+
+                    uniqueModalModel =
+                        { loadedModel
+                            | session = uniqueItemSession
+                            , ui =
+                                loadedModel.ui
+                                    |> State.UiState.setView State.UiState.ViewA
+                                    |> State.UiState.openItemEditorModal 0
+                        }
+
+                    ( restoredModel, restoredOut ) =
+                        Update.update (RestoreUniqueEffect 0 (Just 80) (Just 0)) uniqueModalModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view uniqueModalModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-unique-effects-editor" ]
+                                    >> Query.has [ Selector.text "Unique Options", Selector.text "d2r-v105" ]
+                                , Query.find [ testId "modal-unique-effect-restore-80" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (RestoreUniqueEffect 0 (Just 80) (Just 0))
+                                , Query.find [ testId "modal-prop-origin-127" ]
+                                    >> Query.has [ Selector.text "Granted by Unique", Selector.text "Unique #248 Harlequin Crest" ]
+                                , Query.find [ testId "modal-prop-affix-range-toggle-127" ]
+                                    >> Query.has [ Selector.text "Fix" ]
+                                ]
+                    , \_ -> Expect.equal (EmitIntent (Protocol.RestoreUniqueEffect { itemIndex = 0, statId = Just 80, param = Just 0 })) restoredOut
+                    , \_ -> Expect.equal True (ForgeState.isOpen restoredModel.ui.forge)
                     ]
                     ()
         ]

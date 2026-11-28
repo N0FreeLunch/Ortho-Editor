@@ -3183,6 +3183,38 @@ pub(crate) fn resolve_property_affix_info(
         Some(ItemQuality::Rare) | Some(ItemQuality::Crafted) => {
             (0..6).map(|i| (i % 2 == 0, item.rare_affixes[i])).collect()
         }
+        Some(ItemQuality::Unique) => {
+            let Some(uid) = item.unique_id else {
+                return None;
+            };
+            let Some(u_entry) = crate::data::unique_items::UNIQUE_ITEMS
+                .iter()
+                .find(|u| u.id == u32::from(uid))
+            else {
+                return None;
+            };
+            let mut sum_min: i32 = 0;
+            let mut sum_max: i32 = 0;
+            let mut matched = false;
+            for sr in u_entry.stats {
+                if sr.stat_id != stat_id {
+                    continue;
+                }
+                let Some((eff_param, a_min, a_max)) = normalized_unique_stat_range(sr) else {
+                    continue;
+                };
+                if eff_param == 0 || eff_param == param {
+                    matched = true;
+                    sum_min = sum_min.saturating_add(a_min);
+                    sum_max = sum_max.saturating_add(a_max);
+                }
+            }
+            if matched {
+                let name_en = crate::localization::get_loc(u_entry.index, "en");
+                return Some((format!("Unique #{} {}", u_entry.id, name_en), sum_min, sum_max));
+            }
+            return None;
+        }
         _ => return None,
     };
     let structural = uses_v3_affix_effects(item);
@@ -3897,6 +3929,167 @@ pub fn allowed_white_quality_targets(
     targets
 }
 
+pub fn resolve_unique_template_version(item: &Item) -> String {
+    if item.header.save_is_alpha {
+        "alpha-v105".to_string()
+    } else {
+        "d2r-v105".to_string()
+    }
+}
+
+fn normalized_unique_stat_range(
+    sr: &crate::data::item_specs::ItemStatRange,
+) -> Option<(u32, i32, i32)> {
+    let sc = crate::data::stat_costs::STAT_COSTS
+        .iter()
+        .find(|s| s.id == sr.stat_id)?;
+    let raw_min = sr.min.min(sr.max);
+    let raw_max = sr.min.max(sr.max);
+    if sc.save_param_bits == 0 && raw_min == 0 && raw_max == 0 && sr.param > 0 {
+        let v = sr.param as i32;
+        Some((0, v, v))
+    } else {
+        let eff_param = if sc.save_param_bits == 0 { 0 } else { sr.param };
+        Some((eff_param, raw_min, raw_max))
+    }
+}
+
+pub fn build_item_unique_effects(item: &Item) -> Vec<super::ItemUniqueEffectView> {
+    if item.is_compact
+        || item.header.is_compact
+        || item.header.quality != Some(ItemQuality::Unique)
+    {
+        return Vec::new();
+    }
+    let Some(uid) = item.unique_id else {
+        return Vec::new();
+    };
+    let Some(u_entry) = crate::data::unique_items::UNIQUE_ITEMS
+        .iter()
+        .find(|u| u.id == u32::from(uid))
+    else {
+        return Vec::new();
+    };
+    let version = resolve_unique_template_version(item);
+    let mut out = Vec::new();
+    for sr in u_entry.stats {
+        let Some(sc) = crate::data::stat_costs::STAT_COSTS
+            .iter()
+            .find(|s| s.id == sr.stat_id)
+        else {
+            continue;
+        };
+        if sc.save_bits == 0 {
+            continue;
+        }
+        let Some((eff_param, min_val, max_val)) = normalized_unique_stat_range(sr) else {
+            continue;
+        };
+        let active_value = item
+            .stats
+            .properties
+            .iter()
+            .find(|p| p.stat_id == sr.stat_id && (eff_param == 0 || p.param == eff_param))
+            .map(|p| p.value);
+        out.push(super::ItemUniqueEffectView {
+            stat_id: sr.stat_id as i32,
+            param: eff_param as i32,
+            name: sc.name.to_string(),
+            label_ko: super::stat_label_ko(sr.stat_id),
+            min_value: min_val,
+            max_value: max_val,
+            active_value,
+            template_version: version.clone(),
+        });
+    }
+    out
+}
+
+pub fn restore_unique_effect(
+    item: &mut Item,
+    target_stat_id: Option<i32>,
+    target_param: Option<i32>,
+    item_index: i32,
+) -> Result<(), ActionRejection> {
+    if item.is_compact
+        || item.header.is_compact
+        || item.header.quality != Some(ItemQuality::Unique)
+    {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "unique_restore_unsupported",
+            format!("Item #{item_index} is not an editable Unique item."),
+        )
+        .with_target("unique_effects"));
+    }
+    let Some(uid) = item.unique_id else {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "unique_restore_missing_id",
+            format!("Item #{item_index} has no unique_id."),
+        )
+        .with_target("unique_effects"));
+    };
+    let Some(u_entry) = crate::data::unique_items::UNIQUE_ITEMS
+        .iter()
+        .find(|u| u.id == u32::from(uid))
+    else {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "unknown_unique_template",
+            format!("Unique ID {uid} not found in UNIQUE_ITEMS."),
+        )
+        .with_target("unique_effects"));
+    };
+
+    let mut restored_any = false;
+    for sr in u_entry.stats {
+        let Some((eff_param, min_val, _)) = normalized_unique_stat_range(sr) else {
+            continue;
+        };
+        if let Some(sid) = target_stat_id {
+            if sr.stat_id as i32 != sid {
+                continue;
+            }
+            if let Some(tp) = target_param
+                && eff_param as i32 != tp
+            {
+                continue;
+            }
+        }
+        let exists = item
+            .stats
+            .properties
+            .iter()
+            .any(|p| p.stat_id == sr.stat_id && (eff_param == 0 || p.param == eff_param));
+        if exists {
+            continue;
+        }
+        if let Some(prop) = super::shop_make_property(sr.stat_id, min_val, eff_param) {
+            super::insert_property_before_terminator(&mut item.properties, prop.clone());
+            super::insert_property_before_terminator(&mut item.stats.properties, prop);
+            restored_any = true;
+        }
+    }
+
+    if !restored_any {
+        return Ok(());
+    }
+
+    if !item.header.save_is_alpha {
+        let huffman = HuffmanTree::new();
+        item.to_bits_d2r_v3(&huffman).map_err(|e| {
+            ActionRejection::new(
+                RejectionCode::RejectionOpaqueBitstreamViolation,
+                "v3_unique_restore_serialize_rejected",
+                format!("Restoring unique effect rejected by V3 serializer: {e}"),
+            )
+            .with_target("unique_effects")
+        })?;
+    }
+    Ok(())
+}
+
 pub fn build_unique_catalog() -> Vec<super::UniqueCatalogEntryView> {
     let mut entries = Vec::new();
     for tmpl in UNIQUE_CREATION_TEMPLATES {
@@ -3920,6 +4113,7 @@ pub fn build_unique_catalog() -> Vec<super::UniqueCatalogEntryView> {
             name_ko: crate::localization::get_loc(u.index, "ko").to_string(),
             qlvl: u.qlvl as i32,
             level_req: u.level_req as i32,
+            version: "d2r-v105".to_string(),
         });
     }
     entries.sort_by(|a, b| a.name_en.cmp(&b.name_en).then_with(|| a.id.cmp(&b.id)));

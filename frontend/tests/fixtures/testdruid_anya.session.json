@@ -1283,6 +1283,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -1429,6 +1431,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -1526,6 +1530,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -1703,6 +1709,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -1797,6 +1805,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -2044,6 +2054,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": 172,
       "rare_name_2": 124,
       "edit_policy": "Editable",
@@ -2142,6 +2154,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -2240,6 +2254,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -2293,6 +2309,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -2346,6 +2364,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -2443,6 +2463,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -2541,6 +2563,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -2803,6 +2827,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": 193,
       "rare_name_2": 47,
       "edit_policy": "Editable",
@@ -2925,6 +2951,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -3129,6 +3157,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": 169,
       "rare_name_2": 94,
       "edit_policy": "Editable",
@@ -3251,6 +3281,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -3513,6 +3545,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": 168,
       "rare_name_2": 110,
       "edit_policy": "Editable",
@@ -3577,10 +3611,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #103 Bloodfist",
+          "affix_min_value": 40,
+          "affix_max_value": 40,
+          "affix_range_strict": true
         },
         {
           "stat_id": 16,
@@ -3600,10 +3634,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #103 Bloodfist",
+          "affix_min_value": 10,
+          "affix_max_value": 20,
+          "affix_range_strict": true
         },
         {
           "stat_id": 21,
@@ -3623,10 +3657,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #103 Bloodfist",
+          "affix_min_value": 5,
+          "affix_max_value": 5,
+          "affix_range_strict": true
         },
         {
           "stat_id": 23,
@@ -3646,10 +3680,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #103 Bloodfist",
+          "affix_min_value": 5,
+          "affix_max_value": 5,
+          "affix_range_strict": true
         },
         {
           "stat_id": 31,
@@ -3669,10 +3703,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #103 Bloodfist",
+          "affix_min_value": 10,
+          "affix_max_value": 10,
+          "affix_range_strict": true
         },
         {
           "stat_id": 93,
@@ -3692,10 +3726,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #103 Bloodfist",
+          "affix_min_value": 10,
+          "affix_max_value": 10,
+          "affix_range_strict": true
         },
         {
           "stat_id": 99,
@@ -3715,10 +3749,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #103 Bloodfist",
+          "affix_min_value": 30,
+          "affix_max_value": 30,
+          "affix_range_strict": true
         },
         {
           "stat_id": 159,
@@ -3738,10 +3772,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #103 Bloodfist",
+          "affix_min_value": 5,
+          "affix_max_value": 5,
+          "affix_range_strict": true
         }
       ],
       "defense": 7,
@@ -3768,6 +3802,89 @@
         "armo"
       ],
       "affix_slots": [],
+      "unique_version": "d2r-v105",
+      "unique_effects": [
+        {
+          "stat_id": 21,
+          "param": 0,
+          "name": "mindamage",
+          "label_ko": "최소 데미지",
+          "min_value": 5,
+          "max_value": 5,
+          "active_value": 5,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 23,
+          "param": 0,
+          "name": "secondary_mindamage",
+          "label_ko": "최소 데미지",
+          "min_value": 5,
+          "max_value": 5,
+          "active_value": 5,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 159,
+          "param": 0,
+          "name": "item_throw_mindamage",
+          "label_ko": "",
+          "min_value": 5,
+          "max_value": 5,
+          "active_value": 5,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 7,
+          "param": 0,
+          "name": "maxhp",
+          "label_ko": "라이프",
+          "min_value": 40,
+          "max_value": 40,
+          "active_value": 40,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 31,
+          "param": 0,
+          "name": "armorclass",
+          "label_ko": "방어",
+          "min_value": 10,
+          "max_value": 10,
+          "active_value": 10,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 16,
+          "param": 0,
+          "name": "item_armor_percent",
+          "label_ko": "방어 상승",
+          "min_value": 10,
+          "max_value": 20,
+          "active_value": 14,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 99,
+          "param": 0,
+          "name": "item_fastergethitrate",
+          "label_ko": "매우 빠른 회복속도 증가",
+          "min_value": 30,
+          "max_value": 30,
+          "active_value": 30,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 93,
+          "param": 0,
+          "name": "item_fasterattackrate",
+          "label_ko": "공격속도 증가",
+          "min_value": 10,
+          "max_value": 10,
+          "active_value": 10,
+          "template_version": "d2r-v105"
+        }
+      ],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -4003,6 +4120,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": 179,
       "rare_name_2": 115,
       "edit_policy": "Editable",
@@ -4056,6 +4175,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -4109,6 +4230,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -4162,6 +4285,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -4215,6 +4340,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -4270,6 +4397,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -4340,10 +4469,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #44 Razortine",
+          "affix_min_value": 15,
+          "affix_max_value": 15,
+          "affix_range_strict": true
         },
         {
           "stat_id": 2,
@@ -4363,10 +4492,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #44 Razortine",
+          "affix_min_value": 8,
+          "affix_max_value": 8,
+          "affix_range_strict": true
         },
         {
           "stat_id": 17,
@@ -4432,10 +4561,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #44 Razortine",
+          "affix_min_value": 30,
+          "affix_max_value": 30,
+          "affix_range_strict": true
         },
         {
           "stat_id": 116,
@@ -4455,10 +4584,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #44 Razortine",
+          "affix_min_value": 50,
+          "affix_max_value": 50,
+          "affix_range_strict": true
         },
         {
           "stat_id": 150,
@@ -4478,10 +4607,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #44 Razortine",
+          "affix_min_value": 25,
+          "affix_max_value": 25,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -4510,6 +4639,69 @@
         "weap"
       ],
       "affix_slots": [],
+      "unique_version": "d2r-v105",
+      "unique_effects": [
+        {
+          "stat_id": 150,
+          "param": 0,
+          "name": "item_slow",
+          "label_ko": "목표물 속도 둔화",
+          "min_value": 25,
+          "max_value": 25,
+          "active_value": 25,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 116,
+          "param": 0,
+          "name": "item_fractionaltargetac",
+          "label_ko": "목표물의 방어",
+          "min_value": 50,
+          "max_value": 50,
+          "active_value": 50,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 0,
+          "param": 0,
+          "name": "strength",
+          "label_ko": "힘",
+          "min_value": 15,
+          "max_value": 15,
+          "active_value": 15,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 2,
+          "param": 0,
+          "name": "dexterity",
+          "label_ko": "민첩성",
+          "min_value": 8,
+          "max_value": 8,
+          "active_value": 8,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 93,
+          "param": 0,
+          "name": "item_fasterattackrate",
+          "label_ko": "공격속도 증가",
+          "min_value": 30,
+          "max_value": 30,
+          "active_value": 30,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 111,
+          "param": 0,
+          "name": "item_normaldamage",
+          "label_ko": "데미지",
+          "min_value": 30,
+          "max_value": 50,
+          "active_value": null,
+          "template_version": "d2r-v105"
+        }
+      ],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -4578,10 +4770,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #86 Venom Ward",
+          "affix_min_value": 60,
+          "affix_max_value": 100,
+          "affix_range_strict": true
         },
         {
           "stat_id": 45,
@@ -4601,10 +4793,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #86 Venom Ward",
+          "affix_min_value": 90,
+          "affix_max_value": 90,
+          "affix_range_strict": true
         },
         {
           "stat_id": 46,
@@ -4624,10 +4816,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #86 Venom Ward",
+          "affix_min_value": 15,
+          "affix_max_value": 15,
+          "affix_range_strict": true
         },
         {
           "stat_id": 89,
@@ -4647,10 +4839,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #86 Venom Ward",
+          "affix_min_value": 2,
+          "affix_max_value": 2,
+          "affix_range_strict": true
         },
         {
           "stat_id": 110,
@@ -4670,10 +4862,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #86 Venom Ward",
+          "affix_min_value": 50,
+          "affix_max_value": 50,
+          "affix_range_strict": true
         }
       ],
       "defense": 69,
@@ -4720,6 +4912,59 @@
         "armo"
       ],
       "affix_slots": [],
+      "unique_version": "d2r-v105",
+      "unique_effects": [
+        {
+          "stat_id": 46,
+          "param": 0,
+          "name": "maxpoisonresist",
+          "label_ko": "최대 포이즌 저항력",
+          "min_value": 15,
+          "max_value": 15,
+          "active_value": 15,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 110,
+          "param": 0,
+          "name": "item_poisonlengthresist",
+          "label_ko": "중독 시간 감소",
+          "min_value": 50,
+          "max_value": 50,
+          "active_value": 50,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 45,
+          "param": 0,
+          "name": "poisonresist",
+          "label_ko": "포이즌 저항력",
+          "min_value": 90,
+          "max_value": 90,
+          "active_value": 90,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 89,
+          "param": 0,
+          "name": "item_lightradius",
+          "label_ko": "시야 증가",
+          "min_value": 2,
+          "max_value": 2,
+          "active_value": 2,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 16,
+          "param": 0,
+          "name": "item_armor_percent",
+          "label_ko": "방어 상승",
+          "min_value": 60,
+          "max_value": 100,
+          "active_value": 99,
+          "template_version": "d2r-v105"
+        }
+      ],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -4775,6 +5020,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -4824,6 +5071,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -4876,6 +5125,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "QuantityOnly",
@@ -4947,6 +5198,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -5000,6 +5253,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -5053,6 +5308,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -5106,6 +5363,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -5159,6 +5418,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -5212,6 +5473,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -5259,6 +5522,8 @@
         "ques"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableQuest",
@@ -5314,6 +5579,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -5369,6 +5636,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -5424,6 +5693,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -5477,6 +5748,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
@@ -5529,6 +5802,8 @@
         "misc"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "QuantityOnly",
@@ -5597,10 +5872,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #19 Crushflange",
+          "affix_min_value": 15,
+          "affix_max_value": 15,
+          "affix_range_strict": true
         },
         {
           "stat_id": 17,
@@ -5666,10 +5941,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #19 Crushflange",
+          "affix_min_value": 50,
+          "affix_max_value": 50,
+          "affix_range_strict": true
         },
         {
           "stat_id": 81,
@@ -5689,10 +5964,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #19 Crushflange",
+          "affix_min_value": 1,
+          "affix_max_value": 1,
+          "affix_range_strict": true
         },
         {
           "stat_id": 89,
@@ -5712,10 +5987,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #19 Crushflange",
+          "affix_min_value": 2,
+          "affix_max_value": 2,
+          "affix_range_strict": true
         },
         {
           "stat_id": 136,
@@ -5735,10 +6010,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #19 Crushflange",
+          "affix_min_value": 33,
+          "affix_max_value": 33,
+          "affix_range_strict": true
         }
       ],
       "defense": null,
@@ -5767,6 +6042,69 @@
         "weap"
       ],
       "affix_slots": [],
+      "unique_version": "d2r-v105",
+      "unique_effects": [
+        {
+          "stat_id": 0,
+          "param": 0,
+          "name": "strength",
+          "label_ko": "힘",
+          "min_value": 15,
+          "max_value": 15,
+          "active_value": 15,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 81,
+          "param": 0,
+          "name": "item_knockback",
+          "label_ko": "적을 밀쳐냄",
+          "min_value": 1,
+          "max_value": 1,
+          "active_value": 1,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 89,
+          "param": 0,
+          "name": "item_lightradius",
+          "label_ko": "시야 증가",
+          "min_value": 2,
+          "max_value": 2,
+          "active_value": 2,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 39,
+          "param": 0,
+          "name": "fireresist",
+          "label_ko": "파이어 저항력",
+          "min_value": 50,
+          "max_value": 50,
+          "active_value": 50,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 111,
+          "param": 0,
+          "name": "item_normaldamage",
+          "label_ko": "데미지",
+          "min_value": 50,
+          "max_value": 60,
+          "active_value": null,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 136,
+          "param": 0,
+          "name": "item_crushingblow",
+          "label_ko": "강한 타격 확률",
+          "min_value": 33,
+          "max_value": 33,
+          "active_value": 33,
+          "template_version": "d2r-v105"
+        }
+      ],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -6033,6 +6371,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": 159,
       "rare_name_2": 84,
       "edit_policy": "Editable",
@@ -6138,6 +6478,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -6196,6 +6538,8 @@
         "armo"
       ],
       "affix_slots": [],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "Editable",
@@ -6418,6 +6762,8 @@
           "missing_options": false
         }
       ],
+      "unique_version": null,
+      "unique_effects": [],
       "rare_name_1": 189,
       "rare_name_2": 150,
       "edit_policy": "Editable",
@@ -30878,6 +31224,36 @@
       ]
     },
     {
+      "catalog_id": "uniq:329",
+      "code": "pac",
+      "name_en": "Alma Negra",
+      "name_ko": "알마 네그라",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/shield/rondache.svg",
+      "summary": "Unique · qlvl 85",
+      "properties": [
+        "+180% Enhanced Defense",
+        "+40% Enhanced Damage",
+        "20% Increased Chance of Blocking",
+        "Magic Damage Reduced by 5",
+        "+1 to Paladin Skill Levels",
+        "+30% Faster Block Rate",
+        "40% Bonus to Attack Rating"
+      ],
+      "properties_ko": [
+        "+180 방어 상승",
+        "+40% 증가된 데미지",
+        "+20 공격저지 성공율 증가",
+        "+5 마법 데미지 감소",
+        "+1 팔라딘 스킬 레벨 상승",
+        "+30 매우 빠른 방어속도 증가",
+        "+40 공격등급 추가 상승"
+      ]
+    },
+    {
       "catalog_id": "uniq:345",
       "code": "usk",
       "name_en": "Andariel's Visage",
@@ -30938,6 +31314,34 @@
       ]
     },
     {
+      "catalog_id": "uniq:373",
+      "code": "ulc",
+      "name_en": "Arachnid Mesh",
+      "name_ko": "아라크니드 메쉬",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 1,
+      "image_url": "/item-vectors/armor/belt/sash_l.svg",
+      "summary": "Unique · qlvl 87",
+      "properties": [
+        "+90% Enhanced Defense",
+        "Increase Maximum Mana 5%",
+        "+20% Faster Cast Rate",
+        "+1 to All Skills",
+        "Slows Target by 10%",
+        "Level 3 Venom (11/11 Charges)"
+      ],
+      "properties_ko": [
+        "+90 방어 상승",
+        "+5 최대 마나 증가",
+        "+20 매우 빠른 캐스팅 속도 증가",
+        "+1 모든 스킬 상승",
+        "+10 목표물 속도 둔화",
+        "레벨 3 베넘 (11/11 회)"
+      ]
+    },
+    {
       "catalog_id": "uniq:382",
       "code": "7sr",
       "name_en": "Arioc's Needle",
@@ -30963,6 +31367,136 @@
         "+1 목표물의 방어력 무시",
         "+2 모든 스킬 상승",
         "+50 치명적 공격"
+      ]
+    },
+    {
+      "catalog_id": "uniq:251",
+      "code": "upl",
+      "name_en": "Arkaine's Valor",
+      "name_ko": "아케인의 발러",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/splint_mail.svg",
+      "summary": "Unique · qlvl 85",
+      "properties": [
+        "+150% Enhanced Defense",
+        "Damage Reduced by 10",
+        "+30% Faster Hit Recovery",
+        "+1 to All Skills",
+        "+42 to Vitality (+0.5 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+150 방어 상승",
+        "+10 데미지 감소",
+        "+30 매우 빠른 회복속도 증가",
+        "+1 모든 스킬 상승",
+        "+42 생명력 (+0.5 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
+      "catalog_id": "uniq:141",
+      "code": "9bw",
+      "name_en": "Arm of King Leoric",
+      "name_ko": "암 오브 킹 로릭",
+      "quality": "QualityUnique",
+      "category": "weapons",
+      "width": 1,
+      "height": 2,
+      "image_url": "/item-vectors/weapon/wand/gravenspine.svg",
+      "summary": "Unique · qlvl 44",
+      "properties": [
+        "+10% Faster Cast Rate",
+        "+3 to Skeleton Mastery ",
+        "+3 to Raise Skeleton ",
+        "+2 to Terror ",
+        "+2 to Raise Skeletal Mage ",
+        "+2 to Poison and Bone Skills",
+        "+2 to Summoning Skills",
+        "10% Chance to cast level 2 Bone Prison when struck",
+        "5% Chance to cast level 10 Bone Spirit when struck",
+        "+106 to Mana (+1.25 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+10 매우 빠른 캐스팅 속도 증가",
+        "+3 to 스켈레톤 마스터리 ",
+        "+3 to 레이즈 스켈레톤 ",
+        "+2 to 테러 ",
+        "+2 to 레이즈 스켈레톤 메이지 ",
+        "+2 포이즌 & 본 스펠",
+        "+2 소환 스킬",
+        "10% 기회로 레벨 2 본 프리즌 시전 (반격시)",
+        "5% 기회로 레벨 10 본 스피리트 시전 (반격시)",
+        "+106 마나 (+1.25 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
+      "catalog_id": "uniq:279",
+      "code": "baa",
+      "name_en": "Arreat's Face",
+      "name_ko": "아리앗의 페이스",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/helmet/avenger_guard.svg",
+      "summary": "Unique · qlvl 50",
+      "properties": [
+        "All Resistances +30",
+        "+20 to Strength",
+        "+20 to Dexterity",
+        "+150% Enhanced Defense",
+        "3% Life stolen per hit",
+        "+2 to Barbarian Skill Levels",
+        "+30% Faster Hit Recovery",
+        "20% Bonus to Attack Rating",
+        "+2 to Combat Skills"
+      ],
+      "properties_ko": [
+        "모든 저항력 +30",
+        "+20 힘",
+        "+20 민첩성",
+        "+150 방어 상승",
+        "+3 라이프 획득(공격 명중시)",
+        "+2 바바리안 스킬 레벨 상승",
+        "+30 매우 빠른 회복속도 증가",
+        "+20 공격등급 추가 상승",
+        "+2 전투 스킬"
+      ]
+    },
+    {
+      "catalog_id": "uniq:410",
+      "code": "wac",
+      "name_en": "Ars Dul'Mephistos",
+      "name_ko": "Ars Dul'Mephistos",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/grimoires/ars_aldiablolos.svg",
+      "summary": "Unique · qlvl 85",
+      "properties": [
+        "+140% Enhanced Defense",
+        "+70% Enhanced Damage",
+        "10% Better Chance of Getting Magic Items",
+        "++2 to Warlock Skills",
+        "+30% Faster Hit Recovery",
+        "+20% Faster Cast Rate",
+        "50% Bonus to Attack Rating",
+        "15% Chance to cast level 28 Blizzard when struck",
+        "-10% to Enemy Magic Resistance"
+      ],
+      "properties_ko": [
+        "+140 방어 상승",
+        "+70% 증가된 데미지",
+        "+10 매직 아이템 얻을 확률 증가",
+        "++2 to Warlock Skills",
+        "+30 매우 빠른 회복속도 증가",
+        "+20 매우 빠른 캐스팅 속도 증가",
+        "+50 공격등급 추가 상승",
+        "15% 기회로 레벨 28 블리자드 시전 (반격시)",
+        "-10% to Enemy Magic Resistance"
       ]
     },
     {
@@ -31019,6 +31553,38 @@
         "+3 시야 증가",
         "+20 공격등급 추가 상승",
         "5% 기회로 레벨 2 앰플리파이 데미지 시전 (타격시)"
+      ]
+    },
+    {
+      "catalog_id": "uniq:220",
+      "code": "xth",
+      "name_en": "Atma's Wail",
+      "name_ko": "아트마의 와일",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/gothic_plate.svg",
+      "summary": "Unique · qlvl 59",
+      "properties": [
+        "+15 to Dexterity",
+        "+120% Enhanced Defense",
+        "maxdurability (value: 50)",
+        "Replenish Life +10",
+        "Increase Maximum Mana 15%",
+        "20% Better Chance of Getting Magic Items",
+        "+30% Faster Hit Recovery",
+        "+170 Defense (+2 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+15 민첩성",
+        "+120 방어 상승",
+        "maxdurability (value: 50)",
+        "+10 라이프 회복",
+        "+15 최대 마나 증가",
+        "+20 매직 아이템 얻을 확률 증가",
+        "+30 매우 빠른 회복속도 증가",
+        "+170 방어 (+2 캐릭터 레벨에 비례해서)"
       ]
     },
     {
@@ -31202,6 +31768,68 @@
       ]
     },
     {
+      "catalog_id": "uniq:252",
+      "code": "uml",
+      "name_en": "Blackoak Shield",
+      "name_ko": "블랙오크 쉴드",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/shield/umbral_disk.svg",
+      "summary": "Unique · qlvl 67",
+      "properties": [
+        "+160% Enhanced Defense",
+        "maxdurability (value: 45)",
+        "+50% Faster Block Rate",
+        "+1 Half Freeze Duration",
+        "4% Chance to cast level 5 Weaken when struck",
+        "+106 to Life (+1.25 Based on Character Level)",
+        "+42 to Dexterity (+0.5 Based on Character Level)",
+        "+53 Absorbs Cold Damage (+0.625 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+160 방어 상승",
+        "maxdurability (value: 45)",
+        "+50 매우 빠른 방어속도 증가",
+        "+1 결빙 시간 1/2 감소",
+        "4% 기회로 레벨 5 위큰 시전 (반격시)",
+        "+106 라이프 (+1.25 캐릭터 레벨에 비례해서)",
+        "+42 민첩성 (+0.5 캐릭터 레벨에 비례해서)",
+        "+53 콜드 데미지 흡수 (+0.625 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
+      "catalog_id": "uniq:116",
+      "code": "hbl",
+      "name_en": "Bladebuckle",
+      "name_ko": "브레이드버클",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 1,
+      "image_url": "/item-vectors/armor/belt/girdle_h.svg",
+      "summary": "Unique · qlvl 39",
+      "properties": [
+        "+5 to Strength",
+        "+10 to Dexterity",
+        "+80% Enhanced Defense",
+        "+30 Defense",
+        "Damage Reduced by 3",
+        "Attacker Takes Damage of 8",
+        "+30% Faster Hit Recovery"
+      ],
+      "properties_ko": [
+        "+5 힘",
+        "+10 민첩성",
+        "+80 방어 상승",
+        "+30 방어",
+        "+3 데미지 감소",
+        "+8 공격자가 받는 데미지",
+        "+30 매우 빠른 회복속도 증가"
+      ]
+    },
+    {
       "catalog_id": "uniq:26",
       "code": "scm",
       "name_en": "Blood Crescent",
@@ -31320,6 +31948,36 @@
       ]
     },
     {
+      "catalog_id": "uniq:20",
+      "code": "mst",
+      "name_en": "Bloodrise",
+      "name_ko": "블러드라이즈",
+      "quality": "QualityUnique",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/mace/bloodrise.svg",
+      "summary": "Unique · qlvl 20",
+      "properties": [
+        "+120% Enhanced Damage",
+        "5% Life stolen per hit",
+        "+2 to Light Radius",
+        "+10% Increased Attack Speed",
+        "+3 to Sacrifice ",
+        "50% Bonus to Attack Rating",
+        "+25% Chance of Open Wounds"
+      ],
+      "properties_ko": [
+        "+120% 증가된 데미지",
+        "+5 라이프 획득(공격 명중시)",
+        "+2 시야 증가",
+        "+10 공격속도 증가",
+        "+3 to 세크리파이스 ",
+        "+50 공격등급 추가 상승",
+        "+25 상처 악화"
+      ]
+    },
+    {
       "catalog_id": "uniq:45",
       "code": "brn",
       "name_en": "Bloodthief",
@@ -31343,288 +32001,6 @@
         "+50% 증가된 데미지",
         "+8 라이프 획득(공격 명중시)",
         "+35 상처 악화"
-      ]
-    },
-    {
-      "catalog_id": "uniq:152",
-      "code": "9m9",
-      "name_en": "Bloodtree Stump",
-      "name_ko": "블러드트리 스텀프",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 2,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/hammer/maul.svg",
-      "summary": "Unique · qlvl 56",
-      "properties": [
-        "All Resistances +20",
-        "+25 to Strength",
-        "+180% Enhanced Damage",
-        "maxdurability (value: 40)",
-        "+3 to Mace Mastery ",
-        "+50% Chance of Crushing Blow",
-        "+2 to Masteries"
-      ],
-      "properties_ko": [
-        "모든 저항력 +20",
-        "+25 힘",
-        "+180% 증가된 데미지",
-        "maxdurability (value: 40)",
-        "+3 to 메이스 마스터리 ",
-        "+50 강한 타격 확률",
-        "+2 전투 마스터리"
-      ]
-    },
-    {
-      "catalog_id": "uniq:88",
-      "code": "plt",
-      "name_en": "Boneflesh",
-      "name_ko": "본플레쉬",
-      "quality": "QualityUnique",
-      "category": "armor",
-      "width": 2,
-      "height": 3,
-      "image_url": "/item-vectors/armor/armor/plate_mail.svg",
-      "summary": "Unique · qlvl 35",
-      "properties": [
-        "+100% Enhanced Defense",
-        "+35 to Attack Rating",
-        "5% Life stolen per hit",
-        "+25% Chance of Open Wounds"
-      ],
-      "properties_ko": [
-        "+100 방어 상승",
-        "+35 공격등급",
-        "+5 라이프 획득(공격 명중시)",
-        "+25 상처 악화"
-      ]
-    },
-    {
-      "catalog_id": "uniq:387",
-      "code": "7o7",
-      "name_en": "Bonehew",
-      "name_ko": "본휴",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 2,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/polearm/bardiche.svg",
-      "summary": "Unique · qlvl 72",
-      "properties": [
-        "+270% Enhanced Damage",
-        "+30% Increased Attack Speed",
-        "+1 Prevent Monster Heal",
-        "50% Chance to cast level 16 Bone Spear on striking",
-        "Level 14 Corpse Explosion (30/30 Charges)"
-      ],
-      "properties_ko": [
-        "+270% 증가된 데미지",
-        "+30 공격속도 증가",
-        "+1 몬스터 회복 저지",
-        "50% 기회로 레벨 16 본 스피어 시전 (타격시)",
-        "레벨 14 커프스 익스플로젼 (30/30 회)"
-      ]
-    },
-    {
-      "catalog_id": "uniq:137",
-      "code": "9ga",
-      "name_en": "Boneslayer Blade",
-      "name_ko": "본슬레이어 블레이드",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 2,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/axe/brainhew.svg",
-      "summary": "Unique · qlvl 50",
-      "properties": [
-        "+8 to Strength",
-        "+180% Enhanced Damage",
-        "+20% Increased Attack Speed",
-        "35% Bonus to Attack Rating",
-        "50% Chance to cast level 1 Holy Bolt when struck",
-        "Level 20 Holy Bolt (200/200 Charges)",
-        "+212% Damage to Undead (+2.5 Based on Character Level)",
-        "+425 to Attack Rating against Undead (+5 Based on Character Level)"
-      ],
-      "properties_ko": [
-        "+8 힘",
-        "+180% 증가된 데미지",
-        "+20 공격속도 증가",
-        "+35 공격등급 추가 상승",
-        "50% 기회로 레벨 1 홀리 볼트 시전 (반격시)",
-        "레벨 20 홀리 볼트 (200/200 회)",
-        "+212 언데드에게 주는 데미지 상승 (+2.5 캐릭터 레벨에 비례해서)",
-        "+425 언데드에 대한 공격등급 상승 (+5 캐릭터 레벨에 비례해서)"
-      ]
-    },
-    {
-      "catalog_id": "uniq:23",
-      "code": "mau",
-      "name_en": "Bonesnap",
-      "name_ko": "본스냅",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 2,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/hammer/bonesob.svg",
-      "summary": "Unique · qlvl 32",
-      "properties": [
-        "+200% Enhanced Damage",
-        "Fire Resist +30%",
-        "Cold Resist +30%",
-        "+50% Damage to Undead",
-        "+40% Chance of Crushing Blow"
-      ],
-      "properties_ko": [
-        "+200% 증가된 데미지",
-        "+30 파이어 저항력",
-        "+30 콜드 저항력",
-        "+50 언데드에게 주는 데미지 상승",
-        "+40 강한 타격 확률"
-      ]
-    },
-    {
-      "catalog_id": "uniq:268",
-      "code": "rin",
-      "name_en": "Bul-Kathos' Wedding Band",
-      "name_ko": "발카서스의 웨딩 밴드",
-      "quality": "QualityUnique",
-      "category": "jewelry_charms",
-      "width": 1,
-      "height": 1,
-      "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Unique · qlvl 66",
-      "properties": [
-        "+50 Maximum Stamina",
-        "3% Life stolen per hit",
-        "+1 to All Skills",
-        "+42 to Life (+0.5 Based on Character Level)"
-      ],
-      "properties_ko": [
-        "+50 스태미나 최대치",
-        "+3 라이프 획득(공격 명중시)",
-        "+1 모든 스킬 상승",
-        "+42 라이프 (+0.5 캐릭터 레벨에 비례해서)"
-      ]
-    },
-    {
-      "catalog_id": "uniq:198",
-      "code": "8hx",
-      "name_en": "Buriza-Do Kyanon",
-      "name_ko": "부리자-도 캬논",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 2,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/bow/hellcast.svg",
-      "summary": "Unique · qlvl 59",
-      "properties": [
-        "+35 to Dexterity",
-        "+150% Enhanced Damage",
-        "+75 Defense",
-        "Adds 32-196 cold damage (8 sec duration)",
-        "+80% Increased Attack Speed",
-        "Freezes target +3",
-        "+100% Piercing Attack",
-        "+212 to Maximum Damage (+2.5 Based on Character Level)"
-      ],
-      "properties_ko": [
-        "+35 민첩성",
-        "+150% 증가된 데미지",
-        "+75 방어",
-        "32 - 196 콜드 데미지 추가 (8초 동안 지속)",
-        "+80 공격속도 증가",
-        "목표물 결빙 +3",
-        "+100 날카로운 관통 공격",
-        "+212 최대 데미지 (+2.5 캐릭터 레벨에 비례해서)"
-      ]
-    },
-    {
-      "catalog_id": "uniq:100",
-      "code": "tow",
-      "name_en": "Bverrit Keep",
-      "name_ko": "브베리트 킵",
-      "quality": "QualityUnique",
-      "category": "armor",
-      "width": 2,
-      "height": 3,
-      "image_url": "/item-vectors/armor/shield/bverrit_keep.svg",
-      "summary": "Unique · qlvl 26",
-      "properties": [
-        "+5 to Strength",
-        "+80% Enhanced Defense",
-        "10% Increased Chance of Blocking",
-        "+30 Defense",
-        "Magic Damage Reduced by 5",
-        "Fire Resist +75%",
-        "maxdurability (value: 80)"
-      ],
-      "properties_ko": [
-        "+5 힘",
-        "+80 방어 상승",
-        "+10 공격저지 성공율 증가",
-        "+30 방어",
-        "+5 마법 데미지 감소",
-        "+75 파이어 저항력",
-        "maxdurability (value: 80)"
-      ]
-    },
-    {
-      "catalog_id": "uniq:378",
-      "code": "rin",
-      "name_en": "Carrion Wind",
-      "name_ko": "캐리언 윈드",
-      "quality": "QualityUnique",
-      "category": "jewelry_charms",
-      "width": 1,
-      "height": 1,
-      "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "Unique · qlvl 68",
-      "properties": [
-        "+100 Defense vs. Missile",
-        "Poison Resist +55%",
-        "6% Life stolen per hit",
-        "+10% Damage Taken Goes To Mana",
-        "8% Chance to cast level 13 Twister on striking",
-        "10% Chance to cast level 10 Poison Nova when struck",
-        "Level 21 Poison Creeper (15/15 Charges)"
-      ],
-      "properties_ko": [
-        "+100 원거리 공격 방어",
-        "+55 포이즌 저항력",
-        "+6 라이프 획득(공격 명중시)",
-        "+10 데미지 마나로 흡수",
-        "8% 기회로 레벨 13 트위스터 시전 (타격시)",
-        "10% 기회로 레벨 10 포이즌 노바 시전 (반격시)",
-        "레벨 21 워울프 (15/15 회)"
-      ]
-    },
-    {
-      "catalog_id": "uniq:104",
-      "code": "mgl",
-      "name_en": "Chance Guards",
-      "name_ko": "챈스 가드",
-      "quality": "QualityUnique",
-      "category": "armor",
-      "width": 2,
-      "height": 2,
-      "image_url": "/item-vectors/armor/glove/bracers_m.svg",
-      "summary": "Unique · qlvl 20",
-      "properties": [
-        "+20% Enhanced Defense",
-        "+25 to Attack Rating",
-        "+15 Defense",
-        "200% Extra Gold from Monsters",
-        "25% Better Chance of Getting Magic Items",
-        "+2 to Light Radius"
-      ],
-      "properties_ko": [
-        "+20 방어 상승",
-        "+25 공격등급",
-        "+15 방어",
-        "+200 몬스터로 부터 얻는 골드 증가",
-        "+25 매직 아이템 얻을 확률 증가",
-        "+2 시야 증가"
       ]
     },
     {
@@ -62957,7 +63333,8 @@
       "name_en": "Alma Negra",
       "name_ko": "알마 네그라",
       "qlvl": 85,
-      "level_req": 77
+      "level_req": 77,
+      "version": "d2r-v105"
     },
     {
       "id": 345,
@@ -62965,7 +63342,8 @@
       "name_en": "Andariel's Visage",
       "name_ko": "안다리엘의 비지스",
       "qlvl": 85,
-      "level_req": 83
+      "level_req": 83,
+      "version": "d2r-v105"
     },
     {
       "id": 381,
@@ -62973,7 +63351,8 @@
       "name_en": "Annihilus",
       "name_ko": "애니힐러스",
       "qlvl": 110,
-      "level_req": 70
+      "level_req": 70,
+      "version": "d2r-v105"
     },
     {
       "id": 373,
@@ -62981,7 +63360,8 @@
       "name_en": "Arachnid Mesh",
       "name_ko": "아라크니드 메쉬",
       "qlvl": 87,
-      "level_req": 80
+      "level_req": 80,
+      "version": "d2r-v105"
     },
     {
       "id": 382,
@@ -62989,7 +63369,8 @@
       "name_en": "Arioc's Needle",
       "name_ko": "아리어의 니들",
       "qlvl": 85,
-      "level_req": 81
+      "level_req": 81,
+      "version": "d2r-v105"
     },
     {
       "id": 251,
@@ -62997,7 +63378,8 @@
       "name_en": "Arkaine's Valor",
       "name_ko": "아케인의 발러",
       "qlvl": 85,
-      "level_req": 85
+      "level_req": 85,
+      "version": "d2r-v105"
     },
     {
       "id": 141,
@@ -63005,7 +63387,8 @@
       "name_en": "Arm of King Leoric",
       "name_ko": "암 오브 킹 로릭",
       "qlvl": 44,
-      "level_req": 36
+      "level_req": 36,
+      "version": "d2r-v105"
     },
     {
       "id": 279,
@@ -63013,7 +63396,8 @@
       "name_en": "Arreat's Face",
       "name_ko": "아리앗의 페이스",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 408,
@@ -63021,7 +63405,8 @@
       "name_en": "Ars Al'Diabolos",
       "name_ko": "Ars Al'Diabolos",
       "qlvl": 85,
-      "level_req": 80
+      "level_req": 80,
+      "version": "d2r-v105"
     },
     {
       "id": 410,
@@ -63029,7 +63414,8 @@
       "name_en": "Ars Dul'Mephistos",
       "name_ko": "Ars Dul'Mephistos",
       "qlvl": 85,
-      "level_req": 78
+      "level_req": 78,
+      "version": "d2r-v105"
     },
     {
       "id": 409,
@@ -63037,7 +63423,8 @@
       "name_en": "Ars Tor'Baalos",
       "name_ko": "Ars Tor'Baalos",
       "qlvl": 85,
-      "level_req": 73
+      "level_req": 73,
+      "version": "d2r-v105"
     },
     {
       "id": 380,
@@ -63045,7 +63432,8 @@
       "name_en": "Astreon's Iron Ward",
       "name_ko": "애스트리언의 아이언 워드",
       "qlvl": 68,
-      "level_req": 60
+      "level_req": 60,
+      "version": "d2r-v105"
     },
     {
       "id": 179,
@@ -63053,7 +63441,8 @@
       "name_en": "Athena's Wrath",
       "name_ko": "아테네의 래쓰",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 273,
@@ -63061,7 +63450,8 @@
       "name_en": "Atma's Scarab",
       "name_ko": "아트마의 스캐럽",
       "qlvl": 60,
-      "level_req": 60
+      "level_req": 60,
+      "version": "d2r-v105"
     },
     {
       "id": 220,
@@ -63069,7 +63459,8 @@
       "name_en": "Atma's Wail",
       "name_ko": "아트마의 와일",
       "qlvl": 59,
-      "level_req": 51
+      "level_req": 51,
+      "version": "d2r-v105"
     },
     {
       "id": 5,
@@ -63077,7 +63468,8 @@
       "name_en": "Axe of Fechmar",
       "name_ko": "액스 오브 페크마",
       "qlvl": 11,
-      "level_req": 8
+      "level_req": 8,
+      "version": "d2r-v105"
     },
     {
       "id": 301,
@@ -63085,7 +63477,8 @@
       "name_en": "Azurewrath",
       "name_ko": "에이져래쓰",
       "qlvl": 87,
-      "level_req": 85
+      "level_req": 85,
+      "version": "d2r-v105"
     },
     {
       "id": 150,
@@ -63093,7 +63486,8 @@
       "name_en": "Baezil's Vortex",
       "name_ko": "배질의 보어텍스",
       "qlvl": 53,
-      "level_req": 45
+      "level_req": 45,
+      "version": "d2r-v105"
     },
     {
       "id": 54,
@@ -63101,7 +63495,8 @@
       "name_en": "Bane Ash",
       "name_ko": "베인 애쉬",
       "qlvl": 7,
-      "level_req": 5
+      "level_req": 5,
+      "version": "d2r-v105"
     },
     {
       "id": 256,
@@ -63109,7 +63504,8 @@
       "name_en": "Baranar's Star",
       "name_ko": "바라나의 별",
       "qlvl": 70,
-      "level_req": 65
+      "level_req": 65,
+      "version": "d2r-v105"
     },
     {
       "id": 286,
@@ -63117,7 +63513,8 @@
       "name_en": "Bartuc's Cut-Throat",
       "name_ko": "바르턱스의 촙촙",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 71,
@@ -63125,7 +63522,8 @@
       "name_en": "Biggin's Bonnet",
       "name_ko": "비긴즈 보넷",
       "qlvl": 4,
-      "level_req": 3
+      "level_req": 3,
+      "version": "d2r-v105"
     },
     {
       "id": 163,
@@ -63133,7 +63531,8 @@
       "name_en": "Bing Sz Wang",
       "name_ko": "빙 쯔 왕",
       "qlvl": 51,
-      "level_req": 43
+      "level_req": 43,
+      "version": "d2r-v105"
     },
     {
       "id": 221,
@@ -63141,7 +63540,8 @@
       "name_en": "Black Hades",
       "name_ko": "블랙 하이드스",
       "qlvl": 61,
-      "level_req": 53
+      "level_req": 53,
+      "version": "d2r-v105"
     },
     {
       "id": 170,
@@ -63149,7 +63549,8 @@
       "name_en": "Blackbog's Sharp",
       "name_ko": "블랙보그의 샤프",
       "qlvl": 46,
-      "level_req": 38
+      "level_req": 38,
+      "version": "d2r-v105"
     },
     {
       "id": 142,
@@ -63157,7 +63558,8 @@
       "name_en": "Blackhand Key",
       "name_ko": "블랙핸드 키",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 207,
@@ -63165,7 +63567,8 @@
       "name_en": "Blackhorn's Face",
       "name_ko": "블랙혼의 페이스",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 178,
@@ -63173,7 +63576,8 @@
       "name_en": "Blackleach Blade",
       "name_ko": "블랙리취 블레이드",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 252,
@@ -63181,7 +63585,8 @@
       "name_en": "Blackoak Shield",
       "name_ko": "블랙오크 쉴드",
       "qlvl": 67,
-      "level_req": 61
+      "level_req": 61,
+      "version": "d2r-v105"
     },
     {
       "id": 157,
@@ -63189,7 +63594,8 @@
       "name_en": "Blade of Ali Baba",
       "name_ko": "블레이드 오브 알리바바",
       "qlvl": 43,
-      "level_req": 35
+      "level_req": 35,
+      "version": "d2r-v105"
     },
     {
       "id": 2,
@@ -63197,7 +63603,8 @@
       "name_en": "Bladebone",
       "name_ko": "블레이드본",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 116,
@@ -63205,7 +63612,8 @@
       "name_en": "Bladebuckle",
       "name_ko": "브레이드버클",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 66,
@@ -63213,7 +63621,8 @@
       "name_en": "Blastbark",
       "name_ko": "블래스트바크",
       "qlvl": 38,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 80,
@@ -63221,7 +63630,8 @@
       "name_en": "Blinkbat's Form",
       "name_ko": "블링크뱃스 폼",
       "qlvl": 16,
-      "level_req": 12
+      "level_req": 12,
+      "version": "d2r-v105"
     },
     {
       "id": 26,
@@ -63229,7 +63639,8 @@
       "name_en": "Blood Crescent",
       "name_ko": "블러드 크레센트",
       "qlvl": 10,
-      "level_req": 7
+      "level_req": 7,
+      "version": "d2r-v105"
     },
     {
       "id": 332,
@@ -63237,7 +63648,8 @@
       "name_en": "Blood Raven's Charge",
       "name_ko": "블러드 레이븐의 차지",
       "qlvl": 79,
-      "level_req": 71
+      "level_req": 71,
+      "version": "d2r-v105"
     },
     {
       "id": 103,
@@ -63245,7 +63657,8 @@
       "name_en": "Bloodfist",
       "name_ko": "블러드피스트",
       "qlvl": 12,
-      "level_req": 9
+      "level_req": 9,
+      "version": "d2r-v105"
     },
     {
       "id": 154,
@@ -63253,7 +63666,8 @@
       "name_en": "Bloodletter",
       "name_ko": "블러드레터",
       "qlvl": 38,
-      "level_req": 30
+      "level_req": 30,
+      "version": "d2r-v105"
     },
     {
       "id": 289,
@@ -63261,7 +63675,8 @@
       "name_en": "Bloodmoon",
       "name_ko": "블러드문",
       "qlvl": 69,
-      "level_req": 61
+      "level_req": 61,
+      "version": "d2r-v105"
     },
     {
       "id": 414,
@@ -63269,7 +63684,8 @@
       "name_en": "Bloodpact Shard",
       "name_ko": "Bloodpact Shard",
       "qlvl": 73,
-      "level_req": 67
+      "level_req": 67,
+      "version": "d2r-v105"
     },
     {
       "id": 20,
@@ -63277,7 +63693,8 @@
       "name_en": "Bloodrise",
       "name_ko": "블러드라이즈",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 45,
@@ -63285,7 +63702,8 @@
       "name_en": "Bloodthief",
       "name_ko": "블러드씨프",
       "qlvl": 23,
-      "level_req": 17
+      "level_req": 17,
+      "version": "d2r-v105"
     },
     {
       "id": 152,
@@ -63293,7 +63711,8 @@
       "name_en": "Bloodtree Stump",
       "name_ko": "블러드트리 스텀프",
       "qlvl": 56,
-      "level_req": 48
+      "level_req": 48,
+      "version": "d2r-v105"
     },
     {
       "id": 341,
@@ -63301,7 +63720,8 @@
       "name_en": "Boneflame",
       "name_ko": "본플레임",
       "qlvl": 80,
-      "level_req": 72
+      "level_req": 72,
+      "version": "d2r-v105"
     },
     {
       "id": 88,
@@ -63309,7 +63729,8 @@
       "name_en": "Boneflesh",
       "name_ko": "본플레쉬",
       "qlvl": 35,
-      "level_req": 26
+      "level_req": 26,
+      "version": "d2r-v105"
     },
     {
       "id": 387,
@@ -63317,7 +63738,8 @@
       "name_en": "Bonehew",
       "name_ko": "본휴",
       "qlvl": 72,
-      "level_req": 64
+      "level_req": 64,
+      "version": "d2r-v105"
     },
     {
       "id": 351,
@@ -63325,7 +63747,8 @@
       "name_en": "Boneshade",
       "name_ko": "본쉐이드",
       "qlvl": 84,
-      "level_req": 79
+      "level_req": 79,
+      "version": "d2r-v105"
     },
     {
       "id": 137,
@@ -63333,7 +63756,8 @@
       "name_en": "Boneslayer Blade",
       "name_ko": "본슬레이어 블레이드",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 23,
@@ -63341,7 +63765,8 @@
       "name_en": "Bonesnap",
       "name_ko": "본스냅",
       "qlvl": 32,
-      "level_req": 24
+      "level_req": 24,
+      "version": "d2r-v105"
     },
     {
       "id": 8,
@@ -63349,7 +63774,8 @@
       "name_en": "Brainhew",
       "name_ko": "브레인휴",
       "qlvl": 34,
-      "level_req": 25
+      "level_req": 25,
+      "version": "d2r-v105"
     },
     {
       "id": 268,
@@ -63357,7 +63783,8 @@
       "name_en": "Bul-Kathos' Wedding Band",
       "name_ko": "발카서스의 웨딩 밴드",
       "qlvl": 66,
-      "level_req": 58
+      "level_req": 58,
+      "version": "d2r-v105"
     },
     {
       "id": 198,
@@ -63365,7 +63792,8 @@
       "name_en": "Buriza-Do Kyanon",
       "name_ko": "부리자-도 캬논",
       "qlvl": 59,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 130,
@@ -63373,7 +63801,8 @@
       "name_en": "Butcher's Pupil",
       "name_ko": "부쳐의 퓨필",
       "qlvl": 47,
-      "level_req": 39
+      "level_req": 39,
+      "version": "d2r-v105"
     },
     {
       "id": 100,
@@ -63381,7 +63810,8 @@
       "name_en": "Bverrit Keep",
       "name_ko": "브베리트 킵",
       "qlvl": 26,
-      "level_req": 19
+      "level_req": 19,
+      "version": "d2r-v105"
     },
     {
       "id": 140,
@@ -63389,7 +63819,8 @@
       "name_en": "Carin Shard",
       "name_ko": "캐린 샤드",
       "qlvl": 43,
-      "level_req": 35
+      "level_req": 35,
+      "version": "d2r-v105"
     },
     {
       "id": 378,
@@ -63397,7 +63828,8 @@
       "name_en": "Carrion Wind",
       "name_ko": "캐리언 윈드",
       "qlvl": 68,
-      "level_req": 60
+      "level_req": 60,
+      "version": "d2r-v105"
     },
     {
       "id": 310,
@@ -63405,7 +63837,8 @@
       "name_en": "Cerebus' Bite",
       "name_ko": "케레버스 바이트",
       "qlvl": 71,
-      "level_req": 63
+      "level_req": 63,
+      "version": "d2r-v105"
     },
     {
       "id": 104,
@@ -63413,7 +63846,8 @@
       "name_en": "Chance Guards",
       "name_ko": "챈스 가드",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 185,
@@ -63421,7 +63855,8 @@
       "name_en": "Chromatic Ire",
       "name_ko": "크로마틱 아이어",
       "qlvl": 43,
-      "level_req": 35
+      "level_req": 35,
+      "version": "d2r-v105"
     },
     {
       "id": 193,
@@ -63429,7 +63864,8 @@
       "name_en": "Cliffkiller",
       "name_ko": "클리프킬러",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 165,
@@ -63437,7 +63873,8 @@
       "name_en": "Cloudcrack",
       "name_ko": "클라우드크랙",
       "qlvl": 53,
-      "level_req": 45
+      "level_req": 45,
+      "version": "d2r-v105"
     },
     {
       "id": 73,
@@ -63445,7 +63882,8 @@
       "name_en": "Coif of Glory",
       "name_ko": "커이프 오브 글로리",
       "qlvl": 19,
-      "level_req": 14
+      "level_req": 14,
+      "version": "d2r-v105"
     },
     {
       "id": 129,
@@ -63453,7 +63891,8 @@
       "name_en": "Coldkill",
       "name_ko": "콜드킬",
       "qlvl": 44,
-      "level_req": 36
+      "level_req": 36,
+      "version": "d2r-v105"
     },
     {
       "id": 155,
@@ -63461,7 +63900,8 @@
       "name_en": "Coldsteel Eye",
       "name_ko": "콜드스틸 아이",
       "qlvl": 39,
-      "level_req": 31
+      "level_req": 31,
+      "version": "d2r-v105"
     },
     {
       "id": 222,
@@ -63469,7 +63909,8 @@
       "name_en": "Corpsemourn",
       "name_ko": "커프스모온",
       "qlvl": 63,
-      "level_req": 55
+      "level_req": 55,
+      "version": "d2r-v105"
     },
     {
       "id": 162,
@@ -63477,7 +63918,8 @@
       "name_en": "Crainte Vomir",
       "name_ko": "크래인트 보미르",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 383,
@@ -63485,7 +63927,8 @@
       "name_en": "Cranebeak",
       "name_ko": "크레인비크",
       "qlvl": 71,
-      "level_req": 63
+      "level_req": 63,
+      "version": "d2r-v105"
     },
     {
       "id": 271,
@@ -63493,7 +63936,8 @@
       "name_en": "Crescent Moon",
       "name_ko": "초승달",
       "qlvl": 58,
-      "level_req": 50
+      "level_req": 50,
+      "version": "d2r-v105"
     },
     {
       "id": 344,
@@ -63501,7 +63945,8 @@
       "name_en": "Crown of Ages",
       "name_ko": "크라운 오브 에이지스",
       "qlvl": 86,
-      "level_req": 82
+      "level_req": 82,
+      "version": "d2r-v105"
     },
     {
       "id": 206,
@@ -63509,7 +63954,8 @@
       "name_en": "Crown of Thieves",
       "name_ko": "크라운 오브 디브스",
       "qlvl": 57,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 19,
@@ -63517,7 +63963,8 @@
       "name_en": "Crushflange",
       "name_ko": "크러쉬플랜지",
       "qlvl": 12,
-      "level_req": 9
+      "level_req": 9,
+      "version": "d2r-v105"
     },
     {
       "id": 32,
@@ -63525,7 +63972,8 @@
       "name_en": "Culwen's Point",
       "name_ko": "컬웬즈 포인트",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 143,
@@ -63533,7 +63981,8 @@
       "name_en": "Dark Clan Crusher",
       "name_ko": "다크 클랜 크러셔",
       "qlvl": 42,
-      "level_req": 34
+      "level_req": 34,
+      "version": "d2r-v105"
     },
     {
       "id": 330,
@@ -63541,7 +63990,8 @@
       "name_en": "Darkforce Spawn",
       "name_ko": "타크포스 스폰",
       "qlvl": 72,
-      "level_req": 64
+      "level_req": 64,
+      "version": "d2r-v105"
     },
     {
       "id": 83,
@@ -63549,7 +63999,8 @@
       "name_en": "Darkglow",
       "name_ko": "다크글로우",
       "qlvl": 19,
-      "level_req": 14
+      "level_req": 14,
+      "version": "d2r-v105"
     },
     {
       "id": 204,
@@ -63557,7 +64008,8 @@
       "name_en": "Darksight Helm",
       "name_ko": "다크사이트 헬름",
       "qlvl": 46,
-      "level_req": 38
+      "level_req": 38,
+      "version": "d2r-v105"
     },
     {
       "id": 314,
@@ -63565,7 +64017,8 @@
       "name_en": "Death Cleaver",
       "name_ko": "데쓰 클리버",
       "qlvl": 78,
-      "level_req": 70
+      "level_req": 70,
+      "version": "d2r-v105"
     },
     {
       "id": 354,
@@ -63573,7 +64026,8 @@
       "name_en": "Death's Fathom",
       "name_ko": "데쓰 패썸",
       "qlvl": 81,
-      "level_req": 73
+      "level_req": 73,
+      "version": "d2r-v105"
     },
     {
       "id": 299,
@@ -63581,7 +64035,8 @@
       "name_en": "Death's Web",
       "name_ko": "데쓰 웹",
       "qlvl": 74,
-      "level_req": 66
+      "level_req": 66,
+      "version": "d2r-v105"
     },
     {
       "id": 291,
@@ -63589,7 +64044,8 @@
       "name_en": "Deathbit",
       "name_ko": "데쓰비트",
       "qlvl": 52,
-      "level_req": 44
+      "level_req": 44,
+      "version": "d2r-v105"
     },
     {
       "id": 1,
@@ -63597,7 +64053,8 @@
       "name_en": "Deathspade",
       "name_ko": "데쓰스페이드",
       "qlvl": 12,
-      "level_req": 9
+      "level_req": 9,
+      "version": "d2r-v105"
     },
     {
       "id": 296,
@@ -63605,7 +64062,8 @@
       "name_en": "Demon Limb",
       "name_ko": "데몬 림",
       "qlvl": 71,
-      "level_req": 63
+      "level_req": 63,
+      "version": "d2r-v105"
     },
     {
       "id": 199,
@@ -63613,7 +64071,8 @@
       "name_en": "Demon Machine",
       "name_ko": "데몬 머신",
       "qlvl": 57,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 340,
@@ -63621,7 +64080,8 @@
       "name_en": "Demon's Arch",
       "name_ko": "데몬스 아치",
       "qlvl": 76,
-      "level_req": 68
+      "level_req": 68,
+      "version": "d2r-v105"
     },
     {
       "id": 325,
@@ -63629,7 +64089,8 @@
       "name_en": "Demonhorn's Edge",
       "name_ko": "데몬혼스 엣지",
       "qlvl": 69,
-      "level_req": 61
+      "level_req": 61,
+      "version": "d2r-v105"
     },
     {
       "id": 48,
@@ -63637,7 +64098,8 @@
       "name_en": "Dimoak's Hew",
       "name_ko": "디모악스 휴",
       "qlvl": 11,
-      "level_req": 8
+      "level_req": 8,
+      "version": "d2r-v105"
     },
     {
       "id": 290,
@@ -63645,7 +64107,8 @@
       "name_en": "Djinn Slayer",
       "name_ko": "진 슬레이어",
       "qlvl": 73,
-      "level_req": 65
+      "level_req": 65,
+      "version": "d2r-v105"
     },
     {
       "id": 260,
@@ -63653,7 +64116,8 @@
       "name_en": "Doombringer",
       "name_ko": "둠브링거",
       "qlvl": 75,
-      "level_req": 69
+      "level_req": 69,
+      "version": "d2r-v105"
     },
     {
       "id": 70,
@@ -63661,7 +64125,8 @@
       "name_en": "Doomslinger",
       "name_ko": "둠슬링어",
       "qlvl": 38,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 364,
@@ -63669,7 +64134,8 @@
       "name_en": "Dracul's Grasp",
       "name_ko": "드라큘의 그래스프",
       "qlvl": 84,
-      "level_req": 76
+      "level_req": 76,
+      "version": "d2r-v105"
     },
     {
       "id": 347,
@@ -63677,7 +64143,8 @@
       "name_en": "Dragonscale",
       "name_ko": "드래곤스케일",
       "qlvl": 84,
-      "level_req": 80
+      "level_req": 80,
+      "version": "d2r-v105"
     },
     {
       "id": 412,
@@ -63685,7 +64152,8 @@
       "name_en": "Dreadfang",
       "name_ko": "Dreadfang",
       "qlvl": 69,
-      "level_req": 61
+      "level_req": 61,
+      "version": "d2r-v105"
     },
     {
       "id": 216,
@@ -63693,7 +64161,8 @@
       "name_en": "Duriel's Shell",
       "name_ko": "듀리엘의 쉘",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 74,
@@ -63701,7 +64170,8 @@
       "name_en": "Duskdeep",
       "name_ko": "더스크디프",
       "qlvl": 23,
-      "level_req": 17
+      "level_req": 17,
+      "version": "d2r-v105"
     },
     {
       "id": 274,
@@ -63709,7 +64179,8 @@
       "name_en": "Dwarf Star",
       "name_ko": "드와프 스타",
       "qlvl": 53,
-      "level_req": 45
+      "level_req": 45,
+      "version": "d2r-v105"
     },
     {
       "id": 265,
@@ -63717,7 +64188,8 @@
       "name_en": "Eaglehorn",
       "name_ko": "이글혼",
       "qlvl": 77,
-      "level_req": 69
+      "level_req": 69,
+      "version": "d2r-v105"
     },
     {
       "id": 385,
@@ -63725,7 +64197,8 @@
       "name_en": "Earth Shifter",
       "name_ko": "어스 쉬프터",
       "qlvl": 77,
-      "level_req": 69
+      "level_req": 69,
+      "version": "d2r-v105"
     },
     {
       "id": 151,
@@ -63733,7 +64206,8 @@
       "name_en": "Earthshaker",
       "name_ko": "어스쉐이커",
       "qlvl": 51,
-      "level_req": 43
+      "level_req": 43,
+      "version": "d2r-v105"
     },
     {
       "id": 191,
@@ -63741,7 +64215,8 @@
       "name_en": "Endlesshail",
       "name_ko": "앤드리스해일",
       "qlvl": 44,
-      "level_req": 36
+      "level_req": 36,
+      "version": "d2r-v105"
     },
     {
       "id": 417,
@@ -63749,7 +64224,8 @@
       "name_en": "Entropy Locket",
       "name_ko": "Entropy Locket",
       "qlvl": 60,
-      "level_req": 54
+      "level_req": 54,
+      "version": "d2r-v105"
     },
     {
       "id": 367,
@@ -63757,7 +64233,8 @@
       "name_en": "Eschuta's Temper",
       "name_ko": "에슈타스 템퍼",
       "qlvl": 80,
-      "level_req": 72
+      "level_req": 72,
+      "version": "d2r-v105"
     },
     {
       "id": 315,
@@ -63765,7 +64242,8 @@
       "name_en": "Executioner's Justice",
       "name_ko": "엑시큐셔너의 저스티스",
       "qlvl": 83,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 14,
@@ -63773,7 +64251,8 @@
       "name_en": "Felloak",
       "name_ko": "펠오크",
       "qlvl": 4,
-      "level_req": 3
+      "level_req": 3,
+      "version": "d2r-v105"
     },
     {
       "id": 368,
@@ -63781,7 +64260,8 @@
       "name_en": "Firelizard's Talons",
       "name_ko": "파이어리저드의 탤런스",
       "qlvl": 75,
-      "level_req": 67
+      "level_req": 67,
+      "version": "d2r-v105"
     },
     {
       "id": 353,
@@ -63789,7 +64269,8 @@
       "name_en": "Flamebellow",
       "name_ko": "플레임벨로우",
       "qlvl": 79,
-      "level_req": 71
+      "level_req": 71,
+      "version": "d2r-v105"
     },
     {
       "id": 147,
@@ -63797,7 +64278,8 @@
       "name_en": "Fleshrender",
       "name_ko": "플레쉬렌더",
       "qlvl": 46,
-      "level_req": 38
+      "level_req": 38,
+      "version": "d2r-v105"
     },
     {
       "id": 304,
@@ -63805,7 +64287,8 @@
       "name_en": "Fleshripper",
       "name_ko": "플레쉬리퍼",
       "qlvl": 76,
-      "level_req": 68
+      "level_req": 68,
+      "version": "d2r-v105"
     },
     {
       "id": 106,
@@ -63813,7 +64296,8 @@
       "name_en": "Frostburn",
       "name_ko": "프로스트번",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 365,
@@ -63821,7 +64305,8 @@
       "name_en": "Frostwind",
       "name_ko": "프로스트윈드",
       "qlvl": 78,
-      "level_req": 70
+      "level_req": 70,
+      "version": "d2r-v105"
     },
     {
       "id": 320,
@@ -63829,7 +64314,8 @@
       "name_en": "Gargoyle's Bite",
       "name_ko": "가고일 바이트",
       "qlvl": 78,
-      "level_req": 70
+      "level_req": 70,
+      "version": "d2r-v105"
     },
     {
       "id": 228,
@@ -63837,7 +64323,8 @@
       "name_en": "Gerke's Sanctuary",
       "name_ko": "게르크의 생츄어리",
       "qlvl": 52,
-      "level_req": 44
+      "level_req": 44,
+      "version": "d2r-v105"
     },
     {
       "id": 359,
@@ -63845,7 +64332,8 @@
       "name_en": "Gheed's Fortune",
       "name_ko": "기드의 포츈",
       "qlvl": 70,
-      "level_req": 62
+      "level_req": 62,
+      "version": "d2r-v105"
     },
     {
       "id": 418,
@@ -63853,7 +64341,8 @@
       "name_en": "Gheed's Wager",
       "name_ko": "Gheed's Wager",
       "qlvl": 79,
-      "level_req": 71
+      "level_req": 71,
+      "version": "d2r-v105"
     },
     {
       "id": 234,
@@ -63861,7 +64350,8 @@
       "name_en": "Ghoulhide",
       "name_ko": "구울하이드",
       "qlvl": 44,
-      "level_req": 36
+      "level_req": 36,
+      "version": "d2r-v105"
     },
     {
       "id": 379,
@@ -63869,7 +64359,8 @@
       "name_en": "Giant Skull",
       "name_ko": "자이언트 스컬",
       "qlvl": 73,
-      "level_req": 65
+      "level_req": 65,
+      "version": "d2r-v105"
     },
     {
       "id": 335,
@@ -63877,7 +64368,8 @@
       "name_en": "Gimmershred",
       "name_ko": "김머쉬레드",
       "qlvl": 78,
-      "level_req": 70
+      "level_req": 70,
+      "version": "d2r-v105"
     },
     {
       "id": 158,
@@ -63885,7 +64377,8 @@
       "name_en": "Ginther's Rift",
       "name_ko": "진저스 리프트",
       "qlvl": 45,
-      "level_req": 37
+      "level_req": 37,
+      "version": "d2r-v105"
     },
     {
       "id": 28,
@@ -63893,7 +64386,8 @@
       "name_en": "Gleamscythe",
       "name_ko": "글림싸이드",
       "qlvl": 18,
-      "level_req": 13
+      "level_req": 13,
+      "version": "d2r-v105"
     },
     {
       "id": 244,
@@ -63901,7 +64395,8 @@
       "name_en": "Gloom's Trap",
       "name_ko": "글룸스 트랩",
       "qlvl": 45,
-      "level_req": 36
+      "level_req": 36,
+      "version": "d2r-v105"
     },
     {
       "id": 110,
@@ -63909,7 +64404,8 @@
       "name_en": "Goblin Toe",
       "name_ko": "고블린 토우",
       "qlvl": 30,
-      "level_req": 22
+      "level_req": 22,
+      "version": "d2r-v105"
     },
     {
       "id": 91,
@@ -63917,7 +64413,8 @@
       "name_en": "Goldskin",
       "name_ko": "골드스킨",
       "qlvl": 38,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 195,
@@ -63925,7 +64422,8 @@
       "name_en": "Goldstrike Arch",
       "name_ko": "골드스트라이크 아치",
       "qlvl": 54,
-      "level_req": 46
+      "level_req": 46,
+      "version": "d2r-v105"
     },
     {
       "id": 115,
@@ -63933,7 +64431,8 @@
       "name_en": "Goldwrap",
       "name_ko": "골드랩",
       "qlvl": 36,
-      "level_req": 27
+      "level_req": 27,
+      "version": "d2r-v105"
     },
     {
       "id": 241,
@@ -63941,7 +64440,8 @@
       "name_en": "Gore Rider",
       "name_ko": "고어 라이더",
       "qlvl": 55,
-      "level_req": 47
+      "level_req": 47,
+      "version": "d2r-v105"
     },
     {
       "id": 108,
@@ -63949,7 +64449,8 @@
       "name_en": "Gorefoot",
       "name_ko": "고어풋",
       "qlvl": 12,
-      "level_req": 9
+      "level_req": 9,
+      "version": "d2r-v105"
     },
     {
       "id": 6,
@@ -63957,7 +64458,8 @@
       "name_en": "Goreshovel",
       "name_ko": "고어셔벌",
       "qlvl": 19,
-      "level_req": 14
+      "level_req": 14,
+      "version": "d2r-v105"
     },
     {
       "id": 12,
@@ -63965,7 +64467,8 @@
       "name_en": "Gravenspine",
       "name_ko": "그레이븐스파인",
       "qlvl": 27,
-      "level_req": 20
+      "level_req": 20,
+      "version": "d2r-v105"
     },
     {
       "id": 233,
@@ -63973,7 +64476,8 @@
       "name_en": "Gravepalm",
       "name_ko": "그레이브팜",
       "qlvl": 39,
-      "level_req": 32
+      "level_req": 32,
+      "version": "d2r-v105"
     },
     {
       "id": 79,
@@ -63981,7 +64485,8 @@
       "name_en": "Greyform",
       "name_ko": "글레이폼",
       "qlvl": 10,
-      "level_req": 7
+      "level_req": 7,
+      "version": "d2r-v105"
     },
     {
       "id": 336,
@@ -63989,7 +64494,8 @@
       "name_en": "Griffon's Eye",
       "name_ko": "그리폰의 아이",
       "qlvl": 84,
-      "level_req": 76
+      "level_req": 76,
+      "version": "d2r-v105"
     },
     {
       "id": 182,
@@ -63997,7 +64503,8 @@
       "name_en": "Grim's Burning Dead",
       "name_ko": "그림의 버닝 데드",
       "qlvl": 52,
-      "level_req": 45
+      "level_req": 45,
+      "version": "d2r-v105"
     },
     {
       "id": 30,
@@ -64005,7 +64512,8 @@
       "name_en": "Griswold's Edge",
       "name_ko": "그리스월즈엣지",
       "qlvl": 23,
-      "level_req": 17
+      "level_req": 17,
+      "version": "d2r-v105"
     },
     {
       "id": 218,
@@ -64013,7 +64521,8 @@
       "name_en": "Guardian Angel",
       "name_ko": "가디안 엔젤",
       "qlvl": 53,
-      "level_req": 45
+      "level_req": 45,
+      "version": "d2r-v105"
     },
     {
       "id": 133,
@@ -64021,7 +64530,8 @@
       "name_en": "Guardian Naga",
       "name_ko": "가디안 나가",
       "qlvl": 56,
-      "level_req": 48
+      "level_req": 48,
+      "version": "d2r-v105"
     },
     {
       "id": 293,
@@ -64029,7 +64539,8 @@
       "name_en": "Gut Siphon",
       "name_ko": "구트 쉬폰",
       "qlvl": 79,
-      "level_req": 71
+      "level_req": 71,
+      "version": "d2r-v105"
     },
     {
       "id": 361,
@@ -64037,7 +64548,8 @@
       "name_en": "Halaberd's Reign",
       "name_ko": "할라버드의 레인",
       "qlvl": 85,
-      "level_req": 77
+      "level_req": 77,
+      "version": "d2r-v105"
     },
     {
       "id": 146,
@@ -64045,7 +64557,8 @@
       "name_en": "Hand of Blessed Light",
       "name_ko": "핸드 오브 블레스드 라이트",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 248,
@@ -64053,7 +64566,8 @@
       "name_en": "Harlequin Crest",
       "name_ko": "할리퀸 크레스트",
       "qlvl": 69,
-      "level_req": 62
+      "level_req": 62,
+      "version": "d2r-v105"
     },
     {
       "id": 84,
@@ -64061,7 +64575,8 @@
       "name_en": "Hawkmail",
       "name_ko": "호크메일",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 390,
@@ -64069,7 +64584,8 @@
       "name_en": "Head Hunter's Glory",
       "name_ko": "헤드 헌터의 글로리",
       "qlvl": 83,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 159,
@@ -64077,7 +64593,8 @@
       "name_en": "Headstriker",
       "name_ko": "헤드스트라이커",
       "qlvl": 47,
-      "level_req": 39
+      "level_req": 39,
+      "version": "d2r-v105"
     },
     {
       "id": 169,
@@ -64085,7 +64602,8 @@
       "name_en": "Heart Carver",
       "name_ko": "하트 카버",
       "qlvl": 44,
-      "level_req": 36
+      "level_req": 36,
+      "version": "d2r-v105"
     },
     {
       "id": 371,
@@ -64093,7 +64611,8 @@
       "name_en": "Heaven's Light",
       "name_ko": "헤븐의 라이트",
       "qlvl": 69,
-      "level_req": 61
+      "level_req": 61,
+      "version": "d2r-v105"
     },
     {
       "id": 93,
@@ -64101,7 +64620,8 @@
       "name_en": "Heavenly Garb",
       "name_ko": "헤븐리 가브",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 69,
@@ -64109,7 +64629,8 @@
       "name_en": "Hellcast",
       "name_ko": "헬캐스트",
       "qlvl": 36,
-      "level_req": 27
+      "level_req": 27,
+      "version": "d2r-v105"
     },
     {
       "id": 65,
@@ -64117,7 +64638,8 @@
       "name_en": "Hellclap",
       "name_ko": "헬캡",
       "qlvl": 36,
-      "level_req": 27
+      "level_req": 27,
+      "version": "d2r-v105"
     },
     {
       "id": 400,
@@ -64125,7 +64647,8 @@
       "name_en": "Hellfire Torch",
       "name_ko": "지옥의 횃불",
       "qlvl": 110,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 236,
@@ -64133,7 +64656,8 @@
       "name_en": "Hellmouth",
       "name_ko": "헬마우쓰",
       "qlvl": 55,
-      "level_req": 47
+      "level_req": 47,
+      "version": "d2r-v105"
     },
     {
       "id": 31,
@@ -64141,7 +64665,8 @@
       "name_en": "Hellplague",
       "name_ko": "헬플레이그",
       "qlvl": 30,
-      "level_req": 22
+      "level_req": 22,
+      "version": "d2r-v105"
     },
     {
       "id": 328,
@@ -64149,7 +64674,8 @@
       "name_en": "Hellrack",
       "name_ko": "헬랙",
       "qlvl": 84,
-      "level_req": 76
+      "level_req": 76,
+      "version": "d2r-v105"
     },
     {
       "id": 254,
@@ -64157,7 +64683,8 @@
       "name_en": "Hellslayer",
       "name_ko": "헬슬레이어",
       "qlvl": 71,
-      "level_req": 66
+      "level_req": 66,
+      "version": "d2r-v105"
     },
     {
       "id": 419,
@@ -64165,7 +64692,8 @@
       "name_en": "Hellwarden's Will",
       "name_ko": "Hellwarden's Will",
       "qlvl": 55,
-      "level_req": 50
+      "level_req": 50,
+      "version": "d2r-v105"
     },
     {
       "id": 285,
@@ -64173,7 +64701,8 @@
       "name_en": "Herald of Zakarum",
       "name_ko": "헤럴드 오브 자카럼",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 156,
@@ -64181,7 +64710,8 @@
       "name_en": "Hexfire",
       "name_ko": "헥스파이어",
       "qlvl": 41,
-      "level_req": 33
+      "level_req": 33,
+      "version": "d2r-v105"
     },
     {
       "id": 276,
@@ -64189,7 +64719,8 @@
       "name_en": "Highlord's Wrath",
       "name_ko": "하이로드의 래쓰",
       "qlvl": 73,
-      "level_req": 65
+      "level_req": 65,
+      "version": "d2r-v105"
     },
     {
       "id": 280,
@@ -64197,7 +64728,8 @@
       "name_en": "Homunculus",
       "name_ko": "호우먼컬러스",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 175,
@@ -64205,7 +64737,8 @@
       "name_en": "Hone Sundan",
       "name_ko": "혼 선단",
       "qlvl": 45,
-      "level_req": 37
+      "level_req": 37,
+      "version": "d2r-v105"
     },
     {
       "id": 306,
@@ -64213,7 +64746,8 @@
       "name_en": "Horizon's Tornado",
       "name_ko": "호라즌의 토네이도",
       "qlvl": 72,
-      "level_req": 64
+      "level_req": 64,
+      "version": "d2r-v105"
     },
     {
       "id": 107,
@@ -64221,7 +64755,8 @@
       "name_en": "Hotspur",
       "name_ko": "핫스퍼",
       "qlvl": 7,
-      "level_req": 5
+      "level_req": 5,
+      "version": "d2r-v105"
     },
     {
       "id": 76,
@@ -64229,7 +64764,8 @@
       "name_en": "Howltusk",
       "name_ko": "하울터스크",
       "qlvl": 34,
-      "level_req": 25
+      "level_req": 25,
+      "version": "d2r-v105"
     },
     {
       "id": 9,
@@ -64237,7 +64773,8 @@
       "name_en": "Humongous",
       "name_ko": "휴멍거스",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 181,
@@ -64245,7 +64782,8 @@
       "name_en": "Husoldal Evo",
       "name_ko": "휴솔달 에보",
       "qlvl": 52,
-      "level_req": 44
+      "level_req": 44,
+      "version": "d2r-v105"
     },
     {
       "id": 87,
@@ -64253,7 +64791,8 @@
       "name_en": "Iceblink",
       "name_ko": "아이스블링크",
       "qlvl": 30,
-      "level_req": 22
+      "level_req": 22,
+      "version": "d2r-v105"
     },
     {
       "id": 68,
@@ -64261,7 +64800,8 @@
       "name_en": "Ichorsting",
       "name_ko": "아이커스팅",
       "qlvl": 24,
-      "level_req": 18
+      "level_req": 18,
+      "version": "d2r-v105"
     },
     {
       "id": 237,
@@ -64269,7 +64809,8 @@
       "name_en": "Infernostride",
       "name_ko": "인페르노스트라이드",
       "qlvl": 37,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 212,
@@ -64277,7 +64818,8 @@
       "name_en": "Iron Pelt",
       "name_ko": "아이언 펠트",
       "qlvl": 41,
-      "level_req": 33
+      "level_req": 33,
+      "version": "d2r-v105"
     },
     {
       "id": 131,
@@ -64285,7 +64827,8 @@
       "name_en": "Islestrike",
       "name_ko": "아일스트라이크",
       "qlvl": 51,
-      "level_req": 43
+      "level_req": 43,
+      "version": "d2r-v105"
     },
     {
       "id": 308,
@@ -64293,7 +64836,8 @@
       "name_en": "Jade Talon",
       "name_ko": "제이드 탈런",
       "qlvl": 74,
-      "level_req": 66
+      "level_req": 66,
+      "version": "d2r-v105"
     },
     {
       "id": 287,
@@ -64301,7 +64845,8 @@
       "name_en": "Jalal's Mane",
       "name_ko": "잘알의 메인",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 173,
@@ -64309,7 +64854,8 @@
       "name_en": "Kelpie Snare",
       "name_ko": "켈피 스네어",
       "qlvl": 41,
-      "level_req": 33
+      "level_req": 33,
+      "version": "d2r-v105"
     },
     {
       "id": 35,
@@ -64317,7 +64863,8 @@
       "name_en": "Kinemil's Awl",
       "name_ko": "키네밀즈 얼",
       "qlvl": 31,
-      "level_req": 23
+      "level_req": 23,
+      "version": "d2r-v105"
     },
     {
       "id": 357,
@@ -64325,7 +64872,8 @@
       "name_en": "Kira's Guardian",
       "name_ko": "기라의 가디안",
       "qlvl": 85,
-      "level_req": 77
+      "level_req": 77,
+      "version": "d2r-v105"
     },
     {
       "id": 15,
@@ -64333,7 +64881,8 @@
       "name_en": "Knell Striker",
       "name_ko": "넬 스트라이커",
       "qlvl": 7,
-      "level_req": 5
+      "level_req": 5,
+      "version": "d2r-v105"
     },
     {
       "id": 190,
@@ -64341,7 +64890,8 @@
       "name_en": "Kuko Shakaku",
       "name_ko": "쿠코 샤카쿠",
       "qlvl": 41,
-      "level_req": 33
+      "level_req": 33,
+      "version": "d2r-v105"
     },
     {
       "id": 321,
@@ -64349,7 +64899,8 @@
       "name_en": "Lacerator",
       "name_ko": "래서레이트",
       "qlvl": 76,
-      "level_req": 68
+      "level_req": 68,
+      "version": "d2r-v105"
     },
     {
       "id": 231,
@@ -64357,7 +64908,8 @@
       "name_en": "Lance Guard",
       "name_ko": "랜스 가드",
       "qlvl": 43,
-      "level_req": 35
+      "level_req": 35,
+      "version": "d2r-v105"
     },
     {
       "id": 46,
@@ -64365,7 +64917,8 @@
       "name_en": "Lance of Yaggai",
       "name_ko": "랜스 오브 야가이",
       "qlvl": 30,
-      "level_req": 22
+      "level_req": 22,
+      "version": "d2r-v105"
     },
     {
       "id": 196,
@@ -64373,7 +64926,8 @@
       "name_en": "Langer Briser",
       "name_ko": "랭거 브리저",
       "qlvl": 40,
-      "level_req": 32
+      "level_req": 32,
+      "version": "d2r-v105"
     },
     {
       "id": 432,
@@ -64381,7 +64935,8 @@
       "name_en": "Latent Black Cleft",
       "name_ko": "Latent Black Cleft",
       "qlvl": 69,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 431,
@@ -64389,7 +64944,8 @@
       "name_en": "Latent Bone Break",
       "name_ko": "Latent Bone Break",
       "qlvl": 69,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 426,
@@ -64397,7 +64953,8 @@
       "name_en": "Latent Cold Rupture",
       "name_ko": "Latent Cold Rupture",
       "qlvl": 69,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 429,
@@ -64405,7 +64962,8 @@
       "name_en": "Latent Crack of the Heavens",
       "name_ko": "Latent Crack of the Heavens",
       "qlvl": 69,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 428,
@@ -64413,7 +64971,8 @@
       "name_en": "Latent Flame Rift",
       "name_ko": "Latent Flame Rift",
       "qlvl": 69,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 430,
@@ -64421,7 +64980,8 @@
       "name_en": "Latent Rotting Fissure",
       "name_ko": "Latent Rotting Fissure",
       "qlvl": 69,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 235,
@@ -64429,7 +64989,8 @@
       "name_en": "Lava Gout",
       "name_ko": "라바 가우트",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 67,
@@ -64437,7 +64998,8 @@
       "name_en": "Leadcrow",
       "name_ko": "리드크로우",
       "qlvl": 12,
-      "level_req": 9
+      "level_req": 9,
+      "version": "d2r-v105"
     },
     {
       "id": 112,
@@ -64445,7 +65007,8 @@
       "name_en": "Lenymo",
       "name_ko": "레니모",
       "qlvl": 10,
-      "level_req": 7
+      "level_req": 7,
+      "version": "d2r-v105"
     },
     {
       "id": 317,
@@ -64453,7 +65016,8 @@
       "name_en": "Leviathan",
       "name_ko": "레비아탄",
       "qlvl": 73,
-      "level_req": 65
+      "level_req": 65,
+      "version": "d2r-v105"
     },
     {
       "id": 230,
@@ -64461,7 +65025,8 @@
       "name_en": "Lidless Wall",
       "name_ko": "리드리스 월",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 259,
@@ -64469,7 +65034,8 @@
       "name_en": "Lightsabre",
       "name_ko": "라이트세이버",
       "qlvl": 66,
-      "level_req": 58
+      "level_req": 58,
+      "version": "d2r-v105"
     },
     {
       "id": 282,
@@ -64477,7 +65043,8 @@
       "name_en": "Lycander's Aim",
       "name_ko": "라이캔더의 에임",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 283,
@@ -64485,7 +65052,8 @@
       "name_en": "Lycander's Flank",
       "name_ko": "라이캔더스 플랭크",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 11,
@@ -64493,7 +65061,8 @@
       "name_en": "Maelstrom",
       "name_ko": "메일스트럼",
       "qlvl": 19,
-      "level_req": 14
+      "level_req": 14,
+      "version": "d2r-v105"
     },
     {
       "id": 105,
@@ -64501,7 +65070,8 @@
       "name_en": "Magefist",
       "name_ko": "메이지피스트",
       "qlvl": 31,
-      "level_req": 23
+      "level_req": 23,
+      "version": "d2r-v105"
     },
     {
       "id": 194,
@@ -64509,7 +65079,8 @@
       "name_en": "Magewrath",
       "name_ko": "메이지래쓰",
       "qlvl": 51,
-      "level_req": 43
+      "level_req": 43,
+      "version": "d2r-v105"
     },
     {
       "id": 121,
@@ -64517,7 +65088,8 @@
       "name_en": "Manald Heal",
       "name_ko": "머날드 힐",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 322,
@@ -64525,7 +65097,8 @@
       "name_en": "Mang Song's Lesson",
       "name_ko": "망 송의 레슨",
       "qlvl": 86,
-      "level_req": 82
+      "level_req": 82,
+      "version": "d2r-v105"
     },
     {
       "id": 272,
@@ -64533,7 +65106,8 @@
       "name_en": "Mara's Kaleidoscope",
       "name_ko": "마라의 컬라이더스코프",
       "qlvl": 80,
-      "level_req": 67
+      "level_req": 67,
+      "version": "d2r-v105"
     },
     {
       "id": 370,
@@ -64541,7 +65115,8 @@
       "name_en": "Marrowwalk",
       "name_ko": "메로우워커",
       "qlvl": 74,
-      "level_req": 66
+      "level_req": 66,
+      "version": "d2r-v105"
     },
     {
       "id": 411,
@@ -64549,7 +65124,8 @@
       "name_en": "Measured Wrath",
       "name_ko": "Measured Wrath",
       "qlvl": 58,
-      "level_req": 52
+      "level_req": 52,
+      "version": "d2r-v105"
     },
     {
       "id": 349,
@@ -64557,7 +65133,8 @@
       "name_en": "Medusa's Gaze",
       "name_ko": "메두사의 게이즈",
       "qlvl": 84,
-      "level_req": 76
+      "level_req": 76,
+      "version": "d2r-v105"
     },
     {
       "id": 255,
@@ -64565,7 +65142,8 @@
       "name_en": "Messerschmidt's Reaver",
       "name_ko": "메서슈미트의 리버",
       "qlvl": 75,
-      "level_req": 70
+      "level_req": 70,
+      "version": "d2r-v105"
     },
     {
       "id": 375,
@@ -64573,7 +65151,8 @@
       "name_en": "Metalgrid",
       "name_ko": "메탈그리드",
       "qlvl": 85,
-      "level_req": 81
+      "level_req": 81,
+      "version": "d2r-v105"
     },
     {
       "id": 149,
@@ -64581,7 +65160,8 @@
       "name_en": "Moonfall",
       "name_ko": "문폴",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 225,
@@ -64589,7 +65169,8 @@
       "name_en": "Moser's Blessed Circle",
       "name_ko": "모세의 블레스드 서클",
       "qlvl": 39,
-      "level_req": 31
+      "level_req": 31,
+      "version": "d2r-v105"
     },
     {
       "id": 120,
@@ -64597,7 +65178,8 @@
       "name_en": "Nagelring",
       "name_ko": "나겔링",
       "qlvl": 10,
-      "level_req": 7
+      "level_req": 7,
+      "version": "d2r-v105"
     },
     {
       "id": 300,
@@ -64605,7 +65187,8 @@
       "name_en": "Nature's Peace",
       "name_ko": "네이춰스 피스",
       "qlvl": 77,
-      "level_req": 69
+      "level_req": 69,
+      "version": "d2r-v105"
     },
     {
       "id": 114,
@@ -64613,7 +65196,8 @@
       "name_en": "Nightsmoke",
       "name_ko": "나이트스모크",
       "qlvl": 27,
-      "level_req": 20
+      "level_req": 20,
+      "version": "d2r-v105"
     },
     {
       "id": 343,
@@ -64621,7 +65205,8 @@
       "name_en": "Nightwing's Veil",
       "name_ko": "나이트윙의 베일",
       "qlvl": 75,
-      "level_req": 67
+      "level_req": 67,
+      "version": "d2r-v105"
     },
     {
       "id": 117,
@@ -64629,7 +65214,8 @@
       "name_en": "Nokozan Relic",
       "name_ko": "노코잔 렐릭",
       "qlvl": 14,
-      "level_req": 10
+      "level_req": 10,
+      "version": "d2r-v105"
     },
     {
       "id": 384,
@@ -64637,7 +65223,8 @@
       "name_en": "Nord's Tenderizer",
       "name_ko": "노드의 텐더라이저",
       "qlvl": 76,
-      "level_req": 68
+      "level_req": 68,
+      "version": "d2r-v105"
     },
     {
       "id": 374,
@@ -64645,7 +65232,8 @@
       "name_en": "Nosferatu's Coil",
       "name_ko": "노스페라투의 코일",
       "qlvl": 68,
-      "level_req": 51
+      "level_req": 51,
+      "version": "d2r-v105"
     },
     {
       "id": 388,
@@ -64653,7 +65241,8 @@
       "name_en": "Ondal's Wisdom",
       "name_ko": "온달의 지혜",
       "qlvl": 74,
-      "level_req": 66
+      "level_req": 66,
+      "version": "d2r-v105"
     },
     {
       "id": 358,
@@ -64661,7 +65250,8 @@
       "name_en": "Ormus' Robes",
       "name_ko": "오르무스 로브",
       "qlvl": 83,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 201,
@@ -64669,7 +65259,8 @@
       "name_en": "Peasant Crown",
       "name_ko": "페전트 크라운",
       "qlvl": 36,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 94,
@@ -64677,7 +65268,8 @@
       "name_en": "Pelta Lunata",
       "name_ko": "펠타 루나타",
       "qlvl": 3,
-      "level_req": 2
+      "level_req": 2,
+      "version": "d2r-v105"
     },
     {
       "id": 180,
@@ -64685,7 +65277,8 @@
       "name_en": "Pierre Tombale Couant",
       "name_ko": "피에르 톰 콘",
       "qlvl": 51,
-      "level_req": 43
+      "level_req": 43,
+      "version": "d2r-v105"
     },
     {
       "id": 160,
@@ -64693,7 +65286,8 @@
       "name_en": "Plague Bearer",
       "name_ko": "플레이그 베어러",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 59,
@@ -64701,7 +65295,8 @@
       "name_en": "Pluckeye",
       "name_ko": "플럭아이",
       "qlvl": 10,
-      "level_req": 7
+      "level_req": 7,
+      "version": "d2r-v105"
     },
     {
       "id": 132,
@@ -64709,7 +65304,8 @@
       "name_en": "Pompeii's Wrath",
       "name_ko": "폼페이의 래쓰",
       "qlvl": 53,
-      "level_req": 45
+      "level_req": 45,
+      "version": "d2r-v105"
     },
     {
       "id": 197,
@@ -64717,7 +65313,8 @@
       "name_en": "Pus Spitter",
       "name_ko": "퍼스 스피터",
       "qlvl": 44,
-      "level_req": 36
+      "level_req": 36,
+      "version": "d2r-v105"
     },
     {
       "id": 223,
@@ -64725,7 +65322,8 @@
       "name_en": "Que-Hegan's Wisdom",
       "name_ko": "퀘-히간의 위즈덤",
       "qlvl": 59,
-      "level_req": 51
+      "level_req": 51,
+      "version": "d2r-v105"
     },
     {
       "id": 229,
@@ -64733,7 +65331,8 @@
       "name_en": "Radament's Sphere",
       "name_ko": "라다만트의 스피어",
       "qlvl": 58,
-      "level_req": 50
+      "level_req": 50,
+      "version": "d2r-v105"
     },
     {
       "id": 392,
@@ -64741,7 +65340,8 @@
       "name_en": "Rainbow Facet",
       "name_ko": "레인보우 패시트",
       "qlvl": 85,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 393,
@@ -64749,7 +65349,8 @@
       "name_en": "Rainbow Facet",
       "name_ko": "레인보우 패시트",
       "qlvl": 85,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 394,
@@ -64757,7 +65358,8 @@
       "name_en": "Rainbow Facet",
       "name_ko": "레인보우 패시트",
       "qlvl": 85,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 395,
@@ -64765,7 +65367,8 @@
       "name_en": "Rainbow Facet",
       "name_ko": "레인보우 패시트",
       "qlvl": 85,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 396,
@@ -64773,7 +65376,8 @@
       "name_en": "Rainbow Facet",
       "name_ko": "레인보우 패시트",
       "qlvl": 85,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 397,
@@ -64781,7 +65385,8 @@
       "name_en": "Rainbow Facet",
       "name_ko": "레인보우 패시트",
       "qlvl": 85,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 398,
@@ -64789,7 +65394,8 @@
       "name_en": "Rainbow Facet",
       "name_ko": "레인보우 패시트",
       "qlvl": 85,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 399,
@@ -64797,7 +65403,8 @@
       "name_en": "Rainbow Facet",
       "name_ko": "레인보우 패시트",
       "qlvl": 85,
-      "level_req": 49
+      "level_req": 49,
+      "version": "d2r-v105"
     },
     {
       "id": 4,
@@ -64805,7 +65412,8 @@
       "name_en": "Rakescar",
       "name_ko": "레이크스카",
       "qlvl": 36,
-      "level_req": 27
+      "level_req": 27,
+      "version": "d2r-v105"
     },
     {
       "id": 90,
@@ -64813,7 +65421,8 @@
       "name_en": "Rattlecage",
       "name_ko": "래틀케이지",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 61,
@@ -64821,7 +65430,8 @@
       "name_en": "Raven Claw",
       "name_ko": "레이븐 클러",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 275,
@@ -64829,7 +65439,8 @@
       "name_en": "Raven Frost",
       "name_ko": "레이븐 프로스트",
       "qlvl": 53,
-      "level_req": 45
+      "level_req": 45,
+      "version": "d2r-v105"
     },
     {
       "id": 350,
@@ -64837,7 +65448,8 @@
       "name_en": "Ravenlore",
       "name_ko": "레이븐로어",
       "qlvl": 82,
-      "level_req": 74
+      "level_req": 74,
+      "version": "d2r-v105"
     },
     {
       "id": 294,
@@ -64845,7 +65457,8 @@
       "name_en": "Razor's Edge",
       "name_ko": "레이저스 엣지",
       "qlvl": 75,
-      "level_req": 67
+      "level_req": 67,
+      "version": "d2r-v105"
     },
     {
       "id": 183,
@@ -64853,7 +65466,8 @@
       "name_en": "Razorswitch",
       "name_ko": "레이저스위치",
       "qlvl": 36,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 243,
@@ -64861,7 +65475,8 @@
       "name_en": "Razortail",
       "name_ko": "레이저테일",
       "qlvl": 39,
-      "level_req": 32
+      "level_req": 32,
+      "version": "d2r-v105"
     },
     {
       "id": 44,
@@ -64869,7 +65484,8 @@
       "name_en": "Razortine",
       "name_ko": "레이저타인",
       "qlvl": 16,
-      "level_req": 12
+      "level_req": 12,
+      "version": "d2r-v105"
     },
     {
       "id": 184,
@@ -64877,7 +65493,8 @@
       "name_en": "Ribcracker",
       "name_ko": "립크래커",
       "qlvl": 39,
-      "level_req": 31
+      "level_req": 31,
+      "version": "d2r-v105"
     },
     {
       "id": 189,
@@ -64885,7 +65502,8 @@
       "name_en": "Riphook",
       "name_ko": "립후크",
       "qlvl": 39,
-      "level_req": 31
+      "level_req": 31,
+      "version": "d2r-v105"
     },
     {
       "id": 37,
@@ -64893,7 +65511,8 @@
       "name_en": "Ripsaw",
       "name_ko": "립서어",
       "qlvl": 35,
-      "level_req": 26
+      "level_req": 26,
+      "version": "d2r-v105"
     },
     {
       "id": 25,
@@ -64901,7 +65520,8 @@
       "name_en": "Rixot's Keen",
       "name_ko": "릭잣즈 킨",
       "qlvl": 3,
-      "level_req": 2
+      "level_req": 2,
+      "version": "d2r-v105"
     },
     {
       "id": 89,
@@ -64909,7 +65529,8 @@
       "name_en": "Rockfleece",
       "name_ko": "락플리스",
       "qlvl": 38,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 202,
@@ -64917,7 +65538,8 @@
       "name_en": "Rockstopper",
       "name_ko": "록스토퍼",
       "qlvl": 39,
-      "level_req": 31
+      "level_req": 31,
+      "version": "d2r-v105"
     },
     {
       "id": 62,
@@ -64925,7 +65547,8 @@
       "name_en": "Rogue's Bow",
       "name_ko": "로그스 보우",
       "qlvl": 27,
-      "level_req": 20
+      "level_req": 20,
+      "version": "d2r-v105"
     },
     {
       "id": 313,
@@ -64933,7 +65556,8 @@
       "name_en": "Rune Master",
       "name_ko": "룬 마스터",
       "qlvl": 80,
-      "level_req": 72
+      "level_req": 72,
+      "version": "d2r-v105"
     },
     {
       "id": 16,
@@ -64941,7 +65565,8 @@
       "name_en": "Rusthandle",
       "name_ko": "러스트 핸들",
       "qlvl": 23,
-      "level_req": 17
+      "level_req": 17,
+      "version": "d2r-v105"
     },
     {
       "id": 369,
@@ -64949,7 +65574,8 @@
       "name_en": "Sandstorm Trek",
       "name_ko": "샌드스톰 트랙",
       "qlvl": 72,
-      "level_req": 64
+      "level_req": 64,
+      "version": "d2r-v105"
     },
     {
       "id": 277,
@@ -64957,7 +65583,8 @@
       "name_en": "Saracen's Chance",
       "name_ko": "사라센의 찬스",
       "qlvl": 55,
-      "level_req": 47
+      "level_req": 47,
+      "version": "d2r-v105"
     },
     {
       "id": 257,
@@ -64965,7 +65592,8 @@
       "name_en": "Schaefer's Hammer",
       "name_ko": "쉐퍼의 해머",
       "qlvl": 83,
-      "level_req": 79
+      "level_req": 79,
+      "version": "d2r-v105"
     },
     {
       "id": 302,
@@ -64973,7 +65601,8 @@
       "name_en": "Seraph's Hymn",
       "name_ko": "세라프의 힘",
       "qlvl": 73,
-      "level_req": 65
+      "level_req": 65,
+      "version": "d2r-v105"
     },
     {
       "id": 55,
@@ -64981,7 +65610,8 @@
       "name_en": "Serpent Lord",
       "name_ko": "서펀트 로드",
       "qlvl": 12,
-      "level_req": 9
+      "level_req": 9,
+      "version": "d2r-v105"
     },
     {
       "id": 309,
@@ -64989,7 +65619,8 @@
       "name_en": "Shadow Dancer",
       "name_ko": "쉐도우 댄서",
       "qlvl": 79,
-      "level_req": 71
+      "level_req": 71,
+      "version": "d2r-v105"
     },
     {
       "id": 33,
@@ -64997,7 +65628,8 @@
       "name_en": "Shadowfang",
       "name_ko": "쉐도우팽",
       "qlvl": 16,
-      "level_req": 12
+      "level_req": 12,
+      "version": "d2r-v105"
     },
     {
       "id": 215,
@@ -65005,7 +65637,8 @@
       "name_en": "Shaftstop",
       "name_ko": "샤프트스톱",
       "qlvl": 46,
-      "level_req": 38
+      "level_req": 38,
+      "version": "d2r-v105"
     },
     {
       "id": 92,
@@ -65013,7 +65646,8 @@
       "name_en": "Silks of the Victor",
       "name_ko": "실크 오브 빅터",
       "qlvl": 38,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 239,
@@ -65021,7 +65655,8 @@
       "name_en": "Silkweave",
       "name_ko": "실크위버",
       "qlvl": 44,
-      "level_req": 36
+      "level_req": 36,
+      "version": "d2r-v105"
     },
     {
       "id": 27,
@@ -65029,7 +65664,8 @@
       "name_en": "Skewer of Krintiz",
       "name_ko": "스큐어 오브 크린티즈",
       "qlvl": 14,
-      "level_req": 10
+      "level_req": 10,
+      "version": "d2r-v105"
     },
     {
       "id": 211,
@@ -65037,7 +65673,8 @@
       "name_en": "Skin of the Flayed One",
       "name_ko": "스킨 오브 플라이드 원",
       "qlvl": 39,
-      "level_req": 31
+      "level_req": 31,
+      "version": "d2r-v105"
     },
     {
       "id": 210,
@@ -65045,7 +65682,8 @@
       "name_en": "Skin of the Vipermagi",
       "name_ko": "스킨 오브 바이퍼마이자이",
       "qlvl": 37,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 187,
@@ -65053,7 +65691,8 @@
       "name_en": "Skull Collector",
       "name_ko": "스컬 콜렉터",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 3,
@@ -65061,7 +65700,8 @@
       "name_en": "Skull Splitter",
       "name_ko": "스컬 스플리터",
       "qlvl": 28,
-      "level_req": 21
+      "level_req": 21,
+      "version": "d2r-v105"
     },
     {
       "id": 217,
@@ -65069,7 +65709,8 @@
       "name_en": "Skullder's Ire",
       "name_ko": "스컬더의 아이어",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 188,
@@ -65077,7 +65718,8 @@
       "name_en": "Skystrike",
       "name_ko": "스카이스트라이크",
       "qlvl": 36,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 415,
@@ -65085,7 +65727,8 @@
       "name_en": "Sling",
       "name_ko": "Sling",
       "qlvl": 58,
-      "level_req": 50
+      "level_req": 50,
+      "version": "d2r-v105"
     },
     {
       "id": 113,
@@ -65093,7 +65736,8 @@
       "name_en": "Snakecord",
       "name_ko": "스네이크코드",
       "qlvl": 16,
-      "level_req": 12
+      "level_req": 12,
+      "version": "d2r-v105"
     },
     {
       "id": 245,
@@ -65101,7 +65745,8 @@
       "name_en": "Snowclash",
       "name_ko": "스노우클래쉬",
       "qlvl": 49,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 312,
@@ -65109,7 +65754,8 @@
       "name_en": "Soul Drainer",
       "name_ko": "소울 드레이너",
       "qlvl": 82,
-      "level_req": 74
+      "level_req": 74,
+      "version": "d2r-v105"
     },
     {
       "id": 50,
@@ -65117,7 +65763,8 @@
       "name_en": "Soul Harvest",
       "name_ko": "소울 하베스트",
       "qlvl": 26,
-      "level_req": 19
+      "level_req": 19,
+      "version": "d2r-v105"
     },
     {
       "id": 174,
@@ -65125,7 +65772,8 @@
       "name_en": "Soulfeast Tine",
       "name_ko": "소울피스트 타인",
       "qlvl": 43,
-      "level_req": 35
+      "level_req": 35,
+      "version": "d2r-v105"
     },
     {
       "id": 34,
@@ -65133,7 +65781,8 @@
       "name_en": "Soulflay",
       "name_ko": "소울플레이",
       "qlvl": 26,
-      "level_req": 19
+      "level_req": 19,
+      "version": "d2r-v105"
     },
     {
       "id": 85,
@@ -65141,7 +65790,8 @@
       "name_en": "Sparking Mail",
       "name_ko": "스파킹 메일",
       "qlvl": 23,
-      "level_req": 17
+      "level_req": 17,
+      "version": "d2r-v105"
     },
     {
       "id": 42,
@@ -65149,7 +65799,8 @@
       "name_en": "Spectral Shard",
       "name_ko": "스펙트럴 샤드",
       "qlvl": 34,
-      "level_req": 25
+      "level_req": 25,
+      "version": "d2r-v105"
     },
     {
       "id": 135,
@@ -65157,7 +65808,8 @@
       "name_en": "Spellsteel",
       "name_ko": "스펠스틸",
       "qlvl": 47,
-      "level_req": 39
+      "level_req": 39,
+      "version": "d2r-v105"
     },
     {
       "id": 363,
@@ -65165,7 +65817,8 @@
       "name_en": "Spike Thorn",
       "name_ko": "스파이크 쏜",
       "qlvl": 78,
-      "level_req": 70
+      "level_req": 70,
+      "version": "d2r-v105"
     },
     {
       "id": 168,
@@ -65173,7 +65826,8 @@
       "name_en": "Spineripper",
       "name_ko": "스파인리퍼",
       "qlvl": 40,
-      "level_req": 32
+      "level_req": 32,
+      "version": "d2r-v105"
     },
     {
       "id": 176,
@@ -65181,7 +65835,8 @@
       "name_en": "Spire of Honor",
       "name_ko": "스파이어 오브 아너",
       "qlvl": 47,
-      "level_req": 39
+      "level_req": 39,
+      "version": "d2r-v105"
     },
     {
       "id": 56,
@@ -65189,7 +65844,8 @@
       "name_en": "Spire of Lazarus",
       "name_ko": "스파이어 오브 라자루스",
       "qlvl": 24,
-      "level_req": 18
+      "level_req": 18,
+      "version": "d2r-v105"
     },
     {
       "id": 213,
@@ -65197,7 +65853,8 @@
       "name_en": "Spirit Forge",
       "name_ko": "스피리트 포지",
       "qlvl": 43,
-      "level_req": 35
+      "level_req": 35,
+      "version": "d2r-v105"
     },
     {
       "id": 327,
@@ -65205,7 +65862,8 @@
       "name_en": "Spirit Keeper",
       "name_ko": "스피리트 키퍼",
       "qlvl": 75,
-      "level_req": 67
+      "level_req": 67,
+      "version": "d2r-v105"
     },
     {
       "id": 356,
@@ -65213,7 +65871,8 @@
       "name_en": "Spirit Ward",
       "name_ko": "스피리트 워드",
       "qlvl": 76,
-      "level_req": 68
+      "level_req": 68,
+      "version": "d2r-v105"
     },
     {
       "id": 203,
@@ -65221,7 +65880,8 @@
       "name_en": "Stealskull",
       "name_ko": "스틸스컬",
       "qlvl": 43,
-      "level_req": 35
+      "level_req": 35,
+      "version": "d2r-v105"
     },
     {
       "id": 348,
@@ -65229,7 +65889,8 @@
       "name_en": "Steel Carapace",
       "name_ko": "스틸 캐러패이스",
       "qlvl": 74,
-      "level_req": 66
+      "level_req": 66,
+      "version": "d2r-v105"
     },
     {
       "id": 342,
@@ -65237,7 +65898,8 @@
       "name_en": "Steel Pillar",
       "name_ko": "스틸 필라",
       "qlvl": 77,
-      "level_req": 69
+      "level_req": 69,
+      "version": "d2r-v105"
     },
     {
       "id": 297,
@@ -65245,7 +65907,8 @@
       "name_en": "Steel Shade",
       "name_ko": "스틸 쉐이드",
       "qlvl": 70,
-      "level_req": 62
+      "level_req": 62,
+      "version": "d2r-v105"
     },
     {
       "id": 99,
@@ -65253,7 +65916,8 @@
       "name_en": "Steelclash",
       "name_ko": "스틸클래쉬",
       "qlvl": 23,
-      "level_req": 17
+      "level_req": 17,
+      "version": "d2r-v105"
     },
     {
       "id": 24,
@@ -65261,7 +65925,8 @@
       "name_en": "Steeldriver",
       "name_ko": "스틸드라이버",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 49,
@@ -65269,7 +65934,8 @@
       "name_en": "Steelgoad",
       "name_ko": "스틸고드",
       "qlvl": 19,
-      "level_req": 14
+      "level_req": 14,
+      "version": "d2r-v105"
     },
     {
       "id": 391,
@@ -65277,7 +65943,8 @@
       "name_en": "Steelrend",
       "name_ko": "스틸렌드",
       "qlvl": 78,
-      "level_req": 70
+      "level_req": 70,
+      "version": "d2r-v105"
     },
     {
       "id": 307,
@@ -65285,7 +65952,8 @@
       "name_en": "Stone Crusher",
       "name_ko": "스톤 크러셔",
       "qlvl": 76,
-      "level_req": 68
+      "level_req": 68,
+      "version": "d2r-v105"
     },
     {
       "id": 316,
@@ -65293,7 +65961,8 @@
       "name_en": "Stoneraven",
       "name_ko": "스톤레이븐",
       "qlvl": 72,
-      "level_req": 64
+      "level_req": 64,
+      "version": "d2r-v105"
     },
     {
       "id": 226,
@@ -65301,7 +65970,8 @@
       "name_en": "Stormchaser",
       "name_ko": "스톰체이서",
       "qlvl": 43,
-      "level_req": 35
+      "level_req": 35,
+      "version": "d2r-v105"
     },
     {
       "id": 17,
@@ -65309,7 +65979,8 @@
       "name_en": "Stormeye",
       "name_ko": "스톰아이",
       "qlvl": 31,
-      "level_req": 23
+      "level_req": 23,
+      "version": "d2r-v105"
     },
     {
       "id": 96,
@@ -65317,7 +65988,8 @@
       "name_en": "Stormguild",
       "name_ko": "스톰길드",
       "qlvl": 18,
-      "level_req": 13
+      "level_req": 13,
+      "version": "d2r-v105"
     },
     {
       "id": 360,
@@ -65325,7 +65997,8 @@
       "name_en": "Stormlash",
       "name_ko": "스톰래쉬",
       "qlvl": 86,
-      "level_req": 82
+      "level_req": 82,
+      "version": "d2r-v105"
     },
     {
       "id": 136,
@@ -65333,7 +66006,8 @@
       "name_en": "Stormrider",
       "name_ko": "스톰라이더",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 253,
@@ -65341,7 +66015,8 @@
       "name_en": "Stormshield",
       "name_ko": "스톰쉴드",
       "qlvl": 77,
-      "level_req": 73
+      "level_req": 73,
+      "version": "d2r-v105"
     },
     {
       "id": 171,
@@ -65349,7 +66024,8 @@
       "name_en": "Stormspike",
       "name_ko": "스톰스파이크",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 264,
@@ -65357,7 +66033,8 @@
       "name_en": "Stormspire",
       "name_ko": "스톰스파이어",
       "qlvl": 78,
-      "level_req": 70
+      "level_req": 70,
+      "version": "d2r-v105"
     },
     {
       "id": 63,
@@ -65365,7 +66042,8 @@
       "name_en": "Stormstrike",
       "name_ko": "스톰스트라이크",
       "qlvl": 34,
-      "level_req": 25
+      "level_req": 25,
+      "version": "d2r-v105"
     },
     {
       "id": 18,
@@ -65373,7 +66051,8 @@
       "name_en": "Stoutnail",
       "name_ko": "스타우트네일",
       "qlvl": 7,
-      "level_req": 5
+      "level_req": 5,
+      "version": "d2r-v105"
     },
     {
       "id": 242,
@@ -65381,7 +66060,8 @@
       "name_en": "String of Ears",
       "name_ko": "스트링 오브 이어스",
       "qlvl": 37,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 139,
@@ -65389,7 +66069,8 @@
       "name_en": "Suicide Branch",
       "name_ko": "수어사이드 브랜치",
       "qlvl": 41,
-      "level_req": 33
+      "level_req": 33,
+      "version": "d2r-v105"
     },
     {
       "id": 148,
@@ -65397,7 +66078,8 @@
       "name_en": "Sureshrill Frost",
       "name_ko": "수어쉬릴 프로스트",
       "qlvl": 47,
-      "level_req": 39
+      "level_req": 39,
+      "version": "d2r-v105"
     },
     {
       "id": 98,
@@ -65405,7 +66087,8 @@
       "name_en": "Swordback Hold",
       "name_ko": "소드백 홀드",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 167,
@@ -65413,7 +66096,8 @@
       "name_en": "Swordguard",
       "name_ko": "소드가드",
       "qlvl": 55,
-      "level_req": 48
+      "level_req": 48,
+      "version": "d2r-v105"
     },
     {
       "id": 72,
@@ -65421,7 +66105,8 @@
       "name_en": "Tarnhelm",
       "name_ko": "탄헬름",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 111,
@@ -65429,7 +66114,8 @@
       "name_en": "Tearhaunch",
       "name_ko": "티어헌치",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 366,
@@ -65437,7 +66123,8 @@
       "name_en": "Templar's Might",
       "name_ko": "템플러의 마이트",
       "qlvl": 82,
-      "level_req": 74
+      "level_req": 74,
+      "version": "d2r-v105"
     },
     {
       "id": 161,
@@ -65445,7 +66132,8 @@
       "name_en": "The Atlantean",
       "name_ko": "애틀랜티언",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 51,
@@ -65453,7 +66141,8 @@
       "name_en": "The Battlebranch",
       "name_ko": "더 배틀브랜치",
       "qlvl": 34,
-      "level_req": 25
+      "level_req": 25,
+      "version": "d2r-v105"
     },
     {
       "id": 269,
@@ -65461,7 +66150,8 @@
       "name_en": "The Cat's Eye",
       "name_ko": "캐츠 아이",
       "qlvl": 58,
-      "level_req": 50
+      "level_req": 50,
+      "version": "d2r-v105"
     },
     {
       "id": 81,
@@ -65469,7 +66159,8 @@
       "name_en": "The Centurion",
       "name_ko": "더 센츄리언",
       "qlvl": 19,
-      "level_req": 14
+      "level_req": 14,
+      "version": "d2r-v105"
     },
     {
       "id": 7,
@@ -65477,7 +66168,8 @@
       "name_en": "The Chieftain",
       "name_ko": "더 치프턴",
       "qlvl": 26,
-      "level_req": 19
+      "level_req": 19,
+      "version": "d2r-v105"
     },
     {
       "id": 258,
@@ -65485,7 +66177,8 @@
       "name_en": "The Cranium Basher",
       "name_ko": "크레이니엄 배셔",
       "qlvl": 85,
-      "level_req": 87
+      "level_req": 87,
+      "version": "d2r-v105"
     },
     {
       "id": 40,
@@ -65493,7 +66186,8 @@
       "name_en": "The Diggler",
       "name_ko": "더 디글러",
       "qlvl": 15,
-      "level_req": 11
+      "level_req": 11,
+      "version": "d2r-v105"
     },
     {
       "id": 43,
@@ -65501,7 +66195,8 @@
       "name_en": "The Dragon Chang",
       "name_ko": "운사의 용봉창",
       "qlvl": 11,
-      "level_req": 8
+      "level_req": 8,
+      "version": "d2r-v105"
     },
     {
       "id": 118,
@@ -65509,7 +66204,8 @@
       "name_en": "The Eye of Etlich",
       "name_ko": "더 아이 오브 에틀릭",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 78,
@@ -65517,7 +66213,8 @@
       "name_en": "The Face of Horror",
       "name_ko": "더 페이스 오브 호러",
       "qlvl": 27,
-      "level_req": 20
+      "level_req": 20,
+      "version": "d2r-v105"
     },
     {
       "id": 145,
@@ -65525,7 +66222,8 @@
       "name_en": "The Fetid Sprinkler",
       "name_ko": "페티드 스프링클러",
       "qlvl": 46,
-      "level_req": 38
+      "level_req": 38,
+      "version": "d2r-v105"
     },
     {
       "id": 153,
@@ -65533,7 +66231,8 @@
       "name_en": "The Gavel of Pain",
       "name_ko": "게벌 오브 페인",
       "qlvl": 53,
-      "level_req": 45
+      "level_req": 45,
+      "version": "d2r-v105"
     },
     {
       "id": 21,
@@ -65541,7 +66240,8 @@
       "name_en": "The General's Tan Do Li Ga",
       "name_ko": "치우천왕의 철퇴",
       "qlvl": 28,
-      "level_req": 21
+      "level_req": 21,
+      "version": "d2r-v105"
     },
     {
       "id": 250,
@@ -65549,7 +66249,8 @@
       "name_en": "The Gladiator's Bane",
       "name_ko": "글래디에이터의 베인",
       "qlvl": 85,
-      "level_req": 85
+      "level_req": 85,
+      "version": "d2r-v105"
     },
     {
       "id": 0,
@@ -65557,7 +66258,8 @@
       "name_en": "The Gnasher",
       "name_ko": "더 내셔",
       "qlvl": 7,
-      "level_req": 5
+      "level_req": 5,
+      "version": "d2r-v105"
     },
     {
       "id": 261,
@@ -65565,7 +66267,8 @@
       "name_en": "The Grandfather",
       "name_ko": "그랜드파더",
       "qlvl": 85,
-      "level_req": 81
+      "level_req": 81,
+      "version": "d2r-v105"
     },
     {
       "id": 102,
@@ -65573,7 +66276,8 @@
       "name_en": "The Hand of Broc",
       "name_ko": "더 헨드 오브 브록",
       "qlvl": 7,
-      "level_req": 5
+      "level_req": 5,
+      "version": "d2r-v105"
     },
     {
       "id": 172,
@@ -65581,7 +66285,8 @@
       "name_en": "The Impaler",
       "name_ko": "임페일러",
       "qlvl": 39,
-      "level_req": 31
+      "level_req": 31,
+      "version": "d2r-v105"
     },
     {
       "id": 58,
@@ -65589,7 +66294,8 @@
       "name_en": "The Iron Jang Bong",
       "name_ko": "풍사의 철장봉",
       "qlvl": 38,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 41,
@@ -65597,7 +66303,8 @@
       "name_en": "The Jade Tan Do",
       "name_ko": "아사달의 단도",
       "qlvl": 26,
-      "level_req": 19
+      "level_req": 19,
+      "version": "d2r-v105"
     },
     {
       "id": 119,
@@ -65605,7 +66312,8 @@
       "name_en": "The Mahim-Oak Curio",
       "name_ko": "더 마힘 오크 큐리오우",
       "qlvl": 34,
-      "level_req": 25
+      "level_req": 25,
+      "version": "d2r-v105"
     },
     {
       "id": 177,
@@ -65613,7 +66321,8 @@
       "name_en": "The Meat Scraper",
       "name_ko": "미트 스크레이퍼",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 138,
@@ -65621,7 +66330,8 @@
       "name_en": "The Minotaur",
       "name_ko": "미노타우로스",
       "qlvl": 53,
-      "level_req": 45
+      "level_req": 45,
+      "version": "d2r-v105"
     },
     {
       "id": 284,
@@ -65629,7 +66339,8 @@
       "name_en": "The Oculus",
       "name_ko": "오큘러스",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 38,
@@ -65637,7 +66348,8 @@
       "name_en": "The Patriarch",
       "name_ko": "더 페이트리악",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 326,
@@ -65645,7 +66357,8 @@
       "name_en": "The Reaper's Toll",
       "name_ko": "리퍼스 톨",
       "qlvl": 83,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 389,
@@ -65653,7 +66366,8 @@
       "name_en": "The Redeemer",
       "name_ko": "리디머르",
       "qlvl": 80,
-      "level_req": 72
+      "level_req": 72,
+      "version": "d2r-v105"
     },
     {
       "id": 270,
@@ -65661,7 +66375,8 @@
       "name_en": "The Rising Sun",
       "name_ko": "라이징 선",
       "qlvl": 73,
-      "level_req": 65
+      "level_req": 65,
+      "version": "d2r-v105"
     },
     {
       "id": 57,
@@ -65669,7 +66384,8 @@
       "name_en": "The Salamander",
       "name_ko": "더 샐러맨더",
       "qlvl": 28,
-      "level_req": 21
+      "level_req": 21,
+      "version": "d2r-v105"
     },
     {
       "id": 288,
@@ -65677,7 +66393,8 @@
       "name_en": "The Scalper",
       "name_ko": "스캘퍼",
       "qlvl": 65,
-      "level_req": 57
+      "level_req": 57,
+      "version": "d2r-v105"
     },
     {
       "id": 209,
@@ -65685,7 +66402,8 @@
       "name_en": "The Spirit Shroud",
       "name_ko": "스피리트 슈라우드",
       "qlvl": 36,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 122,
@@ -65693,7 +66411,8 @@
       "name_en": "The Stone of Jordan",
       "name_ko": "더 스톤 오브 조던",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 47,
@@ -65701,7 +66420,8 @@
       "name_en": "The Tannr Gorerod",
       "name_ko": "더 탄르 고어라드",
       "qlvl": 36,
-      "level_req": 27
+      "level_req": 27,
+      "version": "d2r-v105"
     },
     {
       "id": 164,
@@ -65709,7 +66429,8 @@
       "name_en": "The Vile Husk",
       "name_ko": "바일 하스크",
       "qlvl": 52,
-      "level_req": 44
+      "level_req": 44,
+      "version": "d2r-v105"
     },
     {
       "id": 101,
@@ -65717,7 +66438,8 @@
       "name_en": "The Ward",
       "name_ko": "더 워드",
       "qlvl": 35,
-      "level_req": 26
+      "level_req": 26,
+      "version": "d2r-v105"
     },
     {
       "id": 246,
@@ -65725,7 +66447,8 @@
       "name_en": "Thundergod's Vigor",
       "name_ko": "선더갓의 비거",
       "qlvl": 55,
-      "level_req": 47
+      "level_req": 47,
+      "version": "d2r-v105"
     },
     {
       "id": 338,
@@ -65733,7 +66456,8 @@
       "name_en": "Thunderstroke",
       "name_ko": "선더스트로크",
       "qlvl": 77,
-      "level_req": 69
+      "level_req": 69,
+      "version": "d2r-v105"
     },
     {
       "id": 227,
@@ -65741,7 +66465,8 @@
       "name_en": "Tiamat's Rebuke",
       "name_ko": "티아마트의 리뷰크",
       "qlvl": 46,
-      "level_req": 38
+      "level_req": 38,
+      "version": "d2r-v105"
     },
     {
       "id": 281,
@@ -65749,7 +66474,8 @@
       "name_en": "Titan's Revenge",
       "name_ko": "타이탄의 리벤지",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 166,
@@ -65757,7 +66483,8 @@
       "name_en": "Todesfaelle Flamme",
       "name_ko": "토즈팰러 플렘",
       "qlvl": 54,
-      "level_req": 46
+      "level_req": 46,
+      "version": "d2r-v105"
     },
     {
       "id": 298,
@@ -65765,7 +66492,8 @@
       "name_en": "Tomb Reaver",
       "name_ko": "툼 리버",
       "qlvl": 86,
-      "level_req": 84
+      "level_req": 84,
+      "version": "d2r-v105"
     },
     {
       "id": 219,
@@ -65773,7 +66501,8 @@
       "name_en": "Toothrow",
       "name_ko": "투쓰로",
       "qlvl": 56,
-      "level_req": 48
+      "level_req": 48,
+      "version": "d2r-v105"
     },
     {
       "id": 10,
@@ -65781,7 +66510,8 @@
       "name_en": "Torch of Iro",
       "name_ko": "토치 오브 이로",
       "qlvl": 7,
-      "level_req": 5
+      "level_req": 5,
+      "version": "d2r-v105"
     },
     {
       "id": 109,
@@ -65789,7 +66519,8 @@
       "name_en": "Treads of Cthon",
       "name_ko": "트레츠 오브 크던",
       "qlvl": 20,
-      "level_req": 15
+      "level_req": 15,
+      "version": "d2r-v105"
     },
     {
       "id": 82,
@@ -65797,7 +66528,8 @@
       "name_en": "Twitchthroe",
       "name_ko": "트윗치쓰로",
       "qlvl": 22,
-      "level_req": 16
+      "level_req": 16,
+      "version": "d2r-v105"
     },
     {
       "id": 311,
@@ -65805,7 +66537,8 @@
       "name_en": "Tyrael's Might",
       "name_ko": "티리얼의 마이트",
       "qlvl": 87,
-      "level_req": 84
+      "level_req": 84,
+      "version": "d2r-v105"
     },
     {
       "id": 95,
@@ -65813,7 +66546,8 @@
       "name_en": "Umbral Disk",
       "name_ko": "엄브럴 디스크",
       "qlvl": 12,
-      "level_req": 9
+      "level_req": 9,
+      "version": "d2r-v105"
     },
     {
       "id": 13,
@@ -65821,7 +66555,8 @@
       "name_en": "Ume's Lament",
       "name_ko": "우메즈 러먼트",
       "qlvl": 38,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 77,
@@ -65829,7 +66564,8 @@
       "name_en": "Undead Crown",
       "name_ko": "언데드 크라운",
       "qlvl": 39,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 205,
@@ -65837,7 +66573,8 @@
       "name_en": "Valkyrie Wing",
       "name_ko": "발키리 윙",
       "qlvl": 52,
-      "level_req": 44
+      "level_req": 44,
+      "version": "d2r-v105"
     },
     {
       "id": 208,
@@ -65845,7 +66582,8 @@
       "name_en": "Vampire Gaze",
       "name_ko": "뱀파이어 게이즈",
       "qlvl": 49,
-      "level_req": 41
+      "level_req": 41,
+      "version": "d2r-v105"
     },
     {
       "id": 249,
@@ -65853,7 +66591,8 @@
       "name_en": "Veil of Steel",
       "name_ko": "베일 오브 스틸",
       "qlvl": 77,
-      "level_req": 73
+      "level_req": 73,
+      "version": "d2r-v105"
     },
     {
       "id": 232,
@@ -65861,7 +66600,8 @@
       "name_en": "Venom Grip",
       "name_ko": "베넘 그립",
       "qlvl": 37,
-      "level_req": 29
+      "level_req": 29,
+      "version": "d2r-v105"
     },
     {
       "id": 86,
@@ -65869,7 +66609,8 @@
       "name_en": "Venom Ward",
       "name_ko": "베넘 워드",
       "qlvl": 27,
-      "level_req": 20
+      "level_req": 20,
+      "version": "d2r-v105"
     },
     {
       "id": 376,
@@ -65877,7 +66618,8 @@
       "name_en": "Verdungo's Hearty Cord",
       "name_ko": "베르던고의 하티 코드",
       "qlvl": 71,
-      "level_req": 63
+      "level_req": 63,
+      "version": "d2r-v105"
     },
     {
       "id": 323,
@@ -65885,7 +66627,8 @@
       "name_en": "Viperfork",
       "name_ko": "바이퍼포크",
       "qlvl": 79,
-      "level_req": 71
+      "level_req": 71,
+      "version": "d2r-v105"
     },
     {
       "id": 224,
@@ -65893,7 +66636,8 @@
       "name_en": "Visceratuant",
       "name_ko": "비서러턴트",
       "qlvl": 36,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 97,
@@ -65901,7 +66645,8 @@
       "name_en": "Wall of the Eyeless",
       "name_ko": "월 오브 디 아이리스",
       "qlvl": 27,
-      "level_req": 20
+      "level_req": 20,
+      "version": "d2r-v105"
     },
     {
       "id": 240,
@@ -65909,7 +66654,8 @@
       "name_en": "War Traveler",
       "name_ko": "워 트래블러",
       "qlvl": 50,
-      "level_req": 42
+      "level_req": 42,
+      "version": "d2r-v105"
     },
     {
       "id": 134,
@@ -65917,7 +66663,8 @@
       "name_en": "Warlord's Trust",
       "name_ko": "워로드의 트러스트",
       "qlvl": 43,
-      "level_req": 35
+      "level_req": 35,
+      "version": "d2r-v105"
     },
     {
       "id": 186,
@@ -65925,7 +66672,8 @@
       "name_en": "Warpspear",
       "name_ko": "워프스피어",
       "qlvl": 47,
-      "level_req": 39
+      "level_req": 39,
+      "version": "d2r-v105"
     },
     {
       "id": 292,
@@ -65933,7 +66681,8 @@
       "name_en": "Warshrike",
       "name_ko": "워슈라이크",
       "qlvl": 83,
-      "level_req": 75
+      "level_req": 75,
+      "version": "d2r-v105"
     },
     {
       "id": 238,
@@ -65941,7 +66690,8 @@
       "name_en": "Waterwalk",
       "name_ko": "워터워크",
       "qlvl": 40,
-      "level_req": 32
+      "level_req": 32,
+      "version": "d2r-v105"
     },
     {
       "id": 331,
@@ -65949,7 +66699,8 @@
       "name_en": "Widowmaker",
       "name_ko": "위도우메이커",
       "qlvl": 73,
-      "level_req": 65
+      "level_req": 65,
+      "version": "d2r-v105"
     },
     {
       "id": 266,
@@ -65957,7 +66708,8 @@
       "name_en": "Windforce",
       "name_ko": "윈드포스",
       "qlvl": 80,
-      "level_req": 73
+      "level_req": 73,
+      "version": "d2r-v105"
     },
     {
       "id": 337,
@@ -65965,7 +66717,8 @@
       "name_en": "Windhammer",
       "name_ko": "윈드해머",
       "qlvl": 76,
-      "level_req": 68
+      "level_req": 68,
+      "version": "d2r-v105"
     },
     {
       "id": 319,
@@ -65973,7 +66726,8 @@
       "name_en": "Wisp Projector",
       "name_ko": "위스프 프로젝터",
       "qlvl": 84,
-      "level_req": 76
+      "level_req": 76,
+      "version": "d2r-v105"
     },
     {
       "id": 192,
@@ -65981,7 +66735,8 @@
       "name_en": "Witchwild String",
       "name_ko": "윗치와일드 스트링",
       "qlvl": 47,
-      "level_req": 39
+      "level_req": 39,
+      "version": "d2r-v105"
     },
     {
       "id": 60,
@@ -65989,7 +66744,8 @@
       "name_en": "Witherstring",
       "name_ko": "위더스트링",
       "qlvl": 18,
-      "level_req": 13
+      "level_req": 13,
+      "version": "d2r-v105"
     },
     {
       "id": 262,
@@ -65997,7 +66753,8 @@
       "name_en": "Wizardspike",
       "name_ko": "위저드스파이크",
       "qlvl": 69,
-      "level_req": 61
+      "level_req": 61,
+      "version": "d2r-v105"
     },
     {
       "id": 64,
@@ -66005,7 +66762,8 @@
       "name_en": "Wizendraw",
       "name_ko": "위즌드로우",
       "qlvl": 35,
-      "level_req": 26
+      "level_req": 26,
+      "version": "d2r-v105"
     },
     {
       "id": 52,
@@ -66013,7 +66771,8 @@
       "name_en": "Woestave",
       "name_ko": "워스테이브",
       "qlvl": 38,
-      "level_req": 28
+      "level_req": 28,
+      "version": "d2r-v105"
     },
     {
       "id": 355,
@@ -66021,7 +66780,8 @@
       "name_en": "Wolfhowl",
       "name_ko": "울프하울",
       "qlvl": 85,
-      "level_req": 79
+      "level_req": 79,
+      "version": "d2r-v105"
     },
     {
       "id": 75,
@@ -66029,7 +66789,8 @@
       "name_en": "Wormskull",
       "name_ko": "웜스컬",
       "qlvl": 28,
-      "level_req": 21
+      "level_req": 21,
+      "version": "d2r-v105"
     },
     {
       "id": 144,
@@ -66037,7 +66798,8 @@
       "name_en": "Zakarum's Hand",
       "name_ko": "자카럼의 핸드",
       "qlvl": 45,
-      "level_req": 37
+      "level_req": 37,
+      "version": "d2r-v105"
     }
   ],
   "active_item_draft": null,
@@ -66846,6 +67608,37 @@
     },
     {
       "offer_id": "roll:78ddc6c3ec0ff055:7",
+      "code": "hbt",
+      "name_en": "Tearhaunch",
+      "name_ko": "티어헌치",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "item_level": 73,
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/plate_boots.svg",
+      "summary": "iLvl 73 · hbt",
+      "properties": [
+        "All Resistances +10",
+        "+5 to Strength",
+        "+5 to Dexterity",
+        "+80% Enhanced Defense",
+        "+35 Defense",
+        "+20% Faster Run/Walk",
+        "+2 to Vigor "
+      ],
+      "properties_ko": [
+        "모든 저항력 +10",
+        "+5 힘",
+        "+5 민첩성",
+        "+80 방어 상승",
+        "+35 방어",
+        "+20 매우 빠른 달리기/걷기 속도 증가",
+        "+2 to 비거 "
+      ]
+    },
+    {
+      "offer_id": "roll:78ddc6c3ec0ff055:8",
       "code": "rin",
       "name_en": "Bul-Kathos' Wedding Band",
       "name_ko": "발카서스의 웨딩 밴드",
@@ -66870,7 +67663,7 @@
       ]
     },
     {
-      "offer_id": "roll:78ddc6c3ec0ff055:8",
+      "offer_id": "roll:78ddc6c3ec0ff055:9",
       "code": "hla",
       "name_en": "The Centurion",
       "name_ko": "더 센츄리언",
@@ -66900,39 +67693,6 @@
         "+2 데미지 감소",
         "+5 라이프 회복",
         "+25 스테미나 소모 지연"
-      ]
-    },
-    {
-      "offer_id": "roll:78ddc6c3ec0ff055:9",
-      "code": "wst",
-      "name_en": "The Iron Jang Bong",
-      "name_ko": "풍사의 철장봉",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "item_level": 76,
-      "width": 2,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/staff/war_staff.svg",
-      "summary": "iLvl 76 · wst",
-      "properties": [
-        "+100% Enhanced Damage",
-        "+30 Defense",
-        "+2 to Sorceress Skill Levels",
-        "+20% Faster Cast Rate",
-        "+3 to Frost Nova ",
-        "+2 to Blaze ",
-        "+2 to Nova ",
-        "50% Bonus to Attack Rating"
-      ],
-      "properties_ko": [
-        "+100% 증가된 데미지",
-        "+30 방어",
-        "+2 소서리스 스킬 레벨 상승",
-        "+20 매우 빠른 캐스팅 속도 증가",
-        "+3 to 프로스트 노바 ",
-        "+2 to 블레이즈 ",
-        "+2 to 노바 ",
-        "+50 공격등급 추가 상승"
       ]
     }
   ]

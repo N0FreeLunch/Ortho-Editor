@@ -751,6 +751,20 @@ pub struct UniqueCatalogEntryView {
     pub name_ko: String,
     pub qlvl: i32,
     pub level_req: i32,
+    #[serde(default)]
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct ItemUniqueEffectView {
+    pub stat_id: i32,
+    pub param: i32,
+    pub name: String,
+    pub label_ko: String,
+    pub min_value: i32,
+    pub max_value: i32,
+    pub active_value: Option<i32>,
+    pub template_version: String,
 }
 
 /// Authoritative editability policy projected by Rust for Item Forge & mutation guards.
@@ -832,6 +846,10 @@ pub struct ItemCardView {
     pub item_types: Vec<String>,
     #[serde(default)]
     pub affix_slots: Vec<ItemAffixSlotView>,
+    #[serde(default)]
+    pub unique_version: Option<String>,
+    #[serde(default)]
+    pub unique_effects: Vec<ItemUniqueEffectView>,
     #[serde(default)]
     pub rare_name_1: Option<i32>,
     #[serde(default)]
@@ -1144,6 +1162,11 @@ pub enum UiIntent {
         item_index: i32,
         unique_id: i32,
         allow_any_base: bool,
+    },
+    RestoreUniqueEffect {
+        item_index: i32,
+        stat_id: Option<i32>,
+        param: Option<i32>,
     },
     MutateItemBase {
         item_index: i32,
@@ -2139,7 +2162,8 @@ impl EditorSession {
             | UiIntent::SetItemAffixSlot { item_index, .. }
             | UiIntent::SetItemRareName { item_index, .. }
             | UiIntent::SetItemQuality { item_index, .. }
-            | UiIntent::ConvertItemToUnique { item_index, .. } => {
+            | UiIntent::ConvertItemToUnique { item_index, .. }
+            | UiIntent::RestoreUniqueEffect { item_index, .. } => {
                 draft_item_idx == Some(*item_index)
             }
             _ => false,
@@ -2184,6 +2208,7 @@ impl EditorSession {
                     | UiIntent::SetItemRareName { .. }
                     | UiIntent::SetItemQuality { .. }
                     | UiIntent::ConvertItemToUnique { .. }
+                    | UiIntent::RestoreUniqueEffect { .. }
                     | UiIntent::MutateItemBase { .. }
                     | UiIntent::MutateItemProperty { .. }
                     | UiIntent::AddItemProperty { .. }
@@ -3040,6 +3065,11 @@ impl EditorSession {
                 unique_id,
                 allow_any_base,
             } => self.apply_convert_item_to_unique(item_index, unique_id, allow_any_base),
+            UiIntent::RestoreUniqueEffect {
+                item_index,
+                stat_id,
+                param,
+            } => self.apply_restore_unique_effect(item_index, stat_id, param),
             UiIntent::MutateItemBase {
                 item_index,
                 defense,
@@ -4110,6 +4140,17 @@ impl EditorSession {
             )?;
             *item = converted;
             Ok(())
+        })
+    }
+
+    fn apply_restore_unique_effect(
+        &mut self,
+        item_index: i32,
+        stat_id: Option<i32>,
+        param: Option<i32>,
+    ) -> Result<(), ActionRejection> {
+        self.mutate_forge_item(item_index, |item| {
+            manufacture::restore_unique_effect(item, stat_id, param, item_index)
         })
     }
 
@@ -6542,6 +6583,12 @@ fn build_item_card(
             .map(str::to_string)
             .collect(),
         affix_slots: manufacture::build_item_affix_slots(item),
+        unique_version: if item.header.quality == Some(ItemQuality::Unique) && item.unique_id.is_some() {
+            Some(manufacture::resolve_unique_template_version(item))
+        } else {
+            None
+        },
+        unique_effects: manufacture::build_item_unique_effects(item),
         rare_name_1: item.rare_name_1.map(i32::from),
         rare_name_2: item.rare_name_2.map(i32::from),
         edit_policy: item_edit_policy(item),
@@ -7427,6 +7474,7 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             RareNameCatalogEntryView,
             RuneCatalogEntryView,
             UniqueCatalogEntryView,
+            ItemUniqueEffectView,
             ItemCardView,
             AllowedMoveTargetView,
             SkillDamageView,

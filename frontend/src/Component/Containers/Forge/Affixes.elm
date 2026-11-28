@@ -1,10 +1,10 @@
-module Component.Containers.Forge.Affixes exposing (findMatchingAffixForStat, viewAffixSlotsEditor, viewRareNameEditor)
+module Component.Containers.Forge.Affixes exposing (findMatchingAffixForStat, viewAffixSlotsEditor, viewRareNameEditor, viewUniqueEffectsEditor)
 
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
 import Domain.I18n as I18n
 import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
-import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemQualityKind(..), ItemUniqueEffectView, MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -294,6 +294,91 @@ viewAffixSlotsEditor ui affixCatalog item =
             ]
          ]
             ++ List.map renderSlot item.affixSlots
+        )
+
+
+viewUniqueEffectsEditor : UiState -> ItemCardView -> Html Msg
+viewUniqueEffectsEditor ui item =
+    let
+        hasMissing =
+            List.any (\eff -> eff.activeValue == Nothing) item.uniqueEffects
+
+        versionBadge =
+            Maybe.withDefault "d2r-v105" item.uniqueVersion
+
+        renderEffectRow eff =
+            let
+                isActive =
+                    eff.activeValue /= Nothing
+
+                rangeLabel =
+                    if eff.minValue == eff.maxValue then
+                        "[" ++ String.fromInt eff.minValue ++ "]"
+
+                    else
+                        "[" ++ String.fromInt eff.minValue ++ ".." ++ String.fromInt eff.maxValue ++ "]"
+            in
+            div
+                [ classList
+                    [ ( "unique-effect-row", True )
+                    , ( "is-removed", not isActive )
+                    ]
+                , attribute "data-testid" ("modal-unique-effect-" ++ String.fromInt eff.statId)
+                ]
+                [ div [ class "unique-effect-info" ]
+                    [ span [ class "item-editor-stat-id-badge" ] [ text ("#" ++ String.fromInt eff.statId) ]
+                    , span [ class "unique-effect-name" ]
+                        [ I18n.renderPair ui.languageMode ("stat:" ++ String.fromInt eff.statId) eff.name eff.labelKo ]
+                    , span [ class "meta-line" ] [ text rangeLabel ]
+                    ]
+                , div [ class "unique-effect-actions" ]
+                    (case eff.activeValue of
+                        Just v ->
+                            [ span [ class "item-editor-stat-id-badge" ] [ text (String.fromInt v) ]
+                            , button
+                                [ type_ "button"
+                                , class "mini-btn"
+                                , attribute "data-testid" ("modal-unique-effect-clear-" ++ String.fromInt eff.statId)
+                                , onClick (RemoveItemProperty item.index eff.statId)
+                                ]
+                                [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueClearBtn ]
+                            ]
+
+                        Nothing ->
+                            [ span [ class "unique-effect-removed-badge" ]
+                                [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueRemovedBadge ]
+                            , button
+                                [ type_ "button"
+                                , class "mini-btn"
+                                , attribute "data-testid" ("modal-unique-effect-restore-" ++ String.fromInt eff.statId)
+                                , onClick (RestoreUniqueEffect item.index (Just eff.statId) (Just eff.param))
+                                ]
+                                [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueRestoreBtn ]
+                            ]
+                    )
+                ]
+    in
+    div [ class "affix-editor-section", attribute "data-testid" "modal-unique-effects-editor" ]
+        ([ div [ class "item-editor-col-title" ]
+            [ span [] [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueEffectsTitle ]
+            , div [ class "unique-effects-header-right" ]
+                [ span [ class "unique-version-badge", attribute "data-testid" "modal-unique-version-badge" ]
+                    [ text versionBadge ]
+                , if hasMissing then
+                    button
+                        [ type_ "button"
+                        , class "mini-btn"
+                        , attribute "data-testid" "modal-unique-effect-restore-all"
+                        , onClick (RestoreUniqueEffect item.index Nothing Nothing)
+                        ]
+                        [ I18n.uiHtml ui.languageMode I18n.UiForgeUniqueRestoreAllBtn ]
+
+                  else
+                    text ""
+                ]
+            ]
+         ]
+            ++ List.map renderEffectRow item.uniqueEffects
         )
 
 

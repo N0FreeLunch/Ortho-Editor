@@ -4694,6 +4694,67 @@ body.is-drag-painting * {
   color: var(--text-muted, #94a3b8);
 }
 
+.item-editor-unique-origin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  color: var(--q-unique, #c7b377);
+  background: rgba(199, 179, 119, 0.14);
+  border: 1px solid rgba(199, 179, 119, 0.4);
+}
+
+.unique-effects-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.unique-version-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: var(--font-xs);
+  color: var(--q-unique, #c7b377);
+  border: 1px solid rgba(199, 179, 119, 0.32);
+  background: rgba(199, 179, 119, 0.08);
+}
+
+.unique-effect-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.unique-effect-row.is-removed {
+  opacity: 0.65;
+  border-style: dashed;
+}
+
+.unique-effect-info,
+.unique-effect-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.unique-effect-name {
+  font-size: var(--font-sm);
+  color: var(--q-unique, #c7b377);
+}
+
+.unique-effect-removed-badge {
+  font-size: var(--font-xs);
+  color: var(--text-muted, #94a3b8);
+}
+
 
 
 
