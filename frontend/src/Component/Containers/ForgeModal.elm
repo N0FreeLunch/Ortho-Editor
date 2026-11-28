@@ -972,7 +972,7 @@ viewItemEditorModal ui session =
                                     , button
                                         [ class "mini-btn"
                                         , attribute "data-testid" "btn-forge-discard"
-                                        , onClick DiscardItemForgeDraft
+                                        , onClick CloseItemEditorModal
                                         ]
                                         [ I18n.uiHtml ui.languageMode I18n.UiForgeDiscardBtn ]
                                     ]
