@@ -4885,6 +4885,7 @@ suite =
                                                                 , affixLevel = 20
                                                                 , affixSlots =
                                                                     [ { slotIndex = 0, isPrefix = True, affixId = Just 99, affixName = Just "Godly", affixNameKo = Nothing, missingOptions = False }
+                                                                    , { slotIndex = 2, isPrefix = True, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
                                                                     ]
                                                             }
 
@@ -4903,16 +4904,18 @@ suite =
 
                     ( dropdownOpenModel, _ ) =
                         rareItemWithOverAlvl
-                            |> Update.update (ToggleItemEditorSkillDropdown "modal-affix-slot-0")
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-affix-slot-2")
                 in
                 Expect.all
                     [ \_ ->
                         Workspace.view dropdownOpenModel
                             |> Query.fromHtml
                             |> Expect.all
-                                [ Query.find [ testId "modal-affix-slot-0-opt-1" ]
+                                [ Query.find [ testId "modal-affix-slot-0-toggle" ]
+                                    >> Query.has [ Selector.attribute (Html.Attributes.disabled True) ]
+                                , Query.find [ testId "modal-affix-slot-2-opt-1" ]
                                     >> Query.has [ Selector.class "is-alvl-ok", Selector.text "[aLvl 4]" ]
-                                , Query.find [ testId "modal-affix-slot-0-opt-99" ]
+                                , Query.find [ testId "modal-affix-slot-2-opt-99" ]
                                     >> Query.has [ Selector.class "is-alvl-over", Selector.text "[aLvl 50]" ]
                                 ]
                     , \_ ->

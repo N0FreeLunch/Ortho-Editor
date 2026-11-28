@@ -176,16 +176,37 @@ viewAffixSlotsEditor ui affixCatalog item =
                                )
                         )
                 , div [ class "skill-combobox", attribute "data-testid" selectTid ]
-                    [ button
+                    (let
+                        isOccupied =
+                            slot.affixId /= Nothing
+                     in
+                     [ button
                         [ type_ "button"
-                        , classList [ ( "item-editor-input", True ), ( "skill-combobox-trigger", True ), ( "is-open", isOpen ) ]
+                        , classList [ ( "item-editor-input", True ), ( "skill-combobox-trigger", True ), ( "is-open", isOpen && not isOccupied ) ]
                         , attribute "data-testid" (selectTid ++ "-toggle")
-                        , onClick (ToggleItemEditorSkillDropdown selectTid)
+                        , disabled isOccupied
+                        , title
+                            (if isOccupied then
+                                I18n.uiStr ui.languageMode I18n.UiForgeClearBeforeReplaceHint
+
+                             else
+                                ""
+                            )
+                        , onClick
+                            (if isOccupied then
+                                NoOp
+
+                             else
+                                ToggleItemEditorSkillDropdown selectTid
+                            )
                         ]
                         [ span [ class "skill-combobox-value" ] [ currentLabelNode ]
                         , span [ class "skill-combobox-arrow" ]
                             [ text
-                                (if isOpen then
+                                (if isOccupied then
+                                    "🔒"
+
+                                 else if isOpen then
                                     "▴"
 
                                  else
@@ -193,7 +214,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                                 )
                             ]
                         ]
-                    , if isOpen then
+                     , if isOpen && not isOccupied then
                         div [ class "skill-combobox-popover", attribute "data-testid" (selectTid ++ "-popover") ]
                             [ div [ class "skill-param-search-row" ]
                                 [ input
@@ -267,7 +288,8 @@ viewAffixSlotsEditor ui affixCatalog item =
 
                       else
                         text ""
-                    ]
+                     ]
+                    )
                 ]
                     ++ (let
                             sameFamilyTiers =

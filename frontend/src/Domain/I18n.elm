@@ -197,6 +197,7 @@ type UiKey
     | UiForgeSearchAffixPlaceholder
     | UiForgeNoMatchingAffixes
     | UiForgeClear
+    | UiForgeClearBeforeReplaceHint
     | UiForgeAffixMissingOptions
     | UiForgeAffixFillOptions
     | UiForgeRareNameTitle
@@ -914,6 +915,9 @@ uiEntry uiKey =
 
         UiForgeClear ->
             { key = "ui.forge.clear", en = "Clear", ko = Just "비우기" }
+
+        UiForgeClearBeforeReplaceHint ->
+            { key = "ui.forge.clearBeforeReplace", en = "Clear this slot before choosing a different affix", ko = Just "다른 접사를 넣으려면 먼저 비우기(Clear)를 누르세요" }
 
         UiForgeAffixMissingOptions ->
             { key = "ui.forge.affixMissingOptions", en = "⚠️ No options", ko = Just "⚠️ 옵션 없음" }
