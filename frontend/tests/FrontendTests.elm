@@ -577,7 +577,7 @@ suite =
                                 , Query.find [ testId "merc-res-cold" ]
                                     >> Query.hasNot [ Selector.class "is-gold-res" ]
                                 , Query.find [ testId "merc-auras" ]
-                                    >> Query.has [ Selector.text "Paladin Aura (Act 2)", Selector.text "Aura #120 Lv.15", Selector.text "Insight" ]
+                                    >> Query.has [ Selector.text "Defiance Aura", Selector.text "Aura #120 Lv.15", Selector.text "Insight" ]
                                 , Query.find [ testId "merc-preview-badge" ]
                                     >> Query.has [ Selector.text "Read-only · Not saved to .d2s" ]
                                 , Query.find [ testId "merc-preview-note" ]
@@ -3169,7 +3169,7 @@ suite =
                                     >> Event.expect ApplyItemForgeDraft
                                 , Query.find [ testId "btn-forge-discard" ]
                                     >> Event.simulate Event.click
-                                    >> Event.expect DiscardItemForgeDraft
+                                    >> Event.expect CloseItemEditorModal
                                 ]
                     ]
                     ()

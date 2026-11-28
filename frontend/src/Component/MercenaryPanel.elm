@@ -91,7 +91,7 @@ view langMode merc nameDropdownOpen nameQuery mercItems mercReplacedItems =
         , viewMercSubtypeSelector langMode merc
         , viewMercNameSelector langMode merc nameDropdownOpen nameQuery
         , viewMercStatBreakdown merc.stats
-        , viewMercAuras langMode merc.stats mercItems
+        , viewMercAuras langMode merc mercItems
         , viewMercResGrid1x4 langMode merc.stats
         ]
 
@@ -314,12 +314,29 @@ mercStatChip label baseVal bonusVal =
         ]
 
 
-viewMercAuras : DisplayLanguageMode -> MercStatsView -> List ItemCardView -> Html Msg
-viewMercAuras langMode stats mercItems =
+viewMercAuras : DisplayLanguageMode -> MercSummaryView -> List ItemCardView -> Html Msg
+viewMercAuras langMode merc mercItems =
+    let
+        stats =
+            merc.stats
+
+        matchedSubtype =
+            merc.availableSubtypes
+                |> List.filter (\opt -> opt.subtypeId == merc.subtypeId)
+                |> List.head
+
+        innateAuraNode =
+            case matchedSubtype of
+                Just opt ->
+                    I18n.renderPair langMode ("merc_skill:" ++ String.fromInt merc.subtypeId) opt.skill opt.skillKo
+
+                Nothing ->
+                    text stats.innateAura
+    in
     div [ class "merc-aura-box", attribute "data-testid" "merc-auras" ]
         [ div [ class "aura-row" ]
             [ span [ class "aura-tag tag-innate" ] [ I18n.uiHtml langMode UiMercInnate ]
-            , span [ class "aura-name" ] [ text stats.innateAura ]
+            , span [ class "aura-name" ] [ innateAuraNode ]
             ]
         , div [ class "aura-row" ]
             [ span [ class "aura-tag tag-gear" ] [ I18n.uiHtml langMode UiMercGear ]

@@ -6806,7 +6806,7 @@ fn project_mercenary(
         _ => (0, 0, 0, 0, 0, "None".to_string()),
     };
     let innate_aura = resolved_subtype
-        .map(|s| format!("{} ({})", s.skill_en, s.skill_ko))
+        .map(|s| s.skill_en.to_string())
         .unwrap_or(default_aura);
 
     let mut bonus_str = 0;
@@ -6894,7 +6894,7 @@ fn project_mercenary(
     let (resolved_subtype_id, resolved_subtype_name, available_subtypes) = if hired && act_index != 0 {
         let sid = i32::from(state.wire_subtype_id());
         let sname = resolved_subtype
-            .map(|s| format!("{} ({})", s.label_en, s.label_ko))
+            .map(|s| s.label_en.to_string())
             .unwrap_or_else(|| state.subtype_name());
         let opts = crate::data::merc_subtypes::merc_subtypes_for_act(act_index)
             .iter()

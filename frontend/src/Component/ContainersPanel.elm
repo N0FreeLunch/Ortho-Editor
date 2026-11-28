@@ -626,7 +626,7 @@ viewZone4MercenaryDualStage ui session =
                                             ""
 
                                         else
-                                            merc.name ++ " (" ++ merc.nameKo ++ ") · "
+                                            I18n.textOf (I18n.resolvePair ui.languageMode ("merc_name:" ++ String.fromInt merc.nameId) merc.name merc.nameKo) ++ " · "
                                 in
                                 namePrefix ++ "Lv " ++ String.fromInt merc.stats.level ++ " " ++ merc.className
 
