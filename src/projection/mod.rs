@@ -712,6 +712,10 @@ pub struct AffixCatalogEntryView {
     #[serde(default)]
     pub name_ko: String,
     pub rare: bool,
+    #[serde(default)]
+    pub group: i32,
+    #[serde(default)]
+    pub source_version: Option<i32>,
     pub level: i32,
     pub level_req: i32,
     #[serde(default)]
@@ -1157,6 +1161,11 @@ pub enum UiIntent {
     SetItemQuality {
         item_index: i32,
         quality: ItemQualityKind,
+    },
+    ConvertItemQuality {
+        item_index: i32,
+        quality: ItemQualityKind,
+        preserve_options: bool,
     },
     ConvertItemToUnique {
         item_index: i32,
@@ -2162,6 +2171,7 @@ impl EditorSession {
             | UiIntent::SetItemAffixSlot { item_index, .. }
             | UiIntent::SetItemRareName { item_index, .. }
             | UiIntent::SetItemQuality { item_index, .. }
+            | UiIntent::ConvertItemQuality { item_index, .. }
             | UiIntent::ConvertItemToUnique { item_index, .. }
             | UiIntent::RestoreUniqueEffect { item_index, .. } => {
                 draft_item_idx == Some(*item_index)
@@ -2207,6 +2217,7 @@ impl EditorSession {
                     | UiIntent::SetItemAffixSlot { .. }
                     | UiIntent::SetItemRareName { .. }
                     | UiIntent::SetItemQuality { .. }
+                    | UiIntent::ConvertItemQuality { .. }
                     | UiIntent::ConvertItemToUnique { .. }
                     | UiIntent::RestoreUniqueEffect { .. }
                     | UiIntent::MutateItemBase { .. }
@@ -3060,6 +3071,11 @@ impl EditorSession {
                 item_index,
                 quality,
             } => self.apply_set_item_quality(item_index, quality),
+            UiIntent::ConvertItemQuality {
+                item_index,
+                quality,
+                preserve_options,
+            } => self.apply_convert_item_quality(item_index, quality, preserve_options),
             UiIntent::ConvertItemToUnique {
                 item_index,
                 unique_id,
@@ -4043,7 +4059,9 @@ impl EditorSession {
         affix_id: Option<i32>,
         apply_effects: bool,
     ) -> Result<(), ActionRejection> {
+        let index = self.validate_player_item_idx(item_index)?;
         let is_v3_session = self.item_dialect == "d2r-v3";
+        let mut auto_free_keys: Vec<(u32, u32)> = Vec::new();
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
             let mut candidate = item.clone();
@@ -4072,9 +4090,32 @@ impl EditorSession {
                     .with_target(format!("affix_slot_{slot_index}"))
                 })?;
             }
+            if !apply_effects && affix_id.is_some() {
+                for prop in &candidate.stats.properties {
+                    if prop.stat_id == 511 {
+                        continue;
+                    }
+                    if manufacture::resolve_property_affix_info(
+                        &candidate,
+                        prop.stat_id,
+                        prop.param,
+                    )
+                    .is_some()
+                    {
+                        auto_free_keys.push((prop.stat_id, prop.param));
+                    }
+                }
+            }
             *item = candidate;
             Ok(())
-        })
+        })?;
+        if !auto_free_keys.is_empty() {
+            let free = self.free_affix_range_stats.entry(index).or_default();
+            for key in auto_free_keys {
+                free.insert(key);
+            }
+        }
+        Ok(())
     }
 
     fn apply_set_item_rare_name(
@@ -4120,6 +4161,20 @@ impl EditorSession {
     ) -> Result<(), ActionRejection> {
         self.mutate_forge_item(item_index, |item| {
             let converted = manufacture::convert_white_item_quality(item, quality, item_index)?;
+            *item = converted;
+            Ok(())
+        })
+    }
+
+    fn apply_convert_item_quality(
+        &mut self,
+        item_index: i32,
+        quality: ItemQualityKind,
+        preserve_options: bool,
+    ) -> Result<(), ActionRejection> {
+        self.mutate_forge_item(item_index, |item| {
+            let converted =
+                manufacture::convert_item_quality(item, quality, preserve_options, item_index)?;
             *item = converted;
             Ok(())
         })

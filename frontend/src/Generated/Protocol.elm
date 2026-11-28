@@ -373,6 +373,7 @@ type UiIntent
     | SetItemAffixSlot { itemIndex : Int, slotIndex : Int, affixId : Maybe (Int), applyEffects : Bool }
     | SetItemRareName { itemIndex : Int, rareName1 : Int, rareName2 : Int }
     | SetItemQuality { itemIndex : Int, quality : ItemQualityKind }
+    | ConvertItemQuality { itemIndex : Int, quality : ItemQualityKind, preserveOptions : Bool }
     | ConvertItemToUnique { itemIndex : Int, uniqueId : Int, allowAnyBase : Bool }
     | RestoreUniqueEffect { itemIndex : Int, statId : Maybe (Int), param : Maybe (Int) }
     | MutateItemBase { itemIndex : Int, defense : Maybe (Int), currentDurability : Maybe (Int), maxDurability : Maybe (Int), quantity : Maybe (Int), isEthereal : Maybe (Bool) }
@@ -482,6 +483,8 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "SetItemRareName", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "rare_name_1", (Json.Encode.int) rareName1 ), ( "rare_name_2", (Json.Encode.int) rareName2 ) ] ) ]
         SetItemQuality { itemIndex, quality } ->
             Json.Encode.object [ ( "SetItemQuality", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "quality", (itemQualityKindEncoder) quality ) ] ) ]
+        ConvertItemQuality { itemIndex, quality, preserveOptions } ->
+            Json.Encode.object [ ( "ConvertItemQuality", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "quality", (itemQualityKindEncoder) quality ), ( "preserve_options", (Json.Encode.bool) preserveOptions ) ] ) ]
         ConvertItemToUnique { itemIndex, uniqueId, allowAnyBase } ->
             Json.Encode.object [ ( "ConvertItemToUnique", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "unique_id", (Json.Encode.int) uniqueId ), ( "allow_any_base", (Json.Encode.bool) allowAnyBase ) ] ) ]
         RestoreUniqueEffect { itemIndex, statId, param } ->
@@ -1402,6 +1405,8 @@ type alias AffixCatalogEntryView =
     , name : String
     , nameKo : String
     , rare : Bool
+    , group : Int
+    , sourceVersion : Maybe (Int)
     , level : Int
     , levelReq : Int
     , includeTypes : List (String)
@@ -1419,6 +1424,8 @@ affixCatalogEntryViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_ko" (Json.Decode.string)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "group" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "source_version" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "level" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "level_req" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "include_types" (Json.Decode.list (Json.Decode.string))))

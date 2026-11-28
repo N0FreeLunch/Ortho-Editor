@@ -1799,6 +1799,8 @@ pub fn build_affix_catalog() -> Vec<AffixCatalogEntryView> {
             name: def.name.to_string(),
             name_ko: lookup_affix_name_ko(def.name),
             rare: def.rare,
+            group: def.group as i32,
+            source_version: def.source_version.map(|v| v as i32),
             level: def.level as i32,
             level_req: def.level_req as i32,
             include_types: def.include_types.iter().map(|s| (*s).to_string()).collect(),
@@ -3897,6 +3899,11 @@ pub fn allowed_white_quality_targets(
         ItemQualityKind::QualityLow
             | ItemQualityKind::QualityNormal
             | ItemQualityKind::QualitySuperior
+            | ItemQualityKind::QualityMagic
+            | ItemQualityKind::QualityRare
+            | ItemQualityKind::QualityCrafted
+            | ItemQualityKind::QualityUnique
+            | ItemQualityKind::QualitySet
     ) {
         return Vec::new();
     }
@@ -4151,7 +4158,11 @@ pub fn convert_item_to_unique(
         ItemQualityKind::QualityLow
             | ItemQualityKind::QualityNormal
             | ItemQualityKind::QualitySuperior
+            | ItemQualityKind::QualityMagic
+            | ItemQualityKind::QualityRare
+            | ItemQualityKind::QualityCrafted
             | ItemQualityKind::QualityUnique
+            | ItemQualityKind::QualitySet
     ) {
         return Err(ActionRejection::new(
             RejectionCode::RejectionInvalidPlacement,
@@ -4332,6 +4343,19 @@ pub fn convert_white_item_quality(
     target_quality: ItemQualityKind,
     item_index: i32,
 ) -> Result<Item, ActionRejection> {
+    convert_item_quality(item, target_quality, false, item_index)
+}
+
+/// Converts an editable item into `Low`, `Normal`, `Superior`, `Magic`, `Rare`, or `Crafted`.
+/// When `preserve_options` is `true` (Lossless), retains existing properties (turning
+/// dropped affix/unique stats into Custom stats) and carries over compatible affixes
+/// between `Magic`, `Rare`, and `Crafted`.
+pub fn convert_item_quality(
+    item: &Item,
+    target_quality: ItemQualityKind,
+    preserve_options: bool,
+    item_index: i32,
+) -> Result<Item, ActionRejection> {
     let policy = super::item_edit_policy(item);
     let allowed = allowed_white_quality_targets(item, policy);
     if !allowed.contains(&target_quality) {
@@ -4353,6 +4377,7 @@ pub fn convert_white_item_quality(
 
     let base = item.code.trim();
     let types = type_hierarchy::get_all_item_types(base);
+
     let kind = match target_quality {
         ItemQualityKind::QualityLow => ManufactureKind::ManufactureLowQuality { subtype: 0 },
         ItemQualityKind::QualityNormal => ManufactureKind::ManufactureNormal,
@@ -4451,6 +4476,32 @@ pub fn convert_white_item_quality(
         aux.alignment_padding = None;
     }
     converted.socketed_items = item.socketed_items.clone();
+    if preserve_options {
+        match target_quality {
+            ItemQualityKind::QualityMagic => {
+                converted.magic_prefix = Some(0);
+                converted.magic_suffix = Some(0);
+            }
+            ItemQualityKind::QualityRare | ItemQualityKind::QualityCrafted => {
+                converted.rare_affixes = [None; 6];
+                if item.rare_name_1.is_some() && item.rare_name_2.is_some() {
+                    converted.rare_name_1 = item.rare_name_1;
+                    converted.rare_name_2 = item.rare_name_2;
+                }
+            }
+            _ => {}
+        }
+        let mut kept: Vec<ItemProperty> = item
+            .stats
+            .properties
+            .iter()
+            .filter(|p| p.stat_id != 511)
+            .cloned()
+            .collect();
+        kept.push(property_terminator());
+        converted.properties = kept.clone();
+        converted.stats.properties = kept;
+    }
     converted.sync_socket_payload();
     sync_item_legacy_mirrors(&mut converted);
 
