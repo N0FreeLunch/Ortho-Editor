@@ -396,6 +396,7 @@ sampleSessionJson =
           {
             "stat_id": 0,
             "name": "strength",
+            "label_ko": "힘",
             "min_value": -32,
             "max_value": 223,
             "param_bits": 0,
@@ -406,6 +407,7 @@ sampleSessionJson =
           {
             "stat_id": 105,
             "name": "item_fastercastrate",
+            "label_ko": "매우 빠른 시전 속도",
             "min_value": -20,
             "max_value": 235,
             "param_bits": 0,
@@ -415,10 +417,10 @@ sampleSessionJson =
           }
         ],
         "param_catalog": {
-          "classes": [ { "value": 1, "label": "#1 Sorceress" } ],
-          "elements": [ { "value": 0, "label": "#0 Fire" } ],
-          "skill_tabs": [ { "value": 8, "label": "#8 Fire Skills (Sorceress Only)" } ],
-          "skills": [ { "value": 54, "label": "#54 Teleport" } ],
+          "classes": [ { "value": 1, "label": "#1 Sorceress", "label_ko": "#1 소서리스" } ],
+          "elements": [ { "value": 0, "label": "#0 Fire", "label_ko": "#0 화염" } ],
+          "skill_tabs": [ { "value": 8, "label": "#8 Fire Skills (Sorceress Only)", "label_ko": "#8 화염 스펠 (소서리스 전용)" } ],
+          "skills": [ { "value": 54, "label": "#54 Teleport", "label_ko": "#54 텔레포트" } ],
           "packed_skill": { "stride": 64, "min_level": 1, "max_level": 63 }
         },
         "affix_catalog": [],
@@ -2444,6 +2446,7 @@ suite =
                                                                     | detailedProperties =
                                                                         [ { statId = 0
                                                                           , name = "Strength"
+                                                                          , labelKo = "힘"
                                                                           , value = 10
                                                                           , minValue = 0
                                                                           , maxValue = 50
@@ -2453,6 +2456,7 @@ suite =
                                                                           , paramLabel = "Param"
                                                                           , paramKind = Protocol.ParamNone
                                                                           , paramPreview = Nothing
+                                                                          , paramPreviewKo = Nothing
                                                                           , chargeSkillId = Nothing
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
@@ -2549,6 +2553,7 @@ suite =
                                                                     | detailedProperties =
                                                                         [ { statId = 0
                                                                           , name = "Strength"
+                                                                          , labelKo = "힘"
                                                                           , value = 10
                                                                           , minValue = 0
                                                                           , maxValue = 50
@@ -2558,6 +2563,7 @@ suite =
                                                                           , paramLabel = "Param"
                                                                           , paramKind = Protocol.ParamNone
                                                                           , paramPreview = Nothing
+                                                                          , paramPreviewKo = Nothing
                                                                           , chargeSkillId = Nothing
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
@@ -2706,6 +2712,7 @@ suite =
                                 (\i ->
                                     { statId = i
                                     , name = "stat_" ++ String.fromInt i
+                                    , labelKo = ""
                                     , minValue = 0
                                     , maxValue = 100
                                     , paramBits =
@@ -2779,6 +2786,7 @@ suite =
                                                                     | detailedProperties =
                                                                         [ { statId = 59
                                                                           , name = "item_singleskill"
+                                                                          , labelKo = ""
                                                                           , value = 2
                                                                           , minValue = 0
                                                                           , maxValue = 30
@@ -2788,6 +2796,7 @@ suite =
                                                                           , paramLabel = "Skill"
                                                                           , paramKind = Protocol.ParamSkill
                                                                           , paramPreview = Just "Teleport"
+                                                                          , paramPreviewKo = Just "텔레포트"
                                                                           , chargeSkillId = Nothing
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
@@ -2796,6 +2805,7 @@ suite =
                                                                           }
                                                                         , { statId = 22
                                                                           , name = "monster_test"
+                                                                          , labelKo = ""
                                                                           , value = 10
                                                                           , minValue = 0
                                                                           , maxValue = 100
@@ -2805,6 +2815,7 @@ suite =
                                                                           , paramLabel = "Monster ID"
                                                                           , paramKind = Protocol.ParamRaw
                                                                           , paramPreview = Just "Fallen"
+                                                                          , paramPreviewKo = Nothing
                                                                           , chargeSkillId = Nothing
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
@@ -2871,6 +2882,7 @@ suite =
                                                 | statCatalog =
                                                     [ { statId = 198
                                                       , name = "item_skillonhit"
+                                                      , labelKo = ""
                                                       , minValue = 1
                                                       , maxValue = 100
                                                       , paramBits = 16
@@ -2887,6 +2899,7 @@ suite =
                                                                     | detailedProperties =
                                                                         [ { statId = 198
                                                                           , name = "item_skillonhit"
+                                                                          , labelKo = ""
                                                                           , value = 10
                                                                           , minValue = 1
                                                                           , maxValue = 100
@@ -2896,6 +2909,7 @@ suite =
                                                                           , paramLabel = "Skill"
                                                                           , paramKind = Protocol.ParamPackedSkill
                                                                           , paramPreview = Just "Lv.5 Teleport (#54)"
+                                                                          , paramPreviewKo = Nothing
                                                                           , chargeSkillId = Nothing
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
@@ -2981,6 +2995,7 @@ suite =
                                                 | statCatalog =
                                                     [ { statId = 198
                                                       , name = "item_skillonhit"
+                                                      , labelKo = ""
                                                       , minValue = 1
                                                       , maxValue = 100
                                                       , paramBits = 16
@@ -2997,6 +3012,7 @@ suite =
                                                                     | detailedProperties =
                                                                         [ { statId = 198
                                                                           , name = "item_skillonhit"
+                                                                          , labelKo = ""
                                                                           , value = 10
                                                                           , minValue = 1
                                                                           , maxValue = 100
@@ -3006,6 +3022,7 @@ suite =
                                                                           , paramLabel = "Skill"
                                                                           , paramKind = Protocol.ParamPackedSkill
                                                                           , paramPreview = Just "Lv.5 Teleport (#54)"
+                                                                          , paramPreviewKo = Nothing
                                                                           , chargeSkillId = Nothing
                                                                           , chargeLevel = Nothing
                                                                           , chargeCurrent = Nothing
@@ -3401,10 +3418,10 @@ suite =
                         sampleSessionJson
                             |> String.replace
                                 "\"stat_catalog\": ["
-                                "\"stat_catalog\": [{ \"stat_id\": 97, \"name\": \"item_nonclassskill\", \"min_value\": 1, \"max_value\": 63, \"param_bits\": 9, \"value_label\": \"Value\", \"param_label\": \"Skill\", \"param_kind\": \"ParamSkill\" },"
+                                "\"stat_catalog\": [{ \"stat_id\": 97, \"name\": \"item_nonclassskill\", \"label_ko\": \"\", \"min_value\": 1, \"max_value\": 63, \"param_bits\": 9, \"value_label\": \"Value\", \"param_label\": \"Skill\", \"param_kind\": \"ParamSkill\" },"
                             |> String.replace
-                                "\"skills\": [ { \"value\": 54, \"label\": \"#54 Teleport\" } ],"
-                                "\"skills\": [ { \"value\": 54, \"label\": \"#54 Teleport\" }, { \"value\": 59, \"label\": \"#59 Blizzard\" } ],"
+                                "\"skills\": [ { \"value\": 54, \"label\": \"#54 Teleport\", \"label_ko\": \"#54 텔레포트\" } ],"
+                                "\"skills\": [ { \"value\": 54, \"label\": \"#54 Teleport\", \"label_ko\": \"#54 텔레포트\" }, { \"value\": 59, \"label\": \"#59 Blizzard\", \"label_ko\": \"#59 블리자드\" } ],"
 
                     skillModel =
                         case Json.Decode.decodeString Json.Decode.value skillJson of
@@ -3775,6 +3792,7 @@ suite =
                                                                 , detailedProperties =
                                                                     [ { statId = 107
                                                                       , name = "item_singleskill"
+                                                                      , labelKo = ""
                                                                       , value = 2
                                                                       , param = 66
                                                                       , paramBits = 9
@@ -3784,6 +3802,7 @@ suite =
                                                                       , paramLabel = "Skill"
                                                                       , paramKind = Protocol.ParamSkill
                                                                       , paramPreview = Just "Amplify Damage"
+                                                                      , paramPreviewKo = Nothing
                                                                       , chargeSkillId = Nothing
                                                                       , chargeLevel = Nothing
                                                                       , chargeCurrent = Nothing
@@ -3792,6 +3811,7 @@ suite =
                                                                       }
                                                                     , { statId = 204
                                                                       , name = "item_skill_charges"
+                                                                      , labelKo = ""
                                                                       , value = 12 * 256 + 25
                                                                       , param = 54 * 64 + 5
                                                                       , paramBits = 16
@@ -3801,6 +3821,7 @@ suite =
                                                                       , paramLabel = "Skill"
                                                                       , paramKind = Protocol.ParamPackedSkill
                                                                       , paramPreview = Just "Lv.5 Teleport (#54)"
+                                                                      , paramPreviewKo = Nothing
                                                                       , chargeSkillId = Just 54
                                                                       , chargeLevel = Just 5
                                                                       , chargeCurrent = Just 12
@@ -3888,6 +3909,7 @@ suite =
                         [ { id = 304
                           , isPrefix = True
                           , name = "Sturdy"
+                          , nameKo = "튼튼한"
                           , rare = True
                           , level = 4
                           , levelReq = 3
@@ -3899,6 +3921,7 @@ suite =
                         , { id = 740
                           , isPrefix = False
                           , name = "of Readiness"
+                          , nameKo = "재빠른"
                           , rare = True
                           , level = 5
                           , levelReq = 3
@@ -3924,8 +3947,8 @@ suite =
                                                                 | quality = QualityMagic
                                                                 , itemTypes = [ "helm", "armo" ]
                                                                 , affixSlots =
-                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", missingOptions = False }
-                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, missingOptions = False }
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", affixNameKo = Just "튼튼한", missingOptions = False }
+                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
                                                                     ]
                                                             }
 
@@ -4045,6 +4068,7 @@ suite =
                         [ { id = 304
                           , isPrefix = True
                           , name = "Sturdy"
+                          , nameKo = "튼튼한"
                           , rare = True
                           , level = 4
                           , levelReq = 3
@@ -4056,6 +4080,7 @@ suite =
                         , { id = 740
                           , isPrefix = False
                           , name = "of Readiness"
+                          , nameKo = "재빠른"
                           , rare = True
                           , level = 5
                           , levelReq = 3
@@ -4069,6 +4094,7 @@ suite =
                     mkProp statIdVal nameVal affixSrc =
                         { statId = statIdVal
                         , name = nameVal
+                        , labelKo = ""
                         , value = 20
                         , param = 0
                         , paramBits = 0
@@ -4078,6 +4104,7 @@ suite =
                         , paramLabel = "Param"
                         , paramKind = Protocol.ParamNone
                         , paramPreview = Nothing
+                        , paramPreviewKo = Nothing
                         , chargeSkillId = Nothing
                         , chargeLevel = Nothing
                         , chargeCurrent = Nothing
@@ -4103,8 +4130,8 @@ suite =
                                                                 | quality = QualityMagic
                                                                 , itemTypes = [ "helm", "armo" ]
                                                                 , affixSlots =
-                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", missingOptions = True }
-                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, missingOptions = False }
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", affixNameKo = Just "튼튼한", missingOptions = True }
+                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
                                                                     ]
                                                                 , detailedProperties =
                                                                     [ mkProp 16 "item_armor_percent" (Just "Prefix #304 Sturdy")
@@ -4136,7 +4163,7 @@ suite =
                             >> Event.simulate Event.click
                             >> Event.expect (SetItemAffixSlot 0 1 (Just 740) False)
                         , Query.find [ testId "modal-affix-missing-0" ]
-                            >> Query.has [ Selector.text "⚠️ 옵션 없음" ]
+                            >> Query.has [ Selector.text "⚠️ No options" ]
                         , Query.find [ testId "modal-affix-fill-0" ]
                             >> Event.simulate Event.click
                             >> Event.expect (SetItemAffixSlot 0 0 (Just 304) True)
@@ -4214,16 +4241,16 @@ suite =
             \_ ->
                 let
                     classProp param amount =
-                        { statId = 83, name = "Class skills", value = amount, param = param
+                        { statId = 83, name = "Class skills", labelKo = "", value = amount, param = param
                         , paramBits = 3, minValue = 0, maxValue = if param == 4 then 5 else 7
                         , valueLabel = "Bonus", paramLabel = "Class", paramKind = Protocol.ParamClass
-                        , paramPreview = Nothing, chargeSkillId = Nothing, chargeLevel = Nothing
+                        , paramPreview = Nothing, paramPreviewKo = Nothing, chargeSkillId = Nothing, chargeLevel = Nothing
                         , chargeCurrent = Nothing, chargeMax = Nothing, affixSource = Nothing
                         , affixMinValue = Nothing, affixMaxValue = Nothing, affixRangeStrict = False
                         }
 
                     entry =
-                        { statId = 83, name = "Class skills", minValue = 0, maxValue = 7
+                        { statId = 83, name = "Class skills", labelKo = "", minValue = 0, maxValue = 7
                         , paramBits = 3, valueLabel = "Bonus", paramLabel = "Class", paramKind = Protocol.ParamClass
                         }
 
@@ -4330,6 +4357,7 @@ suite =
                     clampedProp =
                         { statId = 16
                         , name = "item_armor_percent"
+                        , labelKo = ""
                         , value = 25
                         , param = 0
                         , paramBits = 0
@@ -4339,6 +4367,7 @@ suite =
                         , paramLabel = "Param"
                         , paramKind = Protocol.ParamNone
                         , paramPreview = Nothing
+                        , paramPreviewKo = Nothing
                         , chargeSkillId = Nothing
                         , chargeLevel = Nothing
                         , chargeCurrent = Nothing
@@ -4362,7 +4391,7 @@ suite =
                                                             { it
                                                                 | quality = QualityMagic
                                                                 , affixSlots =
-                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", missingOptions = False }
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", affixNameKo = Just "튼튼한", missingOptions = False }
                                                                     ]
                                                                 , detailedProperties = [ clampedProp ]
                                                             }
@@ -4750,6 +4779,7 @@ suite =
                         [ { id = 1
                           , isPrefix = True
                           , name = "Sturdy"
+                          , nameKo = ""
                           , rare = True
                           , level = 4
                           , levelReq = 3
@@ -4761,6 +4791,7 @@ suite =
                         , { id = 99
                           , isPrefix = True
                           , name = "Godly"
+                          , nameKo = ""
                           , rare = True
                           , level = 50
                           , levelReq = 38
@@ -4787,7 +4818,7 @@ suite =
                                                                 , itemLevel = 20
                                                                 , affixLevel = 20
                                                                 , affixSlots =
-                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 99, affixName = Just "Godly", missingOptions = False }
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 99, affixName = Just "Godly", affixNameKo = Nothing, missingOptions = False }
                                                                     ]
                                                             }
 
@@ -5378,6 +5409,270 @@ suite =
                             |> Expect.all
                                 [ Query.has [ Selector.text "창고 (Zone 1)", Selector.text "개인 창고 (10 x 10)", Selector.text "아이템 상점" ]
                                 ]
+                    ]
+                    ()
+        , test "Cycle 36 Item Forge Studio localizes catalogs, Korean search, unidentify dialogs, and italic Opaque fallback" <|
+            \_ ->
+                let
+                    forgeSessionModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | paramCatalog =
+                                                { classes =
+                                                    [ { value = 0, label = "#0 Amazon", labelKo = "#0 아마존" }
+                                                    ]
+                                                , elements =
+                                                    [ { value = 1, label = "#1 Fire", labelKo = "#1 화염" }
+                                                    ]
+                                                , skillTabs =
+                                                    [ { value = 0, label = "#0 Bow and Crossbow", labelKo = "#0 활과 쇠뇌" }
+                                                    ]
+                                                , skills =
+                                                    [ { value = 54, label = "#54 Teleport", labelKo = "#54 텔레포트" }
+                                                    , { value = 999, label = "#999 UntranslatedSkill", labelKo = "" }
+                                                    ]
+                                                , packedSkill = s.paramCatalog.packedSkill
+                                                }
+                                            , statCatalog =
+                                                [ { statId = 16
+                                                  , name = "item_armor_percent"
+                                                  , labelKo = "방어 상승"
+                                                  , minValue = 0
+                                                  , maxValue = 511
+                                                  , paramBits = 0
+                                                  , valueLabel = "Value"
+                                                  , paramLabel = "Param"
+                                                  , paramKind = Protocol.ParamNone
+                                                  }
+                                                , { statId = 99
+                                                  , name = "untranslated_stat"
+                                                  , labelKo = ""
+                                                  , minValue = 0
+                                                  , maxValue = 100
+                                                  , paramBits = 0
+                                                  , valueLabel = "Value"
+                                                  , paramLabel = "Param"
+                                                  , paramKind = Protocol.ParamNone
+                                                  }
+                                                ]
+                                            , affixCatalog =
+                                                [ { id = 304
+                                                  , isPrefix = True
+                                                  , name = "Sturdy"
+                                                  , nameKo = "튼튼한"
+                                                  , rare = True
+                                                  , level = 4
+                                                  , levelReq = 3
+                                                  , includeTypes = [ "armo" ]
+                                                  , excludeTypes = []
+                                                  , summary = "ac% 20..30"
+                                                  , statIds = [ 16 ]
+                                                  }
+                                                , { id = 900
+                                                  , isPrefix = False
+                                                  , name = "of Mystery"
+                                                  , nameKo = ""
+                                                  , rare = True
+                                                  , level = 5
+                                                  , levelReq = 3
+                                                  , includeTypes = [ "armo" ]
+                                                  , excludeTypes = []
+                                                  , summary = "str 1"
+                                                  , statIds = [ 0 ]
+                                                  }
+                                                ]
+                                            , runeCatalog =
+                                                [ { code = "r01", label = "R01 · El", nameEn = "El Rune", nameKo = "엘 룬", reqLevel = 11 }
+                                                , { code = "r08", label = "R08 · Ral", nameEn = "Ral Rune", nameKo = "랄 룬", reqLevel = 19 }
+                                                ]
+                                            , items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | quality = QualityMagic
+                                                                , itemTypes = [ "helm", "armo" ]
+                                                                , maxSockets = 4
+                                                                , socketCount = 2
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 304, affixName = Just "Sturdy", affixNameKo = Just "튼튼한", missingOptions = True }
+                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                                                    ]
+                                                                , detailedProperties =
+                                                                    [ { statId = 0
+                                                                      , name = "strength"
+                                                                      , labelKo = "힘"
+                                                                      , value = 10
+                                                                      , param = 0
+                                                                      , paramBits = 0
+                                                                      , minValue = -32
+                                                                      , maxValue = 223
+                                                                      , valueLabel = "Value"
+                                                                      , paramLabel = "Param"
+                                                                      , paramKind = Protocol.ParamNone
+                                                                      , paramPreview = Nothing
+                                                                      , paramPreviewKo = Nothing
+                                                                      , chargeSkillId = Nothing
+                                                                      , chargeLevel = Nothing
+                                                                      , chargeCurrent = Nothing
+                                                                      , chargeMax = Nothing
+                                                                      , affixSource = Nothing
+                                                                      , affixMinValue = Nothing
+                                                                      , affixMaxValue = Nothing
+                                                                      , affixRangeStrict = False
+                                                                      }
+                                                                    , { statId = 83
+                                                                      , name = "item_addclassskills"
+                                                                      , labelKo = ""
+                                                                      , value = 2
+                                                                      , param = 0
+                                                                      , paramBits = 3
+                                                                      , minValue = 0
+                                                                      , maxValue = 7
+                                                                      , valueLabel = "Skill Bonus"
+                                                                      , paramLabel = "Class"
+                                                                      , paramKind = Protocol.ParamClass
+                                                                      , paramPreview = Just "Amazon"
+                                                                      , paramPreviewKo = Just "아마존"
+                                                                      , chargeSkillId = Nothing
+                                                                      , chargeLevel = Nothing
+                                                                      , chargeCurrent = Nothing
+                                                                      , chargeMax = Nothing
+                                                                      , affixSource = Nothing
+                                                                      , affixMinValue = Nothing
+                                                                      , affixMaxValue = Nothing
+                                                                      , affixRangeStrict = False
+                                                                      }
+                                                                    ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    koModal =
+                        forgeSessionModel
+                            |> Update.update (SetLanguageMode (LangLocaleOnly LocaleKo))
+                            |> Tuple.first
+
+                    biModal =
+                        forgeSessionModel
+                            |> Update.update (SetLanguageMode (LangBilingual LocaleKo))
+                            |> Tuple.first
+
+                    koRuneSearch =
+                        koModal
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-socket-rune-select")
+                            |> Tuple.first
+                            |> Update.update (SetItemEditorSkillSearch "modal-socket-rune-select" "랄")
+                            |> Tuple.first
+
+                    koStatSearch =
+                        koModal
+                            |> Update.update (SetItemEditorSearch "방어")
+                            |> Tuple.first
+
+                    koAffixOpen =
+                        koModal
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-affix-slot-1")
+                            |> Tuple.first
+
+                    koLossy =
+                        koModal
+                            |> Update.update (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossy)
+                            |> Tuple.first
+
+                    koLossless =
+                        koModal
+                            |> Update.update (OpenUnidentifyConfirm 0 ForgeState.UnidentifyLossless)
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view koModal
+                            |> Query.fromHtml
+                            |> Query.find [ testId "item-editor-modal" ]
+                            |> Expect.all
+                                [ Query.has
+                                    [ Selector.text "아이템 단조 스튜디오"
+                                    , Selector.text "기본 능력치 & 플래그"
+                                    , Selector.text "홈 (소켓) (2/4)"
+                                    , Selector.text "룬 장착"
+                                    , Selector.text "홈 비우기"
+                                    , Selector.text "보유 속성 (2)"
+                                    , Selector.text "접두사 & 접미사"
+                                    , Selector.text "#304 튼튼한"
+                                    , Selector.text "⚠️ 옵션 없음"
+                                    , Selector.text "옵션 채우기"
+                                    , Selector.text "속성 검색 & 추가"
+                                    , Selector.text "💾 저장"
+                                    , Selector.text "↩️ 버리기 (Esc)"
+                                    ]
+                                , Query.find [ testId "modal-prop-row-0" ]
+                                    >> Query.has [ Selector.text "힘" ]
+                                , Query.find [ testId "modal-prop-row-83" ]
+                                    >> Query.has
+                                        [ Selector.class "i18n-opaque-fallback"
+                                        , Selector.attribute (Html.Attributes.attribute "data-i18n-opaque" "stat:83")
+                                        , Selector.text "item_addclassskills"
+                                        , Selector.text "아마존"
+                                        ]
+                                , Query.find [ testId "modal-catalog-stat-99" ]
+                                    >> Query.has
+                                        [ Selector.class "i18n-opaque-fallback"
+                                        , Selector.attribute (Html.Attributes.attribute "data-i18n-opaque" "stat:99")
+                                        , Selector.text "untranslated_stat"
+                                        ]
+                                ]
+                    , \_ ->
+                        Workspace.view biModal
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-socket-rune-select" ]
+                            |> Query.has [ Selector.text "R01 · 엘 룬 (El Rune)" ]
+                    , \_ ->
+                        Workspace.view koRuneSearch
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-socket-rune-select-popover" ]
+                            |> Query.has [ Selector.text "1/2", Selector.text "R08 · 랄 룬" ]
+                    , \_ ->
+                        Workspace.view koStatSearch
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.has [ Selector.text "1 / 2 개" ]
+                                , Query.find [ testId "modal-catalog-stat-16" ]
+                                    >> Query.has [ Selector.text "#16 방어 상승" ]
+                                ]
+                    , \_ ->
+                        Workspace.view koAffixOpen
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-affix-slot-1-opt-900" ]
+                            |> Query.has
+                                [ Selector.class "i18n-opaque-fallback"
+                                , Selector.attribute (Html.Attributes.attribute "data-i18n-opaque" "affix:900")
+                                , Selector.text "of Mystery"
+                                ]
+                    , \_ ->
+                        Workspace.view koLossy
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-unidentify-confirm" ]
+                            |> Query.has [ Selector.text "미확인 전환 (손실 · 게임 도메인 규칙)", Selector.text "규칙 적용 전환" ]
+                    , \_ ->
+                        Workspace.view koLossless
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-unidentify-confirm" ]
+                            |> Query.has [ Selector.text "미확인 전환 (무손실 · 아이템 정보 보존)", Selector.text "무손실 전환" ]
                     ]
                     ()
         ]

@@ -2,6 +2,7 @@ module Component.Containers.Forge.Shared exposing (viewItemEditorNoticeBar, view
 
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
+import Domain.I18n as I18n
 import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
 import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
@@ -13,8 +14,8 @@ import State.UiState as UiState exposing (StashTab(..), UiState)
 import Update exposing (Msg(..))
 
 
-viewParamRows : UiState -> ParamCatalogView -> StatParamKind -> String -> Int -> Int -> String -> String -> (Int -> Msg) -> Html Msg -> Maybe String -> List (Html Msg)
-viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid onSelect fallbackInput maybePreview =
+viewParamRows : UiState -> ParamCatalogView -> StatParamKind -> String -> Int -> Int -> String -> String -> (Int -> Msg) -> Html Msg -> Maybe String -> Maybe String -> List (Html Msg)
+viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid onSelect fallbackInput maybePreview maybePreviewKo =
     let
         renderSelect selectTid selectedVal optionsList onPick =
             if List.isEmpty optionsList then
@@ -37,7 +38,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                                 [ value (String.fromInt opt.value)
                                 , selected (opt.value == selectedVal)
                                 ]
-                                [ text opt.label ]
+                                [ text (I18n.resolvePair ui.languageMode ("param:" ++ String.fromInt opt.value) opt.label opt.labelKo |> I18n.textOf) ]
                         )
                         optionsList
                     )
@@ -51,12 +52,12 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                     isOpen =
                         ForgeState.openSkillDropdown ui.forge == Just selectTid
 
-                    selectedLabel =
+                    selectedOptionNode =
                         optionsList
                             |> List.filter (\opt -> opt.value == selectedVal)
                             |> List.head
-                            |> Maybe.map .label
-                            |> Maybe.withDefault ("#" ++ String.fromInt selectedVal)
+                            |> Maybe.map (\opt -> I18n.renderPair ui.languageMode ("param_skill:" ++ String.fromInt opt.value) opt.label opt.labelKo)
+                            |> Maybe.withDefault (text ("#" ++ String.fromInt selectedVal))
 
                     query =
                         ForgeState.skillSearchQuery selectTid ui.forge
@@ -70,7 +71,10 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
 
                         else
                             List.filter
-                                (\opt -> String.contains trimmed (String.toLower opt.label))
+                                (\opt ->
+                                    String.contains trimmed (String.toLower opt.label)
+                                        || String.contains trimmed (String.toLower opt.labelKo)
+                                )
                                 optionsList
                 in
                 div [ class "skill-combobox", attribute "data-testid" selectTid ]
@@ -80,7 +84,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                         , attribute "data-testid" (selectTid ++ "-toggle")
                         , onClick (ToggleItemEditorSkillDropdown selectTid)
                         ]
-                        [ span [ class "skill-combobox-value" ] [ text selectedLabel ]
+                        [ span [ class "skill-combobox-value" ] [ selectedOptionNode ]
                         , span [ class "skill-combobox-arrow" ]
                             [ text
                                 (if isOpen then
@@ -98,7 +102,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                                     [ type_ "text"
                                     , class "item-editor-input skill-param-search-input"
                                     , attribute "data-testid" (selectTid ++ "-search")
-                                    , placeholder "🔍 Search skill (name / #id)..."
+                                    , placeholder (I18n.uiStr ui.languageMode I18n.UiForgeSearchSkillPlaceholder)
                                     , value query
                                     , onInput (SetItemEditorSkillSearch selectTid)
                                     ]
@@ -108,7 +112,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                                 ]
                             , div [ class "skill-combobox-list" ]
                                 (if List.isEmpty filtered then
-                                    [ div [ class "skill-combobox-empty" ] [ text "No matching skills." ] ]
+                                    [ div [ class "skill-combobox-empty" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeNoMatchingSkills ] ]
 
                                  else
                                     List.map
@@ -122,7 +126,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                                                 , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt opt.value)
                                                 , onClick (onPick opt.value)
                                                 ]
-                                                [ text opt.label ]
+                                                [ I18n.renderPair ui.languageMode ("param_skill:" ++ String.fromInt opt.value) opt.label opt.labelKo ]
                                         )
                                         filtered
                                 )
@@ -135,7 +139,8 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
         previewOrRange =
             case maybePreview of
                 Just preview ->
-                    span [ class "item-editor-stat-id-badge" ] [ text preview ]
+                    span [ class "item-editor-stat-id-badge" ]
+                        [ I18n.renderPair ui.languageMode ("param_preview:" ++ tid) preview (Maybe.withDefault "" maybePreviewKo) ]
 
                 Nothing ->
                     span [ class "meta-line" ] [ text ("(0.." ++ String.fromInt maxParam ++ ")") ]
@@ -181,7 +186,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                     , span [ class "item-editor-param-label" ] [ text paramLabel ]
                     ]
                 , div [ class "item-editor-prop-controls" ]
-                    [ viewNumericStepperWithAction ui lvlFieldKey (tid ++ "-level") unpacked.level (\lvl -> onSelect (ItemForge.packSkillParam catalog.packedSkill unpacked.skillId lvl)) [ span [ class "item-editor-param-label" ] [ text ("Skill Lv (" ++ String.fromInt minLvl ++ ".." ++ String.fromInt maxLvl ++ ")") ] ]
+                    [ viewNumericStepperWithAction ui lvlFieldKey (tid ++ "-level") unpacked.level (\lvl -> onSelect (ItemForge.packSkillParam catalog.packedSkill unpacked.skillId lvl)) [ span [ class "item-editor-param-label" ] [ text (I18n.uiStr ui.languageMode I18n.UiForgeSkillLv ++ " (" ++ String.fromInt minLvl ++ ".." ++ String.fromInt maxLvl ++ ")") ] ]
                     ]
                 ]
 
@@ -390,7 +395,7 @@ viewItemEditorNoticeBar ui schema statCatalog packedSkill item =
                             ( "is-info", "💡 " ++ hint )
 
                         Nothing ->
-                            ( "is-idle", "Tip: Click any number to type directly (Enter to apply, Esc to cancel)." )
+                            ( "is-idle", I18n.uiStr ui.languageMode I18n.UiForgeNoticeTip )
     in
     div
         [ class ("item-editor-notice-bar " ++ levelClass)

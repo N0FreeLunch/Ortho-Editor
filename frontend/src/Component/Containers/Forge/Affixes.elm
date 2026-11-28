@@ -44,10 +44,10 @@ viewAffixSlotsEditor ui affixCatalog item =
             let
                 base =
                     if slot.isPrefix then
-                        "Prefix"
+                        I18n.uiStr ui.languageMode I18n.UiForgePrefix
 
                     else
-                        "Suffix"
+                        I18n.uiStr ui.languageMode I18n.UiForgeSuffix
             in
             if isRareOrCrafted then
                 base ++ " " ++ String.fromInt ((slot.slotIndex // 2) + 1)
@@ -80,6 +80,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                         List.filter
                             (\entry ->
                                 String.contains trimmed (String.toLower entry.name)
+                                    || String.contains trimmed (String.toLower entry.nameKo)
                                     || String.contains trimmed (String.fromInt entry.id)
                                     || String.contains trimmed (String.toLower entry.summary)
                             )
@@ -105,13 +106,17 @@ viewAffixSlotsEditor ui affixCatalog item =
                                     Nothing
                             )
 
-                currentLabel =
+                currentLabelNode =
                     case slot.affixId of
                         Just aid ->
-                            "#" ++ String.fromInt aid ++ " " ++ Maybe.withDefault "Affix" slot.affixName
+                            I18n.renderPairWithPrefix ui.languageMode
+                                ("#" ++ String.fromInt aid ++ " ")
+                                ("affix:" ++ String.fromInt aid)
+                                (Maybe.withDefault "Affix" slot.affixName)
+                                (Maybe.withDefault "" slot.affixNameKo)
 
                         Nothing ->
-                            "None (Empty)"
+                            I18n.uiHtml ui.languageMode I18n.UiForgeNoneEmpty
             in
             div [ class "affix-slot-group" ]
                 ([ div [ class "affix-slot-row", attribute "data-testid" ("modal-affix-row-" ++ String.fromInt slot.slotIndex) ]
@@ -122,7 +127,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                                         let
                                             explainText =
                                                 "⚠️ '"
-                                                    ++ e.name
+                                                    ++ (I18n.resolvePair ui.languageMode ("affix:" ++ String.fromInt e.id) e.name e.nameKo |> I18n.textOf)
                                                     ++ "' requires aLvl "
                                                     ++ String.fromInt e.level
                                                     ++ ", but this item's aLvl is "
@@ -157,7 +162,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                         , attribute "data-testid" (selectTid ++ "-toggle")
                         , onClick (ToggleItemEditorSkillDropdown selectTid)
                         ]
-                        [ span [ class "skill-combobox-value" ] [ text currentLabel ]
+                        [ span [ class "skill-combobox-value" ] [ currentLabelNode ]
                         , span [ class "skill-combobox-arrow" ]
                             [ text
                                 (if isOpen then
@@ -175,7 +180,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                                     [ type_ "text"
                                     , class "item-editor-input skill-param-search-input"
                                     , attribute "data-testid" (selectTid ++ "-search")
-                                    , placeholder "🔍 Search prefix/suffix (name, #id, stat)..."
+                                    , placeholder (I18n.uiStr ui.languageMode I18n.UiForgeSearchAffixPlaceholder)
                                     , value query
                                     , onInput (SetItemEditorSkillSearch selectTid)
                                     ]
@@ -185,7 +190,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                                 ]
                             , div [ class "skill-combobox-list" ]
                                 (if List.isEmpty filtered then
-                                    [ div [ class "skill-combobox-empty" ] [ text "No matching affixes." ] ]
+                                    [ div [ class "skill-combobox-empty" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeNoMatchingAffixes ] ]
 
                                  else
                                     List.map
@@ -193,6 +198,29 @@ viewAffixSlotsEditor ui affixCatalog item =
                                             let
                                                 alvlOk =
                                                     isAlvlEligible entry
+
+                                                suffixText =
+                                                    " [aLvl "
+                                                        ++ String.fromInt entry.level
+                                                        ++ "]"
+                                                        ++ (if String.isEmpty entry.summary then
+                                                                ""
+
+                                                            else
+                                                                " · " ++ entry.summary
+                                                           )
+
+                                                entryContent =
+                                                    case I18n.resolvePair ui.languageMode ("affix:" ++ String.fromInt entry.id) entry.name entry.nameKo of
+                                                        I18n.Translated s ->
+                                                            text ("#" ++ String.fromInt entry.id ++ " " ++ s ++ suffixText)
+
+                                                        I18n.OpaqueFallback _ as fb ->
+                                                            span []
+                                                                [ text ("#" ++ String.fromInt entry.id ++ " ")
+                                                                , I18n.renderText fb
+                                                                , text suffixText
+                                                                ]
                                             in
                                             button
                                                 [ type_ "button"
@@ -205,22 +233,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                                                 , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
                                                 , onClick (SetItemAffixSlot item.index slot.slotIndex (Just entry.id) (ForgeState.affixApplyEffects ui.forge))
                                                 ]
-                                                [ text
-                                                    ("#"
-                                                        ++ String.fromInt entry.id
-                                                        ++ " "
-                                                        ++ entry.name
-                                                        ++ " [aLvl "
-                                                        ++ String.fromInt entry.level
-                                                        ++ "]"
-                                                        ++ (if String.isEmpty entry.summary then
-                                                                ""
-
-                                                            else
-                                                                " · " ++ entry.summary
-                                                           )
-                                                    )
-                                                ]
+                                                [ entryContent ]
                                         )
                                         (List.take 80 filtered)
                                 )
@@ -236,7 +249,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                     , disabled (slot.affixId == Nothing)
                     , onClick (SetItemAffixSlot item.index slot.slotIndex Nothing False)
                     ]
-                    [ text "Clear" ]
+                    [ I18n.uiHtml ui.languageMode I18n.UiForgeClear ]
                 ]
                 ]
                     ++ (if slot.missingOptions && slot.affixId /= Nothing then
@@ -245,14 +258,14 @@ viewAffixSlotsEditor ui affixCatalog item =
                                     [ class "item-editor-stat-id-badge"
                                     , attribute "data-testid" ("modal-affix-missing-" ++ String.fromInt slot.slotIndex)
                                     ]
-                                    [ text "⚠️ 옵션 없음" ]
+                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeAffixMissingOptions ]
                                 , button
                                     [ type_ "button"
                                     , class "mini-btn"
                                     , attribute "data-testid" ("modal-affix-fill-" ++ String.fromInt slot.slotIndex)
                                     , onClick (SetItemAffixSlot item.index slot.slotIndex slot.affixId True)
                                     ]
-                                    [ text "옵션 채우기" ]
+                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeAffixFillOptions ]
                                 ]
                             ]
 
@@ -263,19 +276,19 @@ viewAffixSlotsEditor ui affixCatalog item =
     in
     div [ class "affix-editor-section", attribute "data-testid" "modal-affix-editor" ]
         ([ div [ class "item-editor-col-title" ]
-            [ span [] [ text "Prefixes & Suffixes" ]
+            [ span [] [ I18n.uiHtml ui.languageMode I18n.UiForgeAffixSection ]
             , button
                 [ type_ "button"
                 , class "mini-btn"
                 , attribute "data-testid" "modal-affix-apply-effects"
                 , onClick ToggleItemEditorAffixApplyEffects
                 ]
-                [ text
-                    (if (ForgeState.affixApplyEffects ui.forge) then
-                        "☑ Apply stats"
+                [ I18n.uiHtml ui.languageMode
+                    (if ForgeState.affixApplyEffects ui.forge then
+                        I18n.UiForgeApplyStats
 
                      else
-                        "☐ ID only"
+                        I18n.UiForgeIdOnly
                     )
                 ]
             ]
@@ -397,55 +410,55 @@ viewRareNameEditor ui rareNameCatalog item =
                         , if isOpen then
                             div [ class "skill-combobox-popover", attribute "data-testid" (selectTid ++ "-popover") ]
                                 [ div [ class "skill-param-search-row" ]
-                                    [ input
-                                        [ type_ "text"
-                                        , class "item-editor-input skill-param-search-input"
-                                        , attribute "data-testid" (selectTid ++ "-search")
-                                        , placeholder "🔍 Search rare name (EN/KO/#id)..."
-                                        , value query
-                                        , onInput (SetItemEditorSkillSearch selectTid)
+                                        [ input
+                                            [ type_ "text"
+                                            , class "item-editor-input skill-param-search-input"
+                                            , attribute "data-testid" (selectTid ++ "-search")
+                                            , placeholder (I18n.uiStr ui.languageMode I18n.UiForgeSearchRareNamePlaceholder)
+                                            , value query
+                                            , onInput (SetItemEditorSkillSearch selectTid)
+                                            ]
+                                            []
+                                        , span [ class "skill-param-search-count" ]
+                                            [ text (String.fromInt (List.length filtered) ++ "/" ++ String.fromInt (List.length candidates)) ]
                                         ]
-                                        []
-                                    , span [ class "skill-param-search-count" ]
-                                        [ text (String.fromInt (List.length filtered) ++ "/" ++ String.fromInt (List.length candidates)) ]
-                                    ]
-                                , div [ class "skill-combobox-list" ]
-                                    (if List.isEmpty filtered then
-                                        [ div [ class "skill-combobox-empty" ] [ text "No matching rare names." ] ]
+                                    , div [ class "skill-combobox-list" ]
+                                        (if List.isEmpty filtered then
+                                            [ div [ class "skill-combobox-empty" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeNoMatchingRareNames ] ]
 
-                                     else
-                                        List.map
-                                            (\entry ->
-                                                button
-                                                    [ type_ "button"
-                                                    , classList
-                                                        [ ( "skill-combobox-option", True )
-                                                        , ( "is-selected", entry.id == currentId )
+                                         else
+                                            List.map
+                                                (\entry ->
+                                                    button
+                                                        [ type_ "button"
+                                                        , classList
+                                                            [ ( "skill-combobox-option", True )
+                                                            , ( "is-selected", entry.id == currentId )
+                                                            ]
+                                                        , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
+                                                        , onClick (onPick entry.id)
                                                         ]
-                                                    , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
-                                                    , onClick (onPick entry.id)
-                                                    ]
-                                                    [ I18n.renderPairWithPrefix ui.languageMode
-                                                        ("#" ++ String.fromInt entry.id ++ " ")
-                                                        ("rare_name:" ++ String.fromInt entry.id)
-                                                        entry.nameEn
-                                                        entry.nameKo
-                                                    ]
-                                            )
-                                            (List.take 80 filtered)
-                                    )
-                                ]
+                                                        [ I18n.renderPairWithPrefix ui.languageMode
+                                                            ("#" ++ String.fromInt entry.id ++ " ")
+                                                            ("rare_name:" ++ String.fromInt entry.id)
+                                                            entry.nameEn
+                                                            entry.nameKo
+                                                        ]
+                                                )
+                                                (List.take 80 filtered)
+                                        )
+                                    ]
 
-                          else
-                            text ""
+                              else
+                                text ""
+                            ]
                         ]
-                    ]
         in
         div [ class "affix-editor-section", attribute "data-testid" "modal-rare-name-editor" ]
             [ div [ class "item-editor-col-title" ]
-                [ span [] [ text "Rare Name (Word 1 + Word 2)" ] ]
-            , renderWordBox "modal-rare-name-1" "Prefix" curName1 prefixes (\newId -> SetItemRareName item.index newId curName2)
-            , renderWordBox "modal-rare-name-2" "Suffix" curName2 suffixes (\newId -> SetItemRareName item.index curName1 newId)
+                [ span [] [ I18n.uiHtml ui.languageMode I18n.UiForgeRareNameTitle ] ]
+            , renderWordBox "modal-rare-name-1" (I18n.uiStr ui.languageMode I18n.UiForgePrefix) curName1 prefixes (\newId -> SetItemRareName item.index newId curName2)
+            , renderWordBox "modal-rare-name-2" (I18n.uiStr ui.languageMode I18n.UiForgeSuffix) curName2 suffixes (\newId -> SetItemRareName item.index curName1 newId)
             ]
 
 

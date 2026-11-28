@@ -80,15 +80,15 @@ viewItemEditorModal ui session =
 
                                 QuantityOnly ->
                                     div [ class "item-edit-policy-banner is-quantity-only", attribute "data-testid" "item-edit-policy-banner" ]
-                                        [ text "🔒 Quantity Only — Consumables & stackables only allow Quantity edits." ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgePolicyQuantityOnly ]
 
                                 ImmutableCompact ->
                                     div [ class "item-edit-policy-banner is-immutable", attribute "data-testid" "item-edit-policy-banner" ]
-                                        [ text "🔒 Read-Only (Compact Item) — Potions, scrolls, runes, and gems cannot be edited." ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgePolicyCompact ]
 
                                 ImmutableQuest ->
                                     div [ class "item-edit-policy-banner is-immutable", attribute "data-testid" "item-edit-policy-banner" ]
-                                        [ text "🔒 Read-Only (Quest Item) — Quest items are locked to preserve quest progression integrity." ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgePolicyQuest ]
 
                         queryLower =
                             String.trim (String.toLower (ForgeState.search ui.forge))
@@ -104,6 +104,7 @@ viewItemEditorModal ui session =
                                         (ItemForge.supportsPropertyKey session.itemDialect s.paramBits || not (List.member s.statId existingStatIds))
                                             && (String.isEmpty queryLower
                                                     || String.contains queryLower (String.toLower s.name)
+                                                    || String.contains queryLower (String.toLower s.labelKo)
                                                     || String.contains queryLower (String.fromInt s.statId)
                                                     || String.contains queryLower ("#" ++ String.fromInt s.statId)
                                                )
@@ -133,14 +134,14 @@ viewItemEditorModal ui session =
                                 [ div [ class "item-editor-title" ]
                                     [ span [] [ text "⚒️" ]
                                     , span []
-                                        [ text "Item Forge Studio · "
+                                        [ I18n.uiHtmlWithSuffix ui.languageMode I18n.UiForgeTitle " · "
                                         , I18n.renderPair ui.languageMode ("item:" ++ item.code) item.nameEn item.nameKo
                                         ]
                                     ]
                                 , button
                                     [ class "item-editor-close-btn"
                                     , attribute "data-testid" "item-editor-close-btn"
-                                    , title "Close (Esc)"
+                                    , title (I18n.uiStr ui.languageMode I18n.UiForgeCloseEsc)
                                     , onClick CloseItemEditorModal
                                     ]
                                     [ text "✕" ]
@@ -180,23 +181,23 @@ viewItemEditorModal ui session =
                                 ]
                                 [ div [ class "item-editor-col item-editor-col-1" ]
                                     [ div [ class "item-editor-col-title" ]
-                                        [ span [] [ text "Base Stats & Flags" ]
+                                        [ span [] [ I18n.uiHtml ui.languageMode I18n.UiForgeColBaseStats ]
                                         , span [ class "meta-line" ] [ text "COL 1" ]
                                         ]
                                     , div [ class "item-editor-field-row" ]
-                                        [ span [ class "item-editor-field-label" ] [ text "Ethereal" ]
+                                        [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeEthereal ]
                                         , button
                                             [ class "mini-btn"
                                             , attribute "data-testid" "modal-ethereal-toggle"
                                             , disabled (isFullyImmutable || isQuantityOnly)
                                             , onClick (MutateItemBase item.index Nothing Nothing Nothing Nothing (Just (not item.isEthereal)))
                                             ]
-                                            [ text
+                                            [ I18n.uiHtml ui.languageMode
                                                 (if item.isEthereal then
-                                                    "Yes (Toggle)"
+                                                    I18n.UiForgeYesToggle
 
                                                  else
-                                                    "No (Toggle)"
+                                                    I18n.UiForgeNoToggle
                                                 )
                                             ]
                                         ]
@@ -205,33 +206,33 @@ viewItemEditorModal ui session =
 
                                       else
                                         div [ class "item-editor-field-row", attribute "data-testid" "modal-quality-selector" ]
-                                            [ span [ class "item-editor-field-label" ] [ text "Quality" ]
+                                            [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeQuality ]
                                             , div [ class "quality-conversion-group" ]
                                                 (List.map
                                                     (\targetQ ->
                                                         let
-                                                            ( qLabel, qTestId ) =
+                                                            qTestId =
                                                                 case targetQ of
                                                                     QualityLow ->
-                                                                        ( "Low", "low" )
+                                                                        "low"
 
                                                                     QualityNormal ->
-                                                                        ( "Normal", "normal" )
+                                                                        "normal"
 
                                                                     QualitySuperior ->
-                                                                        ( "Superior", "superior" )
+                                                                        "superior"
 
                                                                     QualityMagic ->
-                                                                        ( "Magic", "magic" )
+                                                                        "magic"
 
                                                                     QualityRare ->
-                                                                        ( "Rare", "rare" )
+                                                                        "rare"
 
                                                                     QualityCrafted ->
-                                                                        ( "Crafted", "crafted" )
+                                                                        "crafted"
 
                                                                     _ ->
-                                                                        ( "Other", "other" )
+                                                                        "other"
 
                                                             isCurrent =
                                                                 item.quality == targetQ
@@ -246,50 +247,50 @@ viewItemEditorModal ui session =
                                                             , disabled (isFullyImmutable || isQuantityOnly || isCurrent)
                                                             , onClick (SetItemQuality item.index targetQ)
                                                             ]
-                                                            [ text qLabel ]
+                                                            [ I18n.renderText (I18n.qualityLabelLocalized ui.languageMode targetQ) ]
                                                     )
                                                     item.allowedQualityTargets
                                                 )
                                             ]
                                     , div [ class "item-editor-field-row" ]
-                                        [ span [ class "item-editor-field-label" ] [ text "Identified" ]
+                                        [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeIdentified ]
                                         , if item.isIdentified then
                                             div [ class "identified-mode-group" ]
-                                                [ span [ class "item-editor-stat-id-badge", attribute "data-testid" "modal-identified-status" ] [ text "Yes" ]
+                                                [ span [ class "item-editor-stat-id-badge", attribute "data-testid" "modal-identified-status" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeYes ]
                                                 , button
                                                     [ type_ "button"
                                                     , class "mini-btn"
                                                     , attribute "data-testid" "modal-unidentify-lossless-btn"
-                                                    , title "Convert to Unidentified while keeping item stats (Editor mode)"
+                                                    , title (I18n.uiStr ui.languageMode I18n.UiForgeLosslessHint)
                                                     , onClick (OpenUnidentifyConfirm item.index UnidentifyLossless)
                                                     ]
-                                                    [ text "Lossless" ]
+                                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeLossless ]
                                                 , button
                                                     [ type_ "button"
                                                     , class "mini-btn"
                                                     , attribute "data-testid" "modal-unidentify-lossy-btn"
-                                                    , title "Convert to Unidentified following game domain rules"
+                                                    , title (I18n.uiStr ui.languageMode I18n.UiForgeLossyHint)
                                                     , onClick (OpenUnidentifyConfirm item.index UnidentifyLossy)
                                                     ]
-                                                    [ text "Lossy" ]
+                                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeLossy ]
                                                 ]
 
                                           else
                                             div [ class "identified-mode-group" ]
-                                                [ span [ class "item-editor-stat-id-badge", attribute "data-testid" "modal-identified-status" ] [ text "No" ]
+                                                [ span [ class "item-editor-stat-id-badge", attribute "data-testid" "modal-identified-status" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeNo ]
                                                 , button
                                                     [ type_ "button"
                                                     , class "mini-btn"
                                                     , attribute "data-testid" "modal-identified-toggle"
                                                     , onClick (SetItemIdentified item.index True False)
                                                     ]
-                                                    [ text "Identify (Yes)" ]
+                                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeIdentifyYes ]
                                                 ]
                                         ]
                                     , case item.defense of
                                         Just def ->
                                             div [ class "item-editor-field-row" ]
-                                                [ span [ class "item-editor-field-label" ] [ text "Defense" ]
+                                                [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeDefense ]
                                                 , div [ class "stepper-stack" ]
                                                     [ viewInlineIntInput ui "item-editor-input item-editor-prop-num" ("item_def:" ++ String.fromInt item.index) def "modal-defense-input"
                                                     , div [ class "stepper-btn-row" ]
@@ -306,9 +307,9 @@ viewItemEditorModal ui session =
                                     , case ( item.currentDurability, item.maxDurability ) of
                                         ( Just cur, Just mx ) ->
                                             div [ class "item-editor-field-row" ]
-                                                [ span [ class "item-editor-field-label" ] [ text "Durability" ]
+                                                [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeDurability ]
                                                 , div [ class "row-actions" ]
-                                                    [ button [ class "mini-btn", onClick (MutateItemBase item.index Nothing (Just mx) Nothing Nothing Nothing) ] [ text "Repair" ]
+                                                    [ button [ class "mini-btn", onClick (MutateItemBase item.index Nothing (Just mx) Nothing Nothing Nothing) ] [ I18n.uiHtml ui.languageMode I18n.UiForgeRepair ]
                                                     , viewInlineIntInput ui "item-editor-input item-editor-prop-num" ("item_dur:" ++ String.fromInt item.index) cur "modal-durability-input"
                                                     , span [ class "meta-line" ] [ text ("/ " ++ String.fromInt mx) ]
                                                     ]
@@ -323,12 +324,12 @@ viewItemEditorModal ui session =
                                                     Maybe.withDefault session.schema.itemQuantityMax item.maxQuantity
                                             in
                                             div [ class "item-editor-field-row" ]
-                                                [ span [ class "item-editor-field-label" ] [ text "Quantity" ]
+                                                [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeQuantity ]
                                                 , div [ class "stepper-stack" ]
                                                     [ div [ class "stepper-input-row" ]
                                                         [ viewInlineIntInput ui "item-editor-input item-editor-prop-num" ("item_qty:" ++ String.fromInt item.index) qty "modal-quantity-input"
                                                         , span [ class "meta-line", attribute "data-testid" "modal-quantity-max" ] [ text ("/ " ++ String.fromInt maxQty) ]
-                                                        , button [ class "mini-btn", onClick (MutateItemBase item.index Nothing Nothing Nothing (Just maxQty) Nothing) ] [ text "Max" ]
+                                                        , button [ class "mini-btn", onClick (MutateItemBase item.index Nothing Nothing Nothing (Just maxQty) Nothing) ] [ I18n.uiHtml ui.languageMode I18n.UiForgeMax ]
                                                         ]
                                                     , div [ class "stepper-btn-row" ]
                                                         [ button [ class "mini-btn", onClick (MutateItemBase item.index Nothing Nothing Nothing (Just (qty - 1)) Nothing) ] [ text "-1" ]
@@ -342,13 +343,18 @@ viewItemEditorModal ui session =
                                         Nothing ->
                                             text ""
                                     , div [ class "item-editor-field-row" ]
-                                        [ span [ class "item-editor-field-label" ] [ text "Item Code" ]
+                                        [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeItemCode ]
                                         , input [ class "item-editor-input", value item.code, readonly True, disabled True ] []
                                         ]
                                     , if item.maxSockets > 0 then
                                         let
-                                            runeCatalog =
-                                                List.map (\r -> ( r.code, r.label )) session.runeCatalog
+                                            renderRuneLabel r =
+                                                case ui.languageMode of
+                                                    I18n.LangEnOnly ->
+                                                        text r.label
+
+                                                    _ ->
+                                                        I18n.renderPairWithPrefix ui.languageMode (String.toUpper r.code ++ " · ") ("rune:" ++ r.code) r.nameEn r.nameKo
 
                                             selectTid =
                                                 "modal-socket-rune-select"
@@ -356,12 +362,12 @@ viewItemEditorModal ui session =
                                             isOpen =
                                                 ForgeState.openSkillDropdown ui.forge == Just selectTid
 
-                                            selectedLabel =
-                                                runeCatalog
-                                                    |> List.filter (\( code, _ ) -> code == (ForgeState.socketRuneCode ui.forge))
+                                            selectedNode =
+                                                session.runeCatalog
+                                                    |> List.filter (\r -> r.code == ForgeState.socketRuneCode ui.forge)
                                                     |> List.head
-                                                    |> Maybe.map Tuple.second
-                                                    |> Maybe.withDefault (ForgeState.socketRuneCode ui.forge)
+                                                    |> Maybe.map renderRuneLabel
+                                                    |> Maybe.withDefault (text (ForgeState.socketRuneCode ui.forge))
 
                                             query =
                                                 ForgeState.skillSearchQuery selectTid ui.forge
@@ -371,19 +377,22 @@ viewItemEditorModal ui session =
 
                                             filteredRunes =
                                                 if String.isEmpty trimmed then
-                                                    runeCatalog
+                                                    session.runeCatalog
 
                                                 else
                                                     List.filter
-                                                        (\( code, label ) ->
-                                                            String.contains trimmed (String.toLower label)
-                                                                || String.contains trimmed (String.toLower code)
+                                                        (\r ->
+                                                            String.contains trimmed (String.toLower r.label)
+                                                                || String.contains trimmed (String.toLower r.code)
+                                                                || String.contains trimmed (String.toLower r.nameEn)
+                                                                || String.contains trimmed (String.toLower r.nameKo)
                                                         )
-                                                        runeCatalog
+                                                        session.runeCatalog
                                         in
                                         div [ class "socket-editor-controls", attribute "data-testid" "modal-socket-editor" ]
                                             [ div [ class "item-editor-field-row" ]
-                                                [ span [ class "item-editor-field-label" ] [ text ("Sockets (" ++ String.fromInt item.socketCount ++ "/" ++ String.fromInt item.maxSockets ++ ")") ]
+                                                [ span [ class "item-editor-field-label" ]
+                                                    [ I18n.uiHtmlWithSuffix ui.languageMode I18n.UiForgeSockets (" (" ++ String.fromInt item.socketCount ++ "/" ++ String.fromInt item.maxSockets ++ ")") ]
                                                 , div [ class "stepper-btn-row" ]
                                                     [ button
                                                         [ class "mini-btn"
@@ -407,7 +416,7 @@ viewItemEditorModal ui session =
                                                         , attribute "data-testid" (selectTid ++ "-toggle")
                                                         , onClick (ToggleItemEditorSkillDropdown selectTid)
                                                         ]
-                                                        [ span [ class "skill-combobox-value" ] [ text selectedLabel ]
+                                                        [ span [ class "skill-combobox-value" ] [ selectedNode ]
                                                         , span [ class "skill-combobox-arrow" ]
                                                             [ text
                                                                 (if isOpen then
@@ -425,31 +434,31 @@ viewItemEditorModal ui session =
                                                                     [ type_ "text"
                                                                     , class "item-editor-input skill-param-search-input"
                                                                     , attribute "data-testid" (selectTid ++ "-search")
-                                                                    , placeholder "🔍 Search rune (R08 / Ral)..."
+                                                                    , placeholder (I18n.uiStr ui.languageMode I18n.UiForgeSearchRunePlaceholder)
                                                                     , value query
                                                                     , onInput (SetItemEditorSkillSearch selectTid)
                                                                     ]
                                                                     []
                                                                 , span [ class "skill-param-search-count" ]
-                                                                    [ text (String.fromInt (List.length filteredRunes) ++ "/" ++ String.fromInt (List.length runeCatalog)) ]
+                                                                    [ text (String.fromInt (List.length filteredRunes) ++ "/" ++ String.fromInt (List.length session.runeCatalog)) ]
                                                                 ]
                                                             , div [ class "skill-combobox-list" ]
                                                                 (if List.isEmpty filteredRunes then
-                                                                    [ div [ class "skill-combobox-empty" ] [ text "No matching runes." ] ]
+                                                                    [ div [ class "skill-combobox-empty" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeNoMatchingRunes ] ]
 
                                                                  else
                                                                     List.map
-                                                                        (\( code, label ) ->
+                                                                        (\r ->
                                                                             button
                                                                                 [ type_ "button"
                                                                                 , classList
                                                                                     [ ( "skill-combobox-option", True )
-                                                                                    , ( "is-selected", code == (ForgeState.socketRuneCode ui.forge) )
+                                                                                    , ( "is-selected", r.code == ForgeState.socketRuneCode ui.forge )
                                                                                     ]
-                                                                                , attribute "data-testid" (selectTid ++ "-opt-" ++ code)
-                                                                                , onClick (SetItemEditorSocketRuneCode code)
+                                                                                , attribute "data-testid" (selectTid ++ "-opt-" ++ r.code)
+                                                                                , onClick (SetItemEditorSocketRuneCode r.code)
                                                                                 ]
-                                                                                [ text label ]
+                                                                                [ renderRuneLabel r ]
                                                                         )
                                                                         filteredRunes
                                                                 )
@@ -463,13 +472,13 @@ viewItemEditorModal ui session =
                                                     , attribute "data-testid" "modal-insert-rune-btn"
                                                     , onClick (InsertSocketedRune item.index (ForgeState.socketRuneCode ui.forge))
                                                     ]
-                                                    [ text "Socket Rune" ]
+                                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeSocketRune ]
                                                 , button
                                                     [ class "mini-btn"
                                                     , attribute "data-testid" "modal-clear-sockets-btn"
                                                     , onClick (ClearSocketedItems item.index)
                                                     ]
-                                                    [ text "Clear Sockets" ]
+                                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeClearSockets ]
                                                 ]
                                             ]
 
@@ -491,7 +500,7 @@ viewItemEditorModal ui session =
                                        else
                                         viewAffixSlotsEditor ui session.affixCatalog item
                                      , div [ class "item-editor-col-title" ]
-                                        [ span [] [ text ("Existing Properties (" ++ String.fromInt (List.length item.detailedProperties) ++ ")") ]
+                                        [ span [] [ I18n.uiHtmlWithSuffix ui.languageMode I18n.UiForgeExistingProperties (" (" ++ String.fromInt (List.length item.detailedProperties) ++ ")") ]
                                         , span [ class "meta-line" ] [ text "COL 2" ]
                                         ]
                                      , if item.isIdentified then
@@ -499,10 +508,10 @@ viewItemEditorModal ui session =
 
                                        else
                                         div [ class "unidentified-notice", attribute "data-testid" "modal-unidentified-notice" ]
-                                            [ text "Unidentified V3 items cannot modify stats, properties, or sockets until identified." ]
+                                            [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidentifiedNotice ]
                                      ]
                                         ++ (if List.isEmpty item.detailedProperties then
-                                                [ div [ class "meta-line" ] [ text "No editable properties on this item." ] ]
+                                                [ div [ class "meta-line" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeNoEditableProps ] ]
 
                                             else
                                                 [ div []
@@ -547,7 +556,7 @@ viewItemEditorModal ui session =
                                                                 ([ div [ class "item-editor-prop-header" ]
                                                                     [ div [ class "item-editor-prop-title" ]
                                                                         ([ span [ class "item-editor-stat-id-badge" ] [ text ("#" ++ String.fromInt prop.statId) ]
-                                                                         , span [] [ text prop.name ]
+                                                                         , span [] [ I18n.renderPair ui.languageMode ("stat:" ++ String.fromInt prop.statId) prop.name prop.labelKo ]
                                                                          , if keyed || prop.param /= 0 then
                                                                              span [ class "item-editor-stat-id-badge" ] [ text ("p:" ++ String.fromInt prop.param) ]
 
@@ -576,7 +585,7 @@ viewItemEditorModal ui session =
                                                                                                 [ class "item-editor-stat-id-badge"
                                                                                             , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
                                                                                                 ]
-                                                                                                [ text "✨ Custom" ]
+                                                                                                [ I18n.uiHtml ui.languageMode I18n.UiForgeCustomOrigin ]
                                                                                             ]
                                                                                                 ++ (case maybeAttach of
                                                                                                         Just ( emptySlotIdx, matchEntry ) ->
@@ -587,7 +596,7 @@ viewItemEditorModal ui session =
                                                                                                                 , title "Attach matching affix to empty slot without overwriting value"
                                                                                                                 , onClick (SetItemAffixSlot item.index emptySlotIdx (Just matchEntry.id) False)
                                                                                                                 ]
-                                                                                                                [ text ("+ #" ++ String.fromInt matchEntry.id ++ " " ++ matchEntry.name) ]
+                                                                                                                [ I18n.renderPairWithPrefix ui.languageMode ("+ #" ++ String.fromInt matchEntry.id ++ " ") ("affix:" ++ String.fromInt matchEntry.id) matchEntry.name matchEntry.nameKo ]
                                                                                                             ]
 
                                                                                                         Nothing ->
@@ -598,7 +607,7 @@ viewItemEditorModal ui session =
                                                                     , button
                                                                         [ class "item-editor-prop-delete-btn"
                                                                         , attribute "data-testid" ("modal-remove-prop-" ++ rowId)
-                                                                        , title "Remove property"
+                                                                        , title (I18n.uiStr ui.languageMode I18n.UiForgeRemovePropHint)
                                                                         , onClick (rowEdit Protocol.RemoveProperty (RemoveItemProperty item.index prop.statId))
                                                                         ]
                                                                         [ text "🗑️" ]
@@ -614,7 +623,13 @@ viewItemEditorModal ui session =
                                                                                                 ("single_skill:" ++ String.fromInt item.index ++ ":" ++ String.fromInt prop.param)
                                                                                                 prop.value
                                                                                                 ("modal-single-skill-input-" ++ String.fromInt prop.param)
-                                                                                            , span [ class "item-editor-param-label" ] [ text (Maybe.withDefault ("Skill #" ++ String.fromInt prop.param) prop.paramPreview ++ " (1..7)") ]
+                                                                                            , span [ class "item-editor-param-label" ]
+                                                                                                [ I18n.renderPair ui.languageMode
+                                                                                                    ("skill_preview:" ++ String.fromInt prop.param)
+                                                                                                    (Maybe.withDefault ("Skill #" ++ String.fromInt prop.param) prop.paramPreview)
+                                                                                                    (Maybe.withDefault "" prop.paramPreviewKo)
+                                                                                                , text " (1..7)"
+                                                                                                ]
                                                                                             ]
                                                                                         , div [ class "stepper-btn-row" ]
                                                                                             [ button [ class "mini-btn", onClick (SetItemSingleSkillBonus item.index prop.param (max 1 (prop.value - 1))) ] [ text "-1" ]
@@ -673,7 +688,7 @@ viewItemEditorModal ui session =
                                                                                                             ++ ".."
                                                                                                             ++ String.fromInt effMax
                                                                                                             ++ (if isAffixClamped then
-                                                                                                                    " · Affix"
+                                                                                                                    I18n.uiStr ui.languageMode I18n.UiForgeAffixSuffixTag
 
                                                                                                                 else
                                                                                                                     ""
@@ -688,23 +703,10 @@ viewItemEditorModal ui session =
                                                                                                                     [ type_ "button"
                                                                                                                     , class "mini-btn"
                                                                                                                     , attribute "data-testid" ("modal-prop-affix-range-toggle-" ++ rowId)
-                                                                                                                    , title
-                                                                                                                        (if prop.affixRangeStrict then
-                                                                                                                            "Affix range locked (click for Free)"
-
-                                                                                                                         else
-                                                                                                                            "Free range (click to lock to Affix min/max)"
-                                                                                                                        )
+                                                                                                                    , title (I18n.uiStr ui.languageMode (if prop.affixRangeStrict then I18n.UiForgeLockAffixHint else I18n.UiForgeFreeRangeHint))
                                                                                                                     , onClick (SetAffixRangeStrict item.index prop.statId prop.param (not prop.affixRangeStrict))
                                                                                                                     ]
-                                                                                                                    [ text
-                                                                                                                        (if prop.affixRangeStrict then
-                                                                                                                            "🔒 Fix"
-
-                                                                                                                         else
-                                                                                                                            "🔓 Free"
-                                                                                                                        )
-                                                                                                                    ]
+                                                                                                                    [ I18n.uiHtml ui.languageMode (if prop.affixRangeStrict then I18n.UiForgeFixBtn else I18n.UiForgeFreeBtn) ]
                                                                                                                 ]
 
                                                                                                             _ ->
@@ -747,6 +749,7 @@ viewItemEditorModal ui session =
                                                                                                     changeParam
                                                                                                     rawInput
                                                                                                     prop.paramPreview
+                                                                                                    prop.paramPreviewKo
 
                                                                                             else
                                                                                                 []
@@ -767,21 +770,22 @@ viewItemEditorModal ui session =
                                         ]
                                     ]
                                     [ div [ class "item-editor-col-title" ]
-                                        [ span [] [ text "Search & Inject Option" ]
+                                        [ span [] [ I18n.uiHtml ui.languageMode I18n.UiForgeSearchInject ]
                                         , span [ class "meta-line" ]
-                                            [ text
+                                            [ I18n.uiHtmlWithPrefix ui.languageMode
                                                 (String.fromInt (List.length filteredCatalog)
                                                     ++ " / "
                                                     ++ String.fromInt (List.length session.statCatalog)
-                                                    ++ " stats"
+                                                    ++ " "
                                                 )
+                                                I18n.UiForgeStatsUnit
                                             ]
                                         ]
                                     , div [ class "item-editor-search-box" ]
                                         [ input
                                             [ class "item-editor-input"
                                             , attribute "data-testid" "item-editor-stat-search"
-                                            , placeholder "Search stat name or #id..."
+                                            , placeholder (I18n.uiStr ui.languageMode I18n.UiForgeSearchStatPlaceholder)
                                             , value (ForgeState.search ui.forge)
                                             , onInput SetItemEditorSearch
                                             ]
@@ -802,7 +806,7 @@ viewItemEditorModal ui session =
                                                     , attribute "data-testid" ("modal-catalog-stat-" ++ String.fromInt entry.statId)
                                                     , onClick (SelectItemEditorInjectStat entry.statId defaultVal)
                                                     ]
-                                                    [ span [] [ text ("#" ++ String.fromInt entry.statId ++ " " ++ entry.name) ]
+                                                    [ span [] [ I18n.renderPairWithPrefix ui.languageMode ("#" ++ String.fromInt entry.statId ++ " ") ("stat:" ++ String.fromInt entry.statId) entry.name entry.labelKo ]
                                                     , span [ class "meta-line" ]
                                                         [ text
                                                             (String.fromInt entry.minValue
@@ -822,7 +826,7 @@ viewItemEditorModal ui session =
                                         )
                                     , case selectedInjectStat of
                                         Nothing ->
-                                            div [ class "meta-line" ] [ text "Select a stat above to inject." ]
+                                            div [ class "meta-line" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeSelectStatPrompt ]
 
                                         Just sel ->
                                             let
@@ -841,7 +845,8 @@ viewItemEditorModal ui session =
                                                         item.detailedProperties
                                             in
                                             div [ class "item-editor-injector-panel", attribute "data-testid" "item-editor-injector-panel" ]
-                                                ([ div [ class "item-editor-prop-title" ] [ text ("#" ++ String.fromInt sel.statId ++ " " ++ sel.name) ]
+                                                ([ div [ class "item-editor-prop-title" ]
+                                                    [ I18n.renderPairWithPrefix ui.languageMode ("#" ++ String.fromInt sel.statId ++ " ") ("stat:" ++ String.fromInt sel.statId) sel.name sel.labelKo ]
                                                  , div [ class "item-editor-prop-controls" ]
                                                     [ viewNumericStepperWithAction
                                                         ui
@@ -856,7 +861,7 @@ viewItemEditorModal ui session =
                                                             , disabled occupied
                                                             , onClick (AddItemProperty item.index sel.statId (ForgeState.injectValue ui.forge) injectParam)
                                                             ]
-                                                            [ text "➕ Add" ]
+                                                            [ I18n.uiHtml ui.languageMode I18n.UiForgeAddBtn ]
                                                         ]
                                                     ]
                                                  ]
@@ -877,6 +882,7 @@ viewItemEditorModal ui session =
                                                                 (\newParam -> SetItemEditorInjectParam (String.fromInt (clamp 0 maxParam newParam)))
                                                                 rawParamInput
                                                                 Nothing
+                                                                Nothing
 
                                                         else
                                                             []
@@ -887,12 +893,12 @@ viewItemEditorModal ui session =
                             , viewItemEditorNoticeBar ui session.schema session.statCatalog session.paramCatalog.packedSkill item
                             , div [ class "item-editor-footer" ]
                                 [ div [ class "item-editor-integrity-badge" ]
-                                    [ text
+                                    [ I18n.uiHtml ui.languageMode
                                         (if isDraftDirty then
-                                            "🟡 Unsaved Draft Changes · Save to Commit"
+                                            I18n.UiForgeDraftDirty
 
                                          else
-                                            "✅ Rust Draft Ready · Undoable on Save"
+                                            I18n.UiForgeDraftReady
                                         )
                                     ]
                                 , div [ class "row-actions" ]
@@ -902,27 +908,27 @@ viewItemEditorModal ui session =
                                         , disabled (not canDraftUndo)
                                         , onClick ClickUndo
                                         ]
-                                        [ text "↩ Undo" ]
+                                        [ I18n.uiHtmlWithPrefix ui.languageMode "↩ " I18n.UiUndo ]
                                     , button
                                         [ class "mini-btn"
                                         , attribute "data-testid" "btn-forge-redo"
                                         , disabled (not canDraftRedo)
                                         , onClick ClickRedo
                                         ]
-                                        [ text "↪ Redo" ]
+                                        [ I18n.uiHtmlWithPrefix ui.languageMode "↪ " I18n.UiRedo ]
                                     , button
                                         [ class "mini-btn"
                                         , attribute "data-testid" "btn-forge-apply"
                                         , disabled (not isDraftDirty)
                                         , onClick ApplyItemForgeDraft
                                         ]
-                                        [ text "💾 Save" ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgeSaveBtn ]
                                     , button
                                         [ class "mini-btn"
                                         , attribute "data-testid" "btn-forge-discard"
                                         , onClick DiscardItemForgeDraft
                                         ]
-                                        [ text "↩️ Discard (Esc)" ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgeDiscardBtn ]
                                     ]
                                 ]
                             , viewUnidentifyConfirmDialog ui item

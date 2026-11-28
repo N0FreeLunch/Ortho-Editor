@@ -2,6 +2,7 @@ module Component.Containers.Forge.Sockets exposing (viewUnidentifyConfirmDialog)
 
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
+import Domain.I18n as I18n
 import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
 import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
@@ -37,19 +38,22 @@ viewUnidentifyConfirmDialog ui item =
                             []
 
                         else
+                            let
+                                countStr =
+                                    String.fromInt (List.length item.socketedItems)
+                            in
                             [ li []
-                                [ text
-                                    ("Socketed items ("
-                                        ++ String.fromInt (List.length item.socketedItems)
-                                        ++ "x) will be removed."
-                                    )
+                                [ I18n.renderPair ui.languageMode
+                                    "ui.forge.unidSocketsWarn"
+                                    ("Socketed items (" ++ countStr ++ "x) will be removed.")
+                                    ("장착된 아이템 (" ++ countStr ++ "개)이 제거됩니다.")
                                 ]
                             ]
 
                     qualityBlockItem =
                         if isDomainBlockedQuality then
                             [ li [ class "is-blocked" ]
-                                [ text "Blocked: Normal, Low, Superior, and Runeword items cannot be unidentified under game domain rules." ]
+                                [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidBlockedQuality ]
                             ]
 
                         else
@@ -59,13 +63,13 @@ viewUnidentifyConfirmDialog ui item =
                     [ div [ class "unidentify-confirm-dialog" ]
                         (case confirmState.mode of
                             UnidentifyLossy ->
-                                [ div [ class "unidentify-confirm-title" ] [ text "Unidentify (Lossy · Game Domain Rules)" ]
+                                [ div [ class "unidentify-confirm-title" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidLossyTitle ]
                                 , div [ class "unidentify-confirm-desc" ]
-                                    [ text "Converting to Unidentified under game domain rules will remove incompatible post-identification state:" ]
+                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidLossyDesc ]
                                 , ul [ class "unidentify-loss-list" ]
                                     (qualityBlockItem
                                         ++ socketLossItem
-                                        ++ [ li [] [ text "Personalization (if any) will be cleared; base/rolled properties remain concealed." ] ]
+                                        ++ [ li [] [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidLossyClearNote ] ]
                                     )
                                 , div [ class "unidentify-confirm-actions" ]
                                     [ button
@@ -75,28 +79,28 @@ viewUnidentifyConfirmDialog ui item =
                                         , disabled isDomainBlockedQuality
                                         , onClick (SetItemIdentified item.index False True)
                                         ]
-                                        [ text "Confirm Lossy" ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidConfirmLossy ]
                                     , button
                                         [ type_ "button"
                                         , class "mini-btn"
                                         , attribute "data-testid" "modal-unidentify-switch-mode"
                                         , onClick (OpenUnidentifyConfirm item.index UnidentifyLossless)
                                         ]
-                                        [ text "Switch to Lossless" ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidSwitchLossless ]
                                     , button
                                         [ type_ "button"
                                         , class "btn-ghost"
                                         , attribute "data-testid" "modal-unidentify-confirm-cancel"
                                         , onClick CloseUnidentifyConfirm
                                         ]
-                                        [ text "Cancel" ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgeCancel ]
                                     ]
                                 ]
 
                             UnidentifyLossless ->
-                                [ div [ class "unidentify-confirm-title" ] [ text "Unidentify (Lossless · Keep Item Info)" ]
+                                [ div [ class "unidentify-confirm-title" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidLosslessTitle ]
                                 , div [ class "unidentify-confirm-desc" ]
-                                    [ text "Keeps all existing item properties, sockets, and state intact while marking the item Unidentified. To follow game domain rules, switch to Lossy instead." ]
+                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidLosslessDesc ]
                                 , div [ class "unidentify-confirm-actions" ]
                                     [ button
                                         [ type_ "button"
@@ -104,21 +108,21 @@ viewUnidentifyConfirmDialog ui item =
                                         , attribute "data-testid" "modal-unidentify-confirm-apply"
                                         , onClick (SetItemIdentified item.index False False)
                                         ]
-                                        [ text "Confirm Lossless" ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidConfirmLossless ]
                                     , button
                                         [ type_ "button"
                                         , class "mini-btn"
                                         , attribute "data-testid" "modal-unidentify-switch-mode"
                                         , onClick (OpenUnidentifyConfirm item.index UnidentifyLossy)
                                         ]
-                                        [ text "Switch to Lossy" ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgeUnidSwitchLossy ]
                                     , button
                                         [ type_ "button"
                                         , class "btn-ghost"
                                         , attribute "data-testid" "modal-unidentify-confirm-cancel"
                                         , onClick CloseUnidentifyConfirm
                                         ]
-                                        [ text "Cancel" ]
+                                        [ I18n.uiHtml ui.languageMode I18n.UiForgeCancel ]
                                     ]
                                 ]
                         )

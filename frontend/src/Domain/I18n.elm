@@ -154,6 +154,85 @@ type UiKey
     | UiDeleteItemTitle
     | UiDeleteConfirmBtn
     | UiCancelEscBtn
+    | UiForgeTitle
+    | UiForgeCloseEsc
+    | UiForgePolicyQuantityOnly
+    | UiForgePolicyCompact
+    | UiForgePolicyQuest
+    | UiForgeColBaseStats
+    | UiForgeEthereal
+    | UiForgeYesToggle
+    | UiForgeNoToggle
+    | UiForgeQuality
+    | UiForgeIdentified
+    | UiForgeYes
+    | UiForgeNo
+    | UiForgeLossless
+    | UiForgeLossy
+    | UiForgeLosslessHint
+    | UiForgeLossyHint
+    | UiForgeIdentifyYes
+    | UiForgeDefense
+    | UiForgeDurability
+    | UiForgeRepair
+    | UiForgeQuantity
+    | UiForgeMax
+    | UiForgeItemCode
+    | UiForgeSockets
+    | UiForgeSearchRunePlaceholder
+    | UiForgeNoMatchingRunes
+    | UiForgeSocketRune
+    | UiForgeClearSockets
+    | UiForgeAffixSection
+    | UiForgeApplyStats
+    | UiForgeIdOnly
+    | UiForgePrefix
+    | UiForgeSuffix
+    | UiForgeNoneEmpty
+    | UiForgeSearchAffixPlaceholder
+    | UiForgeNoMatchingAffixes
+    | UiForgeClear
+    | UiForgeAffixMissingOptions
+    | UiForgeAffixFillOptions
+    | UiForgeRareNameTitle
+    | UiForgeSearchRareNamePlaceholder
+    | UiForgeNoMatchingRareNames
+    | UiForgeExistingProperties
+    | UiForgeUnidentifiedNotice
+    | UiForgeNoEditableProps
+    | UiForgeCustomOrigin
+    | UiForgeRemovePropHint
+    | UiForgeAffixSuffixTag
+    | UiForgeFixBtn
+    | UiForgeFreeBtn
+    | UiForgeLockAffixHint
+    | UiForgeFreeRangeHint
+    | UiForgeSearchSkillPlaceholder
+    | UiForgeNoMatchingSkills
+    | UiForgeSkillLv
+    | UiForgeNoticeTip
+    | UiForgeSearchInject
+    | UiForgeStatsUnit
+    | UiForgeSearchStatPlaceholder
+    | UiForgeSelectStatPrompt
+    | UiForgeAddBtn
+    | UiForgeDraftDirty
+    | UiForgeDraftReady
+    | UiForgeSaveBtn
+    | UiForgeDiscardBtn
+    | UiForgeUnidLossyTitle
+    | UiForgeUnidLossyDesc
+    | UiForgeUnidLossyClearNote
+    | UiForgeUnidSocketWarnPrefix
+    | UiForgeUnidSocketWarnSuffix
+    | UiForgeUnidBlockedQuality
+    | UiForgeUnidConfirmLossy
+    | UiForgeUnidSwitchLossless
+    | UiForgeUnidLosslessTitle
+    | UiForgeUnidLosslessDesc
+    | UiForgeUnidConfirmLossless
+    | UiForgeUnidSwitchLossy
+    | UiForgeCancel
 
 
 supportedLocales : List ( LocaleCode, String )
@@ -735,6 +814,243 @@ uiEntry uiKey =
 
         UiCancelEscBtn ->
             { key = "ui.delete.cancel", en = "Cancel (Esc)", ko = Just "취소 (Esc)" }
+
+        UiForgeTitle ->
+            { key = "ui.forge.title", en = "Item Forge Studio", ko = Just "아이템 단조 스튜디오" }
+
+        UiForgeCloseEsc ->
+            { key = "ui.forge.closeEsc", en = "Close (Esc)", ko = Just "닫기 (Esc)" }
+
+        UiForgePolicyQuantityOnly ->
+            { key = "ui.forge.policyQuantityOnly", en = "🔒 Quantity Only — Consumables & stackables only allow Quantity edits.", ko = Just "🔒 수량 전용 — 소모품과 겹침 아이템은 수량만 편집할 수 있습니다." }
+
+        UiForgePolicyCompact ->
+            { key = "ui.forge.policyCompact", en = "🔒 Read-Only (Compact Item) — Potions, scrolls, runes, and gems cannot be edited.", ko = Just "🔒 읽기 전용 (압축 아이템) — 물약·두루마리·룬·보석은 편집할 수 없습니다." }
+
+        UiForgePolicyQuest ->
+            { key = "ui.forge.policyQuest", en = "🔒 Read-Only (Quest Item) — Quest items are locked to preserve quest progression integrity.", ko = Just "🔒 읽기 전용 (퀘스트 아이템) — 퀘스트 진행 무결성을 위해 잠겨 있습니다." }
+
+        UiForgeColBaseStats ->
+            { key = "ui.forge.colBaseStats", en = "Base Stats & Flags", ko = Just "기본 능력치 & 플래그" }
+
+        UiForgeEthereal ->
+            { key = "ui.forge.ethereal", en = "Ethereal", ko = Just "무형 (에테리얼)" }
+
+        UiForgeYesToggle ->
+            { key = "ui.forge.yesToggle", en = "Yes (Toggle)", ko = Just "예 (전환)" }
+
+        UiForgeNoToggle ->
+            { key = "ui.forge.noToggle", en = "No (Toggle)", ko = Just "아니오 (전환)" }
+
+        UiForgeQuality ->
+            { key = "ui.forge.quality", en = "Quality", ko = Just "등급" }
+
+        UiForgeIdentified ->
+            { key = "ui.forge.identified", en = "Identified", ko = Just "감정 여부" }
+
+        UiForgeYes ->
+            { key = "ui.forge.yes", en = "Yes", ko = Just "예" }
+
+        UiForgeNo ->
+            { key = "ui.forge.no", en = "No", ko = Just "아니오" }
+
+        UiForgeLossless ->
+            { key = "ui.forge.lossless", en = "Lossless", ko = Just "무손실" }
+
+        UiForgeLossy ->
+            { key = "ui.forge.lossy", en = "Lossy", ko = Just "손실 (규칙)" }
+
+        UiForgeLosslessHint ->
+            { key = "ui.forge.losslessHint", en = "Convert to Unidentified while keeping item stats (Editor mode)", ko = Just "아이템 옵션을 유지한 채 미확인 상태로 전환 (에디터 모드)" }
+
+        UiForgeLossyHint ->
+            { key = "ui.forge.lossyHint", en = "Convert to Unidentified following game domain rules", ko = Just "게임 도메인 규칙에 따라 미확인 상태로 전환" }
+
+        UiForgeIdentifyYes ->
+            { key = "ui.forge.identifyYes", en = "Identify (Yes)", ko = Just "감정하기 (예)" }
+
+        UiForgeDefense ->
+            { key = "ui.forge.defense", en = "Defense", ko = Just "방어력" }
+
+        UiForgeDurability ->
+            { key = "ui.forge.durability", en = "Durability", ko = Just "내구도" }
+
+        UiForgeRepair ->
+            { key = "ui.forge.repair", en = "Repair", ko = Just "수리" }
+
+        UiForgeQuantity ->
+            { key = "ui.forge.quantity", en = "Quantity", ko = Just "수량" }
+
+        UiForgeMax ->
+            { key = "ui.forge.max", en = "Max", ko = Just "최대" }
+
+        UiForgeItemCode ->
+            { key = "ui.forge.itemCode", en = "Item Code", ko = Just "아이템 코드" }
+
+        UiForgeSockets ->
+            { key = "ui.forge.sockets", en = "Sockets", ko = Just "홈 (소켓)" }
+
+        UiForgeSearchRunePlaceholder ->
+            { key = "ui.forge.searchRune", en = "🔍 Search rune (R08 / Ral)...", ko = Just "🔍 룬 검색 (R08 / Ral / 랄)..." }
+
+        UiForgeNoMatchingRunes ->
+            { key = "ui.forge.noRunes", en = "No matching runes.", ko = Just "일치하는 룬이 없습니다." }
+
+        UiForgeSocketRune ->
+            { key = "ui.forge.socketRune", en = "Socket Rune", ko = Just "룬 장착" }
+
+        UiForgeClearSockets ->
+            { key = "ui.forge.clearSockets", en = "Clear Sockets", ko = Just "홈 비우기" }
+
+        UiForgeAffixSection ->
+            { key = "ui.forge.affixSection", en = "Prefixes & Suffixes", ko = Just "접두사 & 접미사" }
+
+        UiForgeApplyStats ->
+            { key = "ui.forge.applyStats", en = "☑ Apply stats", ko = Just "☑ 옵션 적용" }
+
+        UiForgeIdOnly ->
+            { key = "ui.forge.idOnly", en = "☐ ID only", ko = Just "☐ ID만 적용" }
+
+        UiForgePrefix ->
+            { key = "ui.forge.prefix", en = "Prefix", ko = Just "접두사" }
+
+        UiForgeSuffix ->
+            { key = "ui.forge.suffix", en = "Suffix", ko = Just "접미사" }
+
+        UiForgeNoneEmpty ->
+            { key = "ui.forge.noneEmpty", en = "None (Empty)", ko = Just "없음 (비어 있음)" }
+
+        UiForgeSearchAffixPlaceholder ->
+            { key = "ui.forge.searchAffix", en = "🔍 Search prefix/suffix (name, #id, stat)...", ko = Just "🔍 접두/접미사 검색 (한/영 이름, #id, 옵션)..." }
+
+        UiForgeNoMatchingAffixes ->
+            { key = "ui.forge.noAffixes", en = "No matching affixes.", ko = Just "일치하는 접사가 없습니다." }
+
+        UiForgeClear ->
+            { key = "ui.forge.clear", en = "Clear", ko = Just "비우기" }
+
+        UiForgeAffixMissingOptions ->
+            { key = "ui.forge.affixMissingOptions", en = "⚠️ No options", ko = Just "⚠️ 옵션 없음" }
+
+        UiForgeAffixFillOptions ->
+            { key = "ui.forge.affixFillOptions", en = "Fill options", ko = Just "옵션 채우기" }
+
+        UiForgeRareNameTitle ->
+            { key = "ui.forge.rareNameTitle", en = "Rare Name (Word 1 + Word 2)", ko = Just "레어 이름 (접두 1 + 접미 2)" }
+
+        UiForgeSearchRareNamePlaceholder ->
+            { key = "ui.forge.searchRareName", en = "🔍 Search rare name (EN/KO/#id)...", ko = Just "🔍 레어 이름 검색 (영/한/#id)..." }
+
+        UiForgeNoMatchingRareNames ->
+            { key = "ui.forge.noRareNames", en = "No matching rare names.", ko = Just "일치하는 레어 이름이 없습니다." }
+
+        UiForgeExistingProperties ->
+            { key = "ui.forge.existingProps", en = "Existing Properties", ko = Just "보유 속성" }
+
+        UiForgeUnidentifiedNotice ->
+            { key = "ui.forge.unidNotice", en = "Unidentified V3 items cannot modify stats, properties, or sockets until identified.", ko = Just "미확인 V3 아이템은 감정하기 전까지 능력치·속성·홈을 수정할 수 없습니다." }
+
+        UiForgeNoEditableProps ->
+            { key = "ui.forge.noProps", en = "No editable properties on this item.", ko = Just "이 아이템에는 편집 가능한 속성이 없습니다." }
+
+        UiForgeCustomOrigin ->
+            { key = "ui.forge.customOrigin", en = "✨ Custom", ko = Just "✨ 사용자 지정" }
+
+        UiForgeRemovePropHint ->
+            { key = "ui.forge.removeProp", en = "Remove property", ko = Just "속성 제거" }
+
+        UiForgeAffixSuffixTag ->
+            { key = "ui.forge.affixTag", en = " · Affix", ko = Just " · 접사" }
+
+        UiForgeFixBtn ->
+            { key = "ui.forge.fixBtn", en = "🔒 Fix", ko = Just "🔒 고정" }
+
+        UiForgeFreeBtn ->
+            { key = "ui.forge.freeBtn", en = "🔓 Free", ko = Just "🔓 자유" }
+
+        UiForgeLockAffixHint ->
+            { key = "ui.forge.lockAffixHint", en = "Affix range locked (click for Free)", ko = Just "접사 범위 고정됨 (클릭해 자유 모드로 전환)" }
+
+        UiForgeFreeRangeHint ->
+            { key = "ui.forge.freeRangeHint", en = "Free range (click to lock to Affix min/max)", ko = Just "자유 범위 (클릭해 접사 최소/최대 범위로 고정)" }
+
+        UiForgeSearchSkillPlaceholder ->
+            { key = "ui.forge.searchSkill", en = "🔍 Search skill (name / #id)...", ko = Just "🔍 스킬 검색 (한/영 이름 / #id)..." }
+
+        UiForgeNoMatchingSkills ->
+            { key = "ui.forge.noSkills", en = "No matching skills.", ko = Just "일치하는 스킬이 없습니다." }
+
+        UiForgeSkillLv ->
+            { key = "ui.forge.skillLv", en = "Skill Lv", ko = Just "스킬 레벨" }
+
+        UiForgeNoticeTip ->
+            { key = "ui.forge.noticeTip", en = "Tip: Click any number to type directly (Enter to apply, Esc to cancel).", ko = Just "팁: 아무 숫자나 클릭해 직접 입력할 수 있습니다 (Enter 적용, Esc 취소)." }
+
+        UiForgeSearchInject ->
+            { key = "ui.forge.searchInject", en = "Search & Inject Option", ko = Just "속성 검색 & 추가" }
+
+        UiForgeStatsUnit ->
+            { key = "ui.forge.statsUnit", en = "stats", ko = Just "개" }
+
+        UiForgeSearchStatPlaceholder ->
+            { key = "ui.forge.searchStat", en = "Search stat name or #id...", ko = Just "스탯 이름(한/영) 또는 #id 검색..." }
+
+        UiForgeSelectStatPrompt ->
+            { key = "ui.forge.selectStat", en = "Select a stat above to inject.", ko = Just "위 목록에서 추가할 스탯을 선택하세요." }
+
+        UiForgeAddBtn ->
+            { key = "ui.forge.addBtn", en = "➕ Add", ko = Just "➕ 추가" }
+
+        UiForgeDraftDirty ->
+            { key = "ui.forge.draftDirty", en = "🟡 Unsaved Draft Changes · Save to Commit", ko = Just "🟡 미저장 초안 변경 있음 · 저장 버튼으로 반영" }
+
+        UiForgeDraftReady ->
+            { key = "ui.forge.draftReady", en = "✅ Rust Draft Ready · Undoable on Save", ko = Just "✅ Rust 초안 준비됨 · 저장 시 실행 취소 가능" }
+
+        UiForgeSaveBtn ->
+            { key = "ui.forge.saveBtn", en = "💾 Save", ko = Just "💾 저장" }
+
+        UiForgeDiscardBtn ->
+            { key = "ui.forge.discardBtn", en = "↩️ Discard (Esc)", ko = Just "↩️ 버리기 (Esc)" }
+
+        UiForgeUnidLossyTitle ->
+            { key = "ui.forge.unidLossyTitle", en = "Unidentify (Lossy · Game Domain Rules)", ko = Just "미확인 전환 (손실 · 게임 도메인 규칙)" }
+
+        UiForgeUnidLossyDesc ->
+            { key = "ui.forge.unidLossyDesc", en = "Converting to Unidentified under game domain rules will remove incompatible post-identification state:", ko = Just "게임 도메인 규칙에 따라 미확인으로 전환하면 감정 이후 생성된 호환 불가 상태가 제거됩니다:" }
+
+        UiForgeUnidLossyClearNote ->
+            { key = "ui.forge.unidLossyClearNote", en = "Personalization (if any) will be cleared; base/rolled properties remain concealed.", ko = Just "각인 정보(있는 경우)가 지워지며 기본/생성 옵션은 숨김 상태가 됩니다." }
+
+        UiForgeUnidSocketWarnPrefix ->
+            { key = "ui.forge.unidSocketPrefix", en = "Socketed items (", ko = Just "장착된 아이템 (" }
+
+        UiForgeUnidSocketWarnSuffix ->
+            { key = "ui.forge.unidSocketSuffix", en = "x) will be removed.", ko = Just "개)이 제거됩니다." }
+
+        UiForgeUnidBlockedQuality ->
+            { key = "ui.forge.unidBlockedQuality", en = "Blocked: Normal, Low, Superior, and Runeword items cannot be unidentified under game domain rules.", ko = Just "차단됨: 노말·로우·고급·룬워드 아이템은 게임 도메인 규칙상 미확인으로 전환할 수 없습니다." }
+
+        UiForgeUnidConfirmLossy ->
+            { key = "ui.forge.unidConfirmLossy", en = "Confirm Lossy", ko = Just "규칙 적용 전환" }
+
+        UiForgeUnidSwitchLossless ->
+            { key = "ui.forge.unidSwitchLossless", en = "Switch to Lossless", ko = Just "무손실 모드로 전환" }
+
+        UiForgeUnidLosslessTitle ->
+            { key = "ui.forge.unidLosslessTitle", en = "Unidentify (Lossless · Keep Item Info)", ko = Just "미확인 전환 (무손실 · 아이템 정보 보존)" }
+
+        UiForgeUnidLosslessDesc ->
+            { key = "ui.forge.unidLosslessDesc", en = "Keeps all existing item properties, sockets, and state intact while marking the item Unidentified. To follow game domain rules, switch to Lossy instead.", ko = Just "기존 옵션·홈·상태를 모두 그대로 보존한 채 미확인 플래그만 설정합니다. 게임 도메인 규칙을 따르려면 손실 모드로 전환하세요." }
+
+        UiForgeUnidConfirmLossless ->
+            { key = "ui.forge.unidConfirmLossless", en = "Confirm Lossless", ko = Just "무손실 전환" }
+
+        UiForgeUnidSwitchLossy ->
+            { key = "ui.forge.unidSwitchLossy", en = "Switch to Lossy", ko = Just "손실 모드로 전환" }
+
+        UiForgeCancel ->
+            { key = "ui.forge.cancel", en = "Cancel", ko = Just "취소" }
 
 
 uiResolve : DisplayLanguageMode -> UiKey -> ResolvedText
