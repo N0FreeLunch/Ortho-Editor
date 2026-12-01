@@ -28,14 +28,16 @@ use crate::domain::item::builder::{
     SuperiorPhysicalRoll,
 };
 use crate::domain::item::entity::D2rV3AuxiliaryData;
+use crate::domain::item::stream::{ItemContainer, ItemStreamDialect};
 use crate::domain::item::{
     Item, ItemBuilder, ItemEditorExt, ItemHeader, ItemQuality, socket_policy, type_hierarchy,
 };
-use crate::domain::stats::ItemProperty;
+use crate::domain::stats::{ItemProperty, fits_unsigned_save_field};
 use crate::domain::stats::semantics::{
     CHARGED_SKILL_STAT_ID, decode_skill_charges_value, decode_skill_param,
 };
 use crate::engine::formatter::format_item;
+use crate::engine::{durability::effective_maximum_at_base, is_explicit_v105};
 use crate::inventory::get_item_size;
 use crate::item::HuffmanTree;
 use crate::localization::{get_loc, get_loc_optional, strip_d2_color_codes};
@@ -51,21 +53,84 @@ use super::{
 
 /// Deterministic roll selection when generating item properties from source templates.
 #[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode,
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode,
 )]
 pub enum ManufactureRollPolicy {
     #[default]
     RollMinimum,
     RollMaximum,
+    /// Complete source modifier slot/value pairs for the Unique template.
+    RollUnique {
+        values: Vec<(u32, i32)>,
+    },
+    /// Affix slot followed by complete (source modifier slot, value) pairs.
+    RollAffixes {
+        maximum: bool,
+        slots: Vec<ManufactureAffixRoll>,
+    },
 }
 
 impl ManufactureRollPolicy {
-    fn to_affix_roll(self) -> AffixRoll {
+    fn to_affix_roll(&self) -> AffixRoll {
         match self {
             Self::RollMinimum => AffixRoll::Minimum,
             Self::RollMaximum => AffixRoll::Maximum,
+            Self::RollUnique { .. } => AffixRoll::Minimum,
+            Self::RollAffixes { maximum: true, .. } => AffixRoll::Maximum,
+            Self::RollAffixes { maximum: false, .. } => AffixRoll::Minimum,
         }
     }
+
+    fn selected_roll(&self, slot: u32) -> AffixRoll {
+        if let Self::RollAffixes { slots, .. } = self
+            && let Some(selection) = slots.iter().find(|selection| selection.slot == slot)
+        {
+            return AffixRoll::Values(selection.values.clone());
+        }
+        self.to_affix_roll()
+    }
+
+    fn validate_selection(&self, kind: &ManufactureKind) -> Result<(), ActionRejection> {
+        if matches!(self, Self::RollUnique { .. })
+            && !matches!(kind, ManufactureKind::ManufactureUnique { .. })
+        {
+            return Err(spawn_rejection(
+                "unique_roll_quality",
+                "Explicit Unique rolls require a Unique template.",
+                "manufacture_unique",
+            ));
+        }
+        let Self::RollAffixes { slots, .. } = self else {
+            return Ok(());
+        };
+        let selected: Vec<u32> = match kind {
+            ManufactureKind::ManufactureMagic { prefix_id, suffix_id } => {
+                [prefix_id.is_some(), suffix_id.is_some()]
+                    .into_iter().enumerate()
+                    .filter_map(|(i, exists)| exists.then_some(i as u32)).collect()
+            }
+            ManufactureKind::ManufactureRare { prefix_ids, suffix_ids }
+            | ManufactureKind::ManufactureCrafted { prefix_ids, suffix_ids, .. } => {
+                (0..prefix_ids.len()).map(|i| (i * 2) as u32)
+                    .chain((0..suffix_ids.len()).map(|i| (i * 2 + 1) as u32)).collect()
+            }
+            _ => return Err(spawn_rejection("affix_roll_quality",
+                "Explicit affix rolls require Magic, Rare or Crafted quality.", "manufacture_affixes")),
+        };
+        let mut seen = HashSet::new();
+        if slots.iter().any(|selection| !selected.contains(&selection.slot) || !seen.insert(selection.slot)) {
+            return Err(spawn_rejection("invalid_affix_roll_slots",
+                "Affix roll slots must be unique and select an authored affix.", "manufacture_affixes"));
+        }
+        Ok(())
+    }
+}
+
+/// Explicit class-skill staffmod addition during source-free item creation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct ManufactureAffixRoll {
+    pub slot: u32,
+    pub values: Vec<(u32, i32)>,
 }
 
 /// Explicit class-skill staffmod addition during source-free item creation.
@@ -128,6 +193,8 @@ pub struct ManufactureItemSpec {
     pub staffmods: Vec<ManufactureStaffmodView>,
     #[serde(default)]
     pub automagic_row_id: Option<i32>,
+    #[serde(default)]
+    pub graphics: Option<i32>,
 }
 
 /// Synchronizes legacy top-level mirror fields with `item.header` and recurses into children.
@@ -286,7 +353,7 @@ fn v3_compact_base(code: &str) -> Item {
 fn affix_slots_from_lists(
     prefix_ids: &[i32],
     suffix_ids: &[i32],
-    roll: &AffixRoll,
+    roll: &ManufactureRollPolicy,
 ) -> Result<[Option<AffixChoice>; 6], ActionRejection> {
     if prefix_ids.len() > 3 || suffix_ids.len() > 3 {
         return Err(spawn_rejection(
@@ -304,7 +371,7 @@ fn affix_slots_from_lists(
                 "manufacture_affixes",
             )
         })?;
-        slots[i * 2] = Some(AffixChoice::new(id, roll.clone()));
+        slots[i * 2] = Some(AffixChoice::new(id, roll.selected_roll((i * 2) as u32)));
     }
     for (i, &sid) in suffix_ids.iter().enumerate() {
         let id = u16::try_from(sid).map_err(|_| {
@@ -314,7 +381,7 @@ fn affix_slots_from_lists(
                 "manufacture_affixes",
             )
         })?;
-        slots[i * 2 + 1] = Some(AffixChoice::new(id, roll.clone()));
+        slots[i * 2 + 1] = Some(AffixChoice::new(id, roll.selected_roll((i * 2 + 1) as u32)));
     }
     Ok(slots)
 }
@@ -435,6 +502,7 @@ pub fn manufacture_v3_item(
     spec: &ManufactureItemSpec,
     seed: u32,
 ) -> Result<Item, ActionRejection> {
+    spec.roll.validate_selection(&spec.kind)?;
     let code = resolve_target_code(spec)?;
     let target = code.as_str();
     let template = DataRepository::get_item_template(&code).ok_or_else(|| {
@@ -453,6 +521,13 @@ pub fn manufacture_v3_item(
         && spec.sockets.is_none()
         && spec.quantity.is_none()
     {
+        if spec.graphics.is_some() {
+            return Err(spawn_rejection(
+                "graphics_requires_extended",
+                "Compact items cannot store an extended graphic index.",
+                target,
+            ));
+        }
         let compact = v3_compact_base(&code);
         let huffman = HuffmanTree::new();
         compact.to_bits_d2r_v3(&huffman).map_err(|e| {
@@ -572,7 +647,7 @@ pub fn manufacture_v3_item(
             let p_choice = prefix_id
                 .map(|id| {
                     u16::try_from(id)
-                        .map(|uid| AffixChoice::new(uid, roll.clone()))
+                        .map(|uid| AffixChoice::new(uid, spec.roll.selected_roll(0)))
                         .map_err(|_| {
                             spawn_rejection("invalid_affix_id", format!("Prefix ID {id} invalid"), target)
                         })
@@ -581,7 +656,7 @@ pub fn manufacture_v3_item(
             let s_choice = suffix_id
                 .map(|id| {
                     u16::try_from(id)
-                        .map(|uid| AffixChoice::new(uid, roll.clone()))
+                        .map(|uid| AffixChoice::new(uid, spec.roll.selected_roll(1)))
                         .map_err(|_| {
                             spawn_rejection("invalid_affix_id", format!("Suffix ID {id} invalid"), target)
                         })
@@ -595,7 +670,7 @@ pub fn manufacture_v3_item(
             prefix_ids,
             suffix_ids,
         } => {
-            let choices = affix_slots_from_lists(prefix_ids, suffix_ids, &roll)?;
+            let choices = affix_slots_from_lists(prefix_ids, suffix_ids, &spec.roll)?;
             builder
                 .generated_rare_affixes([168, 61], choices)
                 .map_err(|e| affix_err_to_rejection(e, target))?
@@ -612,7 +687,7 @@ pub fn manufacture_v3_item(
                     target,
                 )
             })?;
-            let choices = affix_slots_from_lists(prefix_ids, suffix_ids, &roll)?;
+            let choices = affix_slots_from_lists(prefix_ids, suffix_ids, &spec.roll)?;
             builder
                 .generated_crafted_template(rid, &roll, [168, 61], choices)
                 .map_err(|e| affix_err_to_rejection(e, target))?
@@ -647,8 +722,12 @@ pub fn manufacture_v3_item(
                     target,
                 )
             })?;
+            let unique_roll = match &spec.roll {
+                ManufactureRollPolicy::RollUnique { values } => AffixRoll::Values(values.clone()),
+                _ => roll.clone(),
+            };
             builder
-                .generated_unique_template(uid, &roll)
+                .generated_unique_template(uid, &unique_roll)
                 .map_err(|e| affix_err_to_rejection(e, target))?
         }
         ManufactureKind::ManufactureRuneword { runeword_id } => {
@@ -702,6 +781,16 @@ pub fn manufacture_v3_item(
             .map_err(|e| affix_err_to_rejection(e, target))?;
     }
 
+    if let Some(index) = spec.graphics {
+        let graphic = u8::try_from(index).map_err(|_| {
+            spawn_rejection(
+                "graphics_out_of_range",
+                format!("Graphic index {index} cannot be represented."),
+                target,
+            )
+        })?;
+        builder = builder.graphics(Some(graphic));
+    }
     let mut item = builder.build();
 
     if let Some(sock) = spec.sockets {
@@ -786,6 +875,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_5678,
         );
@@ -803,6 +893,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_5679,
         );
@@ -829,6 +920,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_567A,
         );
@@ -855,6 +947,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_567B,
         );
@@ -885,6 +978,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_567C,
         );
@@ -915,6 +1009,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_567D,
         );
@@ -972,6 +1067,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_567E,
         );
@@ -996,6 +1092,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_567F,
         );
@@ -1020,6 +1117,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_5680,
         );
@@ -1059,6 +1157,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
                 sockets: None,
                 staffmods: Vec::new(),
                 automagic_row_id: None,
+                graphics: None,
             },
             0x1234_5681,
         );
@@ -1596,6 +1695,7 @@ pub fn roll_shop_offers_for_quality(
                     quantity: None,
                     staffmods: Vec::new(),
                     automagic_row_id: None,
+                    graphics: None,
                 };
                 if push_rolled(&mut rng, spec, ilvl, offer_idx) {
                     offer_idx += 1;
@@ -1635,6 +1735,7 @@ pub fn roll_shop_offers_for_quality(
                     quantity: None,
                     staffmods: Vec::new(),
                     automagic_row_id: None,
+                    graphics: None,
                 };
                 if push_rolled(&mut rng, spec, ilvl, offer_idx) {
                     offer_idx += 1;
@@ -1672,6 +1773,7 @@ pub fn roll_shop_offers_for_quality(
                     quantity: None,
                     staffmods: Vec::new(),
                     automagic_row_id: None,
+                    graphics: None,
                 };
                 if push_rolled(&mut rng, spec, ilvl, offer_idx) {
                     offer_idx += 1;
@@ -1702,6 +1804,7 @@ pub fn roll_shop_offers_for_quality(
                     quantity: None,
                     staffmods: Vec::new(),
                     automagic_row_id: None,
+                    graphics: None,
                 };
                 if push_rolled(&mut rng, spec, ilvl, offer_idx) {
                     offer_idx += 1;
@@ -1733,6 +1836,7 @@ pub fn roll_shop_offers_for_quality(
                     quantity: None,
                     staffmods: Vec::new(),
                     automagic_row_id: None,
+                    graphics: None,
                 };
                 if push_rolled(&mut rng, spec, ilvl, offer_idx) {
                     offer_idx += 1;
@@ -4049,6 +4153,8 @@ pub fn restore_unique_effect(
         .with_target("unique_effects"));
     };
 
+    let mut candidate = item.clone();
+    let mut matched_target = false;
     let mut restored_any = false;
     for sr in u_entry.stats {
         let Some((eff_param, min_val, _)) = normalized_unique_stat_range(sr) else {
@@ -4063,8 +4169,9 @@ pub fn restore_unique_effect(
             {
                 continue;
             }
+            matched_target = true;
         }
-        let exists = item
+        let exists = candidate
             .stats
             .properties
             .iter()
@@ -4073,19 +4180,34 @@ pub fn restore_unique_effect(
             continue;
         }
         if let Some(prop) = super::shop_make_property(sr.stat_id, min_val, eff_param) {
-            super::insert_property_before_terminator(&mut item.properties, prop.clone());
-            super::insert_property_before_terminator(&mut item.stats.properties, prop);
+            super::insert_property_before_terminator(&mut candidate.properties, prop.clone());
+            super::insert_property_before_terminator(&mut candidate.stats.properties, prop);
             restored_any = true;
         }
+    }
+
+    if let Some(sid) = target_stat_id
+        && !matched_target
+    {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "unknown_unique_effect",
+            format!("Stat {sid} is not part of Unique #{uid}."),
+        )
+        .with_target("unique_effects"));
     }
 
     if !restored_any {
         return Ok(());
     }
 
-    if !item.header.save_is_alpha {
+    candidate.bits.clear();
+    if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+        aux.alignment_padding = None;
+    }
+    if !candidate.header.save_is_alpha {
         let huffman = HuffmanTree::new();
-        item.to_bits_d2r_v3(&huffman).map_err(|e| {
+        candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
             ActionRejection::new(
                 RejectionCode::RejectionOpaqueBitstreamViolation,
                 "v3_unique_restore_serialize_rejected",
@@ -4094,6 +4216,7 @@ pub fn restore_unique_effect(
             .with_target("unique_effects")
         })?;
     }
+    *item = candidate;
     Ok(())
 }
 
@@ -4125,6 +4248,54 @@ pub fn build_unique_catalog() -> Vec<super::UniqueCatalogEntryView> {
     }
     entries.sort_by(|a, b| a.name_en.cmp(&b.name_en).then_with(|| a.id.cmp(&b.id)));
     entries
+}
+
+fn preserve_conversion_wear(source: &Item, converted: &mut Item) -> Result<(), ActionRejection> {
+    let (Some(source_base @ 1..), Some(current), Some(target_base @ 1..)) = (
+        source.body.max_durability,
+        source.body.current_durability,
+        converted.body.max_durability,
+    ) else {
+        return Ok(());
+    };
+    if !is_explicit_v105(source)
+        || converted.properties.iter().any(|row| row.stat_id == 152 && row.value > 0)
+    {
+        return Ok(());
+    }
+
+    let unresolved = |message| {
+        ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "quality_conversion_durability_unresolved",
+            message,
+        )
+        .with_target("durability")
+    };
+    if ItemStreamDialect::D2rV3.placement(source).container == ItemContainer::Equipment
+        && source.set_attributes.iter().flatten().any(|row| matches!(row.stat_id, 73 | 75))
+    {
+        return Err(unresolved("Unequip the item to resolve its durability without active set bonuses."));
+    }
+    let source_maximum = effective_maximum_at_base(source, source_base, 0)
+        .map_err(|err| unresolved(err.message()))?;
+    let target_maximum = effective_maximum_at_base(converted, target_base, 0)
+        .map_err(|err| unresolved(err.message()))?;
+    let current = if current == 0 || source_maximum == target_maximum {
+        Some(current)
+    } else {
+        source_maximum.checked_sub(current).and_then(|wear| target_maximum.checked_sub(wear))
+    };
+    let current = current.filter(|&value| fits_unsigned_save_field(72, value)).ok_or_else(|| {
+        ActionRejection::new(
+            RejectionCode::RejectionStatOutOfRange,
+            "quality_conversion_wear_out_of_range",
+            "The new quality cannot represent the item's existing wear.",
+        )
+        .with_target("durability")
+    })?;
+    converted.set_durability(Some(current), Some(target_base));
+    Ok(())
 }
 
 /// Converts a white (`Low`, `Normal`, `Superior`) or existing `Unique` item into
@@ -4215,11 +4386,9 @@ pub fn convert_item_to_unique(
     }
 
     let item_level = item.level.unwrap_or(85).clamp(1, 99);
-    let seed = item
-        .id
-        .unwrap_or(0)
-        .wrapping_add(u32::from(item_level))
-        .wrapping_add(item_index.max(0) as u32);
+    let saved_id = item.header.id.or(item.id).unwrap_or_else(|| {
+        u32::from(item_level).wrapping_add(item_index.max(0) as u32)
+    });
     let roll = ManufactureRollPolicy::RollMinimum.to_affix_roll();
     let template = DataRepository::get_item_template(base).ok_or_else(|| {
         spawn_rejection(
@@ -4230,7 +4399,7 @@ pub fn convert_item_to_unique(
     })?;
     let qty_opt = item.quantity;
     let make_base_builder = || -> Result<ItemBuilder, ActionRejection> {
-        let mut b = v3_plain_base(base, seed, item_level);
+        let mut b = v3_plain_base(base, saved_id, item_level);
         if template.is_armor || template.is_weapon || item.is_ethereal || qty_opt.is_some() {
             if item.is_ethereal {
                 b = b
@@ -4287,14 +4456,28 @@ pub fn convert_item_to_unique(
             }
         }
     };
-    if let Some(s) = item.sockets.filter(|&s| s > 0) {
-        let max_sock = compute_item_max_sockets(&converted);
-        if max_sock > 0 {
-            converted.edit().set_sockets(s.min(max_sock as u8));
-        }
+    let template_sockets = converted.sockets.unwrap_or(0);
+    let carried_sockets = item.sockets.unwrap_or(0);
+    let max_sock = compute_item_max_sockets(&converted).max(0) as u8;
+    let effective_sockets = template_sockets.max(carried_sockets).min(max_sock);
+    if item.socketed_items.len() > effective_sockets as usize {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "unique_conversion_socket_capacity_exceeded",
+            format!(
+                "Item #{item_index} has {} socketed children, exceeding max capacity {effective_sockets}.",
+                item.socketed_items.len()
+            ),
+        )
+        .with_target("sockets"));
+    }
+    if effective_sockets > 0 {
+        converted.edit().set_sockets(effective_sockets).commit();
     }
 
-    converted.id = item.id.or(Some(seed | 1));
+    converted.set_id(Some(saved_id));
+    converted.has_multiple_graphics = item.multi_graphics_bits.is_some();
+    converted.multi_graphics_bits = item.multi_graphics_bits;
     converted.x = item.x;
     converted.y = item.y;
     converted.page = item.page;
@@ -4321,6 +4504,7 @@ pub fn convert_item_to_unique(
     converted.socketed_items = item.socketed_items.clone();
     converted.sync_socket_payload();
     sync_item_legacy_mirrors(&mut converted);
+    preserve_conversion_wear(item, &mut converted)?;
 
     let huffman = HuffmanTree::new();
     converted.to_bits_d2r_v3(&huffman).map_err(|e| {
@@ -4346,7 +4530,8 @@ pub fn convert_white_item_quality(
     convert_item_quality(item, target_quality, false, item_index)
 }
 
-/// Converts an editable item into `Low`, `Normal`, `Superior`, `Magic`, `Rare`, or `Crafted`.
+/// Converts an editable item into `Low`, `Normal`, `Superior`, `Magic`, `Rare`, or `Crafted`,
+/// retaining its saved ID.
 /// When `preserve_options` is `true` (Lossless), retains existing properties (turning
 /// dropped affix/unique stats into Custom stats) and carries over compatible affixes
 /// between `Magic`, `Rare`, and `Crafted`.
@@ -4443,15 +4628,14 @@ pub fn convert_item_quality(
         quantity: item.quantity.map(|q| q as i32),
         staffmods: Vec::new(),
         automagic_row_id: None,
+        graphics: item.multi_graphics_bits.map(i32::from),
         roll: ManufactureRollPolicy::RollMinimum,
     };
 
-    let seed = item
-        .id
-        .unwrap_or(0)
-        .wrapping_add(u32::from(item_level))
-        .wrapping_add(item_index.max(0) as u32);
-    let mut converted = manufacture_v3_item(&spec, seed)?;
+    let saved_id = item.header.id.or(item.id).unwrap_or_else(|| {
+        u32::from(item_level).wrapping_add(item_index.max(0) as u32)
+    });
+    let mut converted = manufacture_v3_item(&spec, saved_id)?;
     converted.x = item.x;
     converted.y = item.y;
     converted.page = item.page;
@@ -4504,6 +4688,7 @@ pub fn convert_item_quality(
     }
     converted.sync_socket_payload();
     sync_item_legacy_mirrors(&mut converted);
+    preserve_conversion_wear(item, &mut converted)?;
 
     let huffman = HuffmanTree::new();
     converted.to_bits_d2r_v3(&huffman).map_err(|e| {

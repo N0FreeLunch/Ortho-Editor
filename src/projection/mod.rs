@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use validator::Validate;
 
 use self::manufacture::{
-    ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, ManufactureStaffmodView,
+    ManufactureAffixRoll, ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, ManufactureStaffmodView,
     compute_item_max_sockets, sync_item_legacy_mirrors,
 };
 use crate::data::item_specs::{DEFAULT_BELT_ROWS, get_equipped_belt_rows};
@@ -2348,6 +2348,15 @@ impl EditorSession {
                     .with_target("merc_level")
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 }
+                if !self.merc_hired {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "merc_not_hired",
+                        "Hire or select a mercenary Act before changing mercenary level.",
+                    )
+                    .with_target("merc_level")
+                    .with_recovery(SuggestedRecovery::SuggestUndo));
+                }
                 self.merc_level = level;
                 self.merc_state.experience = merc::exp_for_merc_level(level);
                 self.has_merc_edits = true;
@@ -2544,6 +2553,7 @@ impl EditorSession {
                     .with_target("merc_replaced"));
                 }
                 if reclaim_to_storage {
+                    let pre_reclaim = self.capture_snapshot();
                     let replaced_indices: Vec<i32> = self
                         .item_cards
                         .iter()
@@ -2556,19 +2566,31 @@ impl EditorSession {
                             .get(idx_val as usize)
                             .map(|c| (c.width.max(1), c.height.max(1)))
                             .unwrap_or((1, 1));
-                        if let Some((fx, fy)) =
+                        let moved = if let Some((fx, fy)) =
                             self.find_free_grid_slot(ContainerKind::Inventory, 10, 4, w, h)
                         {
-                            let _ = self.apply_move_item(idx_val, ContainerKind::Inventory, fx, fy);
+                            self.apply_move_item(idx_val, ContainerKind::Inventory, fx, fy)
                         } else if let Some((fx, fy)) =
                             self.find_free_grid_slot(ContainerKind::Stash, 10, 10, w, h)
                         {
-                            let _ = self.apply_move_item(idx_val, ContainerKind::Stash, fx, fy);
+                            self.apply_move_item(idx_val, ContainerKind::Stash, fx, fy)
                         } else if let Some((fx, fy)) =
                             self.find_free_grid_slot(ContainerKind::TempInventory, 9, 4, w, h)
                         {
-                            let _ =
-                                self.apply_move_item(idx_val, ContainerKind::TempInventory, fx, fy);
+                            self.apply_move_item(idx_val, ContainerKind::TempInventory, fx, fy)
+                        } else {
+                            self.restore_snapshot(pre_reclaim);
+                            return Err(ActionRejection::new(
+                                RejectionCode::RejectionInventoryFull,
+                                "no_free_slot",
+                                "Inventory, Stash, and Temp Inventory do not have enough free space to reclaim all replaced mercenary items.",
+                            )
+                            .with_target("merc_replaced")
+                            .with_recovery(SuggestedRecovery::SuggestClearSlot));
+                        };
+                        if let Err(err) = moved {
+                            self.restore_snapshot(pre_reclaim);
+                            return Err(err);
                         }
                     }
                 }
@@ -2644,6 +2666,21 @@ impl EditorSession {
             } => {
                 let diff = difficulty.as_index();
                 let key_set: BTreeSet<String> = keys.into_iter().collect();
+                if let Some(key) = key_set.iter().find(|key| {
+                    !self.progression.quests.quests().iter().any(|quest| {
+                        quest.difficulty() == diff
+                            && quest_key(quest.act(), quest.index()) == key.as_str()
+                    })
+                }) {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionUnknown,
+                        "unknown_quest_batch",
+                        format!(
+                            "Unknown quest key `{key}` for {difficulty:?}; no quests were changed."
+                        ),
+                    )
+                    .with_target(key.clone()));
+                }
                 let mut matched = 0usize;
                 for quest in self.progression.quests.quests_mut().iter_mut() {
                     if quest.difficulty() == diff
@@ -2701,16 +2738,20 @@ impl EditorSession {
                 let diff = difficulty.as_index() as usize;
                 let wps = self.waypoints_by_diff[diff].waypoints_mut();
                 let touched = !bits.is_empty();
+                if let Some(bit) = bits
+                    .iter()
+                    .copied()
+                    .find(|&bit| bit < 0 || (bit as usize) >= wps.len())
+                {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionStatOutOfRange,
+                        "waypoint_bit_out_of_range",
+                        format!("Waypoint bit {bit} is outside 0..{}", wps.len()),
+                    )
+                    .with_target(format!("wp_{diff}_{bit}"))
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                }
                 for bit in bits {
-                    if bit < 0 || (bit as usize) >= wps.len() {
-                        return Err(ActionRejection::new(
-                            RejectionCode::RejectionStatOutOfRange,
-                            "waypoint_bit_out_of_range",
-                            format!("Waypoint bit {bit} is outside 0..{}", wps.len()),
-                        )
-                        .with_target(format!("wp_{diff}_{bit}"))
-                        .with_recovery(SuggestedRecovery::SuggestAdjustValue));
-                    }
                     wps[bit as usize].set_active(active);
                 }
                 if touched {
@@ -2841,7 +2882,11 @@ impl EditorSession {
                 })
             }
             UiIntent::SetCharacterExperience { experience } => {
-                if !experience.is_finite() || experience < 0.0 || experience > f64::from(u32::MAX) {
+                if !experience.is_finite()
+                    || experience.fract() != 0.0
+                    || experience < 0.0
+                    || experience > f64::from(u32::MAX)
+                {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionStatOutOfRange,
                         "invalid_character_experience",
@@ -3893,6 +3938,14 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}")));
             }
             Self::guard_identified_v3_property_edit(item, item_index)?;
+            if item.header.is_runeword || item.is_runeword {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "runeword_sockets_immutable",
+                    "Runeword socketed runes cannot be cleared directly.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
             if item.socketed_items.is_empty() {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
@@ -4194,6 +4247,7 @@ impl EditorSession {
         allow_any_base: bool,
     ) -> Result<(), ActionRejection> {
         self.mutate_forge_item(item_index, |item| {
+            Self::guard_identified_v3_property_edit(item, item_index)?;
             let converted = manufacture::convert_item_to_unique(
                 item,
                 unique_id,
@@ -4212,6 +4266,7 @@ impl EditorSession {
         param: Option<i32>,
     ) -> Result<(), ActionRejection> {
         self.mutate_forge_item(item_index, |item| {
+            Self::guard_identified_v3_property_edit(item, item_index)?;
             manufacture::restore_unique_effect(item, stat_id, param, item_index)
         })
     }
@@ -5035,7 +5090,8 @@ impl EditorSession {
                     }
                 }
             }
-            let next_unspent = (unspent - delta).max(0);
+            let max_unspent = char_stat_max_value(5, alpha);
+            let next_unspent = (unspent - delta).clamp(0, max_unspent);
             let save_add = crate::domain::stats::attribute::char_stat_save_add(5, alpha);
             self.attributes.set_value(5, next_unspent, save_add);
         }
@@ -5125,8 +5181,9 @@ impl EditorSession {
         let alpha = self.save_version == 105;
         let current_unspent = self.attributes.actual_value(5, alpha).unwrap_or(0).max(0);
         let save_add = crate::domain::stats::attribute::char_stat_save_add(5, alpha);
+        let max_unspent = char_stat_max_value(5, alpha);
         self.attributes
-            .set_value(5, current_unspent + total_spent, save_add);
+            .set_value(5, (current_unspent + total_spent).clamp(0, max_unspent), save_add);
         self.active_skill_count = 0;
         self.has_skill_edits = true;
         self.dirty = true;
@@ -5746,6 +5803,9 @@ impl EditorSession {
         };
 
         let (mut cloned_item, _) = self.player_items_with_container[idx].clone();
+        if self.item_dialect == "d2r-v3" {
+            assign_free_saved_item_tree_ids(&mut cloned_item, &mut self.occupied_saved_item_ids());
+        }
         set_item_placement(&mut cloned_item, x as u8, y as u8, page, 0, 0, stored_in);
 
         let mut cloned_card = self.item_cards[idx].clone();
@@ -5977,6 +6037,14 @@ impl EditorSession {
         self.insert_spawned_item(item, target_container, target)
     }
 
+    fn occupied_saved_item_ids(&self) -> BTreeSet<u32> {
+        let mut occupied = BTreeSet::new();
+        for (item, _) in &self.player_items_with_container {
+            collect_saved_item_ids(item, &mut occupied);
+        }
+        occupied
+    }
+
     fn insert_spawned_item(
         &mut self,
         mut item: Item,
@@ -6040,6 +6108,13 @@ impl EditorSession {
 
         let is_v3 = self.item_dialect == "d2r-v3";
         if is_v3 {
+            if item.header.id.is_some() {
+                let mut occupied_ids = self.occupied_saved_item_ids();
+                for child in &item.socketed_items {
+                    collect_saved_item_ids(child, &mut occupied_ids);
+                }
+                assign_free_saved_item_id(&mut item, &mut occupied_ids);
+            }
             let aux = item
                 .body
                 .d2r_v3_auxiliary
@@ -7448,6 +7523,43 @@ fn cached_unique_catalog() -> &'static [UniqueCatalogEntryView] {
     UNIQUE_CATALOG.get_or_init(manufacture::build_unique_catalog)
 }
 
+fn collect_saved_item_ids(item: &Item, occupied_ids: &mut BTreeSet<u32>) {
+    occupied_ids.extend(item.header.id);
+    for child in &item.socketed_items {
+        collect_saved_item_ids(child, occupied_ids);
+    }
+}
+
+fn assign_free_saved_item_id(item: &mut Item, occupied_ids: &mut BTreeSet<u32>) {
+    let Some(preferred_id) = item.header.id else {
+        return;
+    };
+    let mut id = preferred_id;
+    while !occupied_ids.insert(id) {
+        id = id.wrapping_add(1);
+    }
+    if id != preferred_id {
+        item.set_id(Some(id));
+        item.id = Some(id);
+    }
+}
+
+fn assign_free_saved_item_tree_ids(item: &mut Item, occupied_ids: &mut BTreeSet<u32>) {
+    assign_free_saved_item_id(item, occupied_ids);
+    for child in &mut item.socketed_items {
+        assign_free_saved_item_tree_ids(child, occupied_ids);
+    }
+}
+
+fn char_stat_max_value(stat_id: u32, is_alpha: bool) -> i32 {
+    let bits = crate::domain::stats::attribute::char_stat_save_bits(stat_id, is_alpha);
+    if bits == 0 {
+        0
+    } else {
+        ((1u64 << bits.min(30)) - 1) as i32
+    }
+}
+
 fn set_item_placement(
     item: &mut crate::item::Item,
     x: u8,
@@ -7500,6 +7612,7 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             ItemEditPolicy,
             ShopSpawnTarget,
             QuestSemanticStatusView,
+            ManufactureAffixRoll,
             ManufactureRollPolicy,
             ManufactureStaffmodView,
             ManufactureKind,
