@@ -1,11 +1,14 @@
 module State.ItemForge exposing
-    ( ItemForgeState
+    ( AffixGroupConfirm
+    , ItemForgeState
     , ModalNotice(..)
     , UnidentifyConfirm
     , UnidentifyConfirmMode(..)
     , affixApplyEffects
+    , affixGroupConfirm
     , affixLegitOnly
     , close
+    , closeAffixGroupConfirm
     , closeConfirm
     , closeQualityConfirm
     , closeSkillDropdown
@@ -20,13 +23,18 @@ module State.ItemForge exposing
     , modalIndex
     , notice
     , open
+    , openAffixGroupConfirm
     , openCloseConfirm
     , openQualityConfirm
     , openSkillDropdown
     , openUnidentifyConfirm
     , qualityConfirmTarget
     , search
+    , selectAffixCandidate
     , selectInjectStat
+    , selectedAffixCandidate
+    , selectedAffixSlot
+    , selectAffixSlot
     , setInjectParam
     , setInjectValue
     , setNotice
@@ -76,10 +84,22 @@ type alias UnidentifyConfirm =
     }
 
 
+type alias AffixGroupConfirm =
+    { itemIndex : Int
+    , slotIndex : Int
+    , affixId : Int
+    , affixName : String
+    , affixNameKo : String
+    , groupSummary : String
+    }
+
+
 type alias ActiveModal =
     { itemIndex : Int
     , search : String
     , skillQueries : Dict String String
+    , selectedAffixCandidates : Dict String Int
+    , selectedAffixSlot : Maybe Int
     , openSkillDropdown : Maybe String
     , injectStatId : Maybe Int
     , injectValue : Int
@@ -88,6 +108,7 @@ type alias ActiveModal =
     , unidentifyConfirm : Maybe UnidentifyConfirm
     , closeConfirmOpen : Bool
     , qualityConfirmTarget : Maybe ItemQualityKind
+    , affixGroupConfirm : Maybe AffixGroupConfirm
     , uniquePickerOpen : Bool
     , uniqueSearchQuery : String
     , uniqueFreeMode : Bool
@@ -142,6 +163,8 @@ open idx (ItemForgeState state) =
                     { itemIndex = idx
                     , search = ""
                     , skillQueries = Dict.empty
+                    , selectedAffixCandidates = Dict.empty
+                    , selectedAffixSlot = Nothing
                     , openSkillDropdown = Nothing
                     , injectStatId = Nothing
                     , injectValue = defaultInjectValue
@@ -150,6 +173,7 @@ open idx (ItemForgeState state) =
                     , unidentifyConfirm = Nothing
                     , closeConfirmOpen = False
                     , qualityConfirmTarget = Nothing
+                    , affixGroupConfirm = Nothing
                     , uniquePickerOpen = False
                     , uniqueSearchQuery = ""
                     , uniqueFreeMode = False
@@ -463,3 +487,69 @@ openQualityConfirm targetQ =
 closeQualityConfirm : ItemForgeState -> ItemForgeState
 closeQualityConfirm =
     mapOpen (\active -> { active | qualityConfirmTarget = Nothing })
+
+
+affixGroupConfirm : ItemForgeState -> Maybe AffixGroupConfirm
+affixGroupConfirm (ItemForgeState state) =
+    case state.modal of
+        Closed ->
+            Nothing
+
+        Open active ->
+            active.affixGroupConfirm
+
+
+openAffixGroupConfirm : AffixGroupConfirm -> ItemForgeState -> ItemForgeState
+openAffixGroupConfirm cfg =
+    mapOpen (\active -> { active | affixGroupConfirm = Just cfg })
+
+
+closeAffixGroupConfirm : ItemForgeState -> ItemForgeState
+closeAffixGroupConfirm =
+    mapOpen (\active -> { active | affixGroupConfirm = Nothing })
+
+
+selectedAffixCandidate : String -> ItemForgeState -> Maybe Int
+selectedAffixCandidate tid (ItemForgeState state) =
+    case state.modal of
+        Closed ->
+            Nothing
+
+        Open active ->
+            Dict.get tid active.selectedAffixCandidates
+
+
+selectAffixCandidate : String -> Int -> ItemForgeState -> ItemForgeState
+selectAffixCandidate tid affixId =
+    mapOpen
+        (\active ->
+            { active
+                | selectedAffixCandidates = Dict.insert tid affixId active.selectedAffixCandidates
+                , openSkillDropdown = Nothing
+            }
+        )
+
+
+selectedAffixSlot : ItemForgeState -> Maybe Int
+selectedAffixSlot (ItemForgeState state) =
+    case state.modal of
+        Closed ->
+            Nothing
+
+        Open active ->
+            active.selectedAffixSlot
+
+
+selectAffixSlot : Int -> ItemForgeState -> ItemForgeState
+selectAffixSlot slotIdx =
+    mapOpen
+        (\active ->
+            { active
+                | selectedAffixSlot =
+                    if active.selectedAffixSlot == Just slotIdx then
+                        Nothing
+
+                    else
+                        Just slotIdx
+            }
+        )

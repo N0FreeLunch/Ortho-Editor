@@ -3414,6 +3414,12 @@ body.is-drag-painting * {
   border-radius: 6px;
   padding: 8px 10px;
   margin-bottom: 8px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.item-editor-prop-row.is-affix-highlighted {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.65);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.28) inset;
 }
 .item-editor-prop-header {
   display: flex;
@@ -3430,6 +3436,13 @@ body.is-drag-painting * {
   flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
+}
+.item-editor-prop-affix-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
 }
 .item-editor-stat-id-badge {
   font-size: var(--font-xs);
@@ -3871,6 +3884,22 @@ body.is-drag-painting * {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.affix-slot-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.affix-slot-row.is-selected {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.65);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.24) inset;
+}
+.affix-slot-row .skill-combobox-trigger:disabled {
+  pointer-events: none;
 }
 
 .affix-slot-warning-row {

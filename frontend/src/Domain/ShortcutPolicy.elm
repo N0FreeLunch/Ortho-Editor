@@ -59,6 +59,7 @@ type ShortcutDecision
     | OpenForgeCloseConfirm
     | DismissUnidentifyConfirm
     | DismissQualityConfirm
+    | DismissAffixGroupConfirm
     | DismissUniquePicker
     | DismissSkillDropdown
     | DismissForgeModal
@@ -190,6 +191,9 @@ decideShortcut payload maybeSession ui =
 
             else if ForgeState.qualityConfirmTarget ui.forge /= Nothing then
                 DismissQualityConfirm
+
+            else if ForgeState.affixGroupConfirm ui.forge /= Nothing then
+                DismissAffixGroupConfirm
 
             else if ForgeState.uniquePickerOpen ui.forge then
                 DismissUniquePicker
@@ -419,6 +423,9 @@ applyShortcutDecision maybeSession ui decision =
 
         DismissQualityConfirm ->
             ( UiState.closeQualityConfirm ui, Nothing )
+
+        DismissAffixGroupConfirm ->
+            ( UiState.closeAffixGroupConfirm ui, Nothing )
 
         DismissUniquePicker ->
             ( UiState.closeUniquePicker ui, Nothing )

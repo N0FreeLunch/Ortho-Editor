@@ -1,4 +1,4 @@
-module Component.Containers.Forge.Sockets exposing (viewForgeCloseConfirmDialog, viewQualityConfirmDialog, viewUnidentifyConfirmDialog)
+module Component.Containers.Forge.Sockets exposing (viewAffixGroupConfirmDialog, viewForgeCloseConfirmDialog, viewQualityConfirmDialog, viewUnidentifyConfirmDialog)
 
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
@@ -215,6 +215,66 @@ viewQualityConfirmDialog ui item =
                             , class "btn-ghost"
                             , attribute "data-testid" "modal-quality-confirm-cancel"
                             , onClick CloseQualityConfirm
+                            ]
+                            [ I18n.uiHtml ui.languageMode I18n.UiForgeCancel ]
+                        ]
+                    ]
+                ]
+
+
+viewAffixGroupConfirmDialog : UiState -> Html Msg
+viewAffixGroupConfirmDialog ui =
+    case ForgeState.affixGroupConfirm ui.forge of
+        Nothing ->
+            text ""
+
+        Just cfg ->
+            let
+                stopPropDialog =
+                    custom "click" (Decode.succeed { message = NoOp, stopPropagation = True, preventDefault = False })
+
+                affixTitleNode =
+                    I18n.renderPairWithPrefix ui.languageMode
+                        ("#" ++ String.fromInt cfg.affixId ++ " ")
+                        ("affix:" ++ String.fromInt cfg.affixId)
+                        cfg.affixName
+                        cfg.affixNameKo
+            in
+            div [ class "unidentify-confirm-overlay", attribute "data-testid" "modal-affix-group-confirm", onClick CloseAffixGroupConfirm ]
+                [ div [ class "unidentify-confirm-dialog", stopPropDialog ]
+                    [ div [ class "unidentify-confirm-title" ]
+                        [ I18n.uiHtml ui.languageMode I18n.UiForgeAffixGroupConfirmTitle ]
+                    , div [ class "unidentify-confirm-desc" ]
+                        ([ div [] [ affixTitleNode ]
+                         , div [] [ I18n.uiHtml ui.languageMode I18n.UiForgeAffixGroupConfirmDesc ]
+                         ]
+                            ++ (if String.isEmpty cfg.groupSummary then
+                                    []
+
+                                else
+                                    [ div [ class "item-editor-stat-id-badge" ] [ text cfg.groupSummary ] ]
+                               )
+                        )
+                    , div [ class "unidentify-confirm-actions" ]
+                        [ button
+                            [ type_ "button"
+                            , class "mini-btn"
+                            , attribute "data-testid" "modal-affix-group-confirm-with-stats"
+                            , onClick (ConfirmAffixGroupSlot cfg.itemIndex cfg.slotIndex cfg.affixId True)
+                            ]
+                            [ I18n.uiHtml ui.languageMode I18n.UiForgeAffixGroupWithStatsBtn ]
+                        , button
+                            [ type_ "button"
+                            , class "mini-btn"
+                            , attribute "data-testid" "modal-affix-group-confirm-id-only"
+                            , onClick (ConfirmAffixGroupSlot cfg.itemIndex cfg.slotIndex cfg.affixId False)
+                            ]
+                            [ I18n.uiHtml ui.languageMode I18n.UiForgeAffixGroupIdOnlyBtn ]
+                        , button
+                            [ type_ "button"
+                            , class "btn-ghost"
+                            , attribute "data-testid" "modal-affix-group-confirm-cancel"
+                            , onClick CloseAffixGroupConfirm
                             ]
                             [ I18n.uiHtml ui.languageMode I18n.UiForgeCancel ]
                         ]

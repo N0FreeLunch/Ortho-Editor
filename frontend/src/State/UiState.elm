@@ -15,6 +15,7 @@ module State.UiState exposing
     , clampDropAnchor
     , clearQuickMoveOrigin
     , clearToast
+    , closeAffixGroupConfirm
     , closeDeleteConfirm
     , closeItemMenu
     , closeItemEditorModal
@@ -29,6 +30,7 @@ module State.UiState exposing
     , init
     , itemEditorSkillSearchQuery
     , openActionPalette
+    , openAffixGroupConfirm
     , openContextMenu
     , openDeleteConfirm
     , openForgeCloseConfirm
@@ -38,6 +40,8 @@ module State.UiState exposing
     , qualityLabel
     , resolveGridDropAnchor
     , resolveGridDropAnchorWithSub
+    , selectItemEditorAffixCandidate
+    , selectItemEditorAffixSlot
     , selectItemEditorInjectStat
     , setContainerFilter
     , setGlobalItemViewMode
@@ -270,6 +274,26 @@ openQualityConfirm targetQ ui =
 closeQualityConfirm : UiState -> UiState
 closeQualityConfirm ui =
     { ui | forge = ItemForge.closeQualityConfirm ui.forge }
+
+
+openAffixGroupConfirm : ItemForge.AffixGroupConfirm -> UiState -> UiState
+openAffixGroupConfirm cfg ui =
+    { ui | forge = ItemForge.openAffixGroupConfirm cfg ui.forge }
+
+
+closeAffixGroupConfirm : UiState -> UiState
+closeAffixGroupConfirm ui =
+    { ui | forge = ItemForge.closeAffixGroupConfirm ui.forge }
+
+
+selectItemEditorAffixCandidate : String -> Int -> UiState -> UiState
+selectItemEditorAffixCandidate tid affixId ui =
+    { ui | forge = ItemForge.selectAffixCandidate tid affixId ui.forge }
+
+
+selectItemEditorAffixSlot : Int -> UiState -> UiState
+selectItemEditorAffixSlot slotIdx ui =
+    { ui | forge = ItemForge.selectAffixSlot slotIdx ui.forge }
 
 
 toggleUniquePicker : UiState -> UiState

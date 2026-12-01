@@ -2,7 +2,7 @@ module Component.Containers.ForgeModal exposing (viewItemEditorModal)
 
 import Component.Containers.Forge.Affixes exposing (AffixMatchCandidate, AssignedAffixTierContext, affixTierRank, findAssignedAffixTierContext, findMatchingAffixesForStat, viewAffixSlotsEditor, viewRareNameEditor, viewUniqueEffectsEditor)
 import Component.Containers.Forge.Shared exposing (viewItemEditorNoticeBar, viewNumericStepper, viewNumericStepperWithAction, viewParamRows)
-import Component.Containers.Forge.Sockets exposing (viewForgeCloseConfirmDialog, viewQualityConfirmDialog, viewUnidentifyConfirmDialog)
+import Component.Containers.Forge.Sockets exposing (viewAffixGroupConfirmDialog, viewForgeCloseConfirmDialog, viewQualityConfirmDialog, viewUnidentifyConfirmDialog)
 import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
 import Domain.I18n as I18n
@@ -557,6 +557,26 @@ viewItemEditorModal ui session =
                                                 [ div [ class "meta-line" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeNoEditableProps ] ]
 
                                             else
+                                                let
+                                                    selectedAffixEntry =
+                                                        ForgeState.selectedAffixSlot ui.forge
+                                                            |> Maybe.andThen
+                                                                (\slotIdx ->
+                                                                    item.affixSlots
+                                                                        |> List.filter (\s -> s.slotIndex == slotIdx)
+                                                                        |> List.head
+                                                                        |> Maybe.andThen
+                                                                            (\slot ->
+                                                                                slot.affixId
+                                                                                    |> Maybe.andThen
+                                                                                        (\aid ->
+                                                                                            session.affixCatalog
+                                                                                                |> List.filter (\e -> e.isPrefix == slot.isPrefix && e.id == aid)
+                                                                                                |> List.head
+                                                                                        )
+                                                                            )
+                                                                )
+                                                in
                                                 [ div []
                                                     (List.map
                                                         (\prop ->
@@ -594,29 +614,21 @@ viewItemEditorModal ui session =
 
                                                                 changeParam newParam =
                                                                     rowEdit (Protocol.ChangePropertyParam { newParam = newParam }) (SetItemPropertyParam item.index prop.statId newParam)
-                                                            in
-                                                            div [ class "item-editor-prop-row", attribute "data-testid" ("modal-prop-row-" ++ rowId) ]
-                                                                ([ div [ class "item-editor-prop-header" ]
-                                                                    [ div [ class "item-editor-prop-title" ]
-                                                                        ([ span [ class "item-editor-stat-id-badge" ] [ text ("#" ++ String.fromInt prop.statId) ]
-                                                                         , span [] [ I18n.renderPair ui.languageMode ("stat:" ++ String.fromInt prop.statId) prop.name prop.labelKo ]
-                                                                         , if keyed || prop.param /= 0 then
-                                                                             span [ class "item-editor-stat-id-badge" ] [ text ("p:" ++ String.fromInt prop.param) ]
 
-                                                                           else
-                                                                             text ""
-                                                                         ]
-                                                                            ++ (case prop.affixSource of
-                                                                                    Just src ->
-                                                                                        if item.quality == QualityUnique then
-                                                                                            [ span
-                                                                                                [ class "item-editor-unique-origin-badge"
-                                                                                                , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
-                                                                                                ]
-                                                                                                [ text ("✨ " ++ I18n.uiStr ui.languageMode I18n.UiForgeUniqueGrantedLabel ++ " · " ++ src) ]
-                                                                                            ]
+                                                                ( originBadgeNodes, affixRowNodes ) =
+                                                                    case prop.affixSource of
+                                                                        Just src ->
+                                                                            if item.quality == QualityUnique then
+                                                                                ( [ span
+                                                                                        [ class "item-editor-unique-origin-badge"
+                                                                                        , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
+                                                                                        ]
+                                                                                        [ text ("✨ " ++ I18n.uiStr ui.languageMode I18n.UiForgeUniqueGrantedLabel ++ " · " ++ src) ]
+                                                                                  ]
+                                                                                , []
+                                                                                )
 
-                                                                                        else
+                                                                            else
                                                                                             let
                                                                                                 maybeCtx =
                                                                                                     findAssignedAffixTierContext (ForgeState.affixLegitOnly ui.forge) item session.affixCatalog prop.statId
@@ -638,31 +650,22 @@ viewItemEditorModal ui session =
                                                                                                     case maybeCtx of
                                                                                                         Just ctx ->
                                                                                                             if ctx.tierTotal > 1 || not (List.isEmpty ctx.peers) then
-                                                                                                                [ button
-                                                                                                                    [ type_ "button"
-                                                                                                                    , class "mini-btn"
-                                                                                                                    , attribute "data-testid" ("modal-prop-tier-down-" ++ rowId)
-                                                                                                                    , disabled (ctx.lowerTier == Nothing)
-                                                                                                                    , title (I18n.uiStr ui.languageMode I18n.UiForgeTierDownHint)
-                                                                                                                    , onClick
-                                                                                                                        (case ctx.lowerTier of
-                                                                                                                            Just t ->
-                                                                                                                                SetItemAffixSlot item.index ctx.slotIndex (Just t.id) False
-
-                                                                                                                            Nothing ->
-                                                                                                                                NoOp
-                                                                                                                        )
-                                                                                                                    ]
-                                                                                                                    [ text "▼" ]
-                                                                                                                , div [ class "skill-combobox-inline" ]
+                                                                                                                [ div [ class "skill-combobox-inline" ]
                                                                                                                     [ button
                                                                                                                         [ type_ "button"
                                                                                                                         , class "mini-btn"
                                                                                                                         , attribute "data-testid" tierTid
+                                                                                                                        , title (I18n.formatAffixUsageTooltip ui.languageMode ctx.entry Nothing)
                                                                                                                         , onClick (ToggleItemEditorSkillDropdown tierTid)
                                                                                                                         ]
                                                                                                                         [ text
-                                                                                                                            (I18n.formatTierRank ui.languageMode ctx.tierRank ctx.tierTotal
+                                                                                                                            ((if List.length ctx.entry.statIds > 1 then
+                                                                                                                                "[SET] "
+
+                                                                                                                              else
+                                                                                                                                ""
+                                                                                                                             )
+                                                                                                                                ++ I18n.formatTierRank ui.languageMode ctx.tierRank ctx.tierTotal
                                                                                                                                 ++ (if isTierOpen then
                                                                                                                                         " ▴"
 
@@ -683,8 +686,16 @@ viewItemEditorModal ui session =
                                                                                                                                             alvlOk =
                                                                                                                                                 effectiveAlvl <= 0 || e.level <= effectiveAlvl
 
+                                                                                                                                            setTag =
+                                                                                                                                                if List.length e.statIds > 1 then
+                                                                                                                                                    " [SET]"
+
+                                                                                                                                                else
+                                                                                                                                                    ""
+
                                                                                                                                             summaryTail =
-                                                                                                                                                " ("
+                                                                                                                                                setTag
+                                                                                                                                                    ++ " ("
                                                                                                                                                     ++ I18n.formatTierRank ui.languageMode r tot
                                                                                                                                                     ++ ") [aLvl "
                                                                                                                                                     ++ String.fromInt e.level
@@ -704,8 +715,8 @@ viewItemEditorModal ui session =
                                                                                                                                                 , ( "is-alvl-ok", alvlOk )
                                                                                                                                                 , ( "is-alvl-over", not alvlOk )
                                                                                                                                                 ]
-                                                                                                                                                                            , attribute "data-testid" (tierTid ++ "-opt-" ++ String.fromInt e.id)
-                                                                                                                                            , title (I18n.formatSourceVersion ui.languageMode e.sourceVersion)
+                                                                                                                                                                                                            , attribute "data-testid" (tierTid ++ "-opt-" ++ String.fromInt e.id)
+                                                                                                                                            , title (I18n.formatAffixUsageTooltip ui.languageMode e Nothing)
                                                                                                                                             , onClick (SetItemAffixSlot item.index ctx.slotIndex (Just e.id) False)
                                                                                                                                             ]
                                                                                                                                             [ text ("#" ++ String.fromInt e.id ++ " ")
@@ -720,22 +731,6 @@ viewItemEditorModal ui session =
                                                                                                                       else
                                                                                                                         text ""
                                                                                                                     ]
-                                                                                                                , button
-                                                                                                                    [ type_ "button"
-                                                                                                                    , class "mini-btn"
-                                                                                                                    , attribute "data-testid" ("modal-prop-tier-up-" ++ rowId)
-                                                                                                                    , disabled (ctx.higherTier == Nothing)
-                                                                                                                    , title (I18n.uiStr ui.languageMode I18n.UiForgeTierUpHint)
-                                                                                                                    , onClick
-                                                                                                                        (case ctx.higherTier of
-                                                                                                                            Just t ->
-                                                                                                                                SetItemAffixSlot item.index ctx.slotIndex (Just t.id) False
-
-                                                                                                                            Nothing ->
-                                                                                                                                NoOp
-                                                                                                                        )
-                                                                                                                    ]
-                                                                                                                    [ text "▲" ]
                                                                                                                 ]
 
                                                                                                             else
@@ -744,17 +739,18 @@ viewItemEditorModal ui session =
                                                                                                         Nothing ->
                                                                                                             []
                                                                                             in
-                                                                                            [ span
-                                                                                                [ class "item-editor-stat-id-badge"
-                                                                                                , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
-                                                                                                ]
-                                                                                                [ text ("🏷️ " ++ src) ]
-                                                                                            ]
-                                                                                                ++ tierControls
+                                                                                            ( [ span
+                                                                                                    [ class "item-editor-stat-id-badge"
+                                                                                                    , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
+                                                                                                    ]
+                                                                                                    [ text ("🏷️ " ++ src) ]
+                                                                                              ]
+                                                                                            , tierControls
+                                                                                            )
 
-                                                                                    Nothing ->
-                                                                                        if List.isEmpty item.affixSlots && List.isEmpty item.uniqueEffects then
-                                                                                            []
+                                                                        Nothing ->
+                                                                            if List.isEmpty item.affixSlots && List.isEmpty item.uniqueEffects then
+                                                                                            ( [], [] )
 
                                                                                         else
                                                                                             let
@@ -793,14 +789,27 @@ viewItemEditorModal ui session =
 
                                                                                                     else
                                                                                                         item.itemLevel
-                                                                                            in
-                                                                                            [ span
-                                                                                                [ class "item-editor-stat-id-badge"
-                                                                                            , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
-                                                                                                ]
-                                                                                                [ I18n.uiHtml ui.languageMode I18n.UiForgeCustomOrigin ]
-                                                                                            ]
-                                                                                                ++ (case List.head matches of
+
+                                                                                                selectedMatch =
+                                                                                                    case ForgeState.selectedAffixCandidate attachTid ui.forge of
+                                                                                                        Just sid ->
+                                                                                                            matches
+                                                                                                                |> List.filter (\c -> c.entry.id == sid)
+                                                                                                                |> List.head
+                                                                                                                |> (\found ->
+                                                                                                                        case found of
+                                                                                                                            Just _ ->
+                                                                                                                                found
+
+                                                                                                                            Nothing ->
+                                                                                                                                List.head matches
+                                                                                                                   )
+
+                                                                                                        Nothing ->
+                                                                                                            List.head matches
+
+                                                                                                attachControls =
+                                                                                                    case selectedMatch of
                                                                                                         Nothing ->
                                                                                                             []
 
@@ -815,11 +824,35 @@ viewItemEditorModal ui session =
                                                                                                                             I18n.UiForgeSuffix
                                                                                                                         )
 
+                                                                                                                bestSetTag =
+                                                                                                                    if List.length best.entry.statIds > 1 then
+                                                                                                                        " [SET]"
+
+                                                                                                                    else
+                                                                                                                        ""
+
                                                                                                                 bestTier =
                                                                                                                     I18n.formatTierRank ui.languageMode best.tierRank best.tierTotal
 
                                                                                                                 extraText =
                                                                                                                     I18n.formatExtraCount ui.languageMode (List.length matches - 1)
+
+                                                                                                                itemStatIds =
+                                                                                                                    List.map .statId item.detailedProperties
+
+                                                                                                                pickMsgForAffix emptySlotIdx entry =
+                                                                                                                    if List.length entry.statIds > 1 && List.any (\sid -> not (List.member sid itemStatIds)) entry.statIds then
+                                                                                                                        OpenAffixGroupConfirm
+                                                                                                                            { itemIndex = item.index
+                                                                                                                            , slotIndex = emptySlotIdx
+                                                                                                                            , affixId = entry.id
+                                                                                                                            , affixName = entry.name
+                                                                                                                            , affixNameKo = entry.nameKo
+                                                                                                                            , groupSummary = entry.summary
+                                                                                                                            }
+
+                                                                                                                    else
+                                                                                                                        SetItemAffixSlot item.index emptySlotIdx (Just entry.id) False
 
                                                                                                                 quickInsertBtn =
                                                                                                                     case best.targetSlot of
@@ -829,9 +862,9 @@ viewItemEditorModal ui session =
                                                                                                                                 , class "mini-btn"
                                                                                                                                 , attribute "data-testid" ("modal-prop-attach-quick-" ++ rowId)
                                                                                                                                 , title (I18n.formatSlotApplyTooltip ui.languageMode (item.quality == QualityRare || item.quality == QualityCrafted) best.entry.isPrefix emptySlotIdx)
-                                                                                                                                , onClick (SetItemAffixSlot item.index emptySlotIdx (Just best.entry.id) False)
+                                                                                                                                , onClick (pickMsgForAffix emptySlotIdx best.entry)
                                                                                                                                 ]
-                                                                                                                                [ text "▶" ]
+                                                                                                                                [ text "▲" ]
                                                                                                                             ]
 
                                                                                                                         Nothing ->
@@ -842,12 +875,14 @@ viewItemEditorModal ui session =
                                                                                                                     [ type_ "button"
                                                                                                                     , class "mini-btn"
                                                                                                                     , attribute "data-testid" attachTid
+                                                                                                                    , title (I18n.formatAffixUsageTooltip ui.languageMode best.entry Nothing)
                                                                                                                     , onClick (ToggleItemEditorSkillDropdown attachTid)
                                                                                                                     ]
                                                                                                                     [ text (bestRole ++ " #" ++ String.fromInt best.entry.id ++ " ")
                                                                                                                     , I18n.renderPair ui.languageMode ("affix:" ++ String.fromInt best.entry.id) best.entry.name best.entry.nameKo
                                                                                                                     , text
-                                                                                                                        (" ("
+                                                                                                                        (bestSetTag
+                                                                                                                            ++ " ("
                                                                                                                             ++ bestTier
                                                                                                                             ++ ")"
                                                                                                                             ++ extraText
@@ -896,32 +931,30 @@ viewItemEditorModal ui session =
                                                                                                                                                     )
                                                                                                                                                     ++ " "
 
-                                                                                                                                            tierStr =
-                                                                                                                                                " (" ++ I18n.formatTierRank ui.languageMode cand.tierRank cand.tierTotal ++ ")"
+                                                                                                                                            setTag =
+                                                                                                                                                if List.length cand.entry.statIds > 1 then
+                                                                                                                                                    " [SET]"
 
-                                                                                                                                            ( clickMsg, isDisabled, slotTooltip ) =
+                                                                                                                                                else
+                                                                                                                                                    ""
+
+                                                                                                                                            tierStr =
+                                                                                                                                                setTag ++ " (" ++ I18n.formatTierRank ui.languageMode cand.tierRank cand.tierTotal ++ ")"
+
+                                                                                                                                            ( isDisabled, slotTooltip ) =
                                                                                                                                                 case cand.targetSlot of
                                                                                                                                                     Just emptySlotIdx ->
-                                                                                                                                                        ( SetItemAffixSlot item.index emptySlotIdx (Just cand.entry.id) False
-                                                                                                                                                        , False
+                                                                                                                                                        ( False
                                                                                                                                                         , I18n.formatSlotApplyTooltip ui.languageMode (item.quality == QualityRare || item.quality == QualityCrafted) cand.entry.isPrefix emptySlotIdx
                                                                                                                                                         )
 
                                                                                                                                                     Nothing ->
-                                                                                                                                                        ( NoOp
-                                                                                                                                                        , True
+                                                                                                                                                        ( True
                                                                                                                                                         , ""
                                                                                                                                                         )
 
-                                                                                                                                            versionStr =
-                                                                                                                                                I18n.formatSourceVersion ui.languageMode cand.entry.sourceVersion
-
                                                                                                                                             optionTitle =
-                                                                                                                                                if String.isEmpty versionStr then
-                                                                                                                                                    slotTooltip
-
-                                                                                                                                                else
-                                                                                                                                                    versionStr ++ " · " ++ slotTooltip
+                                                                                                                                                I18n.formatAffixUsageTooltip ui.languageMode cand.entry (Just slotTooltip)
 
                                                                                                                                             tailStr =
                                                                                                                                                 tierStr
@@ -939,13 +972,14 @@ viewItemEditorModal ui session =
                                                                                                                                             [ type_ "button"
                                                                                                                                             , classList
                                                                                                                                                 [ ( "skill-combobox-option", True )
+                                                                                                                                                , ( "is-selected", cand.entry.id == best.entry.id )
                                                                                                                                                 , ( "is-alvl-ok", alvlOk )
                                                                                                                                                 , ( "is-alvl-over", not alvlOk )
                                                                                                                                                 ]
                                                                                                                                             , disabled isDisabled
                                                                                                                                             , title optionTitle
                                                                                                                                             , attribute "data-testid" (attachTid ++ "-opt-" ++ String.fromInt cand.entry.id)
-                                                                                                                                            , onClick clickMsg
+                                                                                                                                            , onClick (SelectItemEditorAffixCandidate attachTid cand.entry.id)
                                                                                                                                             ]
                                                                                                                                             [ text (roleTag ++ "#" ++ String.fromInt cand.entry.id ++ " ")
                                                                                                                                             , I18n.renderPair ui.languageMode ("affix:" ++ String.fromInt cand.entry.id) cand.entry.name cand.entry.nameKo
@@ -961,8 +995,46 @@ viewItemEditorModal ui session =
                                                                                                                 ]
                                                                                                             ]
                                                                                                                 ++ quickInsertBtn
-                                                                                                   )
-                                                                               )
+                                                                                            in
+                                                                                            ( [ span
+                                                                                                    [ class "item-editor-stat-id-badge"
+                                                                                                    , attribute "data-testid" ("modal-prop-origin-" ++ rowId)
+                                                                                                    ]
+                                                                                                    [ I18n.uiHtml ui.languageMode I18n.UiForgeCustomOrigin ]
+                                                                                              ]
+                                                                                            , attachControls
+                                                                                            )
+                                                                isAffixHighlighted =
+                                                                    item.quality
+                                                                        /= QualityUnique
+                                                                        && prop.affixSource
+                                                                        /= Nothing
+                                                                        && (case selectedAffixEntry of
+                                                                                Just entry ->
+                                                                                    List.member prop.statId entry.statIds
+
+                                                                                Nothing ->
+                                                                                    False
+                                                                           )
+                                                            in
+                                                            div
+                                                                [ classList
+                                                                    [ ( "item-editor-prop-row", True )
+                                                                    , ( "is-affix-highlighted", isAffixHighlighted )
+                                                                    ]
+                                                                , attribute "data-testid" ("modal-prop-row-" ++ rowId)
+                                                                ]
+                                                                ([ div [ class "item-editor-prop-header" ]
+                                                                    [ div [ class "item-editor-prop-title" ]
+                                                                        ([ span [ class "item-editor-stat-id-badge" ] [ text ("#" ++ String.fromInt prop.statId) ]
+                                                                         , span [] [ I18n.renderPair ui.languageMode ("stat:" ++ String.fromInt prop.statId) prop.name prop.labelKo ]
+                                                                         , if keyed || prop.param /= 0 then
+                                                                             span [ class "item-editor-stat-id-badge" ] [ text ("p:" ++ String.fromInt prop.param) ]
+
+                                                                           else
+                                                                             text ""
+                                                                         ]
+                                                                            ++ originBadgeNodes
                                                                         )
                                                                     , button
                                                                         [ class "item-editor-prop-delete-btn"
@@ -973,6 +1045,12 @@ viewItemEditorModal ui session =
                                                                         [ text "🗑️" ]
                                                                     ]
                                                                  ]
+                                                                    ++ (if List.isEmpty affixRowNodes then
+                                                                            []
+
+                                                                        else
+                                                                            [ div [ class "item-editor-prop-affix-row", attribute "data-testid" ("modal-prop-affix-row-" ++ rowId) ] affixRowNodes ]
+                                                                       )
                                                                     ++ (case ItemForge.classifyProperty prop of
                                                                             SingleSkillProperty ->
                                                                                 [ div [ class "item-editor-prop-controls", attribute "data-testid" ("modal-single-skill-" ++ String.fromInt prop.param) ]
@@ -1293,6 +1371,7 @@ viewItemEditorModal ui session =
                                 ]
                             , viewUnidentifyConfirmDialog ui item
                             , viewQualityConfirmDialog ui item
+                            , viewAffixGroupConfirmDialog ui
                             , viewForgeCloseConfirmDialog ui isDraftDirty
                             , if ForgeState.uniquePickerOpen ui.forge && not isFullyImmutable && not isQuantityOnly then
                                 viewUniquePicker ui session item

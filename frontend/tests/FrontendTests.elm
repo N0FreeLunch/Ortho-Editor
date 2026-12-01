@@ -4200,7 +4200,7 @@ suite =
                             |> Query.fromHtml
                             |> Query.find [ testId "modal-prop-attach-affix-93-opt-740" ]
                             >> Event.simulate Event.click
-                            >> Event.expect (SetItemAffixSlot 0 1 (Just 740) False)
+                            >> Event.expect (SelectItemEditorAffixCandidate "modal-prop-attach-affix-93" 740)
                     ]
                     ()
         , test "ForgeModal renders searchable Rare Name (Prefix/Suffix) comboboxes for Rare/Crafted items and emits SetItemRareName" <|
@@ -6245,18 +6245,392 @@ suite =
                         Workspace.view tierModel
                             |> Query.fromHtml
                             |> Expect.all
-                                [ Query.find [ testId "modal-prop-tier-picker-9" ]
+                                [ Query.find [ testId "modal-prop-affix-row-9" ]
+                                    >> Query.find [ testId "modal-prop-tier-picker-9" ]
                                     >> Query.has [ Selector.text "T1/2" ]
-                                , Query.find [ testId "modal-prop-tier-up-9" ]
-                                    >> Event.simulate Event.click
-                                    >> Event.expect (SetItemAffixSlot 0 0 (Just 20) False)
+                                , Query.findAll [ testId "modal-prop-tier-up-9" ]
+                                    >> Query.count (Expect.equal 0)
+                                , Query.findAll [ testId "modal-prop-tier-down-9" ]
+                                    >> Query.count (Expect.equal 0)
                                 ]
                     , \_ ->
                         Workspace.view openedPickerModel
                             |> Query.fromHtml
-                            |> Query.find [ testId "modal-prop-tier-picker-9-opt-20" ]
-                            |> Event.simulate Event.click
-                            |> Event.expect (SetItemAffixSlot 0 0 (Just 20) False)
+                            |> Expect.all
+                                [ Query.find [ testId "modal-prop-tier-picker-9-opt-10" ]
+                                    >> Query.has [ Selector.attribute (Html.Attributes.title (I18n.formatAffixUsageTooltip LangEnOnly { id = 10, isPrefix = True, name = "Lizard's", nameKo = "리저드", rare = True, group = 115, sourceVersion = Just 0, level = 12, levelReq = 9, includeTypes = [ "helm" ], excludeTypes = [], summary = "mana 5..10", statIds = [ 9 ] } Nothing)) ]
+                                , Query.find [ testId "modal-prop-tier-picker-9-opt-20" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetItemAffixSlot 0 0 (Just 20) False)
+                                ]
+                    , \_ ->
+                        Expect.all
+                            [ \_ -> Expect.equal True (String.contains "Original / Classic (v0)" (I18n.formatAffixUsageTooltip LangEnOnly { id = 10, isPrefix = True, name = "Lizard's", nameKo = "", rare = True, group = 115, sourceVersion = Just 0, level = 12, levelReq = 9, includeTypes = [ "helm" ], excludeTypes = [], summary = "", statIds = [ 9 ] } Nothing))
+                            , \_ -> Expect.equal True (String.contains "확장팩 / 파괴의 군주 (v1)" (I18n.formatAffixUsageTooltip (LangLocaleOnly LocaleKo) { id = 20, isPrefix = True, name = "Wyrm's", nameKo = "", rare = False, group = 115, sourceVersion = Just 1, level = 45, levelReq = 35, includeTypes = [ "helm" ], excludeTypes = [], summary = "", statIds = [ 9 ] } Nothing))
+                            , \_ -> Expect.equal True (String.contains "매직 전용" (I18n.formatAffixUsageTooltip (LangLocaleOnly LocaleKo) { id = 20, isPrefix = True, name = "Wyrm's", nameKo = "", rare = False, group = 115, sourceVersion = Just 1, level = 45, levelReq = 35, includeTypes = [ "helm" ], excludeTypes = [], summary = "", statIds = [ 9 ] } Nothing))
+                            , \_ -> Expect.equal True (String.contains "세트/그룹 옵션 필요" (I18n.formatAffixUsageTooltip (LangLocaleOnly LocaleKo) { id = 400, isPrefix = True, name = "Shimmering", nameKo = "쉬머링", rare = True, group = 116, sourceVersion = Just 1, level = 15, levelReq = 10, includeTypes = [ "armo" ], excludeTypes = [], summary = "res-all 5..10", statIds = [ 39, 41, 43, 45 ] } Nothing))
+                            ]
+                            ()
+                    ]
+                    ()
+        , test "Bundled multi-stat affix triggers group confirm modal and Esc dismisses inner confirm" <|
+            \_ ->
+                let
+                    groupCatalog =
+                        [ { id = 400, isPrefix = True, name = "Shimmering", nameKo = "쉬머링", rare = True, group = 116, sourceVersion = Just 1, level = 15, levelReq = 10, includeTypes = [ "helm" ], excludeTypes = [], summary = "res-all 5..10", statIds = [ 39, 41, 43, 45 ] }
+                        ]
+
+                    fireOnlyProp =
+                        { statId = 39
+                        , name = "fireresist"
+                        , labelKo = "화염 저항"
+                        , value = 20
+                        , param = 0
+                        , minValue = -200
+                        , maxValue = 311
+                        , paramBits = 0
+                        , valueLabel = "Value"
+                        , paramLabel = "Param"
+                        , paramKind = Protocol.ParamNone
+                        , paramPreview = Nothing
+                        , paramPreviewKo = Nothing
+                        , chargeSkillId = Nothing
+                        , chargeLevel = Nothing
+                        , chargeCurrent = Nothing
+                        , chargeMax = Nothing
+                        , affixSource = Nothing
+                        , affixMinValue = Nothing
+                        , affixMaxValue = Nothing
+                        , affixRangeStrict = False
+                        }
+
+                    groupModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | affixCatalog = groupCatalog
+                                            , items =
+                                                List.indexedMap
+                                                    (\i it ->
+                                                        if i == 0 then
+                                                            { it
+                                                                | code = "msk"
+                                                                , quality = QualityMagic
+                                                                , itemLevel = 26
+                                                                , affixLevel = 26
+                                                                , itemTypes = [ "helm", "armo" ]
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                                                    ]
+                                                                , detailedProperties = [ fireOnlyProp ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                            , ui =
+                                loadedModel.ui
+                                    |> State.UiState.setView State.UiState.ViewA
+                                    |> State.UiState.openItemEditorModal 0
+                        }
+
+                    confirmCfg =
+                        { itemIndex = 0, slotIndex = 0, affixId = 400, affixName = "Shimmering", affixNameKo = "쉬머링", groupSummary = "res-all 5..10" }
+
+                    ( confirmOpenModel, _ ) =
+                        Update.update (OpenAffixGroupConfirm confirmCfg) groupModel
+
+                    ( escClosedModel, _ ) =
+                        Update.update (HandleKeyShortcut { key = "Escape", code = "Escape", ctrlKey = False, altKey = False, metaKey = False, isInput = False }) confirmOpenModel
+
+                    ( withStatsModel, withStatsOut ) =
+                        Update.update (ConfirmAffixGroupSlot 0 0 400 True) confirmOpenModel
+
+                    ( idOnlyModel, idOnlyOut ) =
+                        Update.update (ConfirmAffixGroupSlot 0 0 400 False) confirmOpenModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view groupModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-prop-affix-row-39" ]
+                                    >> Query.find [ testId "modal-prop-attach-affix-39" ]
+                                    >> Query.has [ Selector.text "[SET]" ]
+                                , Query.find [ testId "modal-prop-attach-quick-39" ]
+                                    >> Query.has [ Selector.text "▲" ]
+                                , Query.find [ testId "modal-prop-attach-quick-39" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (OpenAffixGroupConfirm confirmCfg)
+                                ]
+                    , \_ ->
+                        Workspace.view confirmOpenModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-group-confirm" ]
+                                    >> Query.has [ Selector.text "res-all 5..10" ]
+                                , Query.find [ testId "modal-affix-group-confirm-with-stats" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ConfirmAffixGroupSlot 0 0 400 True)
+                                , Query.find [ testId "modal-affix-group-confirm-id-only" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ConfirmAffixGroupSlot 0 0 400 False)
+                                ]
+                    , \_ -> Expect.equal Nothing (ForgeState.affixGroupConfirm escClosedModel.ui.forge)
+                    , \_ -> Expect.equal True (ForgeState.isOpen escClosedModel.ui.forge)
+                    , \_ -> Expect.equal Nothing (ForgeState.affixGroupConfirm withStatsModel.ui.forge)
+                    , \_ -> Expect.equal (EmitIntent (Protocol.SetItemAffixSlot { itemIndex = 0, slotIndex = 0, affixId = Just 400, applyEffects = True })) withStatsOut
+                    , \_ -> Expect.equal Nothing (ForgeState.affixGroupConfirm idOnlyModel.ui.forge)
+                    , \_ -> Expect.equal (EmitIntent (Protocol.SetItemAffixSlot { itemIndex = 0, slotIndex = 0, affixId = Just 400, applyEffects = False })) idOnlyOut
+                    ]
+                    ()
+        , test "findMatchingAffixesForStat prioritizes single-stat and Expansion affixes over [SET] and Original affixes" <|
+            \_ ->
+                let
+                    mixedCatalog =
+                        [ { id = 74, isPrefix = True, name = "Crimson", nameKo = "크림슨", rare = True, group = 122, sourceVersion = Just 0, level = 5, levelReq = 3, includeTypes = [ "ring" ], excludeTypes = [], summary = "res-fire 5..10", statIds = [ 39 ] }
+                        , { id = 333, isPrefix = True, name = "Shimmering", nameKo = "쉬머링", rare = True, group = 116, sourceVersion = Just 1, level = 5, levelReq = 3, includeTypes = [ "ring" ], excludeTypes = [], summary = "res-all 3..7", statIds = [ 39, 41, 43, 45 ] }
+                        , { id = 500, isPrefix = True, name = "Russet", nameKo = "러셋", rare = True, group = 118, sourceVersion = Just 1, level = 15, levelReq = 10, includeTypes = [ "ring" ], excludeTypes = [], summary = "res-fire 11..20", statIds = [ 39 ] }
+                        ]
+
+                    ringItem =
+                        loadedModel.session
+                            |> Maybe.andThen (\s -> List.head s.items)
+                            |> Maybe.map
+                                (\it ->
+                                    { it
+                                        | code = "rin"
+                                        , quality = QualityCrafted
+                                        , itemLevel = 26
+                                        , affixLevel = 26
+                                        , itemTypes = [ "ring" ]
+                                        , affixSlots =
+                                            [ { slotIndex = 0, isPrefix = True, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                            ]
+                                    }
+                                )
+
+                    rankedIds =
+                        ringItem
+                            |> Maybe.map (\it -> ForgeAffixes.findMatchingAffixesForStat False it mixedCatalog 39 |> List.map (.entry >> .id))
+                            |> Maybe.withDefault []
+
+                    selectModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | affixCatalog = mixedCatalog
+                                            , items =
+                                                List.indexedMap
+                                                    (\i it ->
+                                                        if i == 0 then
+                                                            { it
+                                                                | code = "rin"
+                                                                , quality = QualityCrafted
+                                                                , itemLevel = 26
+                                                                , affixLevel = 26
+                                                                , itemTypes = [ "ring" ]
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                                                    ]
+                                                                , detailedProperties =
+                                                                    [ { statId = 39
+                                                                      , name = "fireresist"
+                                                                      , labelKo = "화염 저항"
+                                                                      , value = 15
+                                                                      , param = 0
+                                                                      , minValue = -200
+                                                                      , maxValue = 311
+                                                                      , paramBits = 0
+                                                                      , valueLabel = "Value"
+                                                                      , paramLabel = "Param"
+                                                                      , paramKind = Protocol.ParamNone
+                                                                      , paramPreview = Nothing
+                                                                      , paramPreviewKo = Nothing
+                                                                      , chargeSkillId = Nothing
+                                                                      , chargeLevel = Nothing
+                                                                      , chargeCurrent = Nothing
+                                                                      , chargeMax = Nothing
+                                                                      , affixSource = Nothing
+                                                                      , affixMinValue = Nothing
+                                                                      , affixMaxValue = Nothing
+                                                                      , affixRangeStrict = False
+                                                                      }
+                                                                    ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                            , ui =
+                                loadedModel.ui
+                                    |> State.UiState.setView State.UiState.ViewA
+                                    |> State.UiState.openItemEditorModal 0
+                        }
+
+                    ( stagedModel, stagedOut ) =
+                        Update.update (SelectItemEditorAffixCandidate "modal-prop-attach-affix-39" 333) selectModel
+                in
+                Expect.all
+                    [ \_ -> Expect.equal [ 500, 74, 333 ] rankedIds
+                    , \_ -> Expect.equal NoOut stagedOut
+                    , \_ ->
+                        Workspace.view stagedModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-prop-attach-affix-39" ]
+                                    >> Query.has [ Selector.text "#333", Selector.text "Shimmering", Selector.text "[SET]" ]
+                                , Query.find [ testId "modal-prop-attach-quick-39" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (OpenAffixGroupConfirm { itemIndex = 0, slotIndex = 0, affixId = 333, affixName = "Shimmering", affixNameKo = "쉬머링", groupSummary = "res-all 3..7" })
+                                ]
+                    ]
+                    ()
+        , test "selecting an affix slot in Prefixes & Suffixes highlights the slot and its matching property rows" <|
+            \_ ->
+                let
+                    shimmeringEntry =
+                        { id = 333
+                        , isPrefix = True
+                        , name = "Shimmering"
+                        , nameKo = "쉬머링"
+                        , group = 333
+                        , sourceVersion = Just 1
+                        , level = 25
+                        , levelReq = 18
+                        , rare = True
+                        , includeTypes = [ "ring" ]
+                        , excludeTypes = []
+                        , summary = "res-all 3..7"
+                        , statIds = [ 39, 41, 43, 45 ]
+                        }
+
+                    strengthEntry =
+                        { id = 10
+                        , isPrefix = False
+                        , name = "of Strength"
+                        , nameKo = "힘의"
+                        , group = 10
+                        , sourceVersion = Just 0
+                        , level = 1
+                        , levelReq = 1
+                        , rare = True
+                        , includeTypes = [ "ring" ]
+                        , excludeTypes = []
+                        , summary = "str 1..2"
+                        , statIds = [ 0 ]
+                        }
+
+                    mkProp sid sname sko src =
+                        { statId = sid
+                        , name = sname
+                        , labelKo = sko
+                        , value = 5
+                        , param = 0
+                        , minValue = -200
+                        , maxValue = 311
+                        , paramBits = 0
+                        , valueLabel = "Value"
+                        , paramLabel = "Param"
+                        , paramKind = Protocol.ParamNone
+                        , paramPreview = Nothing
+                        , paramPreviewKo = Nothing
+                        , chargeSkillId = Nothing
+                        , chargeLevel = Nothing
+                        , chargeCurrent = Nothing
+                        , chargeMax = Nothing
+                        , affixSource = src
+                        , affixMinValue = Nothing
+                        , affixMaxValue = Nothing
+                        , affixRangeStrict = False
+                        }
+
+                    baseModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | affixCatalog = [ shimmeringEntry, strengthEntry ]
+                                            , items =
+                                                List.indexedMap
+                                                    (\i it ->
+                                                        if i == 0 then
+                                                            { it
+                                                                | code = "rin"
+                                                                , quality = QualityMagic
+                                                                , itemLevel = 30
+                                                                , affixLevel = 30
+                                                                , itemTypes = [ "ring" ]
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Just 333, affixName = Just "Shimmering", affixNameKo = Just "쉬머링", missingOptions = False }
+                                                                    , { slotIndex = 1, isPrefix = False, affixId = Just 10, affixName = Just "of Strength", affixNameKo = Just "힘의", missingOptions = False }
+                                                                    ]
+                                                                , detailedProperties =
+                                                                    [ mkProp 39 "fireresist" "화염 저항" (Just "Prefix #333")
+                                                                    , mkProp 41 "lightresist" "번개 저항" (Just "Prefix #333")
+                                                                    , mkProp 0 "strength" "힘" (Just "Suffix #10")
+                                                                    ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                            , ui =
+                                loadedModel.ui
+                                    |> State.UiState.setView State.UiState.ViewA
+                                    |> State.UiState.openItemEditorModal 0
+                        }
+
+                    ( selectedModel, selectedOut ) =
+                        Update.update (SelectItemEditorAffixSlot 0) baseModel
+
+                    ( deselectedModel, _ ) =
+                        Update.update (SelectItemEditorAffixSlot 0) selectedModel
+                in
+                Expect.all
+                    [ \_ -> Expect.equal NoOut selectedOut
+                    , \_ ->
+                        Workspace.view selectedModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-row-0" ]
+                                    >> Query.has [ Selector.class "is-selected" ]
+                                , Query.find [ testId "modal-affix-row-1" ]
+                                    >> Query.hasNot [ Selector.class "is-selected" ]
+                                , Query.find [ testId "modal-prop-row-39" ]
+                                    >> Query.has [ Selector.class "is-affix-highlighted" ]
+                                , Query.find [ testId "modal-prop-row-41" ]
+                                    >> Query.has [ Selector.class "is-affix-highlighted" ]
+                                , Query.find [ testId "modal-prop-row-0" ]
+                                    >> Query.hasNot [ Selector.class "is-affix-highlighted" ]
+                                ]
+                    , \_ ->
+                        Workspace.view deselectedModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-row-0" ]
+                                    >> Query.hasNot [ Selector.class "is-selected" ]
+                                , Query.find [ testId "modal-prop-row-39" ]
+                                    >> Query.hasNot [ Selector.class "is-affix-highlighted" ]
+                                ]
                     ]
                     ()
         ]

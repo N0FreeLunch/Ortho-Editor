@@ -5,6 +5,7 @@ module Domain.I18n exposing
     , UiKey(..)
     , activeLocale
     , difficultyLabel
+    , formatAffixUsageTooltip
     , formatExtraCount
     , formatSlotApplyTooltip
     , formatSourceVersion
@@ -32,7 +33,7 @@ module Domain.I18n exposing
 fallback rendering when a target language lacks a translation.
 -}
 
-import Generated.Protocol exposing (DifficultyMode(..), ItemQualityKind(..))
+import Generated.Protocol exposing (AffixCatalogEntryView, DifficultyMode(..), ItemQualityKind(..))
 import Html exposing (Html)
 import Html.Attributes exposing (attribute, class, title)
 
@@ -260,6 +261,10 @@ type UiKey
     | UiForgeQualityConfirmDesc
     | UiForgeQualityLosslessBtn
     | UiForgeQualityLossyBtn
+    | UiForgeAffixGroupConfirmTitle
+    | UiForgeAffixGroupConfirmDesc
+    | UiForgeAffixGroupWithStatsBtn
+    | UiForgeAffixGroupIdOnlyBtn
 
 
 supportedLocales : List ( LocaleCode, String )
@@ -1105,6 +1110,18 @@ uiEntry uiKey =
         UiForgeQualityLossyBtn ->
             { key = "ui.forge.qualityLossyBtn", en = "⚠️ Clear Options (Lossy)", ko = Just "⚠️ 옵션 전체 클리어 (손실)" }
 
+        UiForgeAffixGroupConfirmTitle ->
+            { key = "ui.forge.affixGroupConfirmTitle", en = "Register Bundled Group Options", ko = Just "그룹 옵션 함께 등록 확인" }
+
+        UiForgeAffixGroupConfirmDesc ->
+            { key = "ui.forge.affixGroupConfirmDesc", en = "This affix must be registered as a bundled group. Register the bundled options together?", ko = Just "이 접사는 여러 옵션이 하나의 그룹으로 반영됩니다. 함께 묶인 옵션도 같이 등록하시겠습니까?" }
+
+        UiForgeAffixGroupWithStatsBtn ->
+            { key = "ui.forge.affixGroupWithStatsBtn", en = "🛡️ Register with Group Options", ko = Just "🛡️ 그룹 옵션과 함께 등록" }
+
+        UiForgeAffixGroupIdOnlyBtn ->
+            { key = "ui.forge.affixGroupIdOnlyBtn", en = "🏷️ Affix ID Only (Keep Current)", ko = Just "🏷️ 접사 ID만 연결 (기존 수치 유지)" }
+
 
 uiResolve : DisplayLanguageMode -> UiKey -> ResolvedText
 uiResolve mode uiKey =
@@ -1213,3 +1230,192 @@ formatSlotApplyTooltip mode isRareOrCrafted isPrefix slotIndex =
 
     else
         "Apply to " ++ slotTitle ++ " (Empty)"
+
+
+formatAffixUsageTooltip : DisplayLanguageMode -> AffixCatalogEntryView -> Maybe String -> String
+formatAffixUsageTooltip mode entry maybeExtraLine =
+    let
+        isKo =
+            mode == LangLocaleOnly LocaleKo
+
+        verLine =
+            case entry.sourceVersion of
+                Just 0 ->
+                    if isKo then
+                        "오리지널 / 클래식 (v0) · 오리지널(클래식) 호환 테이블"
+
+                    else
+                        "Original / Classic (v0) · Classic ruleset table (legacy compatibility)"
+
+                Just v ->
+                    if isKo then
+                        "확장팩 / 파괴의 군주 (v" ++ String.fromInt v ++ ") · 확장팩(LoD/D2R) 정식 드롭 테이블"
+
+                    else
+                        "Expansion / LoD (v" ++ String.fromInt v ++ ") · Expansion (LoD/D2R) drop table"
+
+                Nothing ->
+                    ""
+
+        qualityLine =
+            if isKo then
+                "등급 용도: "
+                    ++ (if entry.rare then
+                            "매직 · 레어 · 크래프트 공용"
+
+                        else
+                            "매직 전용 (레어/크래프트 불가)"
+                       )
+
+            else
+                "Quality: "
+                    ++ (if entry.rare then
+                            "Magic · Rare · Crafted"
+
+                        else
+                            "Magic only (not Rare/Crafted)"
+                       )
+
+        formatTypeCode code =
+            let
+                label =
+                    case code of
+                        "armo" ->
+                            if isKo then "방어구" else "Armor"
+
+                        "weap" ->
+                            if isKo then "무기" else "Weapon"
+
+                        "shld" ->
+                            if isKo then "방패" else "Shield"
+
+                        "helm" ->
+                            if isKo then "투구" else "Helm"
+
+                        "circ" ->
+                            if isKo then "써클릿" else "Circlet"
+
+                        "ring" ->
+                            if isKo then "반지" else "Ring"
+
+                        "amul" ->
+                            if isKo then "목걸이" else "Amulet"
+
+                        "belt" ->
+                            if isKo then "벨트" else "Belt"
+
+                        "boot" ->
+                            if isKo then "장화" else "Boots"
+
+                        "glov" ->
+                            if isKo then "장갑" else "Gloves"
+
+                        "orb" ->
+                            if isKo then "오브" else "Orb"
+
+                        "scha" ->
+                            if isKo then "작은 부적" else "Small Charm"
+
+                        "mcha" ->
+                            if isKo then "큰 부적" else "Large Charm"
+
+                        "lcha" ->
+                            if isKo then "거대 부적" else "Grand Charm"
+
+                        "jewl" ->
+                            if isKo then "주얼" else "Jewel"
+
+                        "rod" ->
+                            if isKo then "지팡이/셉터/완드" else "Staff/Scepter/Wand"
+
+                        "miss" ->
+                            if isKo then "원거리 무기" else "Missile"
+
+                        _ ->
+                            ""
+            in
+            if String.isEmpty label then
+                code
+
+            else
+                code ++ "(" ++ label ++ ")"
+
+        includeLine =
+            if List.isEmpty entry.includeTypes then
+                if isKo then
+                    "대상 타입: 전체 공용"
+
+                else
+                    "Target types: All"
+
+            else
+                (if isKo then
+                    "대상 타입: "
+
+                 else
+                    "Target types: "
+                )
+                    ++ String.join ", " (List.map formatTypeCode entry.includeTypes)
+
+        excludeLine =
+            if List.isEmpty entry.excludeTypes then
+                []
+
+            else
+                [ (if isKo then
+                    "제외 타입: "
+
+                   else
+                    "Excluded types: "
+                  )
+                    ++ String.join ", " (List.map formatTypeCode entry.excludeTypes)
+                ]
+
+        reqLine =
+            if isKo then
+                "요구 조건: aLvl " ++ String.fromInt entry.level ++ " · 착용 Lv " ++ String.fromInt entry.levelReq
+
+            else
+                "Requirements: aLvl " ++ String.fromInt entry.level ++ " · Req Lv " ++ String.fromInt entry.levelReq
+
+        groupLines =
+            if List.length entry.statIds > 1 then
+                let
+                    groupSummary =
+                        if String.isEmpty entry.summary then
+                            String.fromInt (List.length entry.statIds)
+                                ++ (if isKo then
+                                        "개 스탯 묶음"
+
+                                    else
+                                        " bundled stats"
+                                   )
+
+                        else
+                            entry.summary
+                in
+                [ if isKo then
+                    "세트/그룹 옵션 필요: " ++ groupSummary ++ " (여러 옵션을 함께 부여)"
+
+                  else
+                    "Group (bundled) option: " ++ groupSummary ++ " (grants multiple stats together)"
+                ]
+
+            else
+                []
+
+        extraLines =
+            case maybeExtraLine of
+                Just s ->
+                    if String.isEmpty s then
+                        []
+
+                    else
+                        [ s ]
+
+                Nothing ->
+                    []
+    in
+    ([ verLine, qualityLine ] ++ groupLines ++ [ includeLine ] ++ excludeLine ++ [ reqLine ] ++ extraLines)
+        |> List.filter (not << String.isEmpty)
+        |> String.join "\n"

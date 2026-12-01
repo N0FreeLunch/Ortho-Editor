@@ -163,6 +163,8 @@ type Msg
     | SetItemSingleSkillBonus Int Int Int
     | SetItemSkillCharges Int Int Int Int
     | SetItemAffixSlot Int Int (Maybe Int) Bool
+    | SelectItemEditorAffixCandidate String Int
+    | SelectItemEditorAffixSlot Int
     | SetItemRareName Int Int Int
     | SetItemQuality Int ItemQualityKind
     | ToggleUniquePicker
@@ -173,6 +175,9 @@ type Msg
     | OpenQualityConfirm ItemQualityKind
     | CloseQualityConfirm
     | ConfirmConvertQuality Int ItemQualityKind Bool
+    | OpenAffixGroupConfirm State.ItemForge.AffixGroupConfirm
+    | CloseAffixGroupConfirm
+    | ConfirmAffixGroupSlot Int Int Int Bool
     | SetAffixRangeStrict Int Int Int Bool
     | SetGlobalItemViewMode ItemViewMode
     | SetPaperdollItemViewMode ItemViewMode
@@ -912,6 +917,12 @@ update msg model =
                 )
             )
 
+        SelectItemEditorAffixCandidate tid affixId ->
+            ( { model | ui = UiState.selectItemEditorAffixCandidate tid affixId model.ui }, NoOut )
+
+        SelectItemEditorAffixSlot slotIdx ->
+            ( { model | ui = UiState.selectItemEditorAffixSlot slotIdx model.ui }, NoOut )
+
         SetItemRareName itemIndex rareName1 rareName2 ->
             ( { model | ui = UiState.closeSkillDropdown model.ui }
             , EmitIntent
@@ -977,6 +988,24 @@ update msg model =
                     { itemIndex = itemIndex
                     , quality = targetQ
                     , preserveOptions = preserveOptions
+                    }
+                )
+            )
+
+        OpenAffixGroupConfirm cfg ->
+            ( { model | ui = model.ui |> UiState.closeSkillDropdown |> UiState.openAffixGroupConfirm cfg }, NoOut )
+
+        CloseAffixGroupConfirm ->
+            ( { model | ui = UiState.closeAffixGroupConfirm model.ui }, NoOut )
+
+        ConfirmAffixGroupSlot itemIndex slotIndex affixId applyEffects ->
+            ( { model | ui = model.ui |> UiState.closeSkillDropdown |> UiState.closeAffixGroupConfirm }
+            , EmitIntent
+                (Protocol.SetItemAffixSlot
+                    { itemIndex = itemIndex
+                    , slotIndex = slotIndex
+                    , affixId = Just affixId
+                    , applyEffects = applyEffects
                     }
                 )
             )

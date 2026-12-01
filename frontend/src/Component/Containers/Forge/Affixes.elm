@@ -7,7 +7,7 @@ import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
 import Generated.Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemQualityKind(..), ItemUniqueEffectView, MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
-import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
+import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave, stopPropagationOn)
 import Json.Decode as Decode
 import State.ItemForge as ForgeState exposing (ModalNotice(..), UnidentifyConfirmMode(..))
 import State.UiState as UiState exposing (StashTab(..), UiState)
@@ -137,9 +137,19 @@ viewAffixSlotsEditor ui affixCatalog item =
 
                         Nothing ->
                             I18n.uiHtml ui.languageMode I18n.UiForgeNoneEmpty
+
+                isSlotSelected =
+                    ForgeState.selectedAffixSlot ui.forge == Just slot.slotIndex
+
+                stopClick msg =
+                    stopPropagationOn "click" (Decode.succeed ( msg, True ))
             in
             div [ class "affix-slot-group" ]
-                ([ div [ class "affix-slot-row", attribute "data-testid" ("modal-affix-row-" ++ String.fromInt slot.slotIndex) ]
+                ([ div
+                    [ classList [ ( "affix-slot-row", True ), ( "is-selected", isSlotSelected ) ]
+                    , attribute "data-testid" ("modal-affix-row-" ++ String.fromInt slot.slotIndex)
+                    , onClick (SelectItemEditorAffixSlot slot.slotIndex)
+                    ]
                     ([ span [ class "affix-slot-label-wrap" ]
                         ([ span [ class "affix-slot-label" ] [ text (slotLabel slot) ] ]
                             ++ (case outOfAlvlEntry of
@@ -175,7 +185,17 @@ viewAffixSlotsEditor ui affixCatalog item =
                                         []
                                )
                         )
-                , div [ class "skill-combobox", attribute "data-testid" selectTid ]
+                , div
+                    [ class "skill-combobox"
+                    , attribute "data-testid" selectTid
+                    , title
+                        (if slot.affixId /= Nothing then
+                            I18n.uiStr ui.languageMode I18n.UiForgeClearBeforeReplaceHint
+
+                         else
+                            ""
+                        )
+                    ]
                     (let
                         isOccupied =
                             slot.affixId /= Nothing
@@ -192,13 +212,11 @@ viewAffixSlotsEditor ui affixCatalog item =
                              else
                                 ""
                             )
-                        , onClick
-                            (if isOccupied then
-                                NoOp
+                        , if isOccupied then
+                            onClick NoOp
 
-                             else
-                                ToggleItemEditorSkillDropdown selectTid
-                            )
+                          else
+                            stopClick (ToggleItemEditorSkillDropdown selectTid)
                         ]
                         [ span [ class "skill-combobox-value" ] [ currentLabelNode ]
                         , span [ class "skill-combobox-arrow" ]
@@ -215,7 +233,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                             ]
                         ]
                      , if isOpen && not isOccupied then
-                        div [ class "skill-combobox-popover", attribute "data-testid" (selectTid ++ "-popover") ]
+                        div [ class "skill-combobox-popover", attribute "data-testid" (selectTid ++ "-popover"), stopClick NoOp ]
                             [ div [ class "skill-param-search-row" ]
                                 [ input
                                     [ type_ "text"
@@ -244,7 +262,13 @@ viewAffixSlotsEditor ui affixCatalog item =
                                                     affixTierRank item affixCatalog entry
 
                                                 suffixText =
-                                                    " ("
+                                                    (if List.length entry.statIds > 1 then
+                                                        " [SET]"
+
+                                                     else
+                                                        ""
+                                                    )
+                                                        ++ " ("
                                                         ++ I18n.formatTierRank ui.languageMode rank total
                                                         ++ ") [aLvl "
                                                         ++ String.fromInt entry.level
@@ -277,7 +301,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                                                     , ( "is-alvl-over", not alvlOk )
                                                     ]
                                                 , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt entry.id)
-                                                , title (I18n.formatSourceVersion ui.languageMode entry.sourceVersion)
+                                                , title (I18n.formatAffixUsageTooltip ui.languageMode entry Nothing)
                                                 , onClick (SetItemAffixSlot item.index slot.slotIndex (Just entry.id) (ForgeState.affixApplyEffects ui.forge))
                                                 ]
                                                 [ entryContent ]
@@ -350,7 +374,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                             , attribute "data-testid" ("modal-affix-tier-down-" ++ String.fromInt slot.slotIndex)
                             , disabled (lowerTier == Nothing)
                             , title (Maybe.map (tierDesc I18n.UiForgeTierDownHint) lowerTier |> Maybe.withDefault (I18n.uiStr ui.languageMode I18n.UiForgeTierDownHint))
-                            , onClick
+                            , stopClick
                                 (case lowerTier of
                                     Just target ->
                                         SetItemAffixSlot item.index slot.slotIndex (Just target.id) False
@@ -366,7 +390,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                             , attribute "data-testid" ("modal-affix-tier-up-" ++ String.fromInt slot.slotIndex)
                             , disabled (higherTier == Nothing)
                             , title (Maybe.map (tierDesc I18n.UiForgeTierUpHint) higherTier |> Maybe.withDefault (I18n.uiStr ui.languageMode I18n.UiForgeTierUpHint))
-                            , onClick
+                            , stopClick
                                 (case higherTier of
                                     Just target ->
                                         SetItemAffixSlot item.index slot.slotIndex (Just target.id) False
@@ -383,7 +407,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                             , class "mini-btn"
                             , attribute "data-testid" ("modal-affix-clear-" ++ String.fromInt slot.slotIndex)
                             , disabled (slot.affixId == Nothing)
-                            , onClick (SetItemAffixSlot item.index slot.slotIndex Nothing False)
+                            , stopClick (SetItemAffixSlot item.index slot.slotIndex Nothing False)
                             ]
                             [ I18n.uiHtml ui.languageMode I18n.UiForgeClear ]
                        ]
@@ -400,7 +424,7 @@ viewAffixSlotsEditor ui affixCatalog item =
                                     [ type_ "button"
                                     , class "mini-btn"
                                     , attribute "data-testid" ("modal-affix-fill-" ++ String.fromInt slot.slotIndex)
-                                    , onClick (SetItemAffixSlot item.index slot.slotIndex slot.affixId True)
+                                    , stopClick (SetItemAffixSlot item.index slot.slotIndex slot.affixId True)
                                     ]
                                     [ I18n.uiHtml ui.languageMode I18n.UiForgeAffixFillOptions ]
                                 ]
@@ -728,11 +752,39 @@ findMatchingAffixesForStat legitOnly item affixCatalog statId =
             )
         |> List.sortBy
             (\cand ->
-                ( if isAlvlEligible cand.entry then
-                    0
+                let
+                    isExpansionEntry e =
+                        case e.sourceVersion of
+                            Just 0 ->
+                                False
 
-                  else
-                    1
+                            Just _ ->
+                                True
+
+                            Nothing ->
+                                False
+
+                    bucket =
+                        (if isAlvlEligible cand.entry then
+                            0
+
+                         else
+                            4
+                        )
+                            + (if List.length cand.entry.statIds <= 1 then
+                                0
+
+                               else
+                                2
+                              )
+                            + (if isExpansionEntry cand.entry then
+                                0
+
+                               else
+                                1
+                              )
+                in
+                ( bucket
                 , cand.entry.level
                 , cand.entry.id
                 )
