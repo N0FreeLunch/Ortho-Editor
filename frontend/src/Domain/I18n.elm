@@ -1404,6 +1404,17 @@ formatAffixUsageTooltip mode entry maybeExtraLine =
             else
                 []
 
+        affixGroupLine =
+            if entry.group > 0 then
+                if isKo then
+                    "접두/접미 그룹: #" ++ String.fromInt entry.group ++ " (레어에서 동일 그룹 중복 불가)"
+
+                else
+                    "Affix Group: #" ++ String.fromInt entry.group ++ " (mutually exclusive on Rare items)"
+
+            else
+                ""
+
         extraLines =
             case maybeExtraLine of
                 Just s ->
@@ -1416,6 +1427,6 @@ formatAffixUsageTooltip mode entry maybeExtraLine =
                 Nothing ->
                     []
     in
-    ([ verLine, qualityLine ] ++ groupLines ++ [ includeLine ] ++ excludeLine ++ [ reqLine ] ++ extraLines)
+    ([ verLine, qualityLine, affixGroupLine ] ++ groupLines ++ [ includeLine ] ++ excludeLine ++ [ reqLine ] ++ extraLines)
         |> List.filter (not << String.isEmpty)
         |> String.join "\n"

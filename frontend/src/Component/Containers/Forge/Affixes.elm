@@ -272,6 +272,8 @@ viewAffixSlotsEditor ui affixCatalog item =
                                                         ++ I18n.formatTierRank ui.languageMode rank total
                                                         ++ ") [aLvl "
                                                         ++ String.fromInt entry.level
+                                                        ++ "] [Grp "
+                                                        ++ String.fromInt entry.group
                                                         ++ "]"
                                                         ++ (if String.isEmpty entry.summary then
                                                                 ""

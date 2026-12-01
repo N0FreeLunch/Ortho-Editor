@@ -699,6 +699,8 @@ viewItemEditorModal ui session =
                                                                                                                                                     ++ I18n.formatTierRank ui.languageMode r tot
                                                                                                                                                     ++ ") [aLvl "
                                                                                                                                                     ++ String.fromInt e.level
+                                                                                                                                                    ++ "] [Grp "
+                                                                                                                                                    ++ String.fromInt e.group
                                                                                                                                                     ++ "]"
                                                                                                                                                     ++ (if String.isEmpty e.summary then
                                                                                                                                                             ""
@@ -960,6 +962,8 @@ viewItemEditorModal ui session =
                                                                                                                                                 tierStr
                                                                                                                                                     ++ " [aLvl "
                                                                                                                                                     ++ String.fromInt cand.entry.level
+                                                                                                                                                    ++ "] [Grp "
+                                                                                                                                                    ++ String.fromInt cand.entry.group
                                                                                                                                                     ++ "]"
                                                                                                                                                     ++ (if String.isEmpty cand.entry.summary then
                                                                                                                                                             ""
