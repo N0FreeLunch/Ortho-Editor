@@ -444,6 +444,18 @@ fn add_effects(
     item_types: &[&str],
     family: CreationFamily<'_>,
 ) -> Result<AppliedEffects, AffixGenerationError> {
+    add_effects_with_minimum_host(output, modifiers, owner, roll, item_types, family, None)
+}
+
+fn add_effects_with_minimum_host(
+    output: &mut BTreeMap<(u32, u32), i32>,
+    modifiers: &[AffixCreationModifier],
+    owner: &str,
+    roll: &AffixRoll,
+    item_types: &[&str],
+    family: CreationFamily<'_>,
+    minimum_damage_host: Option<&str>,
+) -> Result<AppliedEffects, AffixGenerationError> {
     if let AffixRoll::Values(values) = roll {
         let slots: HashSet<_> = values.iter().map(|(slot, _)| *slot).collect();
         if slots.len() != values.len()
@@ -529,9 +541,13 @@ fn add_effects(
         {
             continue;
         }
-        let flat_damage = affix_host.and_then(|host| {
-            FlatDamageAffix::for_modifier(modifier).map(|kind| (kind, host))
-        });
+        let flat_damage = affix_host
+            .and_then(|host| FlatDamageAffix::for_modifier(modifier).map(|kind| (kind, host)))
+            .or_else(|| {
+                minimum_damage_host
+                    .filter(|_| FlatDamageAffix::Minimum.matches(modifier))
+                    .map(|host| (FlatDamageAffix::Minimum, host))
+            });
         let functions = modifier.property_functions;
         let jewel_minimum = functions.len() == 1
             && functions[0].function == Some(policy::JEWEL_MINIMUM_DAMAGE_FUNCTION)
@@ -1125,13 +1141,14 @@ impl ItemBuilder {
             ));
         }
         let mut output = BTreeMap::new();
-        let socket_capacity = add_effects(
+        let socket_capacity = add_effects_with_minimum_host(
             &mut output,
             source.primary,
             &format!("unique:{id}"),
             roll,
             &types,
             CreationFamily::Unique,
+            Some(builder.item.body.code.trim()),
         )?
         .socket_capacity;
         if let Some(capacity) = socket_capacity {

@@ -64,14 +64,11 @@ pub(super) fn flat_minimum_damage_channels(
     let item_code = item_code.trim();
     let template = DataRepository::get_item_template(item_code)
         .ok_or_else(|| error("unknown_item_code", item_code))?;
-    if template.item_type == Some(policy::JEWEL_MINIMUM_DAMAGE_TYPE) {
+    if !template.is_weapon {
         return Ok(policy::JEWEL_MINIMUM_DAMAGE_STATS.to_vec());
     }
     let unsupported = || error("unsupported_minimum_damage_host", item_code);
     let item_type = template.item_type.ok_or_else(unsupported)?;
-    if !template.is_weapon {
-        return Err(unsupported());
-    }
     let base = get_base_item_spec(item_code).ok_or_else(unsupported)?;
     let throwable = THROWABLE_ITEM_TYPES.binary_search(&item_type).is_ok();
     if base.min_dmg == 0 || (throwable && base.min_dmg2h > 0) {
