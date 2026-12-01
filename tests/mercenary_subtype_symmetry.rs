@@ -259,3 +259,47 @@ fn native_frenzy_long_sword_can_be_quick_equipped_and_restored() {
     assert!(session.apply_intent(UiIntent::Redo).ok);
     assert_eq!(session.to_save_bytes().unwrap(), BARAYA);
 }
+
+#[invariant_test]
+fn consecutive_act_switch_preserves_replaced_staging_owner_when_interim_has_no_gear() {
+    let mut session = EditorSession::from_bytes(BARAYA, "baraya.d2s").unwrap();
+    let initial = session.project();
+    assert_eq!(initial.merc.act_index, 5);
+    let initial_gear_count = initial.merc_items.len();
+    assert!(initial_gear_count > 0);
+
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectMercAct { act_index: 2 })
+            .ok
+    );
+    let after_act2 = session.project();
+    assert_eq!(after_act2.merc.act_index, 2);
+    assert_eq!(after_act2.merc_items.len(), 0);
+    assert_eq!(after_act2.merc_replaced_items.len(), initial_gear_count);
+    assert_eq!(
+        after_act2.merc.dismissed.as_ref().map(|d| d.act_index),
+        Some(5)
+    );
+
+    // Switching again from an unequipped Act 2 interim merc to Act 3 must keep Act 5 as dismissed owner.
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectMercAct { act_index: 3 })
+            .ok
+    );
+    let after_act3 = session.project();
+    assert_eq!(after_act3.merc.act_index, 3);
+    assert_eq!(after_act3.merc_replaced_items.len(), initial_gear_count);
+    assert_eq!(
+        after_act3.merc.dismissed.as_ref().map(|d| d.act_index),
+        Some(5)
+    );
+
+    // Restoring should bring back the Act 5 mercenary and all original gear.
+    assert!(session.apply_intent(UiIntent::RestoreReplacedMerc).ok);
+    let restored = session.project();
+    assert_eq!(restored.merc.act_index, 5);
+    assert_eq!(restored.merc_items.len(), initial_gear_count);
+    assert!(restored.merc_replaced_items.is_empty());
+}

@@ -2152,6 +2152,29 @@ impl EditorSession {
             && act_index == self.active_merc_act()
     }
 
+    fn stage_dismissed_merc_for_act_switch(&mut self, current_act: i32) {
+        if !self.merc_hired {
+            return;
+        }
+        let has_active_items = self
+            .item_cards
+            .iter()
+            .any(|card| card.container == ContainerKind::MercEquipment);
+        let has_replaced_items = self
+            .item_cards
+            .iter()
+            .any(|card| card.container == ContainerKind::MercReplaced);
+        // Preserve existing Replaced Staging metadata when switching through an unequipped interim Act.
+        if has_active_items || !has_replaced_items || self.dismissed_merc.is_none() {
+            self.dismissed_merc = Some((self.merc_state.clone(), self.merc_level, current_act));
+        }
+        for card in &mut self.item_cards {
+            if card.container == ContainerKind::MercEquipment {
+                card.container = ContainerKind::MercReplaced;
+            }
+        }
+    }
+
     /// Applies one `UiIntent` in Rust and returns a `SessionEnvelope`.
     pub fn apply_intent(&mut self, intent: UiIntent) -> SessionEnvelope {
         let draft_item_idx = self.active_item_draft.as_ref().map(|d| d.item_index);
@@ -2345,15 +2368,7 @@ impl EditorSession {
                 if self.merc_hired && current_act == act_index {
                     return Ok(());
                 }
-                if self.merc_hired {
-                    self.dismissed_merc =
-                        Some((self.merc_state.clone(), self.merc_level, current_act));
-                    for card in &mut self.item_cards {
-                        if card.container == ContainerKind::MercEquipment {
-                            card.container = ContainerKind::MercReplaced;
-                        }
-                    }
-                }
+                self.stage_dismissed_merc_for_act_switch(current_act);
                 self.merc_hired = true;
                 self.merc_act_override = Some(act_index);
                 merc::apply_merc_act_preset(&mut self.merc_state, act_index);
@@ -2422,15 +2437,7 @@ impl EditorSession {
                     }
                 }
                 if !self.merc_hired || current_act != act_index {
-                    if self.merc_hired {
-                        self.dismissed_merc =
-                            Some((self.merc_state.clone(), self.merc_level, current_act));
-                        for card in &mut self.item_cards {
-                            if card.container == ContainerKind::MercEquipment {
-                                card.container = ContainerKind::MercReplaced;
-                            }
-                        }
-                    }
+                    self.stage_dismissed_merc_for_act_switch(current_act);
                     self.merc_hired = true;
                     self.merc_act_override = Some(act_index);
                     merc::apply_merc_act_preset(&mut self.merc_state, act_index);
