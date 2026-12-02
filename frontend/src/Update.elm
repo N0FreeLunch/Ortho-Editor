@@ -70,6 +70,7 @@ type Msg
     | ClearReplacedMerc Bool
     | SelectProgressionDifficulty DifficultyMode
     | TogglePaintMode PaintMode
+    | SetPaintQuestStatus QuestSemanticStatusView
     | ClickQuestTile DifficultyMode String
     | ClickWaypointTile DifficultyMode Int
     | BeginMarquee DragKind Float Float (List String)
@@ -328,8 +329,19 @@ update msg model =
         TogglePaintMode mode ->
             ( withProgression (ProgressionState.togglePaintMode mode progression), NoOut )
 
+        SetPaintQuestStatus status ->
+            ( withProgression (ProgressionState.setPaintQuestStatus status progression), NoOut )
+
         ClickQuestTile difficulty key ->
-            ( model, EmitIntent (Progression.clickQuestIntent (ProgressionState.paintMode progression) difficulty key) )
+            ( model
+            , EmitIntent
+                (Progression.clickQuestIntentWithStatus
+                    (ProgressionState.paintMode progression)
+                    (ProgressionState.paintQuestStatus progression)
+                    difficulty
+                    key
+                )
+            )
 
         ClickWaypointTile difficulty bit ->
             ( model, EmitIntent (Progression.clickWaypointIntent (ProgressionState.paintMode progression) difficulty bit) )
@@ -350,7 +362,7 @@ update msg model =
 
                 Just box ->
                     ( withProgression (ProgressionState.endMarquee progression)
-                    , intentsToOutMsg (Progression.commitMarqueeIntents difficulty box)
+                    , intentsToOutMsg (Progression.commitMarqueeIntents difficulty (ProgressionState.paintQuestStatus progression) box)
                     )
 
         CancelMarquee ->

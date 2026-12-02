@@ -4,6 +4,7 @@ module Domain.Progression exposing
     , allWaypointsActiveAllDiffs
     , allWaypointsActiveInDiff
     , clickQuestIntent
+    , clickQuestIntentWithStatus
     , clickWaypointIntent
     , commitMarqueeIntents
     , commitQuestGroups
@@ -109,15 +110,32 @@ commitQuestGroups fallbackDiff completed candidateIds =
 
 
 {-| Resolve the intents emitted when committing an active marquee drag selection. -}
-commitMarqueeIntents : DifficultyMode -> MarqueeSelection -> List UiIntent
-commitMarqueeIntents difficulty box =
+commitMarqueeIntents : DifficultyMode -> QuestSemanticStatusView -> MarqueeSelection -> List UiIntent
+commitMarqueeIntents difficulty questStatus box =
     let
         targetState =
             paintModeToBool box.mode
     in
     case box.kind of
         DragQuests ->
-            commitQuestGroups difficulty targetState box.candidateIds
+            case ( box.mode, questStatus ) of
+                ( Activate, Protocol.QuestCompleted ) ->
+                    commitQuestGroups difficulty True box.candidateIds
+
+                ( Activate, _ ) ->
+                    box.candidateIds
+                        |> List.map (parseQuestCandidate difficulty)
+                        |> List.map
+                            (\( d, k ) ->
+                                Protocol.SetQuestSemanticStatus
+                                    { difficulty = d
+                                    , key = k
+                                    , status = questStatus
+                                    }
+                            )
+
+                ( Deactivate, _ ) ->
+                    commitQuestGroups difficulty False box.candidateIds
 
         DragWaypoints ->
             let
@@ -141,15 +159,36 @@ plain click toggles the quest; active `PaintMode` forces explicit batch state.
 -}
 clickQuestIntent : Maybe PaintMode -> DifficultyMode -> String -> UiIntent
 clickQuestIntent maybePaintMode difficulty key =
+    clickQuestIntentWithStatus maybePaintMode Protocol.QuestCompleted difficulty key
+
+
+{-| Decide the intent for clicking a quest tile with an explicit semantic quest status target. -}
+clickQuestIntentWithStatus : Maybe PaintMode -> QuestSemanticStatusView -> DifficultyMode -> String -> UiIntent
+clickQuestIntentWithStatus maybePaintMode questStatus difficulty key =
     case maybePaintMode of
         Nothing ->
             Protocol.ToggleQuest { difficulty = difficulty, key = key }
 
-        Just mode ->
+        Just Activate ->
+            if questStatus == Protocol.QuestCompleted then
+                Protocol.SetQuestsBatch
+                    { difficulty = difficulty
+                    , keys = [ key ]
+                    , completed = True
+                    }
+
+            else
+                Protocol.SetQuestSemanticStatus
+                    { difficulty = difficulty
+                    , key = key
+                    , status = questStatus
+                    }
+
+        Just Deactivate ->
             Protocol.SetQuestsBatch
                 { difficulty = difficulty
                 , keys = [ key ]
-                , completed = paintModeToBool mode
+                , completed = False
                 }
 
 

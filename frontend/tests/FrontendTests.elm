@@ -6633,4 +6633,47 @@ suite =
                                 ]
                     ]
                     ()
+        , test "SetPaintQuestStatus activates paint mode and applies semantic quest status on click and marquee" <|
+            \_ ->
+                let
+                    ( mReward, _ ) =
+                        Update.update (SetPaintQuestStatus Protocol.QuestRewardPending) loadedModel
+
+                    ( _, clickOut ) =
+                        Update.update (ClickQuestTile Normal "a1q1") mReward
+
+                    ( mDragStart, _ ) =
+                        Update.update (BeginMarquee DragQuests 10 10 [ "normal:a1q1", "nightmare:a1q2" ]) mReward
+
+                    ( _, marqueeOut ) =
+                        Update.update (CommitMarquee Normal) mDragStart
+                in
+                Expect.all
+                    [ \_ -> Expect.equal (Just Activate) (ProgressionState.paintMode mReward.ui.progression)
+                    , \_ -> Expect.equal Protocol.QuestRewardPending (ProgressionState.paintQuestStatus mReward.ui.progression)
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.SetQuestSemanticStatus { difficulty = Normal, key = "a1q1", status = Protocol.QuestRewardPending }))
+                            clickOut
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntents
+                                [ Protocol.SetQuestSemanticStatus { difficulty = Normal, key = "a1q1", status = Protocol.QuestRewardPending }
+                                , Protocol.SetQuestSemanticStatus { difficulty = Nightmare, key = "a1q2", status = Protocol.QuestRewardPending }
+                                ]
+                            )
+                            marqueeOut
+                    , \_ ->
+                        Workspace.view mReward
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "quest-paint-subbar" ]
+                                    >> Query.has [ Selector.class "is-active-mode" ]
+                                , Query.find [ testId "quest-paint-status-reward-pending" ]
+                                    >> Query.has [ Selector.class "is-active" ]
+                                , Query.find [ testId "quest-paint-status-completed" ]
+                                    >> Query.hasNot [ Selector.class "is-active" ]
+                                ]
+                    ]
+                    ()
         ]

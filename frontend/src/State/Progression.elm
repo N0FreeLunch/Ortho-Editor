@@ -12,16 +12,18 @@ module State.Progression exposing
     , marquee
     , moveMarquee
     , paintMode
+    , paintQuestStatus
     , selectDifficulty
     , selectQuestTarget
     , selectedQuestTarget
+    , setPaintQuestStatus
     , togglePaintMode
     )
 
 {-| Local quest and waypoint editing interactions. SessionView holds the saved progression.
 -}
 
-import Generated.Protocol exposing (DifficultyMode(..))
+import Generated.Protocol exposing (DifficultyMode(..), QuestSemanticStatusView(..))
 
 
 type PaintMode
@@ -60,12 +62,18 @@ type ProgressionState
         { difficulty : DifficultyMode
         , selectedQuestTarget : Maybe QuestTarget
         , interaction : Interaction
+        , paintQuestStatus : QuestSemanticStatusView
         }
 
 
 init : ProgressionState
 init =
-    ProgressionState { difficulty = Normal, selectedQuestTarget = Nothing, interaction = Click }
+    ProgressionState
+        { difficulty = Normal
+        , selectedQuestTarget = Nothing
+        , interaction = Click
+        , paintQuestStatus = QuestCompleted
+        }
 
 
 difficulty : ProgressionState -> DifficultyMode
@@ -99,6 +107,32 @@ paintMode (ProgressionState state) =
 
         Painting selection ->
             Just selection.mode
+
+
+paintQuestStatus : ProgressionState -> QuestSemanticStatusView
+paintQuestStatus (ProgressionState state) =
+    state.paintQuestStatus
+
+
+setPaintQuestStatus : QuestSemanticStatusView -> ProgressionState -> ProgressionState
+setPaintQuestStatus nextStatus (ProgressionState state) =
+    let
+        nextInteraction =
+            case state.interaction of
+                Click ->
+                    PaintReady Activate
+
+                PaintReady _ ->
+                    PaintReady Activate
+
+                Painting selection ->
+                    Painting { selection | mode = Activate }
+    in
+    ProgressionState
+        { state
+            | paintQuestStatus = nextStatus
+            , interaction = nextInteraction
+        }
 
 
 marquee : ProgressionState -> Maybe MarqueeSelection

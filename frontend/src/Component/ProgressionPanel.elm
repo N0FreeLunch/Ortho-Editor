@@ -61,21 +61,49 @@ viewProgressionHeader langMode progression =
 
         paintMode =
             ProgressionState.paintMode progression
+
+        activeQuestStatus =
+            ProgressionState.paintQuestStatus progression
+
+        isActivateMode =
+            paintMode == Just Activate
+
+        questStatusOption tid statusCls targetStatus labelId =
+            button
+                [ classList
+                    [ ( "seg-btn quest-status-btn " ++ statusCls, True )
+                    , ( "is-active", isActivateMode && activeQuestStatus == targetStatus )
+                    ]
+                , attribute "data-testid" tid
+                , onClick (SetPaintQuestStatus targetStatus)
+                ]
+                [ I18n.uiHtml langMode labelId ]
     in
     div [ class "panel-header progression-shared-header", attribute "data-testid" "progression-header" ]
-        [ div [ class "paint-toolbar", attribute "data-testid" "paint-toolbar" ]
-            [ button
-                [ classList [ ( "paint-btn", True ), ( "paint-activate", True ), ( "is-active", paintMode == Just Activate ) ]
-                , attribute "data-testid" "paint-mode-activate"
-                , onClick (TogglePaintMode Activate)
+        [ div [ class "paint-toolbar-stack" ]
+            [ div [ class "paint-toolbar", attribute "data-testid" "paint-toolbar" ]
+                [ button
+                    [ classList [ ( "paint-btn", True ), ( "paint-activate", True ), ( "is-active", isActivateMode ) ]
+                    , attribute "data-testid" "paint-mode-activate"
+                    , onClick (TogglePaintMode Activate)
+                    ]
+                    [ I18n.uiHtml langMode UiActivateBox ]
+                , button
+                    [ classList [ ( "paint-btn", True ), ( "paint-deactivate", True ), ( "is-active", paintMode == Just Deactivate ) ]
+                    , attribute "data-testid" "paint-mode-deactivate"
+                    , onClick (TogglePaintMode Deactivate)
+                    ]
+                    [ I18n.uiHtml langMode UiDeactivateBox ]
                 ]
-                [ I18n.uiHtml langMode UiActivateBox ]
-            , button
-                [ classList [ ( "paint-btn", True ), ( "paint-deactivate", True ), ( "is-active", paintMode == Just Deactivate ) ]
-                , attribute "data-testid" "paint-mode-deactivate"
-                , onClick (TogglePaintMode Deactivate)
+            , div
+                [ classList [ ( "quest-paint-subbar", True ), ( "is-active-mode", isActivateMode ) ]
+                , attribute "data-testid" "quest-paint-subbar"
                 ]
-                [ I18n.uiHtml langMode UiDeactivateBox ]
+                [ questStatusOption "quest-paint-status-unstarted" "status-unstarted" QuestUnstarted UiQuestUnstarted
+                , questStatusOption "quest-paint-status-in-progress" "status-in-progress" QuestInProgress UiQuestInProgress
+                , questStatusOption "quest-paint-status-reward-pending" "status-reward-pending" QuestRewardPending UiQuestRewardPending
+                , questStatusOption "quest-paint-status-completed" "status-completed" QuestCompleted UiQuestCompleted
+                ]
             ]
         , div [ class "segmented", attribute "data-testid" "progression-diff-tabs" ]
             [ progDiffButton langMode activeDiff Normal "Normal"
