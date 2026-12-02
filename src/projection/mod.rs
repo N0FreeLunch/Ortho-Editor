@@ -7,6 +7,12 @@
 pub mod host;
 pub mod manufacture;
 pub mod merc;
+pub mod symmetry_fidelity;
+
+pub use symmetry_fidelity::{
+    EditSymmetryContractRow, EditSymmetryFidelityReport, compute_edit_symmetry_fidelity,
+    edit_symmetry_contracts,
+};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};

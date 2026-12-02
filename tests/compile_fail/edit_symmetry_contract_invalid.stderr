@@ -1,0 +1,13 @@
+error: #[edit_symmetry_contract] 'near_truth' requires symmetry_level = "L5_structural_invariant" and game_confirmation = "confirmed". Self-Healing Hint: use "provisional" or "awaiting_counterexample" until structural proof and in-game confirmation both exist.
+  --> tests/compile_fail/edit_symmetry_contract_invalid.rs:3:1
+   |
+ 3 | / #[edit_symmetry_contract(
+ 4 | |     metric_version = "edit_symmetry_v1",
+ 5 | |     surface = "invalid_surface",
+ 6 | |     dialect = "d2r_v3",
+...  |
+10 | |     owner = "InvalidSymmetrySurface"
+11 | | )]
+   | |__^
+   |
+   = note: this error originates in the attribute macro `edit_symmetry_contract` (in Nightly builds, run with -Z macro-backtrace for more info)

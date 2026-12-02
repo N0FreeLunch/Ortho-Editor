@@ -482,6 +482,156 @@ pub fn fidelity_contract(attr: TokenStream, item: TokenStream) -> TokenStream {
     })
 }
 
+/// Custom attribute for declared edit symmetry obligations, tiered verification depth,
+/// and epistemic disposition.
+#[proc_macro_attribute]
+pub fn edit_symmetry_contract(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let attr2 = proc_macro2::TokenStream::from(attr);
+    let item2 = proc_macro2::TokenStream::from(item);
+
+    let input: syn::Item = match syn::parse2(item2.clone()) {
+        Ok(parsed) => parsed,
+        Err(err) => return err.to_compile_error().into(),
+    };
+
+    let mut metric_version = None;
+    let mut surface = None;
+    let mut dialect = None;
+    let mut symmetry_level = None;
+    let mut epistemic_status = None;
+    let mut game_confirmation = None;
+    let mut owner = None;
+
+    let args_parser = syn::meta::parser(|meta| {
+        let (slot, key) = if meta.path.is_ident("metric_version") {
+            (&mut metric_version, "metric_version")
+        } else if meta.path.is_ident("surface") {
+            (&mut surface, "surface")
+        } else if meta.path.is_ident("dialect") {
+            (&mut dialect, "dialect")
+        } else if meta.path.is_ident("symmetry_level") {
+            (&mut symmetry_level, "symmetry_level")
+        } else if meta.path.is_ident("epistemic_status") {
+            (&mut epistemic_status, "epistemic_status")
+        } else if meta.path.is_ident("game_confirmation") {
+            (&mut game_confirmation, "game_confirmation")
+        } else if meta.path.is_ident("owner") {
+            (&mut owner, "owner")
+        } else {
+            return Err(meta.error("unsupported edit_symmetry_contract property; use only the documented contract keys"));
+        };
+
+        if slot.is_some() {
+            return Err(meta.error(format!(
+                "duplicate edit_symmetry_contract property '{key}'; specify each required key exactly once"
+            )));
+        }
+
+        let value: syn::LitStr = meta.value()?.parse()?;
+        *slot = Some(value.value());
+        Ok(())
+    });
+
+    if let Err(err) = args_parser.parse2(attr2) {
+        return err.to_compile_error().into();
+    }
+
+    let metric_version = match metric_version {
+        Some(value) if !value.is_empty() => value,
+        _ => return syn::Error::new(proc_macro2::Span::call_site(), "#[edit_symmetry_contract] requires non-empty 'metric_version'. Self-Healing Hint: declare a stable version such as \"edit_symmetry_v1\".").to_compile_error().into(),
+    };
+    let surface = match surface {
+        Some(value) if !value.is_empty() => value,
+        _ => return syn::Error::new(proc_macro2::Span::call_site(), "#[edit_symmetry_contract] requires non-empty 'surface'. Self-Healing Hint: name the bounded UiIntent or edit surface.").to_compile_error().into(),
+    };
+    let dialect = match dialect {
+        Some(value) if matches!(value.as_str(), "d2r_v3" | "alpha_v105" | "dual") => value,
+        _ => return syn::Error::new(proc_macro2::Span::call_site(), "#[edit_symmetry_contract] 'dialect' must be \"d2r_v3\", \"alpha_v105\", or \"dual\". Self-Healing Hint: specify which save dialect(s) the contract covers.").to_compile_error().into(),
+    };
+    let symmetry_level = match symmetry_level {
+        Some(value) if matches!(
+            value.as_str(),
+            "L1_projection_state"
+                | "L2_save_roundtrip"
+                | "L3_single_bit_invariant"
+                | "L4_multi_witness_symmetry"
+                | "L5_structural_invariant"
+        ) => value,
+        _ => return syn::Error::new(proc_macro2::Span::call_site(), "#[edit_symmetry_contract] 'symmetry_level' must be \"L1_projection_state\", \"L2_save_roundtrip\", \"L3_single_bit_invariant\", \"L4_multi_witness_symmetry\", or \"L5_structural_invariant\". Self-Healing Hint: declare the highest verified symmetry tier.").to_compile_error().into(),
+    };
+    let epistemic_status = match epistemic_status {
+        Some(value) if matches!(
+            value.as_str(),
+            "provisional"
+                | "structurally_confirmed"
+                | "awaiting_counterexample"
+                | "falsified"
+                | "near_truth"
+        ) => value,
+        _ => return syn::Error::new(proc_macro2::Span::call_site(), "#[edit_symmetry_contract] 'epistemic_status' must be \"provisional\", \"structurally_confirmed\", \"awaiting_counterexample\", \"falsified\", or \"near_truth\". Self-Healing Hint: choose a documented epistemic lifecycle state.").to_compile_error().into(),
+    };
+    let game_confirmation = match game_confirmation {
+        Some(value) if matches!(value.as_str(), "unobserved" | "confirmed") => value,
+        _ => return syn::Error::new(proc_macro2::Span::call_site(), "#[edit_symmetry_contract] 'game_confirmation' must be \"unobserved\" or \"confirmed\". Self-Healing Hint: report in-game confirmation separately without overclaiming.").to_compile_error().into(),
+    };
+    let owner = match owner {
+        Some(value) if !value.is_empty() => value,
+        _ => return syn::Error::new(proc_macro2::Span::call_site(), "#[edit_symmetry_contract] requires non-empty 'owner'. Self-Healing Hint: name the owning symmetry suite or module.").to_compile_error().into(),
+    };
+
+    if epistemic_status == "near_truth"
+        && (symmetry_level != "L5_structural_invariant" || game_confirmation != "confirmed")
+    {
+        return syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "#[edit_symmetry_contract] 'near_truth' requires symmetry_level = \"L5_structural_invariant\" and game_confirmation = \"confirmed\". Self-Healing Hint: use \"provisional\" or \"awaiting_counterexample\" until structural proof and in-game confirmation both exist.",
+        )
+        .to_compile_error()
+        .into();
+    }
+    if matches!(
+        epistemic_status.as_str(),
+        "structurally_confirmed" | "awaiting_counterexample"
+    ) && symmetry_level != "L5_structural_invariant"
+    {
+        return syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "#[edit_symmetry_contract] 'structurally_confirmed' and 'awaiting_counterexample' require symmetry_level = \"L5_structural_invariant\". Self-Healing Hint: keep L1-L4 contracts as \"provisional\" or \"falsified\".",
+        )
+        .to_compile_error()
+        .into();
+    }
+    if symmetry_level == "L5_structural_invariant" && epistemic_status == "provisional" {
+        return syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "#[edit_symmetry_contract] 'L5_structural_invariant' forbids epistemic_status = \"provisional\". Self-Healing Hint: promote to \"structurally_confirmed\", \"awaiting_counterexample\", or \"near_truth\" (or demote to \"falsified\").",
+        )
+        .to_compile_error()
+        .into();
+    }
+
+    let name = match &input {
+        syn::Item::Struct(item_struct) => &item_struct.ident,
+        syn::Item::Enum(item_enum) => &item_enum.ident,
+        syn::Item::Union(item_union) => &item_union.ident,
+        _ => return syn::Error::new(proc_macro2::Span::call_site(), "Attribute #[edit_symmetry_contract] can only be applied to structs, enums, or unions.").to_compile_error().into(),
+    };
+
+    TokenStream::from(quote! {
+        #item2
+
+        impl #name {
+            pub const SYMMETRY_METRIC_VERSION: &'static str = #metric_version;
+            pub const SYMMETRY_SURFACE: &'static str = #surface;
+            pub const SYMMETRY_DIALECT: &'static str = #dialect;
+            pub const SYMMETRY_LEVEL: &'static str = #symmetry_level;
+            pub const SYMMETRY_EPISTEMIC_STATUS: &'static str = #epistemic_status;
+            pub const SYMMETRY_GAME_CONFIRMATION: &'static str = #game_confirmation;
+            pub const SYMMETRY_OWNER: &'static str = #owner;
+        }
+    })
+}
+
 /// Custom test attribute for Hard Invariant tests (ADR-0021, Thinking 3911).
 /// Guarantees bit-level roundtrip integrity ($F_{bit} = 100.0\%$) and header invariants.
 /// Failure protocol: Immediate Regression.
