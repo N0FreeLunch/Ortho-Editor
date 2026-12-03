@@ -8,6 +8,7 @@ use crate::data::generated::transfer::{
 };
 use crate::data::generated::layout_policy::LegacyFixedHeaderLayout;
 use crate::data::stat_costs::STAT_COSTS;
+use crate::domain::item::entity::D2rV3AuxiliaryData;
 use crate::domain::item::{Item, ItemBitRange, ItemQuality};
 use crate::domain::stats::ItemProperty;
 
@@ -691,6 +692,25 @@ pub fn reconstruct_core_item(t: &TransferItem, alpha_mode: bool) -> Item {
         .map(|child| reconstruct_core_item(child, alpha_mode))
         .collect();
     item.num_socketed_items = item.socketed_items.len() as u8;
+    if !alpha_mode {
+        let set_property_flags = if !t.set_attributes.is_empty() {
+            let mut flags_arr = [false; 5];
+            for (i, group) in t.set_attributes.iter().take(5).enumerate() {
+                flags_arr[i] = !group.is_empty();
+            }
+            Some(flags_arr)
+        } else {
+            None
+        };
+        item.body.d2r_v3_auxiliary = Some(D2rV3AuxiliaryData {
+            save_version: 105,
+            stored_in: Some(item.header.page),
+            filled_sockets: item.socketed_items.len() as u8,
+            set_property_flags,
+            has_quantity: t.quantity.is_some(),
+            ..Default::default()
+        });
+    }
     item
 }
 
