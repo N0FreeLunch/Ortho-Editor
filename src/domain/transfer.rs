@@ -6,6 +6,7 @@
 use crate::data::generated::transfer::{
     EncodeTelemetry, PrivateTransferCodec, RawGameVersion, RawPlacement, RawStat, RawTransferItem,
 };
+use crate::data::generated::layout_policy::LegacyFixedHeaderLayout;
 use crate::data::stat_costs::STAT_COSTS;
 use crate::domain::item::{Item, ItemBitRange, ItemQuality};
 use crate::domain::stats::ItemProperty;
@@ -590,6 +591,29 @@ fn reconstruct_stats(stats: &[TransferStat]) -> Vec<ItemProperty> {
 
 pub fn reconstruct_core_item(t: &TransferItem, alpha_mode: bool) -> Item {
     let mut item = Item::empty_for_tests();
+    let mut flags = 0u32;
+    if t.is_identified {
+        flags |= LegacyFixedHeaderLayout::IDENTIFIED_MASK;
+    }
+    if t.is_socketed {
+        flags |= LegacyFixedHeaderLayout::SOCKETED_MASK;
+    }
+    if t.is_compact {
+        flags |= LegacyFixedHeaderLayout::COMPACT_MASK;
+    }
+    if t.is_ethereal {
+        flags |= LegacyFixedHeaderLayout::ETHEREAL_MASK;
+    }
+    if t.is_personalized {
+        flags |= LegacyFixedHeaderLayout::PERSONALIZED_MASK;
+    }
+    if t.is_runeword {
+        flags |= LegacyFixedHeaderLayout::RUNEWORD_MASK;
+    }
+    item.header.flags = flags;
+    item.header.version = 5;
+    item.header.id = if t.is_compact { None } else { Some(0) };
+    item.id = item.header.id;
     item.header.save_is_alpha = alpha_mode;
     item.header.is_compact = t.is_compact;
     item.is_compact = t.is_compact;
@@ -621,8 +645,13 @@ pub fn reconstruct_core_item(t: &TransferItem, alpha_mode: bool) -> Item {
         item.body.page = p.page;
     }
 
-    item.body.code = t.code.clone();
-    item.code = t.code.clone();
+    let padded_code = if t.code.len() < 4 {
+        format!("{:<4}", t.code)
+    } else {
+        t.code.clone()
+    };
+    item.body.code = padded_code.clone();
+    item.code = padded_code;
     item.low_high_graphic_bits = t.low_high_graphic_bits;
     item.magic_prefix = t.magic_prefix;
     item.magic_suffix = t.magic_suffix;
