@@ -154,6 +154,75 @@ pub enum TransferError {
     Unsupported(String),
 }
 
+/// Safe payload character threshold for direct custom-scheme URI transport.
+pub const DIRECT_URI_SAFE_CHAR_LIMIT: usize = 1800;
+pub const ORTHO_IMPORT_URI_PREFIX: &str = "ortho://import?p=";
+pub const ORTHO_CLIPBOARD_URI_PREFIX: &str = "ortho://import?key=";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransferTransport {
+    DirectUri {
+        uri: String,
+        payload_chars: usize,
+    },
+    ClipboardSidechannel {
+        trigger_uri: String,
+        session_key: String,
+        clipboard_payload: String,
+        payload_chars: usize,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParsedTransferUri {
+    DirectPayload(String),
+    ClipboardTrigger { session_key: String },
+}
+
+/// Routes an encoded transfer payload between direct URI and clipboard sidechannel.
+pub fn route_transfer_payload(payload: &str, session_key: Option<&str>) -> TransferTransport {
+    let payload_chars = payload.len();
+    if payload_chars <= DIRECT_URI_SAFE_CHAR_LIMIT {
+        TransferTransport::DirectUri {
+            uri: format!("{ORTHO_IMPORT_URI_PREFIX}{payload}"),
+            payload_chars,
+        }
+    } else {
+        let key = session_key.unwrap_or("pending");
+        TransferTransport::ClipboardSidechannel {
+            trigger_uri: format!("{ORTHO_CLIPBOARD_URI_PREFIX}{key}"),
+            session_key: key.to_string(),
+            clipboard_payload: payload.to_string(),
+            payload_chars,
+        }
+    }
+}
+
+/// Parses an incoming `ortho://import` deep-link URI into direct or sidechannel mode.
+pub fn parse_transfer_uri(uri: &str) -> Result<ParsedTransferUri, TransferError> {
+    if let Some(rest) = uri.strip_prefix(ORTHO_IMPORT_URI_PREFIX) {
+        if rest.is_empty() || rest.contains(char::is_whitespace) || rest.contains('&') {
+            return Err(TransferError::InvalidPayload(
+                "invalid direct transfer payload parameter".to_string(),
+            ));
+        }
+        return Ok(ParsedTransferUri::DirectPayload(rest.to_string()));
+    }
+    if let Some(rest) = uri.strip_prefix(ORTHO_CLIPBOARD_URI_PREFIX) {
+        if rest.is_empty() || rest.contains(char::is_whitespace) || rest.contains('&') {
+            return Err(TransferError::InvalidPayload(
+                "invalid clipboard session key parameter".to_string(),
+            ));
+        }
+        return Ok(ParsedTransferUri::ClipboardTrigger {
+            session_key: rest.to_string(),
+        });
+    }
+    Err(TransferError::InvalidPayload(
+        "unsupported ortho import URI".to_string(),
+    ))
+}
+
 pub trait ItemTransferCodec {
     fn encode_single(
         &self,
@@ -846,6 +915,55 @@ mod tests {
         let projected = project_item(&orig, true);
         let rebuilt = reconstruct_core_item(&projected, false);
         verify_semantic_parity(&orig, &rebuilt).expect("semantic parity should hold");
+    }
+
+    #[test]
+    fn transport_threshold_routing_and_uri_parsing() {
+        let at_limit = "A".repeat(DIRECT_URI_SAFE_CHAR_LIMIT);
+        match route_transfer_payload(&at_limit, Some("k1")) {
+            TransferTransport::DirectUri { uri, payload_chars } => {
+                assert_eq!(payload_chars, DIRECT_URI_SAFE_CHAR_LIMIT);
+                assert_eq!(
+                    parse_transfer_uri(&uri).expect("direct URI should parse"),
+                    ParsedTransferUri::DirectPayload(at_limit)
+                );
+            }
+            other => panic!("expected DirectUri at boundary, got {other:?}"),
+        }
+
+        let over_limit = "B".repeat(DIRECT_URI_SAFE_CHAR_LIMIT + 1);
+        match route_transfer_payload(&over_limit, Some("sess-99")) {
+            TransferTransport::ClipboardSidechannel {
+                trigger_uri,
+                session_key,
+                clipboard_payload,
+                payload_chars,
+            } => {
+                assert_eq!(session_key, "sess-99");
+                assert_eq!(clipboard_payload, over_limit);
+                assert_eq!(payload_chars, DIRECT_URI_SAFE_CHAR_LIMIT + 1);
+                assert_eq!(
+                    parse_transfer_uri(&trigger_uri).expect("clipboard URI should parse"),
+                    ParsedTransferUri::ClipboardTrigger {
+                        session_key: "sess-99".to_string()
+                    }
+                );
+            }
+            other => panic!("expected ClipboardSidechannel above threshold, got {other:?}"),
+        }
+
+        assert!(matches!(
+            parse_transfer_uri("ortho://import?p="),
+            Err(TransferError::InvalidPayload(_))
+        ));
+        assert!(matches!(
+            parse_transfer_uri("ortho://import?key="),
+            Err(TransferError::InvalidPayload(_))
+        ));
+        assert!(matches!(
+            parse_transfer_uri("https://example.com/?p=abc"),
+            Err(TransferError::InvalidPayload(_))
+        ));
     }
 
     #[cfg(not(feature = "private-transfer"))]
