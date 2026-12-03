@@ -2,80 +2,44 @@
 
 A bit-level save file engine for Diablo II: Resurrected, powering **Ortho Editor**. It parses, validates, and rewrites `.d2s` saves for the modern DLC track and Alpha v105 while preserving data it cannot yet interpret.
 
-[Overview](#overview) · [Capabilities](#capabilities) · [Methodology](#methodology) · [Tooling](#tooling) · [Transparency & Data Boundary](#transparency--data-boundary) · [License](#license)
+[Overview](#overview) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Getting Started](#getting-started) · [Methodology](#methodology) · [Tooling](#tooling) · [Transparency & Data Boundary](#transparency--data-boundary) · [License](#license)
 
 ## Overview
 
 Diablo II saves are variable-width bitstreams with no field delimiters. `d2r-core` is the core engine for **Ortho Editor**, reconstructing them into typed domain models (character, skills, progression, items) and writing them back with integrity checks, so that parsing results can be inspected, verified, and edited safely.
 
+![Ortho Editor — Stash, Equipped Gear, Inventory, Item Shop & Mercenary Station](./docs/images/items.png)
+*Ortho Editor workspace (`frontend/`) showing Stash, Equipped Gear, Inventory, Utility Dock, Item Shop, and Mercenary Station in SVG item mode.*
+
 ## Compatibility & Status
 
 - **Modern/DLC Track**: Includes support for the current DLC-oriented spec track used by this repository.
 - **Retro-Archaeology**: Includes Alpha v105 (`0x69` / 105) save parsing and forensic bitstream reconstruction.
-- **State**: Core parsing and verification tooling cover both the modern/DLC track and Alpha v105. Data-integrated formatting and presentation are still evolving.
+- **State**: Core parsing, verification tooling, and the Ortho Editor UI are in place; the project is now in a polishing phase.
+- **Parsing**: `.d2s` saves in the D2R V3, Alpha v105 (`0x69`), and legacy dialects.
+- **Export**: Binary `.d2s` export currently supports save version 105 only; other versions open read-only.
+- **Shared Stash**: The `Shared 1-3` tabs are preview placeholders; standalone `.d2i` editing is not wired into the editor yet (CLI tools only).
 
 ## Capabilities
 
-> The cards below are illustrative renderings of the engine's parsed output. Exact formatting depends on the front end consuming the library.
+> The screenshot above is captured from the Ortho Editor Elm front end (`frontend/`). In SVG mode it prefers vector item art and falls back to local item images or text when none is available; no game assets are distributed.
 
 ### Character Status Editing
 
 Modify core character attributes and skills with full integrity validation.
 
-```text
-┌────────────────────────────────────────────────────────────────────────┐
-│  Character: TESTDRUID (Druid) · Level 36 · Experience: 11,297,637      │
-│  Gold: 141,476 (Inventory) / 611,974 (Stash) · Stat Points Left: 100   │
-├────────────────────────────────────────────────────────────────────────┤
-│  [Attributes & Vitals]                                                 │
-│  Strength: 60       Dexterity: 20       Vitality: 60      Energy: 20   │
-│  Life: 220 / 197    Mana: 49 / 90       Stamina: 179 / 154             │
-│                                                                        │
-│  [Skill Allocation]                                                    │
-│  11 skills allocated across the class skill trees (level per skill)    │
-└────────────────────────────────────────────────────────────────────────┘
-```
-
 - **Level & Experience**: Patch character level (1-99) and synchronize header/stat values.
-- **Attributes**: Surgical modification of Strength, Dexterity, Vitality, Energy, and Stat points.
-- **Skills**: Edit skill point distribution for all character classes.
-- **Integrity**: Automatically recalculates checksums and file sizes after any status change.
+- **Attributes**: Surgical modification of Strength, Dexterity, Vitality, Energy, and Stat points, with Legit/Free modes.
+- **Skills**: Edit skill points on a class skill tree with prerequisite, synergy, and damage breakdowns.
+- **Mercenary**: Edit mercenary act, subtype, name, level, and gear, with staging for replaced items.
+- **Integrity**: Automatically updates file sizes and recalculates the checksum after any change.
 
 ### Inventory & Item Editing
 
 A comprehensive suite for managing items and storage.
 
-```text
-┌────────────────────────────────────────────────────────────────────────┐
-│  Cuirass [xrs] · Runeword (Authority) · Sockets 3/3                    │
-│  Grid: (2, 0) · Size: 2×3 · Defense 202 · Durability 50/50             │
-├────────────────────────────────────────────────────────────────────────┤
-│  [Formatted Properties]                                                │
-│  +60% Enhanced Damage                                                  │
-│  +2 to Warlock Skills                                                  │
-│  10% Chance to cast level 15 Miasma Chain on striking                  │
-│  2% Chance to cast level 10 Psychic Ward when struck                   │
-│  Requirements -15%                                                     │
-│  +20% Faster Hit Recovery                                              │
-│  Fire Resist +30%                                                      │
-│                                                                        │
-│  [Socketed Children]                                                   │
-│  ├─ Socket 0: Hel Rune                                                 │
-│  ├─ Socket 1: Shael Rune                                               │
-│  └─ Socket 2: Ral Rune                                                 │
-├────────────────────────────────────────────────────────────────────────┤
-│  [Bitstream & Property Forensics]                                      │
-│    ID   Stat Name                 Param   Raw   Val                    │
-│    17   item_maxdamage_percent        0    60    60                    │
-│    18   item_mindamage_percent        0    60    60                    │
-│    83   item_addclassskills           7     2     2                    │
-│   198   item_skillonhit           25551    10    10                    │
-│   201   item_skillongethit        24778     2     2                    │
-│   Source bits 7744..8304 · properties complete · 0-diff round-trip     │
-└────────────────────────────────────────────────────────────────────────┘
-```
-
-- **Inventory Mapping**: Classify and map items across Inventory, Stash (Personal/Shared), Horadric Cube, and Equipment.
+- **Inventory Mapping**: Classify and map items across Inventory, Personal Stash, Horadric Cube, Belt, and Equipment (including weapon swap).
+- **Item Shop & Forge**: Spawn, reroll, and dispose items; the Item Forge Studio edits quality, affixes, sockets, and stats.
 - **Item Modification**: Modify item flags (Ethereal, Socketed, Personalize), IDs, and raw bit-properties.
 - **Socketing Engine**: Manage socketed items and their children with recursive bitstream reconstruction.
 - **Huffman Engine**: Full support for original Huffman compression of item codes.
@@ -84,27 +48,19 @@ A comprehensive suite for managing items and storage.
 
 Unlock world features and progression markers.
 
-```text
-┌────────────────────────────────────────────────────────────────────────┐
-│  [World Progression]                  Quests ✓ done · ○ open           │
-├────────────────────────────────────────────────────────────────────────┤
-│  Normal      Act I ✓   Act II ✓   Act III ✓   Act IV ✓   Act V ✓       │
-│  Nightmare   Act I ○   Act II ○   Act III ○   Act IV ○   Act V ○       │
-│  Hell        Act I ○   Act II ○   Act III ○   Act IV ○   Act V ○       │
-│                                                                        │
-│  [Waypoints]   per act · per difficulty (active / inactive)            │
-└────────────────────────────────────────────────────────────────────────┘
-```
-
 - **Waypoints**: Activate or deactivate waypoints across all acts and difficulties (Normal, NM, Hell).
-- **Quests**: Modify quest completion flags and semantic triggers (e.g., unlocking the Act 3 Durance gate).
+- **Quests**: Modify quest completion flags and semantic triggers (e.g., unlocking the Act 3 Durance gate), with marquee painting.
 - **NPC Status**: Track and modify NPC interaction flags and world state markers.
+
+### Editor Experience
+
+- Rust-backed Undo/Redo, keyboard shortcuts, Dark/Light themes, SVG/Text item views, and English/Korean localization.
 
 ### Core Parsing & Reconstruction
 
 Standalone features that do not require external game data assets.
 
-- **Save Integrity**: Validate magic numbers, calculate CRC32 checksums, and finalize binary layouts.
+- **Save Integrity**: Validate magic numbers, update file sizes, and recalculate the 32-bit rolling checksum.
 - **Bitstream Engine**: Advanced bit-level reading/writing for variable-width Diablo II bitstreams.
 - **Section Splicing**: Dynamically rebuild save sections (`gf`, `if`, `JM`) while preserving unknown data anchors.
 
@@ -118,6 +74,24 @@ These features use data schemas and models designed to interface with the siblin
 - **Human-Readable Names**: Resolve internal codes and affix IDs to localized strings.
 - **Advanced Stat Resolution**: Interpret complex item properties using game-specific cost tables.
 - **Legitimacy Verification**: Validate item base stats, runeword eligibility, and level requirements.
+
+## Architecture
+
+- **Rust-as-Store + Elm**: `src/projection/` (`EditorSession`, `UiIntent`, `SessionView`) holds all state; `gen_elm_protocol` generates `frontend/src/Generated/Protocol.elm`, and the Elm front end in `frontend/` only renders and dispatches intents.
+- **Hosts**: A browser host (`d2save_dashboard_server`, served at `/elm`) and a Tauri-shaped stdio JSON-lines bridge (`ortho_host_bridge`).
+- **CLI**: `ortho` applies contract-validated mutations; see [docs/api/MUTATION_API.md](docs/api/MUTATION_API.md).
+
+## Getting Started
+
+```bash
+# Build the Elm UI and start the local web editor at http://127.0.0.1:8765/elm
+cd frontend && npm install && npm run build:main
+cd .. && cargo run --bin d2save_dashboard_server
+
+# Regenerate the Elm protocol and run the frontend tests
+cargo run --bin gen_elm_protocol
+cd frontend && npm test
+```
 
 ## Methodology
 
