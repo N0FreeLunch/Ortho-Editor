@@ -1,0 +1,846 @@
+//! Public transfer DTOs, trait boundary, and Item projection/reconstruction gateway.
+//! Encoding tables, bit layouts, and compression algorithms live in `d2r-data`
+//! behind the optional `private-transfer` feature gate.
+
+#[cfg(feature = "private-transfer")]
+use crate::data::generated::transfer::{
+    EncodeTelemetry, PrivateTransferCodec, RawGameVersion, RawPlacement, RawStat, RawTransferItem,
+};
+use crate::data::stat_costs::STAT_COSTS;
+use crate::domain::item::{Item, ItemBitRange, ItemQuality};
+use crate::domain::stats::ItemProperty;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferGameVersion {
+    Unspecified,
+    D2LoD114d,
+    D2R20to23,
+    D2R24,
+    D2R25to27,
+    D2RV3RotW,
+    D2RAlphaV105,
+    Custom { raw_version: u32, is_alpha: bool },
+}
+
+impl TransferGameVersion {
+    pub fn from_save_header(raw_version: u32, is_alpha: bool) -> Self {
+        match (raw_version, is_alpha) {
+            (96, false) => Self::D2LoD114d,
+            (97, false) => Self::D2R20to23,
+            (98, false) => Self::D2R24,
+            (99, false) => Self::D2R25to27,
+            (105, false) => Self::D2RV3RotW,
+            (105, true) => Self::D2RAlphaV105,
+            _ => Self::Custom {
+                raw_version,
+                is_alpha,
+            },
+        }
+    }
+
+    pub fn is_alpha(self) -> bool {
+        matches!(self, Self::D2RAlphaV105 | Self::Custom { is_alpha: true, .. })
+    }
+}
+
+#[cfg(feature = "private-transfer")]
+impl From<TransferGameVersion> for RawGameVersion {
+    fn from(v: TransferGameVersion) -> Self {
+        match v {
+            TransferGameVersion::Unspecified => Self::Unspecified,
+            TransferGameVersion::D2LoD114d => Self::D2LoD114d,
+            TransferGameVersion::D2R20to23 => Self::D2R20to23,
+            TransferGameVersion::D2R24 => Self::D2R24,
+            TransferGameVersion::D2R25to27 => Self::D2R25to27,
+            TransferGameVersion::D2RV3RotW => Self::D2RV3RotW,
+            TransferGameVersion::D2RAlphaV105 => Self::D2RAlphaV105,
+            TransferGameVersion::Custom {
+                raw_version,
+                is_alpha,
+            } => Self::Custom {
+                raw_version,
+                is_alpha,
+            },
+        }
+    }
+}
+
+#[cfg(feature = "private-transfer")]
+impl From<RawGameVersion> for TransferGameVersion {
+    fn from(v: RawGameVersion) -> Self {
+        match v {
+            RawGameVersion::Unspecified => Self::Unspecified,
+            RawGameVersion::D2LoD114d => Self::D2LoD114d,
+            RawGameVersion::D2R20to23 => Self::D2R20to23,
+            RawGameVersion::D2R24 => Self::D2R24,
+            RawGameVersion::D2R25to27 => Self::D2R25to27,
+            RawGameVersion::D2RV3RotW => Self::D2RV3RotW,
+            RawGameVersion::D2RAlphaV105 => Self::D2RAlphaV105,
+            RawGameVersion::Custom {
+                raw_version,
+                is_alpha,
+            } => Self::Custom {
+                raw_version,
+                is_alpha,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferPlacement {
+    pub mode: u8,
+    pub location: u8,
+    pub x: u8,
+    pub y: u8,
+    pub page: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransferStat {
+    Decoded {
+        stat_id: u32,
+        param: u32,
+        value: i32,
+    },
+    Opaque {
+        stat_id: u32,
+        raw_bits: Vec<bool>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferItem {
+    pub code: String,
+    pub placement: Option<TransferPlacement>,
+    pub is_compact: bool,
+    pub is_identified: bool,
+    pub is_ethereal: bool,
+    pub is_socketed: bool,
+    pub is_runeword: bool,
+    pub is_personalized: bool,
+    pub quality: u8,
+    pub level: Option<u8>,
+    pub low_high_graphic_bits: Option<u8>,
+    pub magic_prefix: Option<u16>,
+    pub magic_suffix: Option<u16>,
+    pub rare_names: [Option<u8>; 2],
+    pub rare_affixes: [Option<u16>; 6],
+    pub unique_id: Option<u16>,
+    pub set_list_count: u8,
+    pub runeword_id: Option<u16>,
+    pub runeword_level: Option<u8>,
+    pub multi_graphics_bits: Option<u8>,
+    pub class_specific_bits: Option<u16>,
+    pub defense: Option<u32>,
+    pub max_durability: Option<u32>,
+    pub current_durability: Option<u32>,
+    pub quantity: Option<u32>,
+    pub sockets: Option<u8>,
+    pub personalized_name: Option<String>,
+    pub properties: Vec<TransferStat>,
+    pub set_attributes: Vec<Vec<TransferStat>>,
+    pub runeword_attributes: Vec<TransferStat>,
+    pub socketed_items: Vec<TransferItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum TransferError {
+    #[error("invalid transfer payload: {0}")]
+    InvalidPayload(String),
+    #[error("transfer codec unsupported: {0}")]
+    Unsupported(String),
+}
+
+pub trait ItemTransferCodec {
+    fn encode_single(
+        &self,
+        item: &TransferItem,
+        game_version: TransferGameVersion,
+    ) -> Result<String, TransferError>;
+
+    fn decode_single(
+        &self,
+        encoded: &str,
+    ) -> Result<(TransferGameVersion, TransferItem), TransferError>;
+
+    fn encode_pack(
+        &self,
+        items: &[TransferItem],
+        game_version: TransferGameVersion,
+        has_placement: bool,
+    ) -> Result<String, TransferError>;
+
+    fn decode_pack(
+        &self,
+        encoded: &str,
+    ) -> Result<(TransferGameVersion, Vec<TransferItem>), TransferError>;
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DefaultTransferCodec;
+
+pub fn default_transfer_codec() -> DefaultTransferCodec {
+    DefaultTransferCodec
+}
+
+#[cfg(feature = "private-transfer")]
+impl ItemTransferCodec for DefaultTransferCodec {
+    fn encode_single(
+        &self,
+        item: &TransferItem,
+        game_version: TransferGameVersion,
+    ) -> Result<String, TransferError> {
+        let mut telemetry = EncodeTelemetry::default();
+        let raw_item = RawTransferItem::from(item);
+        Ok(PrivateTransferCodec::encode_single(
+            &raw_item,
+            game_version.into(),
+            &mut telemetry,
+        ))
+    }
+
+    fn decode_single(
+        &self,
+        encoded: &str,
+    ) -> Result<(TransferGameVersion, TransferItem), TransferError> {
+        let (gv, raw) =
+            PrivateTransferCodec::decode_single(encoded).map_err(TransferError::InvalidPayload)?;
+        Ok((gv.into(), TransferItem::from(&raw)))
+    }
+
+    fn encode_pack(
+        &self,
+        items: &[TransferItem],
+        game_version: TransferGameVersion,
+        has_placement: bool,
+    ) -> Result<String, TransferError> {
+        let mut telemetry = EncodeTelemetry::default();
+        let raw_items: Vec<RawTransferItem> = items.iter().map(RawTransferItem::from).collect();
+        Ok(PrivateTransferCodec::encode_pack(
+            &raw_items,
+            game_version.into(),
+            has_placement,
+            &mut telemetry,
+        ))
+    }
+
+    fn decode_pack(
+        &self,
+        encoded: &str,
+    ) -> Result<(TransferGameVersion, Vec<TransferItem>), TransferError> {
+        let (gv, raw_items) =
+            PrivateTransferCodec::decode_pack(encoded).map_err(TransferError::InvalidPayload)?;
+        Ok((gv.into(), raw_items.iter().map(TransferItem::from).collect()))
+    }
+}
+
+#[cfg(not(feature = "private-transfer"))]
+impl ItemTransferCodec for DefaultTransferCodec {
+    fn encode_single(
+        &self,
+        _item: &TransferItem,
+        _game_version: TransferGameVersion,
+    ) -> Result<String, TransferError> {
+        Err(TransferError::Unsupported(
+            "private transfer codec is not enabled in this build".to_string(),
+        ))
+    }
+
+    fn decode_single(
+        &self,
+        _encoded: &str,
+    ) -> Result<(TransferGameVersion, TransferItem), TransferError> {
+        Err(TransferError::Unsupported(
+            "private transfer codec is not enabled in this build".to_string(),
+        ))
+    }
+
+    fn encode_pack(
+        &self,
+        _items: &[TransferItem],
+        _game_version: TransferGameVersion,
+        _has_placement: bool,
+    ) -> Result<String, TransferError> {
+        Err(TransferError::Unsupported(
+            "private transfer codec is not enabled in this build".to_string(),
+        ))
+    }
+
+    fn decode_pack(
+        &self,
+        _encoded: &str,
+    ) -> Result<(TransferGameVersion, Vec<TransferItem>), TransferError> {
+        Err(TransferError::Unsupported(
+            "private transfer codec is not enabled in this build".to_string(),
+        ))
+    }
+}
+
+#[cfg(feature = "private-transfer")]
+impl From<&TransferPlacement> for RawPlacement {
+    fn from(p: &TransferPlacement) -> Self {
+        Self {
+            mode: p.mode,
+            location: p.location,
+            x: p.x,
+            y: p.y,
+            page: p.page,
+        }
+    }
+}
+
+#[cfg(feature = "private-transfer")]
+impl From<&RawPlacement> for TransferPlacement {
+    fn from(p: &RawPlacement) -> Self {
+        Self {
+            mode: p.mode,
+            location: p.location,
+            x: p.x,
+            y: p.y,
+            page: p.page,
+        }
+    }
+}
+
+#[cfg(feature = "private-transfer")]
+impl From<&TransferStat> for RawStat {
+    fn from(s: &TransferStat) -> Self {
+        match s {
+            TransferStat::Decoded {
+                stat_id,
+                param,
+                value,
+            } => Self::Decoded {
+                stat_id: *stat_id,
+                param: *param,
+                value: *value,
+            },
+            TransferStat::Opaque { stat_id, raw_bits } => Self::Opaque {
+                stat_id: *stat_id,
+                raw_bits: raw_bits.clone(),
+            },
+        }
+    }
+}
+
+#[cfg(feature = "private-transfer")]
+impl From<&RawStat> for TransferStat {
+    fn from(s: &RawStat) -> Self {
+        match s {
+            RawStat::Decoded {
+                stat_id,
+                param,
+                value,
+            } => Self::Decoded {
+                stat_id: *stat_id,
+                param: *param,
+                value: *value,
+            },
+            RawStat::Opaque { stat_id, raw_bits } => Self::Opaque {
+                stat_id: *stat_id,
+                raw_bits: raw_bits.clone(),
+            },
+        }
+    }
+}
+
+#[cfg(feature = "private-transfer")]
+impl From<&TransferItem> for RawTransferItem {
+    fn from(item: &TransferItem) -> Self {
+        Self {
+            code: item.code.clone(),
+            placement: item.placement.as_ref().map(RawPlacement::from),
+            is_compact: item.is_compact,
+            is_identified: item.is_identified,
+            is_ethereal: item.is_ethereal,
+            is_socketed: item.is_socketed,
+            is_runeword: item.is_runeword,
+            is_personalized: item.is_personalized,
+            quality: item.quality,
+            level: item.level,
+            low_high_graphic_bits: item.low_high_graphic_bits,
+            magic_prefix: item.magic_prefix,
+            magic_suffix: item.magic_suffix,
+            rare_names: item.rare_names,
+            rare_affixes: item.rare_affixes,
+            unique_id: item.unique_id,
+            set_list_count: item.set_list_count,
+            runeword_id: item.runeword_id,
+            runeword_level: item.runeword_level,
+            multi_graphics_bits: item.multi_graphics_bits,
+            class_specific_bits: item.class_specific_bits,
+            defense: item.defense,
+            max_durability: item.max_durability,
+            current_durability: item.current_durability,
+            quantity: item.quantity,
+            sockets: item.sockets,
+            personalized_name: item.personalized_name.clone(),
+            properties: item.properties.iter().map(RawStat::from).collect(),
+            set_attributes: item
+                .set_attributes
+                .iter()
+                .map(|g| g.iter().map(RawStat::from).collect())
+                .collect(),
+            runeword_attributes: item.runeword_attributes.iter().map(RawStat::from).collect(),
+            socketed_items: item.socketed_items.iter().map(RawTransferItem::from).collect(),
+        }
+    }
+}
+
+#[cfg(feature = "private-transfer")]
+impl From<&RawTransferItem> for TransferItem {
+    fn from(item: &RawTransferItem) -> Self {
+        Self {
+            code: item.code.clone(),
+            placement: item.placement.as_ref().map(TransferPlacement::from),
+            is_compact: item.is_compact,
+            is_identified: item.is_identified,
+            is_ethereal: item.is_ethereal,
+            is_socketed: item.is_socketed,
+            is_runeword: item.is_runeword,
+            is_personalized: item.is_personalized,
+            quality: item.quality,
+            level: item.level,
+            low_high_graphic_bits: item.low_high_graphic_bits,
+            magic_prefix: item.magic_prefix,
+            magic_suffix: item.magic_suffix,
+            rare_names: item.rare_names,
+            rare_affixes: item.rare_affixes,
+            unique_id: item.unique_id,
+            set_list_count: item.set_list_count,
+            runeword_id: item.runeword_id,
+            runeword_level: item.runeword_level,
+            multi_graphics_bits: item.multi_graphics_bits,
+            class_specific_bits: item.class_specific_bits,
+            defense: item.defense,
+            max_durability: item.max_durability,
+            current_durability: item.current_durability,
+            quantity: item.quantity,
+            sockets: item.sockets,
+            personalized_name: item.personalized_name.clone(),
+            properties: item.properties.iter().map(TransferStat::from).collect(),
+            set_attributes: item
+                .set_attributes
+                .iter()
+                .map(|g| g.iter().map(TransferStat::from).collect())
+                .collect(),
+            runeword_attributes: item
+                .runeword_attributes
+                .iter()
+                .map(TransferStat::from)
+                .collect(),
+            socketed_items: item.socketed_items.iter().map(TransferItem::from).collect(),
+        }
+    }
+}
+
+fn quality_to_u8(q: Option<ItemQuality>) -> u8 {
+    match q {
+        None => 0,
+        Some(ItemQuality::Low) => 1,
+        Some(ItemQuality::Normal) => 2,
+        Some(ItemQuality::High) => 3,
+        Some(ItemQuality::Magic) => 4,
+        Some(ItemQuality::Set) => 5,
+        Some(ItemQuality::Rare) => 6,
+        Some(ItemQuality::Unique) => 7,
+        Some(ItemQuality::Crafted) => 8,
+    }
+}
+
+fn u8_to_quality(v: u8) -> Option<ItemQuality> {
+    match v {
+        1 => Some(ItemQuality::Low),
+        2 => Some(ItemQuality::Normal),
+        3 => Some(ItemQuality::High),
+        4 => Some(ItemQuality::Magic),
+        5 => Some(ItemQuality::Set),
+        6 => Some(ItemQuality::Rare),
+        7 => Some(ItemQuality::Unique),
+        8 => Some(ItemQuality::Crafted),
+        _ => None,
+    }
+}
+
+fn project_stats(props: &[ItemProperty]) -> Vec<TransferStat> {
+    props
+        .iter()
+        .map(|p| {
+            if p.is_opaque {
+                TransferStat::Opaque {
+                    stat_id: p.stat_id,
+                    raw_bits: p.opaque_bits.clone().unwrap_or_default(),
+                }
+            } else {
+                TransferStat::Decoded {
+                    stat_id: p.stat_id,
+                    param: p.param,
+                    value: p.value,
+                }
+            }
+        })
+        .collect()
+}
+
+pub fn project_item(item: &Item, include_placement: bool) -> TransferItem {
+    let placement = if include_placement {
+        Some(TransferPlacement {
+            mode: item.header.mode,
+            location: item.header.location,
+            x: item.header.x,
+            y: item.header.y,
+            page: item.header.page,
+        })
+    } else {
+        None
+    };
+
+    let code = if !item.body.code.trim().is_empty() {
+        item.body.code.trim().to_string()
+    } else {
+        item.code.trim().to_string()
+    };
+
+    TransferItem {
+        code,
+        placement,
+        is_compact: item.header.is_compact,
+        is_identified: item.header.is_identified,
+        is_ethereal: item.header.is_ethereal,
+        is_socketed: item.header.is_socketed,
+        is_runeword: item.header.is_runeword,
+        is_personalized: item.header.is_personalized,
+        quality: quality_to_u8(item.header.quality),
+        level: item.header.level,
+        low_high_graphic_bits: item.low_high_graphic_bits,
+        magic_prefix: item.magic_prefix,
+        magic_suffix: item.magic_suffix,
+        rare_names: [item.rare_name_1, item.rare_name_2],
+        rare_affixes: item.rare_affixes,
+        unique_id: item.unique_id,
+        set_list_count: item.set_list_count,
+        runeword_id: item.runeword_id,
+        runeword_level: item.runeword_level,
+        multi_graphics_bits: if item.has_multiple_graphics {
+            item.multi_graphics_bits
+        } else {
+            None
+        },
+        class_specific_bits: if item.has_class_specific_data {
+            item.class_specific_bits
+        } else {
+            None
+        },
+        defense: item.body.defense.or(item.defense),
+        max_durability: item.body.max_durability.or(item.max_durability),
+        current_durability: item.body.current_durability.or(item.current_durability),
+        quantity: item.body.quantity.or(item.quantity),
+        sockets: item.sockets,
+        personalized_name: item.personalized_player_name.clone(),
+        properties: project_stats(&item.properties),
+        set_attributes: item
+            .set_attributes
+            .iter()
+            .map(|group| project_stats(group))
+            .collect(),
+        runeword_attributes: project_stats(&item.runeword_attributes),
+        socketed_items: item
+            .socketed_items
+            .iter()
+            .map(|child| project_item(child, false))
+            .collect(),
+    }
+}
+
+fn reconstruct_stats(stats: &[TransferStat]) -> Vec<ItemProperty> {
+    stats
+        .iter()
+        .map(|st| match st {
+            TransferStat::Decoded {
+                stat_id,
+                param,
+                value,
+            } => {
+                let save_add = STAT_COSTS
+                    .iter()
+                    .find(|c| c.id == *stat_id)
+                    .map(|c| c.save_add)
+                    .unwrap_or(0);
+                let name = STAT_COSTS
+                    .iter()
+                    .find(|c| c.id == *stat_id)
+                    .map(|c| c.name.to_string())
+                    .unwrap_or_else(|| format!("stat_{stat_id}"));
+                ItemProperty::new(
+                    *stat_id,
+                    name,
+                    *param,
+                    *value + save_add,
+                    *value,
+                    ItemBitRange::default(),
+                )
+            }
+            TransferStat::Opaque { stat_id, raw_bits } => {
+                ItemProperty::new_opaque(*stat_id, raw_bits.clone(), ItemBitRange::default())
+            }
+        })
+        .collect()
+}
+
+pub fn reconstruct_core_item(t: &TransferItem, alpha_mode: bool) -> Item {
+    let mut item = Item::empty_for_tests();
+    item.header.save_is_alpha = alpha_mode;
+    item.header.is_compact = t.is_compact;
+    item.is_compact = t.is_compact;
+    item.header.is_identified = t.is_identified;
+    item.is_identified = t.is_identified;
+    item.header.is_ethereal = t.is_ethereal;
+    item.is_ethereal = t.is_ethereal;
+    item.header.is_socketed = t.is_socketed;
+    item.is_socketed = t.is_socketed;
+    item.header.is_runeword = t.is_runeword;
+    item.is_runeword = t.is_runeword;
+    item.header.is_personalized = t.is_personalized;
+    item.is_personalized = t.is_personalized;
+    item.header.quality = u8_to_quality(t.quality);
+    item.quality = item.header.quality;
+    item.header.level = t.level;
+    item.level = t.level;
+
+    if let Some(ref p) = t.placement {
+        item.header.mode = p.mode;
+        item.header.location = p.location;
+        item.header.x = p.x;
+        item.header.y = p.y;
+        item.header.page = p.page;
+        item.body.mode = p.mode;
+        item.body.location = p.location;
+        item.body.x = p.x;
+        item.body.y = p.y;
+        item.body.page = p.page;
+    }
+
+    item.body.code = t.code.clone();
+    item.code = t.code.clone();
+    item.low_high_graphic_bits = t.low_high_graphic_bits;
+    item.magic_prefix = t.magic_prefix;
+    item.magic_suffix = t.magic_suffix;
+    item.rare_name_1 = t.rare_names[0];
+    item.rare_name_2 = t.rare_names[1];
+    item.rare_affixes = t.rare_affixes;
+    item.unique_id = t.unique_id;
+    item.set_list_count = t.set_list_count;
+    item.runeword_id = t.runeword_id;
+    item.runeword_level = t.runeword_level;
+    item.has_multiple_graphics = t.multi_graphics_bits.is_some();
+    item.multi_graphics_bits = t.multi_graphics_bits;
+    item.has_class_specific_data = t.class_specific_bits.is_some();
+    item.class_specific_bits = t.class_specific_bits;
+
+    item.body.defense = t.defense;
+    item.defense = t.defense;
+    item.body.max_durability = t.max_durability;
+    item.max_durability = t.max_durability;
+    item.body.current_durability = t.current_durability;
+    item.current_durability = t.current_durability;
+    item.body.quantity = t.quantity;
+    item.quantity = t.quantity;
+    item.sockets = t.sockets;
+    item.personalized_player_name = t.personalized_name.clone();
+
+    item.properties = reconstruct_stats(&t.properties);
+    item.set_attributes = t
+        .set_attributes
+        .iter()
+        .map(|g| reconstruct_stats(g))
+        .collect();
+    item.runeword_attributes = reconstruct_stats(&t.runeword_attributes);
+    item.socketed_items = t
+        .socketed_items
+        .iter()
+        .map(|child| reconstruct_core_item(child, alpha_mode))
+        .collect();
+    item.num_socketed_items = item.socketed_items.len() as u8;
+    item
+}
+
+fn verify_stat_slice_parity(
+    label: &str,
+    rebuilt: &[ItemProperty],
+    orig: &[ItemProperty],
+) -> Result<(), String> {
+    if rebuilt.len() != orig.len() {
+        return Err(format!(
+            "{label} len mismatch: {} != {}",
+            rebuilt.len(),
+            orig.len()
+        ));
+    }
+    for (r, o) in rebuilt.iter().zip(orig.iter()) {
+        if r.stat_id != o.stat_id || r.is_opaque != o.is_opaque {
+            return Err(format!(
+                "{label} stat header mismatch on stat_id {}",
+                o.stat_id
+            ));
+        }
+        if o.is_opaque {
+            if r.opaque_bits.as_deref().unwrap_or(&[]) != o.opaque_bits.as_deref().unwrap_or(&[]) {
+                return Err(format!(
+                    "{label} opaque bits mismatch on stat_id {}",
+                    o.stat_id
+                ));
+            }
+        } else if r.param != o.param || r.value != o.value {
+            return Err(format!(
+                "{label} value/param mismatch on stat_id {}",
+                o.stat_id
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn verify_semantic_parity(orig: &Item, rebuilt: &Item) -> Result<(), String> {
+    if rebuilt.code.trim() != orig.code.trim() {
+        return Err(format!(
+            "code mismatch: {} != {}",
+            rebuilt.code.trim(),
+            orig.code.trim()
+        ));
+    }
+    if rebuilt.header.quality != orig.header.quality {
+        return Err(format!(
+            "quality mismatch: {:?} != {:?}",
+            rebuilt.header.quality, orig.header.quality
+        ));
+    }
+    if rebuilt.header.level != orig.header.level {
+        return Err(format!(
+            "level mismatch: {:?} != {:?}",
+            rebuilt.header.level, orig.header.level
+        ));
+    }
+    if rebuilt.unique_id != orig.unique_id {
+        return Err(format!(
+            "unique_id mismatch: {:?} != {:?}",
+            rebuilt.unique_id, orig.unique_id
+        ));
+    }
+    if rebuilt.runeword_id != orig.runeword_id {
+        return Err(format!(
+            "runeword_id mismatch: {:?} != {:?}",
+            rebuilt.runeword_id, orig.runeword_id
+        ));
+    }
+    let r_def = rebuilt.body.defense.or(rebuilt.defense);
+    let o_def = orig.body.defense.or(orig.defense);
+    if r_def != o_def {
+        return Err(format!("defense mismatch: {:?} != {:?}", r_def, o_def));
+    }
+    if rebuilt.sockets != orig.sockets {
+        return Err(format!(
+            "sockets mismatch: {:?} != {:?}",
+            rebuilt.sockets, orig.sockets
+        ));
+    }
+    verify_stat_slice_parity("properties", &rebuilt.properties, &orig.properties)?;
+    verify_stat_slice_parity(
+        "runeword_attributes",
+        &rebuilt.runeword_attributes,
+        &orig.runeword_attributes,
+    )?;
+    if rebuilt.socketed_items.len() != orig.socketed_items.len() {
+        return Err("socketed_items len mismatch".to_string());
+    }
+    for (r, o) in rebuilt
+        .socketed_items
+        .iter()
+        .zip(orig.socketed_items.iter())
+    {
+        verify_semantic_parity(o, r)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_item() -> Item {
+        let mut item = Item::empty_for_tests();
+        item.code = "usk".to_string();
+        item.body.code = "usk".to_string();
+        item.header.quality = Some(ItemQuality::Unique);
+        item.quality = Some(ItemQuality::Unique);
+        item.header.level = Some(85);
+        item.level = Some(85);
+        item.header.is_identified = true;
+        item.is_identified = true;
+        item.unique_id = Some(345);
+        item.body.defense = Some(387);
+        item.defense = Some(387);
+        item.properties = vec![ItemProperty::new(
+            127,
+            "item_allskills".to_string(),
+            0,
+            2,
+            2,
+            ItemBitRange::default(),
+        )];
+        item
+    }
+
+    #[test]
+    fn item_projection_and_reconstruction_parity() {
+        let orig = sample_item();
+        let projected = project_item(&orig, true);
+        let rebuilt = reconstruct_core_item(&projected, false);
+        verify_semantic_parity(&orig, &rebuilt).expect("semantic parity should hold");
+    }
+
+    #[cfg(not(feature = "private-transfer"))]
+    #[test]
+    fn default_codec_reports_unsupported_without_private_feature() {
+        let codec = default_transfer_codec();
+        let item = project_item(&sample_item(), true);
+        assert!(matches!(
+            codec.encode_single(&item, TransferGameVersion::D2RV3RotW),
+            Err(TransferError::Unsupported(_))
+        ));
+        assert!(matches!(
+            codec.decode_single("abc"),
+            Err(TransferError::Unsupported(_))
+        ));
+        assert!(matches!(
+            codec.encode_pack(&[item], TransferGameVersion::D2RV3RotW, true),
+            Err(TransferError::Unsupported(_))
+        ));
+        assert!(matches!(
+            codec.decode_pack("abc"),
+            Err(TransferError::Unsupported(_))
+        ));
+    }
+
+    #[cfg(feature = "private-transfer")]
+    #[test]
+    fn default_codec_public_contract_smoke() {
+        let codec = default_transfer_codec();
+        let item = project_item(&sample_item(), true);
+
+        let single = codec
+            .encode_single(&item, TransferGameVersion::D2RV3RotW)
+            .expect("single encode failed");
+        let (gv, decoded) = codec.decode_single(&single).expect("single decode failed");
+        assert_eq!(gv, TransferGameVersion::D2RV3RotW);
+        assert_eq!(decoded, item);
+
+        let pack_items = vec![item.clone(), item];
+        let pack = codec
+            .encode_pack(&pack_items, TransferGameVersion::D2RAlphaV105, true)
+            .expect("pack encode failed");
+        let (pack_gv, decoded_pack) = codec.decode_pack(&pack).expect("pack decode failed");
+        assert_eq!(pack_gv, TransferGameVersion::D2RAlphaV105);
+        assert_eq!(decoded_pack, pack_items);
+    }
+}

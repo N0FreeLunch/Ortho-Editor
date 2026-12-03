@@ -7,6 +7,10 @@ license-file = "LICENSE"
 [lints.rust]
 unexpected_cfgs = { level = "allow", check-cfg = ['cfg(kani)'] }
 
+[features]
+default = []
+private-transfer = []
+
 # [[example]]
 # name = "item_xray"
 # path = "tmp/item_xray.rs"
