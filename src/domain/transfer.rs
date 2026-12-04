@@ -410,6 +410,47 @@ pub fn preview_incoming_transfer_json<C: ItemTransferCodec>(
     preview_incoming_transfer(codec, incoming_uri, env.as_ref())
 }
 
+/// Compatibility classification between an incoming transfer's recorded game version and target save version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum TransferVersionCompatibility {
+    ExactMatch,
+    CompatibleSameEra,
+    CrossAlphaBoundary {
+        source: TransferGameVersion,
+        target: TransferGameVersion,
+    },
+    UnspecifiedSource,
+}
+
+/// Evaluates whether an incoming transfer can be applied cleanly onto `target` or crosses the Alpha v105 boundary.
+pub fn check_version_compatibility(
+    source: TransferGameVersion,
+    target: TransferGameVersion,
+) -> TransferVersionCompatibility {
+    if source == TransferGameVersion::Unspecified {
+        TransferVersionCompatibility::UnspecifiedSource
+    } else if source == target {
+        TransferVersionCompatibility::ExactMatch
+    } else if source.is_alpha() != target.is_alpha() {
+        TransferVersionCompatibility::CrossAlphaBoundary { source, target }
+    } else {
+        TransferVersionCompatibility::CompatibleSameEra
+    }
+}
+
+/// Batch-reconstructs decoded preview items into core `Item` values using header version context or an explicit override.
+pub fn reconstruct_core_items(
+    preview: &TransferImportPreview,
+    alpha_override: Option<bool>,
+) -> Vec<Item> {
+    let alpha_mode = alpha_override.unwrap_or_else(|| preview.summary.game_version.is_alpha());
+    preview
+        .items
+        .iter()
+        .map(|it| reconstruct_core_item(it, alpha_mode))
+        .collect()
+}
+
 pub trait ItemTransferCodec {
     fn encode_single(
         &self,
@@ -1361,6 +1402,60 @@ mod tests {
             assert!(preview.used_clipboard);
             assert_eq!(preview.summary.game_version, TransferGameVersion::D2RAlphaV105);
             assert_eq!(preview.items, pack);
+        }
+    }
+
+    #[test]
+    fn version_compatibility_and_batch_reconstruct_contract() {
+        assert_eq!(
+            check_version_compatibility(
+                TransferGameVersion::D2RV3RotW,
+                TransferGameVersion::D2RV3RotW
+            ),
+            TransferVersionCompatibility::ExactMatch
+        );
+        assert_eq!(
+            check_version_compatibility(
+                TransferGameVersion::D2R25to27,
+                TransferGameVersion::D2RV3RotW
+            ),
+            TransferVersionCompatibility::CompatibleSameEra
+        );
+        assert_eq!(
+            check_version_compatibility(
+                TransferGameVersion::Unspecified,
+                TransferGameVersion::D2RAlphaV105
+            ),
+            TransferVersionCompatibility::UnspecifiedSource
+        );
+        let cross = check_version_compatibility(
+            TransferGameVersion::D2RAlphaV105,
+            TransferGameVersion::D2RV3RotW,
+        );
+        assert_eq!(
+            cross,
+            TransferVersionCompatibility::CrossAlphaBoundary {
+                source: TransferGameVersion::D2RAlphaV105,
+                target: TransferGameVersion::D2RV3RotW,
+            }
+        );
+        let cross_json =
+            serde_json::to_string(&cross).expect("compatibility enum serialize failed");
+        let cross_back: TransferVersionCompatibility =
+            serde_json::from_str(&cross_json).expect("compatibility enum deserialize failed");
+        assert_eq!(cross_back, cross);
+
+        let orig = sample_item();
+        let projected = vec![project_item(&orig, true), project_item(&orig, false)];
+        let preview = TransferImportPreview {
+            summary: build_preflight_summary(TransferGameVersion::D2RV3RotW, &projected),
+            items: projected,
+            used_clipboard: false,
+        };
+        let rebuilt = reconstruct_core_items(&preview, None);
+        assert_eq!(rebuilt.len(), 2);
+        for item in &rebuilt {
+            verify_semantic_parity(&orig, item).expect("batch reconstruction parity failed");
         }
     }
 }
