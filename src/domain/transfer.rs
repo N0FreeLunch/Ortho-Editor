@@ -223,6 +223,108 @@ pub fn parse_transfer_uri(uri: &str) -> Result<ParsedTransferUri, TransferError>
     ))
 }
 
+/// Clipboard sidechannel protocol identifier and envelope version.
+pub const D2RCP_PROTOCOL: &str = "d2rcp";
+pub const D2RCP_VERSION: u8 = 1;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferPreflightSummary {
+    pub game_version: TransferGameVersion,
+    pub item_count: usize,
+    pub compact_count: usize,
+    pub extended_count: usize,
+    pub opaque_stat_count: usize,
+    pub has_placement: bool,
+    pub sample_codes: Vec<String>,
+}
+
+fn count_transfer_item_opaque_stats(item: &TransferItem) -> usize {
+    let self_opaque = item
+        .properties
+        .iter()
+        .chain(item.set_attributes.iter().flat_map(|g| g.iter()))
+        .chain(item.runeword_attributes.iter())
+        .filter(|st| matches!(st, TransferStat::Opaque { .. }))
+        .count();
+    let child_opaque: usize = item
+        .socketed_items
+        .iter()
+        .map(count_transfer_item_opaque_stats)
+        .sum();
+    self_opaque + child_opaque
+}
+
+/// Builds a non-destructive pre-flight preview summary for UI/CLI confirmation before import.
+pub fn build_preflight_summary(
+    game_version: TransferGameVersion,
+    items: &[TransferItem],
+) -> TransferPreflightSummary {
+    let compact_count = items.iter().filter(|it| it.is_compact).count();
+    let item_count = items.len();
+    let extended_count = item_count - compact_count;
+    let opaque_stat_count = items.iter().map(count_transfer_item_opaque_stats).sum();
+    let has_placement = items.iter().any(|it| it.placement.is_some());
+    let sample_codes = items.iter().take(5).map(|it| it.code.clone()).collect();
+    TransferPreflightSummary {
+        game_version,
+        item_count,
+        compact_count,
+        extended_count,
+        opaque_stat_count,
+        has_placement,
+        sample_codes,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipboardEnvelope {
+    pub protocol: String,
+    pub version: u8,
+    pub session_key: String,
+    pub payload: String,
+}
+
+impl ClipboardEnvelope {
+    pub fn new(session_key: impl Into<String>, payload: impl Into<String>) -> Self {
+        Self {
+            protocol: D2RCP_PROTOCOL.to_string(),
+            version: D2RCP_VERSION,
+            session_key: session_key.into(),
+            payload: payload.into(),
+        }
+    }
+}
+
+/// Verifies a `d2rcp` clipboard envelope against an incoming deep-link trigger URI.
+pub fn verify_clipboard_handshake<'a>(
+    trigger_uri: &str,
+    envelope: &'a ClipboardEnvelope,
+) -> Result<&'a str, TransferError> {
+    if envelope.protocol != D2RCP_PROTOCOL || envelope.version != D2RCP_VERSION {
+        return Err(TransferError::InvalidPayload(
+            "unsupported clipboard envelope protocol or version".to_string(),
+        ));
+    }
+    if envelope.payload.is_empty() {
+        return Err(TransferError::InvalidPayload(
+            "empty clipboard envelope payload".to_string(),
+        ));
+    }
+    match parse_transfer_uri(trigger_uri)? {
+        ParsedTransferUri::ClipboardTrigger { session_key } => {
+            if session_key != envelope.session_key {
+                return Err(TransferError::InvalidPayload(
+                    "clipboard session key mismatch".to_string(),
+                ));
+            }
+            Ok(&envelope.payload)
+        }
+        ParsedTransferUri::DirectPayload(_) => Err(TransferError::InvalidPayload(
+            "expected clipboard trigger URI".to_string(),
+        )),
+    }
+}
+
 pub trait ItemTransferCodec {
     fn encode_single(
         &self,
@@ -962,6 +1064,53 @@ mod tests {
         ));
         assert!(matches!(
             parse_transfer_uri("https://example.com/?p=abc"),
+            Err(TransferError::InvalidPayload(_))
+        ));
+    }
+
+    #[test]
+    fn preflight_summary_and_clipboard_handshake_contract() {
+        let mut ext = project_item(&sample_item(), true);
+        ext.properties.push(TransferStat::Opaque {
+            stat_id: 511,
+            raw_bits: vec![true, false, true],
+        });
+        let mut compact = project_item(&sample_item(), false);
+        compact.code = "r30".to_string();
+        compact.is_compact = true;
+        compact.properties.clear();
+
+        let summary = build_preflight_summary(
+            TransferGameVersion::D2RV3RotW,
+            &[ext, compact],
+        );
+        assert_eq!(summary.game_version, TransferGameVersion::D2RV3RotW);
+        assert_eq!(summary.item_count, 2);
+        assert_eq!(summary.compact_count, 1);
+        assert_eq!(summary.extended_count, 1);
+        assert_eq!(summary.opaque_stat_count, 1);
+        assert!(summary.has_placement);
+        assert_eq!(summary.sample_codes, vec!["usk".to_string(), "r30".to_string()]);
+
+        let env = ClipboardEnvelope::new("sess-42", "PAYLOAD_DATA");
+        let verified = verify_clipboard_handshake("ortho://import?key=sess-42", &env)
+            .expect("matching handshake should succeed");
+        assert_eq!(verified, "PAYLOAD_DATA");
+
+        assert!(matches!(
+            verify_clipboard_handshake("ortho://import?key=wrong", &env),
+            Err(TransferError::InvalidPayload(_))
+        ));
+        assert!(matches!(
+            verify_clipboard_handshake("ortho://import?p=direct", &env),
+            Err(TransferError::InvalidPayload(_))
+        ));
+        let bad_ver = ClipboardEnvelope {
+            version: 99,
+            ..env
+        };
+        assert!(matches!(
+            verify_clipboard_handshake("ortho://import?key=sess-42", &bad_ver),
             Err(TransferError::InvalidPayload(_))
         ));
     }
