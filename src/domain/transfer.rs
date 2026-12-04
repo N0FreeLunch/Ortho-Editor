@@ -325,6 +325,69 @@ pub fn verify_clipboard_handshake<'a>(
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferImportPreview {
+    pub summary: TransferPreflightSummary,
+    pub items: Vec<TransferItem>,
+    pub used_clipboard: bool,
+}
+
+/// High-level public export facade: encodes 1 or more items and routes to DirectUri or ClipboardSidechannel.
+pub fn export_items_to_transport<C: ItemTransferCodec>(
+    codec: &C,
+    items: &[TransferItem],
+    game_version: TransferGameVersion,
+    has_placement: bool,
+    session_key: Option<&str>,
+) -> Result<TransferTransport, TransferError> {
+    if items.is_empty() {
+        return Err(TransferError::InvalidPayload(
+            "cannot export empty item slice".to_string(),
+        ));
+    }
+    let payload = if items.len() == 1 && has_placement == items[0].placement.is_some() {
+        codec.encode_single(&items[0], game_version)?
+    } else {
+        codec.encode_pack(items, game_version, has_placement)?
+    };
+    Ok(route_transfer_payload(&payload, session_key))
+}
+
+/// High-level public import preview facade: validates URI/clipboard handshake, decodes items, and builds summary.
+pub fn preview_incoming_transfer<C: ItemTransferCodec>(
+    codec: &C,
+    incoming_uri: &str,
+    clipboard: Option<&ClipboardEnvelope>,
+) -> Result<TransferImportPreview, TransferError> {
+    let (payload, used_clipboard) = match parse_transfer_uri(incoming_uri)? {
+        ParsedTransferUri::DirectPayload(p) => (p, false),
+        ParsedTransferUri::ClipboardTrigger { .. } => {
+            let env = clipboard.ok_or_else(|| {
+                TransferError::InvalidPayload(
+                    "clipboard envelope required for clipboard trigger URI".to_string(),
+                )
+            })?;
+            let verified = verify_clipboard_handshake(incoming_uri, env)?;
+            (verified.to_string(), true)
+        }
+    };
+
+    let (game_version, items) = match codec.decode_pack(&payload) {
+        Ok((gv, list)) => (gv, list),
+        Err(err @ TransferError::Unsupported(_)) => return Err(err),
+        Err(TransferError::InvalidPayload(_)) => {
+            let (gv, single) = codec.decode_single(&payload)?;
+            (gv, vec![single])
+        }
+    };
+    let summary = build_preflight_summary(game_version, &items);
+    Ok(TransferImportPreview {
+        summary,
+        items,
+        used_clipboard,
+    })
+}
+
 pub trait ItemTransferCodec {
     fn encode_single(
         &self,
@@ -1158,5 +1221,75 @@ mod tests {
         let (pack_gv, decoded_pack) = codec.decode_pack(&pack).expect("pack decode failed");
         assert_eq!(pack_gv, TransferGameVersion::D2RAlphaV105);
         assert_eq!(decoded_pack, pack_items);
+    }
+
+    #[test]
+    fn gateway_export_and_preview_contract() {
+        let codec = default_transfer_codec();
+        let item = project_item(&sample_item(), true);
+
+        assert!(matches!(
+            export_items_to_transport(&codec, &[], TransferGameVersion::D2RV3RotW, true, None),
+            Err(TransferError::InvalidPayload(_))
+        ));
+        assert!(matches!(
+            preview_incoming_transfer(&codec, "ortho://import?key=missing-env", None),
+            Err(TransferError::InvalidPayload(_))
+        ));
+
+        #[cfg(not(feature = "private-transfer"))]
+        {
+            assert!(matches!(
+                export_items_to_transport(
+                    &codec,
+                    &[item],
+                    TransferGameVersion::D2RV3RotW,
+                    true,
+                    None
+                ),
+                Err(TransferError::Unsupported(_))
+            ));
+            assert!(matches!(
+                preview_incoming_transfer(&codec, "ortho://import?p=abc", None),
+                Err(TransferError::Unsupported(_))
+            ));
+        }
+
+        #[cfg(feature = "private-transfer")]
+        {
+            let transport = export_items_to_transport(
+                &codec,
+                std::slice::from_ref(&item),
+                TransferGameVersion::D2RV3RotW,
+                true,
+                Some("k1"),
+            )
+            .expect("single gateway export failed");
+            match transport {
+                TransferTransport::DirectUri { uri, .. } => {
+                    let preview = preview_incoming_transfer(&codec, &uri, None)
+                        .expect("direct gateway preview failed");
+                    assert!(!preview.used_clipboard);
+                    assert_eq!(preview.items, vec![item.clone()]);
+                    assert_eq!(preview.summary.item_count, 1);
+                }
+                other => panic!("expected DirectUri for 1 item, got {other:?}"),
+            }
+
+            let pack = vec![item.clone(), item];
+            let payload = codec
+                .encode_pack(&pack, TransferGameVersion::D2RAlphaV105, true)
+                .expect("pack encode failed");
+            let env = ClipboardEnvelope::new("sess-gw", payload);
+            let preview = preview_incoming_transfer(
+                &codec,
+                "ortho://import?key=sess-gw",
+                Some(&env),
+            )
+            .expect("clipboard gateway preview failed");
+            assert!(preview.used_clipboard);
+            assert_eq!(preview.summary.game_version, TransferGameVersion::D2RAlphaV105);
+            assert_eq!(preview.items, pack);
+        }
     }
 }
