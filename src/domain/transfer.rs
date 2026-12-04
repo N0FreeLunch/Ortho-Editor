@@ -12,7 +12,7 @@ use crate::domain::item::entity::D2rV3AuxiliaryData;
 use crate::domain::item::{Item, ItemBitRange, ItemQuality};
 use crate::domain::stats::ItemProperty;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TransferGameVersion {
     Unspecified,
     D2LoD114d,
@@ -89,7 +89,7 @@ impl From<RawGameVersion> for TransferGameVersion {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TransferPlacement {
     pub mode: u8,
     pub location: u8,
@@ -98,7 +98,7 @@ pub struct TransferPlacement {
     pub page: u8,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TransferStat {
     Decoded {
         stat_id: u32,
@@ -111,7 +111,7 @@ pub enum TransferStat {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TransferItem {
     pub code: String,
     pub placement: Option<TransferPlacement>,
@@ -159,7 +159,7 @@ pub const DIRECT_URI_SAFE_CHAR_LIMIT: usize = 1800;
 pub const ORTHO_IMPORT_URI_PREFIX: &str = "ortho://import?p=";
 pub const ORTHO_CLIPBOARD_URI_PREFIX: &str = "ortho://import?key=";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TransferTransport {
     DirectUri {
         uri: String,
@@ -227,7 +227,7 @@ pub fn parse_transfer_uri(uri: &str) -> Result<ParsedTransferUri, TransferError>
 pub const D2RCP_PROTOCOL: &str = "d2rcp";
 pub const D2RCP_VERSION: u8 = 1;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TransferPreflightSummary {
     pub game_version: TransferGameVersion,
     pub item_count: usize,
@@ -276,7 +276,7 @@ pub fn build_preflight_summary(
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ClipboardEnvelope {
     pub protocol: String,
     pub version: u8,
@@ -292,6 +292,15 @@ impl ClipboardEnvelope {
             session_key: session_key.into(),
             payload: payload.into(),
         }
+    }
+
+    pub fn to_json_string(&self) -> Result<String, TransferError> {
+        serde_json::to_string(self).map_err(|e| TransferError::InvalidPayload(e.to_string()))
+    }
+
+    pub fn from_json_str(raw: &str) -> Result<Self, TransferError> {
+        serde_json::from_str(raw)
+            .map_err(|e| TransferError::InvalidPayload(format!("invalid clipboard envelope json: {e}")))
     }
 }
 
@@ -325,7 +334,7 @@ pub fn verify_clipboard_handshake<'a>(
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TransferImportPreview {
     pub summary: TransferPreflightSummary,
     pub items: Vec<TransferItem>,
@@ -386,6 +395,19 @@ pub fn preview_incoming_transfer<C: ItemTransferCodec>(
         items,
         used_clipboard,
     })
+}
+
+/// JSON wire-contract variant of `preview_incoming_transfer` for UI/CLI clipboard payloads.
+pub fn preview_incoming_transfer_json<C: ItemTransferCodec>(
+    codec: &C,
+    incoming_uri: &str,
+    clipboard_json: Option<&str>,
+) -> Result<TransferImportPreview, TransferError> {
+    let env = match clipboard_json {
+        Some(raw) => Some(ClipboardEnvelope::from_json_str(raw)?),
+        None => None,
+    };
+    preview_incoming_transfer(codec, incoming_uri, env.as_ref())
 }
 
 pub trait ItemTransferCodec {
@@ -1287,6 +1309,55 @@ mod tests {
                 Some(&env),
             )
             .expect("clipboard gateway preview failed");
+            assert!(preview.used_clipboard);
+            assert_eq!(preview.summary.game_version, TransferGameVersion::D2RAlphaV105);
+            assert_eq!(preview.items, pack);
+        }
+    }
+
+    #[test]
+    fn clipboard_envelope_json_wire_contract() {
+        let env = ClipboardEnvelope::new("sess-json", "B64PAYLOAD");
+        let raw_json = env.to_json_string().expect("envelope json serialize failed");
+        let parsed = ClipboardEnvelope::from_json_str(&raw_json)
+            .expect("envelope json deserialize failed");
+        assert_eq!(parsed, env);
+
+        assert!(matches!(
+            ClipboardEnvelope::from_json_str("{malformed"),
+            Err(TransferError::InvalidPayload(_))
+        ));
+
+        let item = project_item(&sample_item(), true);
+        let summary = build_preflight_summary(TransferGameVersion::D2RV3RotW, &[item.clone()]);
+        let summary_json = serde_json::to_string(&summary).expect("summary json serialize failed");
+        assert!(summary_json.contains("\"item_count\":1"));
+        assert!(summary_json.contains("\"opaque_stat_count\":0"));
+        let decoded_summary: TransferPreflightSummary =
+            serde_json::from_str(&summary_json).expect("summary json deserialize failed");
+        assert_eq!(decoded_summary, summary);
+
+        let codec = default_transfer_codec();
+        assert!(matches!(
+            preview_incoming_transfer_json(&codec, "ortho://import?key=sess-json", Some("bad json")),
+            Err(TransferError::InvalidPayload(_))
+        ));
+
+        #[cfg(feature = "private-transfer")]
+        {
+            let pack = vec![item.clone(), item];
+            let payload = codec
+                .encode_pack(&pack, TransferGameVersion::D2RAlphaV105, true)
+                .expect("pack encode failed");
+            let wire = ClipboardEnvelope::new("sess-wire", payload)
+                .to_json_string()
+                .expect("wire json encode failed");
+            let preview = preview_incoming_transfer_json(
+                &codec,
+                "ortho://import?key=sess-wire",
+                Some(&wire),
+            )
+            .expect("json gateway preview failed");
             assert!(preview.used_clipboard);
             assert_eq!(preview.summary.game_version, TransferGameVersion::D2RAlphaV105);
             assert_eq!(preview.items, pack);
