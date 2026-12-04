@@ -438,6 +438,53 @@ pub fn check_version_compatibility(
     }
 }
 
+/// Single-call export result combining URI/clipboard JSON wire payloads with preflight summary.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TransferExportBundle {
+    pub uri: String,
+    pub clipboard_json: Option<String>,
+    pub summary: TransferPreflightSummary,
+    pub payload_chars: usize,
+    pub used_clipboard: bool,
+}
+
+/// High-level bundle export facade ready for UI/CLI JSON and deep-link handoff.
+pub fn export_items_to_bundle<C: ItemTransferCodec>(
+    codec: &C,
+    items: &[TransferItem],
+    game_version: TransferGameVersion,
+    has_placement: bool,
+    session_key: Option<&str>,
+) -> Result<TransferExportBundle, TransferError> {
+    let transport = export_items_to_transport(codec, items, game_version, has_placement, session_key)?;
+    let summary = build_preflight_summary(game_version, items);
+    match transport {
+        TransferTransport::DirectUri { uri, payload_chars } => Ok(TransferExportBundle {
+            uri,
+            clipboard_json: None,
+            summary,
+            payload_chars,
+            used_clipboard: false,
+        }),
+        TransferTransport::ClipboardSidechannel {
+            trigger_uri,
+            session_key,
+            clipboard_payload,
+            payload_chars,
+        } => {
+            let clipboard_json =
+                ClipboardEnvelope::new(session_key, clipboard_payload).to_json_string()?;
+            Ok(TransferExportBundle {
+                uri: trigger_uri,
+                clipboard_json: Some(clipboard_json),
+                summary,
+                payload_chars,
+                used_clipboard: true,
+            })
+        }
+    }
+}
+
 /// Batch-reconstructs decoded preview items into core `Item` values using header version context or an explicit override.
 pub fn reconstruct_core_items(
     preview: &TransferImportPreview,
@@ -1456,6 +1503,82 @@ mod tests {
         assert_eq!(rebuilt.len(), 2);
         for item in &rebuilt {
             verify_semantic_parity(&orig, item).expect("batch reconstruction parity failed");
+        }
+    }
+
+    #[test]
+    fn export_bundle_and_import_preview_roundtrip_contract() {
+        let codec = default_transfer_codec();
+        let orig = sample_item();
+        let projected = project_item(&orig, true);
+
+        assert!(matches!(
+            export_items_to_bundle(&codec, &[], TransferGameVersion::D2RV3RotW, true, None),
+            Err(TransferError::InvalidPayload(_))
+        ));
+
+        let sample_bundle = TransferExportBundle {
+            uri: "ortho://import?p=ABC".to_string(),
+            clipboard_json: None,
+            summary: build_preflight_summary(
+                TransferGameVersion::D2RV3RotW,
+                std::slice::from_ref(&projected),
+            ),
+            payload_chars: 3,
+            used_clipboard: false,
+        };
+        let bundle_json =
+            serde_json::to_string(&sample_bundle).expect("bundle serialize should succeed");
+        let bundle_back: TransferExportBundle =
+            serde_json::from_str(&bundle_json).expect("bundle deserialize should succeed");
+        assert_eq!(bundle_back, sample_bundle);
+
+        #[cfg(not(feature = "private-transfer"))]
+        {
+            assert!(matches!(
+                export_items_to_bundle(
+                    &codec,
+                    std::slice::from_ref(&projected),
+                    TransferGameVersion::D2RV3RotW,
+                    true,
+                    Some("b1"),
+                ),
+                Err(TransferError::Unsupported(_))
+            ));
+        }
+
+        #[cfg(feature = "private-transfer")]
+        {
+            let single_bundle = export_items_to_bundle(
+                &codec,
+                std::slice::from_ref(&projected),
+                TransferGameVersion::D2RV3RotW,
+                true,
+                Some("bundle-k1"),
+            )
+            .expect("single bundle export failed");
+            assert!(!single_bundle.used_clipboard);
+            assert!(single_bundle.clipboard_json.is_none());
+            assert_eq!(single_bundle.summary.item_count, 1);
+
+            let preview = preview_incoming_transfer_json(
+                &codec,
+                &single_bundle.uri,
+                single_bundle.clipboard_json.as_deref(),
+            )
+            .expect("bundle preview import failed");
+            assert_eq!(preview.items, vec![projected.clone()]);
+            assert_eq!(preview.summary, single_bundle.summary);
+            assert_eq!(
+                check_version_compatibility(
+                    preview.summary.game_version,
+                    TransferGameVersion::D2RV3RotW
+                ),
+                TransferVersionCompatibility::ExactMatch
+            );
+            let rebuilt = reconstruct_core_items(&preview, None);
+            assert_eq!(rebuilt.len(), 1);
+            verify_semantic_parity(&orig, &rebuilt[0]).expect("bundle reconstruct parity failed");
         }
     }
 }
