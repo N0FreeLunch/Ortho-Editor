@@ -17,7 +17,7 @@ fn print_usage() {
         "d2transfer - Ortho Editor Deep-Link Transfer CLI\n\
          \n\
          USAGE:\n\
-           d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--json]\n\
+           d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--json]\n\
            d2transfer plan --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>]\n\
            d2transfer reconstruct --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
            d2transfer --help\n\
@@ -48,10 +48,62 @@ fn next_arg(args: &[String], idx: &mut usize, flag: &str) -> Result<String, Stri
     Ok(args[*idx].clone())
 }
 
+fn parse_csv_codes(raw: &str) -> Result<Vec<String>, String> {
+    let list: Vec<String> = raw
+        .split(',')
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if list.is_empty() {
+        return Err("--code requires at least one item code".to_string());
+    }
+    Ok(list)
+}
+
+fn parse_csv_indices(raw: &str) -> Result<Vec<usize>, String> {
+    let mut list = Vec::new();
+    for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let idx = part
+            .parse::<usize>()
+            .map_err(|_| format!("invalid --index value: {part}"))?;
+        list.push(idx);
+    }
+    if list.is_empty() {
+        return Err("--index requires at least one zero-based index".to_string());
+    }
+    Ok(list)
+}
+
+fn filter_projected_items(
+    items: Vec<TransferItem>,
+    codes: Option<&[String]>,
+    indices: Option<&[usize]>,
+) -> Result<Vec<TransferItem>, String> {
+    let selected: Vec<TransferItem> = items
+        .into_iter()
+        .enumerate()
+        .filter(|(idx, it)| {
+            let idx_ok = indices.is_none_or(|list| list.contains(idx));
+            let code_ok = codes.is_none_or(|list| {
+                let norm = it.code.trim().to_ascii_lowercase();
+                list.iter().any(|c| c == &norm)
+            });
+            idx_ok && code_ok
+        })
+        .map(|(_, it)| it)
+        .collect();
+    if selected.is_empty() {
+        return Err("no items matched the given --code / --index filter".to_string());
+    }
+    Ok(selected)
+}
+
 fn run_export(args: &[String]) -> Result<(), String> {
     let mut save_path: Option<String> = None;
     let mut include_pos = true;
     let mut session_key: Option<String> = None;
+    let mut code_filter: Option<Vec<String>> = None;
+    let mut index_filter: Option<Vec<usize>> = None;
     let mut json_out = false;
 
     let mut i = 0_usize;
@@ -60,6 +112,14 @@ fn run_export(args: &[String]) -> Result<(), String> {
             "--save" => save_path = Some(next_arg(args, &mut i, "--save")?),
             "--no-pos" => include_pos = false,
             "--key" => session_key = Some(next_arg(args, &mut i, "--key")?),
+            "--code" => {
+                let raw = next_arg(args, &mut i, "--code")?;
+                code_filter = Some(parse_csv_codes(&raw)?);
+            }
+            "--index" => {
+                let raw = next_arg(args, &mut i, "--index")?;
+                index_filter = Some(parse_csv_indices(&raw)?);
+            }
             "--json" => json_out = true,
             "--help" | "-h" => {
                 print_usage();
@@ -86,10 +146,11 @@ fn run_export(args: &[String]) -> Result<(), String> {
         .filter(|it| !it.is_residue())
         .map(|it| project_item(it, include_pos))
         .collect();
+    let selected = filter_projected_items(projected, code_filter.as_deref(), index_filter.as_deref())?;
 
     let bundle = export_items_to_bundle(
         &default_transfer_codec(),
-        &projected,
+        &selected,
         game_version,
         include_pos,
         session_key.as_deref(),
@@ -274,5 +335,39 @@ mod tests {
             ensure_reconstruct_allowed(TransferVersionCompatibility::CompatibleSameEra, false)
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn export_item_filter_matches_codes_and_indices() {
+        let mut a = Item::empty_for_tests();
+        a.code = "hp1 ".to_string();
+        let mut b = Item::empty_for_tests();
+        b.code = "xrs".to_string();
+        let mut c = Item::empty_for_tests();
+        c.code = "r30".to_string();
+        let items = vec![
+            project_item(&a, false),
+            project_item(&b, false),
+            project_item(&c, false),
+        ];
+
+        let codes = parse_csv_codes(" XRS , r30 ").unwrap();
+        let by_code = filter_projected_items(items.clone(), Some(&codes), None).unwrap();
+        assert_eq!(by_code.len(), 2);
+        assert_eq!(by_code[0].code, "xrs");
+        assert_eq!(by_code[1].code, "r30");
+
+        let indices = parse_csv_indices("1,2").unwrap();
+        let combined = filter_projected_items(items.clone(), Some(&codes), Some(&indices)).unwrap();
+        assert_eq!(combined.len(), 2);
+
+        let single_idx = parse_csv_indices("1").unwrap();
+        let one = filter_projected_items(items.clone(), None, Some(&single_idx)).unwrap();
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].code, "xrs");
+
+        assert!(parse_csv_codes(" , ").is_err());
+        assert!(parse_csv_indices("abc").is_err());
+        assert!(filter_projected_items(items, Some(&["nonexistent".to_string()]), None).is_err());
     }
 }
