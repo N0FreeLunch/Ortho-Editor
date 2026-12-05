@@ -485,6 +485,38 @@ pub fn export_items_to_bundle<C: ItemTransferCodec>(
     }
 }
 
+/// Host-ready import plan pairing decoded preview with version compatibility and confirmation policy.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TransferImportPlan {
+    pub preview: TransferImportPreview,
+    pub compatibility: TransferVersionCompatibility,
+    pub requires_confirmation: bool,
+}
+
+/// Decodes an incoming URI/clipboard payload and evaluates version compatibility and host confirmation policy.
+pub fn plan_incoming_transfer_json<C: ItemTransferCodec>(
+    codec: &C,
+    incoming_uri: &str,
+    clipboard_json: Option<&str>,
+    target_version: TransferGameVersion,
+) -> Result<TransferImportPlan, TransferError> {
+    let preview = preview_incoming_transfer_json(codec, incoming_uri, clipboard_json)?;
+    let compatibility = check_version_compatibility(preview.summary.game_version, target_version);
+    let requires_confirmation = preview.used_clipboard
+        || preview.summary.opaque_stat_count > 0
+        || preview.summary.item_count > 1
+        || matches!(
+            compatibility,
+            TransferVersionCompatibility::CrossAlphaBoundary { .. }
+                | TransferVersionCompatibility::UnspecifiedSource
+        );
+    Ok(TransferImportPlan {
+        preview,
+        compatibility,
+        requires_confirmation,
+    })
+}
+
 /// Batch-reconstructs decoded preview items into core `Item` values using header version context or an explicit override.
 pub fn reconstruct_core_items(
     preview: &TransferImportPreview,
@@ -1579,6 +1611,79 @@ mod tests {
             let rebuilt = reconstruct_core_items(&preview, None);
             assert_eq!(rebuilt.len(), 1);
             verify_semantic_parity(&orig, &rebuilt[0]).expect("bundle reconstruct parity failed");
+        }
+    }
+
+    #[test]
+    fn plan_incoming_transfer_json_contract() {
+        let codec = default_transfer_codec();
+        let orig = sample_item();
+        let projected = project_item(&orig, true);
+
+        let sample_plan = TransferImportPlan {
+            preview: TransferImportPreview {
+                summary: build_preflight_summary(
+                    TransferGameVersion::D2RV3RotW,
+                    std::slice::from_ref(&projected),
+                ),
+                items: vec![projected.clone()],
+                used_clipboard: false,
+            },
+            compatibility: TransferVersionCompatibility::ExactMatch,
+            requires_confirmation: false,
+        };
+        let plan_json = serde_json::to_string(&sample_plan).expect("plan serialize failed");
+        let plan_back: TransferImportPlan =
+            serde_json::from_str(&plan_json).expect("plan deserialize failed");
+        assert_eq!(plan_back, sample_plan);
+
+        #[cfg(not(feature = "private-transfer"))]
+        {
+            assert!(matches!(
+                plan_incoming_transfer_json(
+                    &codec,
+                    "ortho://import?p=abc",
+                    None,
+                    TransferGameVersion::D2RV3RotW,
+                ),
+                Err(TransferError::Unsupported(_))
+            ));
+        }
+
+        #[cfg(feature = "private-transfer")]
+        {
+            let single_bundle = export_items_to_bundle(
+                &codec,
+                std::slice::from_ref(&projected),
+                TransferGameVersion::D2RV3RotW,
+                true,
+                None,
+            )
+            .expect("single bundle export failed");
+
+            let clean_plan = plan_incoming_transfer_json(
+                &codec,
+                &single_bundle.uri,
+                single_bundle.clipboard_json.as_deref(),
+                TransferGameVersion::D2RV3RotW,
+            )
+            .expect("clean import plan failed");
+            assert_eq!(clean_plan.compatibility, TransferVersionCompatibility::ExactMatch);
+            assert!(!clean_plan.requires_confirmation);
+            assert_eq!(clean_plan.preview.items, vec![projected.clone()]);
+
+            let cross_plan = plan_incoming_transfer_json(
+                &codec,
+                &single_bundle.uri,
+                single_bundle.clipboard_json.as_deref(),
+                TransferGameVersion::D2RAlphaV105,
+            )
+            .expect("cross-alpha import plan failed");
+            assert!(matches!(
+                cross_plan.compatibility,
+                TransferVersionCompatibility::CrossAlphaBoundary { .. }
+            ));
+            assert!(cross_plan.requires_confirmation);
         }
     }
 }
