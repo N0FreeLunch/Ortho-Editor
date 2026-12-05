@@ -1,0 +1,194 @@
+//! Public CLI adapter for Ortho Editor deep-link item transfer bundles and import plans.
+//! Uses only the public `d2r_core::domain::transfer` gateway without exposing codec internals.
+
+use std::env;
+use std::fs;
+use std::process;
+
+use d2r_core::domain::transfer::{
+    TransferGameVersion, TransferItem, default_transfer_codec, export_items_to_bundle,
+    plan_incoming_transfer_json, project_item,
+};
+use d2r_core::item::{HuffmanTree, Item};
+
+fn print_usage() {
+    println!(
+        "d2transfer - Ortho Editor Deep-Link Transfer CLI\n\
+         \n\
+         USAGE:\n\
+           d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--json]\n\
+           d2transfer plan --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>]\n\
+           d2transfer --help\n\
+         \n\
+         TARGET VERSIONS:\n\
+           v3 (default), alpha, lod, 20, 24, 25, unspecified"
+    );
+}
+
+fn parse_target_version(raw: &str) -> Result<TransferGameVersion, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "v3" | "rotw" | "105" => Ok(TransferGameVersion::D2RV3RotW),
+        "alpha" | "v105" | "alpha_v105" => Ok(TransferGameVersion::D2RAlphaV105),
+        "lod" | "114d" | "96" => Ok(TransferGameVersion::D2LoD114d),
+        "20" | "2.0" | "97" => Ok(TransferGameVersion::D2R20to23),
+        "24" | "2.4" | "98" => Ok(TransferGameVersion::D2R24),
+        "25" | "2.5" | "27" | "99" => Ok(TransferGameVersion::D2R25to27),
+        "unspecified" | "none" => Ok(TransferGameVersion::Unspecified),
+        other => Err(format!("unsupported --target-version value: {other}")),
+    }
+}
+
+fn next_arg(args: &[String], idx: &mut usize, flag: &str) -> Result<String, String> {
+    if *idx + 1 >= args.len() {
+        return Err(format!("missing value for {flag}"));
+    }
+    *idx += 1;
+    Ok(args[*idx].clone())
+}
+
+fn run_export(args: &[String]) -> Result<(), String> {
+    let mut save_path: Option<String> = None;
+    let mut include_pos = true;
+    let mut session_key: Option<String> = None;
+    let mut json_out = false;
+
+    let mut i = 0_usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--save" => save_path = Some(next_arg(args, &mut i, "--save")?),
+            "--no-pos" => include_pos = false,
+            "--key" => session_key = Some(next_arg(args, &mut i, "--key")?),
+            "--json" => json_out = true,
+            "--help" | "-h" => {
+                print_usage();
+                return Ok(());
+            }
+            other => return Err(format!("unknown export argument: {other}")),
+        }
+        i += 1;
+    }
+
+    let path = save_path.ok_or_else(|| "export requires --save <path.d2s>".to_string())?;
+    let bytes = fs::read(&path).map_err(|e| format!("failed to read {path}: {e}"))?;
+    if bytes.len() < 8 {
+        return Err(format!("save file too short: {path}"));
+    }
+    let version_le = u32::from_le_bytes(bytes[4..8].try_into().unwrap_or([0; 4]));
+    let is_alpha = version_le == 6 || version_le == 105;
+    let game_version = TransferGameVersion::from_save_header(version_le, is_alpha);
+    let tree = HuffmanTree::new();
+    let parsed_items = Item::read_player_items(&bytes, &tree, is_alpha)
+        .map_err(|e| format!("failed to parse save items in {path}: {e:?}"))?;
+    let projected: Vec<TransferItem> = parsed_items
+        .iter()
+        .filter(|it| !it.is_residue())
+        .map(|it| project_item(it, include_pos))
+        .collect();
+
+    let bundle = export_items_to_bundle(
+        &default_transfer_codec(),
+        &projected,
+        game_version,
+        include_pos,
+        session_key.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+
+    if json_out {
+        let json = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
+        println!("{json}");
+    } else if let Some(clip) = bundle.clipboard_json {
+        println!("{}", bundle.uri);
+        println!("{clip}");
+    } else {
+        println!("{}", bundle.uri);
+    }
+    Ok(())
+}
+
+fn run_plan(args: &[String]) -> Result<(), String> {
+    let mut uri: Option<String> = None;
+    let mut clipboard_arg: Option<String> = None;
+    let mut target_version = TransferGameVersion::D2RV3RotW;
+
+    let mut i = 0_usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--uri" => uri = Some(next_arg(args, &mut i, "--uri")?),
+            "--clipboard-json" => {
+                clipboard_arg = Some(next_arg(args, &mut i, "--clipboard-json")?)
+            }
+            "--target-version" => {
+                let raw = next_arg(args, &mut i, "--target-version")?;
+                target_version = parse_target_version(&raw)?;
+            }
+            "--help" | "-h" => {
+                print_usage();
+                return Ok(());
+            }
+            other => return Err(format!("unknown plan argument: {other}")),
+        }
+        i += 1;
+    }
+
+    let incoming_uri = uri.ok_or_else(|| "plan requires --uri <ortho://...>".to_string())?;
+    let clipboard_json = match clipboard_arg {
+        Some(raw) if raw.starts_with('@') => {
+            let path = &raw[1..];
+            Some(fs::read_to_string(path).map_err(|e| format!("failed to read {path}: {e}"))?)
+        }
+        other => other,
+    };
+
+    let plan = plan_incoming_transfer_json(
+        &default_transfer_codec(),
+        &incoming_uri,
+        clipboard_json.as_deref(),
+        target_version,
+    )
+    .map_err(|e| e.to_string())?;
+
+    let json = serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?;
+    println!("{json}");
+    Ok(())
+}
+
+fn run_cli(args: &[String]) -> Result<(), String> {
+    match args.first().map(String::as_str) {
+        None | Some("--help" | "-h" | "help") => {
+            print_usage();
+            Ok(())
+        }
+        Some("export") => run_export(&args[1..]),
+        Some("plan") => run_plan(&args[1..]),
+        Some(other) => Err(format!("unknown subcommand: {other}")),
+    }
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if let Err(err) = run_cli(&args) {
+        eprintln!("d2transfer error: {err}");
+        process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_target_version_covers_all_variants() {
+        assert_eq!(parse_target_version("v3").unwrap(), TransferGameVersion::D2RV3RotW);
+        assert_eq!(parse_target_version("alpha").unwrap(), TransferGameVersion::D2RAlphaV105);
+        assert_eq!(parse_target_version("lod").unwrap(), TransferGameVersion::D2LoD114d);
+        assert_eq!(parse_target_version("20").unwrap(), TransferGameVersion::D2R20to23);
+        assert_eq!(parse_target_version("24").unwrap(), TransferGameVersion::D2R24);
+        assert_eq!(parse_target_version("25").unwrap(), TransferGameVersion::D2R25to27);
+        assert_eq!(
+            parse_target_version("unspecified").unwrap(),
+            TransferGameVersion::Unspecified
+        );
+        assert!(parse_target_version("unknown-ver").is_err());
+    }
+}
