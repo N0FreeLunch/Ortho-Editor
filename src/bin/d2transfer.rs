@@ -18,9 +18,9 @@ fn print_usage() {
          \n\
          USAGE:\n\
            d2transfer list --save <path.d2s> [--code <csv>] [--json]\n\
-           d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--out-clipboard <path>] [--json]\n\
-           d2transfer plan --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--summary]\n\
-           d2transfer reconstruct --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
+           d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--out-uri <path>] [--out-clipboard <path>] [--json]\n\
+           d2transfer plan --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--summary]\n\
+           d2transfer reconstruct --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
            d2transfer --help\n\
          \n\
          TARGET VERSIONS:\n\
@@ -210,6 +210,7 @@ fn run_export(args: &[String]) -> Result<(), String> {
     let mut session_key: Option<String> = None;
     let mut code_filter: Option<Vec<String>> = None;
     let mut index_filter: Option<Vec<usize>> = None;
+    let mut out_uri: Option<String> = None;
     let mut out_clipboard: Option<String> = None;
     let mut json_out = false;
 
@@ -227,6 +228,7 @@ fn run_export(args: &[String]) -> Result<(), String> {
                 let raw = next_arg(args, &mut i, "--index")?;
                 index_filter = Some(parse_csv_indices(&raw)?);
             }
+            "--out-uri" => out_uri = Some(next_arg(args, &mut i, "--out-uri")?),
             "--out-clipboard" => out_clipboard = Some(next_arg(args, &mut i, "--out-clipboard")?),
             "--json" => json_out = true,
             "--help" | "-h" => {
@@ -251,6 +253,10 @@ fn run_export(args: &[String]) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
 
+    if let Some(uri_path) = out_uri.as_deref() {
+        fs::write(uri_path, &bundle.uri)
+            .map_err(|e| format!("failed to write {uri_path}: {e}"))?;
+    }
     if let (Some(clip_path), Some(clip)) = (out_clipboard.as_deref(), bundle.clipboard_json.as_deref()) {
         fs::write(clip_path, clip).map_err(|e| format!("failed to write {clip_path}: {e}"))?;
     }
@@ -306,7 +312,19 @@ fn parse_import_args(args: &[String], cmd: &str, accept_cross_flag: bool) -> Res
         i += 1;
     }
 
-    let incoming_uri = uri.ok_or_else(|| format!("{cmd} requires --uri <ortho://...>"))?;
+    let incoming_uri_raw = uri.ok_or_else(|| format!("{cmd} requires --uri <ortho://...>"))?;
+    let incoming_uri = match incoming_uri_raw.strip_prefix('@') {
+        Some(path) => {
+            let content =
+                fs::read_to_string(path).map_err(|e| format!("failed to read {path}: {e}"))?;
+            let trimmed = content.trim().to_string();
+            if trimmed.is_empty() {
+                return Err(format!("URI file is empty: {path}"));
+            }
+            trimmed
+        }
+        None => incoming_uri_raw,
+    };
     let clipboard_json = match clipboard_arg {
         Some(raw) if raw.starts_with('@') => {
             let path = &raw[1..];
@@ -591,5 +609,26 @@ mod tests {
         assert!(lines[0].contains("ExactMatch"));
         assert!(lines[0].contains("items=1"));
         assert!(lines[1].contains("xrs"));
+    }
+
+    #[test]
+    fn parse_import_args_reads_at_uri_file() {
+        let tmp_path = env::temp_dir().join("d2transfer_test_uri.txt");
+        fs::write(&tmp_path, "  ortho://import?p=abc123 \n").unwrap();
+        let at_arg = format!("@{}", tmp_path.display());
+        let args = vec![
+            "--uri".to_string(),
+            at_arg,
+            "--target-version".to_string(),
+            "alpha".to_string(),
+            "--summary".to_string(),
+        ];
+        let parsed = parse_import_args(&args, "plan", false)
+            .unwrap()
+            .expect("should parse args");
+        let _ = fs::remove_file(&tmp_path);
+        assert_eq!(parsed.incoming_uri, "ortho://import?p=abc123");
+        assert_eq!(parsed.target_version, TransferGameVersion::D2RAlphaV105);
+        assert!(parsed.summary);
     }
 }
