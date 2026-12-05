@@ -18,7 +18,7 @@ fn print_usage() {
          \n\
          USAGE:\n\
            d2transfer list --save <path.d2s> [--json]\n\
-           d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--json]\n\
+           d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--out-clipboard <path>] [--json]\n\
            d2transfer plan --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>]\n\
            d2transfer reconstruct --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
            d2transfer --help\n\
@@ -191,6 +191,7 @@ fn run_export(args: &[String]) -> Result<(), String> {
     let mut session_key: Option<String> = None;
     let mut code_filter: Option<Vec<String>> = None;
     let mut index_filter: Option<Vec<usize>> = None;
+    let mut out_clipboard: Option<String> = None;
     let mut json_out = false;
 
     let mut i = 0_usize;
@@ -207,6 +208,7 @@ fn run_export(args: &[String]) -> Result<(), String> {
                 let raw = next_arg(args, &mut i, "--index")?;
                 index_filter = Some(parse_csv_indices(&raw)?);
             }
+            "--out-clipboard" => out_clipboard = Some(next_arg(args, &mut i, "--out-clipboard")?),
             "--json" => json_out = true,
             "--help" | "-h" => {
                 print_usage();
@@ -230,12 +232,18 @@ fn run_export(args: &[String]) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
 
+    if let (Some(clip_path), Some(clip)) = (out_clipboard.as_deref(), bundle.clipboard_json.as_deref()) {
+        fs::write(clip_path, clip).map_err(|e| format!("failed to write {clip_path}: {e}"))?;
+    }
+
     if json_out {
         let json = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
         println!("{json}");
     } else if let Some(clip) = bundle.clipboard_json {
         println!("{}", bundle.uri);
-        println!("{clip}");
+        if out_clipboard.is_none() {
+            println!("{clip}");
+        }
     } else {
         println!("{}", bundle.uri);
     }
@@ -462,5 +470,32 @@ mod tests {
         assert_eq!(rows[1].code, "xrs");
         assert!(rows[1].is_runeword);
         assert!(rows[1].placement.is_some());
+    }
+
+    #[test]
+    fn parse_import_args_reads_at_clipboard_file() {
+        let tmp_path = env::temp_dir().join("d2transfer_test_clip.json");
+        fs::write(&tmp_path, "{\"key\":\"k1\",\"payload\":\"abc\"}").unwrap();
+        let at_arg = format!("@{}", tmp_path.display());
+        let args = vec![
+            "--uri".to_string(),
+            "ortho://import?key=k1".to_string(),
+            "--clipboard-json".to_string(),
+            at_arg,
+            "--target-version".to_string(),
+            "alpha".to_string(),
+            "--allow-cross-alpha".to_string(),
+        ];
+        let parsed = parse_import_args(&args, "reconstruct", true)
+            .unwrap()
+            .expect("should parse args");
+        let _ = fs::remove_file(&tmp_path);
+        assert_eq!(parsed.incoming_uri, "ortho://import?key=k1");
+        assert_eq!(
+            parsed.clipboard_json.as_deref(),
+            Some("{\"key\":\"k1\",\"payload\":\"abc\"}")
+        );
+        assert_eq!(parsed.target_version, TransferGameVersion::D2RAlphaV105);
+        assert!(parsed.allow_cross_alpha);
     }
 }
