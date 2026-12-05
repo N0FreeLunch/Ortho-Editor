@@ -6,8 +6,9 @@ use std::fs;
 use std::process;
 
 use d2r_core::domain::transfer::{
-    TransferGameVersion, TransferItem, default_transfer_codec, export_items_to_bundle,
-    plan_incoming_transfer_json, project_item,
+    TransferGameVersion, TransferImportPlan, TransferItem, TransferVersionCompatibility,
+    default_transfer_codec, export_items_to_bundle, plan_incoming_transfer_json, project_item,
+    reconstruct_core_items,
 };
 use d2r_core::item::{HuffmanTree, Item};
 
@@ -18,6 +19,7 @@ fn print_usage() {
          USAGE:\n\
            d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--json]\n\
            d2transfer plan --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>]\n\
+           d2transfer reconstruct --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
            d2transfer --help\n\
          \n\
          TARGET VERSIONS:\n\
@@ -106,10 +108,18 @@ fn run_export(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn run_plan(args: &[String]) -> Result<(), String> {
+struct ImportArgs {
+    incoming_uri: String,
+    clipboard_json: Option<String>,
+    target_version: TransferGameVersion,
+    allow_cross_alpha: bool,
+}
+
+fn parse_import_args(args: &[String], cmd: &str, accept_cross_flag: bool) -> Result<Option<ImportArgs>, String> {
     let mut uri: Option<String> = None;
     let mut clipboard_arg: Option<String> = None;
     let mut target_version = TransferGameVersion::D2RV3RotW;
+    let mut allow_cross_alpha = false;
 
     let mut i = 0_usize;
     while i < args.len() {
@@ -122,16 +132,17 @@ fn run_plan(args: &[String]) -> Result<(), String> {
                 let raw = next_arg(args, &mut i, "--target-version")?;
                 target_version = parse_target_version(&raw)?;
             }
+            "--allow-cross-alpha" if accept_cross_flag => allow_cross_alpha = true,
             "--help" | "-h" => {
                 print_usage();
-                return Ok(());
+                return Ok(None);
             }
-            other => return Err(format!("unknown plan argument: {other}")),
+            other => return Err(format!("unknown {cmd} argument: {other}")),
         }
         i += 1;
     }
 
-    let incoming_uri = uri.ok_or_else(|| "plan requires --uri <ortho://...>".to_string())?;
+    let incoming_uri = uri.ok_or_else(|| format!("{cmd} requires --uri <ortho://...>"))?;
     let clipboard_json = match clipboard_arg {
         Some(raw) if raw.starts_with('@') => {
             let path = &raw[1..];
@@ -140,15 +151,72 @@ fn run_plan(args: &[String]) -> Result<(), String> {
         other => other,
     };
 
-    let plan = plan_incoming_transfer_json(
-        &default_transfer_codec(),
-        &incoming_uri,
-        clipboard_json.as_deref(),
+    Ok(Some(ImportArgs {
+        incoming_uri,
+        clipboard_json,
         target_version,
-    )
-    .map_err(|e| e.to_string())?;
+        allow_cross_alpha,
+    }))
+}
 
+fn run_plan_internal(parsed: &ImportArgs) -> Result<TransferImportPlan, String> {
+    plan_incoming_transfer_json(
+        &default_transfer_codec(),
+        &parsed.incoming_uri,
+        parsed.clipboard_json.as_deref(),
+        parsed.target_version,
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn run_plan(args: &[String]) -> Result<(), String> {
+    let Some(parsed) = parse_import_args(args, "plan", false)? else {
+        return Ok(());
+    };
+    let plan = run_plan_internal(&parsed)?;
     let json = serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?;
+    println!("{json}");
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+struct ReconstructReport {
+    item_count: usize,
+    compatibility: TransferVersionCompatibility,
+    alpha_mode: bool,
+    reconstructed_codes: Vec<String>,
+}
+
+fn ensure_reconstruct_allowed(
+    compat: TransferVersionCompatibility,
+    allow_cross_alpha: bool,
+) -> Result<(), String> {
+    if matches!(compat, TransferVersionCompatibility::CrossAlphaBoundary { .. })
+        && !allow_cross_alpha
+    {
+        return Err("refusing cross-alpha reconstruction without --allow-cross-alpha".to_string());
+    }
+    Ok(())
+}
+
+fn run_reconstruct(args: &[String]) -> Result<(), String> {
+    let Some(parsed) = parse_import_args(args, "reconstruct", true)? else {
+        return Ok(());
+    };
+    let plan = run_plan_internal(&parsed)?;
+    ensure_reconstruct_allowed(plan.compatibility, parsed.allow_cross_alpha)?;
+    let alpha_mode = parsed.target_version.is_alpha();
+    let rebuilt = reconstruct_core_items(&plan.preview, Some(alpha_mode));
+    let report = ReconstructReport {
+        item_count: rebuilt.len(),
+        compatibility: plan.compatibility,
+        alpha_mode,
+        reconstructed_codes: rebuilt
+            .iter()
+            .map(|it| it.code.trim().to_string())
+            .collect(),
+    };
+    let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
     println!("{json}");
     Ok(())
 }
@@ -161,6 +229,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         }
         Some("export") => run_export(&args[1..]),
         Some("plan") => run_plan(&args[1..]),
+        Some("reconstruct") => run_reconstruct(&args[1..]),
         Some(other) => Err(format!("unknown subcommand: {other}")),
     }
 }
@@ -190,5 +259,20 @@ mod tests {
             TransferGameVersion::Unspecified
         );
         assert!(parse_target_version("unknown-ver").is_err());
+    }
+
+    #[test]
+    fn reconstruct_guard_blocks_cross_alpha_unless_allowed() {
+        let cross = TransferVersionCompatibility::CrossAlphaBoundary {
+            source: TransferGameVersion::D2RAlphaV105,
+            target: TransferGameVersion::D2RV3RotW,
+        };
+        assert!(ensure_reconstruct_allowed(cross, false).is_err());
+        assert!(ensure_reconstruct_allowed(cross, true).is_ok());
+        assert!(ensure_reconstruct_allowed(TransferVersionCompatibility::ExactMatch, false).is_ok());
+        assert!(
+            ensure_reconstruct_allowed(TransferVersionCompatibility::CompatibleSameEra, false)
+                .is_ok()
+        );
     }
 }
