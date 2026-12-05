@@ -3,6 +3,7 @@
 
 use std::env;
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::process;
 
 use d2r_core::domain::transfer::{
@@ -22,6 +23,7 @@ fn print_usage() {
            d2transfer plan --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--summary]\n\
            d2transfer reconstruct --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
            d2transfer verify --save <path.d2s> [--no-pos] [--code <csv>] [--index <csv>] [--json]\n\
+           d2transfer verify --dir <dir> [--no-pos] [--json]\n\
            d2transfer --help\n\
          \n\
          TARGET VERSIONS:\n\
@@ -460,8 +462,46 @@ struct VerifyReport {
     compatibility: TransferVersionCompatibility,
 }
 
-fn run_verify(args: &[String]) -> Result<(), String> {
+#[derive(serde::Serialize)]
+struct VerifyDirFailure {
+    file: String,
+    stage: String,
+    error: String,
+}
+
+#[derive(serde::Serialize)]
+struct VerifyDirReport {
+    dir: String,
+    files_total: usize,
+    files_verified: usize,
+    files_empty: usize,
+    files_failed: usize,
+    items_verified: usize,
+    direct_uri_count: usize,
+    clipboard_count: usize,
+    max_uri_len: usize,
+    all_passed: bool,
+    failures: Vec<VerifyDirFailure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum VerifyTarget {
+    Save(String),
+    Dir(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct VerifyArgs {
+    target: VerifyTarget,
+    include_pos: bool,
+    code_filter: Option<Vec<String>>,
+    index_filter: Option<Vec<usize>>,
+    json_out: bool,
+}
+
+fn parse_verify_args(args: &[String]) -> Result<Option<VerifyArgs>, String> {
     let mut save_path: Option<String> = None;
+    let mut dir_path: Option<String> = None;
     let mut include_pos = true;
     let mut code_filter: Option<Vec<String>> = None;
     let mut index_filter: Option<Vec<usize>> = None;
@@ -471,6 +511,7 @@ fn run_verify(args: &[String]) -> Result<(), String> {
     while i < args.len() {
         match args[i].as_str() {
             "--save" => save_path = Some(next_arg(args, &mut i, "--save")?),
+            "--dir" => dir_path = Some(next_arg(args, &mut i, "--dir")?),
             "--no-pos" => include_pos = false,
             "--code" => {
                 let raw = next_arg(args, &mut i, "--code")?;
@@ -483,68 +524,244 @@ fn run_verify(args: &[String]) -> Result<(), String> {
             "--json" => json_out = true,
             "--help" | "-h" => {
                 print_usage();
-                return Ok(());
+                return Ok(None);
             }
             other => return Err(format!("unknown verify argument: {other}")),
         }
         i += 1;
     }
 
-    let path = save_path.ok_or_else(|| "verify requires --save <path.d2s>".to_string())?;
-    let (game_version, originals, projected) = load_save_items_with_projection(&path, include_pos)?;
-    let pairs: Vec<(Item, TransferItem)> = originals.into_iter().zip(projected).collect();
-    let selected = filter_item_pairs(pairs, code_filter.as_deref(), index_filter.as_deref())?;
-    let (selected_originals, selected_projected): (Vec<Item>, Vec<TransferItem>) =
-        selected.into_iter().unzip();
+    let target = match (save_path, dir_path) {
+        (Some(_), Some(_)) => {
+            return Err("verify accepts either --save or --dir, not both".to_string());
+        }
+        (Some(save), None) => VerifyTarget::Save(save),
+        (None, Some(dir)) => {
+            if code_filter.is_some() || index_filter.is_some() {
+                return Err("--code and --index filters are only supported with --save".to_string());
+            }
+            VerifyTarget::Dir(dir)
+        }
+        (None, None) => {
+            return Err("verify requires --save <path.d2s> or --dir <dir>".to_string());
+        }
+    };
 
-    let codec = default_transfer_codec();
-    let bundle = export_items_to_bundle(&codec, &selected_projected, game_version, include_pos, None)
-        .map_err(|e| e.to_string())?;
+    Ok(Some(VerifyArgs {
+        target,
+        include_pos,
+        code_filter,
+        index_filter,
+        json_out,
+    }))
+}
+
+fn collect_d2s_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = fs::read_dir(dir)
+        .map_err(|e| format!("failed to read directory {}: {e}", dir.display()))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("failed to read entry in {}: {e}", dir.display()))?;
+        let path = entry.path();
+        if path.is_file()
+            && path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("d2s"))
+        {
+            files.push(path);
+        }
+    }
+    files.sort();
+    if files.is_empty() {
+        return Err(format!("no .d2s files found in {}", dir.display()));
+    }
+    Ok(files)
+}
+
+fn verify_item_slice(
+    codec: &impl d2r_core::domain::transfer::ItemTransferCodec,
+    game_version: TransferGameVersion,
+    originals: &[Item],
+    projected: &[TransferItem],
+    include_pos: bool,
+) -> Result<VerifyReport, (String, String)> {
+    let bundle = export_items_to_bundle(codec, projected, game_version, include_pos, None)
+        .map_err(|e| ("export".to_string(), e.to_string()))?;
     let plan = plan_incoming_transfer_json(
-        &codec,
+        codec,
         &bundle.uri,
         bundle.clipboard_json.as_deref(),
         game_version,
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| ("plan".to_string(), e.to_string()))?;
     let rebuilt = reconstruct_core_items(&plan.preview, Some(game_version.is_alpha()));
-    if rebuilt.len() != selected_originals.len() {
-        return Err(format!(
-            "reconstructed item count mismatch: expected {}, got {}",
-            selected_originals.len(),
-            rebuilt.len()
+    if rebuilt.len() != originals.len() {
+        return Err((
+            "reconstruct".to_string(),
+            format!(
+                "reconstructed item count mismatch: expected {}, got {}",
+                originals.len(),
+                rebuilt.len()
+            ),
         ));
     }
-
-    let mut verified_count = 0_usize;
-    for (idx, (orig, dec)) in selected_originals.iter().zip(rebuilt.iter()).enumerate() {
-        verify_semantic_parity(orig, dec)
-            .map_err(|e| format!("semantic parity mismatch at selected index {idx}: {e}"))?;
-        verified_count += 1;
+    for (idx, (orig, dec)) in originals.iter().zip(rebuilt.iter()).enumerate() {
+        verify_semantic_parity(orig, dec).map_err(|e| {
+            (
+                "parity".to_string(),
+                format!("semantic parity mismatch at item index {idx}: {e}"),
+            )
+        })?;
     }
-
-    let report = VerifyReport {
-        item_count: selected_originals.len(),
-        verified_count,
-        all_passed: verified_count == selected_originals.len(),
+    Ok(VerifyReport {
+        item_count: originals.len(),
+        verified_count: originals.len(),
+        all_passed: true,
         uri_len: bundle.uri.len(),
         used_clipboard: bundle.used_clipboard,
         compatibility: plan.compatibility,
+    })
+}
+
+fn run_verify(args: &[String]) -> Result<(), String> {
+    let Some(parsed) = parse_verify_args(args)? else {
+        return Ok(());
     };
-    if json_out {
-        let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
-        println!("{json}");
-    } else {
-        println!(
-            "verified={}/{} uri_len={} used_clipboard={} compat={:?}",
-            report.verified_count,
-            report.item_count,
-            report.uri_len,
-            report.used_clipboard,
-            report.compatibility
-        );
+    let codec = default_transfer_codec();
+    match parsed.target {
+        VerifyTarget::Save(path) => {
+            let (game_version, originals, projected) =
+                load_save_items_with_projection(&path, parsed.include_pos)?;
+            let pairs: Vec<(Item, TransferItem)> =
+                originals.into_iter().zip(projected).collect();
+            let selected = filter_item_pairs(
+                pairs,
+                parsed.code_filter.as_deref(),
+                parsed.index_filter.as_deref(),
+            )?;
+            let (selected_originals, selected_projected): (Vec<Item>, Vec<TransferItem>) =
+                selected.into_iter().unzip();
+            let report = verify_item_slice(
+                &codec,
+                game_version,
+                &selected_originals,
+                &selected_projected,
+                parsed.include_pos,
+            )
+            .map_err(|(_, msg)| msg)?;
+            if parsed.json_out {
+                let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+                println!("{json}");
+            } else {
+                println!(
+                    "verified={}/{} uri_len={} used_clipboard={} compat={:?}",
+                    report.verified_count,
+                    report.item_count,
+                    report.uri_len,
+                    report.used_clipboard,
+                    report.compatibility
+                );
+            }
+            Ok(())
+        }
+        VerifyTarget::Dir(dir) => {
+            let files = collect_d2s_files(Path::new(&dir))?;
+            let mut files_verified = 0_usize;
+            let mut files_empty = 0_usize;
+            let mut items_verified = 0_usize;
+            let mut direct_uri_count = 0_usize;
+            let mut clipboard_count = 0_usize;
+            let mut max_uri_len = 0_usize;
+            let mut failures = Vec::new();
+
+            for file in &files {
+                let file_str = file.to_string_lossy().into_owned();
+                let (game_version, originals, projected) =
+                    match load_save_items_with_projection(&file_str, parsed.include_pos) {
+                        Ok(data) => data,
+                        Err(err) => {
+                            failures.push(VerifyDirFailure {
+                                file: file_str,
+                                stage: "load".to_string(),
+                                error: err,
+                            });
+                            continue;
+                        }
+                    };
+                if originals.is_empty() {
+                    files_empty += 1;
+                    continue;
+                }
+                match verify_item_slice(
+                    &codec,
+                    game_version,
+                    &originals,
+                    &projected,
+                    parsed.include_pos,
+                ) {
+                    Ok(report) => {
+                        files_verified += 1;
+                        items_verified += report.verified_count;
+                        if report.used_clipboard {
+                            clipboard_count += 1;
+                        } else {
+                            direct_uri_count += 1;
+                        }
+                        max_uri_len = max_uri_len.max(report.uri_len);
+                    }
+                    Err((stage, error)) => {
+                        failures.push(VerifyDirFailure {
+                            file: file_str,
+                            stage,
+                            error,
+                        });
+                    }
+                }
+            }
+
+            let files_failed = failures.len();
+            let all_passed = files_failed == 0;
+            let report = VerifyDirReport {
+                dir,
+                files_total: files.len(),
+                files_verified,
+                files_empty,
+                files_failed,
+                items_verified,
+                direct_uri_count,
+                clipboard_count,
+                max_uri_len,
+                all_passed,
+                failures,
+            };
+            if parsed.json_out {
+                let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+                println!("{json}");
+            } else {
+                println!(
+                    "dir={} files_verified={}/{} empty={} failed={} items={} direct_uri={} clipboard={} max_uri_len={} all_passed={}",
+                    report.dir,
+                    report.files_verified,
+                    report.files_total,
+                    report.files_empty,
+                    report.files_failed,
+                    report.items_verified,
+                    report.direct_uri_count,
+                    report.clipboard_count,
+                    report.max_uri_len,
+                    report.all_passed
+                );
+                for fail in &report.failures {
+                    println!("FAIL [{}] {}: {}", fail.stage, fail.file, fail.error);
+                }
+            }
+            if !all_passed {
+                return Err(format!("{files_failed} save file(s) failed verification"));
+            }
+            Ok(())
+        }
     }
-    Ok(())
 }
 
 fn run_cli(args: &[String]) -> Result<(), String> {
@@ -773,5 +990,54 @@ mod tests {
         assert_eq!(selected[0].0.code, "xrs");
         assert!(selected[0].1.is_runeword);
         verify_semantic_parity(&selected[0].0, &selected[0].0).unwrap();
+    }
+
+    #[test]
+    fn parse_verify_args_validates_dir_and_save_flags() {
+        let dir_parsed = parse_verify_args(&[
+            "--dir".to_string(),
+            "some/dir".to_string(),
+            "--no-pos".to_string(),
+            "--json".to_string(),
+        ])
+        .unwrap()
+        .expect("should parse --dir");
+        assert_eq!(dir_parsed.target, VerifyTarget::Dir("some/dir".to_string()));
+        assert!(!dir_parsed.include_pos);
+        assert!(dir_parsed.json_out);
+
+        assert!(parse_verify_args(&[
+            "--save".to_string(),
+            "a.d2s".to_string(),
+            "--dir".to_string(),
+            "some/dir".to_string(),
+        ])
+        .is_err());
+        assert!(parse_verify_args(&[
+            "--dir".to_string(),
+            "some/dir".to_string(),
+            "--code".to_string(),
+            "xrs".to_string(),
+        ])
+        .is_err());
+        assert!(parse_verify_args(&[]).is_err());
+    }
+
+    #[test]
+    fn collect_d2s_files_filters_and_sorts_d2s_entries() {
+        let tmp_dir = env::temp_dir().join("d2transfer_test_collect_dir");
+        let _ = fs::remove_dir_all(&tmp_dir);
+        fs::create_dir_all(&tmp_dir).unwrap();
+        fs::write(tmp_dir.join("b.d2s"), b"b").unwrap();
+        fs::write(tmp_dir.join("a.D2S"), b"a").unwrap();
+        fs::write(tmp_dir.join("ignore.txt"), b"txt").unwrap();
+
+        let files = collect_d2s_files(&tmp_dir).unwrap();
+        let names: Vec<String> = files
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        let _ = fs::remove_dir_all(&tmp_dir);
+        assert_eq!(names, vec!["a.D2S".to_string(), "b.d2s".to_string()]);
     }
 }
