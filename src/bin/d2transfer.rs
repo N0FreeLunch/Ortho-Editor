@@ -8,7 +8,7 @@ use std::process;
 use d2r_core::domain::transfer::{
     TransferGameVersion, TransferImportPlan, TransferItem, TransferPlacement,
     TransferVersionCompatibility, default_transfer_codec, export_items_to_bundle,
-    plan_incoming_transfer_json, project_item, reconstruct_core_items,
+    plan_incoming_transfer_json, project_item, reconstruct_core_items, verify_semantic_parity,
 };
 use d2r_core::item::{HuffmanTree, Item};
 
@@ -21,6 +21,7 @@ fn print_usage() {
            d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--out-uri <path>] [--out-clipboard <path>] [--json]\n\
            d2transfer plan --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--summary]\n\
            d2transfer reconstruct --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
+           d2transfer verify --save <path.d2s> [--no-pos] [--code <csv>] [--index <csv>] [--json]\n\
            d2transfer --help\n\
          \n\
          TARGET VERSIONS:\n\
@@ -75,15 +76,15 @@ fn parse_csv_indices(raw: &str) -> Result<Vec<usize>, String> {
     Ok(list)
 }
 
-fn filter_projected_items(
-    items: Vec<TransferItem>,
+fn filter_item_pairs<T>(
+    pairs: Vec<(T, TransferItem)>,
     codes: Option<&[String]>,
     indices: Option<&[usize]>,
-) -> Result<Vec<TransferItem>, String> {
-    let selected: Vec<TransferItem> = items
+) -> Result<Vec<(T, TransferItem)>, String> {
+    let selected: Vec<(T, TransferItem)> = pairs
         .into_iter()
         .enumerate()
-        .filter(|(idx, it)| {
+        .filter(|(idx, (_, it))| {
             let idx_ok = indices.is_none_or(|list| list.contains(idx));
             let code_ok = codes.is_none_or(|list| {
                 let norm = it.code.trim().to_ascii_lowercase();
@@ -91,7 +92,7 @@ fn filter_projected_items(
             });
             idx_ok && code_ok
         })
-        .map(|(_, it)| it)
+        .map(|(_, pair)| pair)
         .collect();
     if selected.is_empty() {
         return Err("no items matched the given --code / --index filter".to_string());
@@ -99,10 +100,22 @@ fn filter_projected_items(
     Ok(selected)
 }
 
-fn load_save_projected_items(
+fn filter_projected_items(
+    items: Vec<TransferItem>,
+    codes: Option<&[String]>,
+    indices: Option<&[usize]>,
+) -> Result<Vec<TransferItem>, String> {
+    let pairs: Vec<((), TransferItem)> = items.into_iter().map(|it| ((), it)).collect();
+    Ok(filter_item_pairs(pairs, codes, indices)?
+        .into_iter()
+        .map(|(_, it)| it)
+        .collect())
+}
+
+fn load_save_items_with_projection(
     path: &str,
     include_pos: bool,
-) -> Result<(TransferGameVersion, Vec<TransferItem>), String> {
+) -> Result<(TransferGameVersion, Vec<Item>, Vec<TransferItem>), String> {
     let bytes = fs::read(path).map_err(|e| format!("failed to read {path}: {e}"))?;
     if bytes.len() < 8 {
         return Err(format!("save file too short: {path}"));
@@ -113,11 +126,23 @@ fn load_save_projected_items(
     let tree = HuffmanTree::new();
     let parsed_items = Item::read_player_items(&bytes, &tree, is_alpha)
         .map_err(|e| format!("failed to parse save items in {path}: {e:?}"))?;
-    let projected: Vec<TransferItem> = parsed_items
-        .iter()
+    let originals: Vec<Item> = parsed_items
+        .into_iter()
         .filter(|it| !it.is_residue())
+        .collect();
+    let projected: Vec<TransferItem> = originals
+        .iter()
         .map(|it| project_item(it, include_pos))
         .collect();
+    Ok((game_version, originals, projected))
+}
+
+fn load_save_projected_items(
+    path: &str,
+    include_pos: bool,
+) -> Result<(TransferGameVersion, Vec<TransferItem>), String> {
+    let (game_version, _originals, projected) =
+        load_save_items_with_projection(path, include_pos)?;
     Ok((game_version, projected))
 }
 
@@ -425,6 +450,103 @@ fn run_reconstruct(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(serde::Serialize)]
+struct VerifyReport {
+    item_count: usize,
+    verified_count: usize,
+    all_passed: bool,
+    uri_len: usize,
+    used_clipboard: bool,
+    compatibility: TransferVersionCompatibility,
+}
+
+fn run_verify(args: &[String]) -> Result<(), String> {
+    let mut save_path: Option<String> = None;
+    let mut include_pos = true;
+    let mut code_filter: Option<Vec<String>> = None;
+    let mut index_filter: Option<Vec<usize>> = None;
+    let mut json_out = false;
+
+    let mut i = 0_usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--save" => save_path = Some(next_arg(args, &mut i, "--save")?),
+            "--no-pos" => include_pos = false,
+            "--code" => {
+                let raw = next_arg(args, &mut i, "--code")?;
+                code_filter = Some(parse_csv_codes(&raw)?);
+            }
+            "--index" => {
+                let raw = next_arg(args, &mut i, "--index")?;
+                index_filter = Some(parse_csv_indices(&raw)?);
+            }
+            "--json" => json_out = true,
+            "--help" | "-h" => {
+                print_usage();
+                return Ok(());
+            }
+            other => return Err(format!("unknown verify argument: {other}")),
+        }
+        i += 1;
+    }
+
+    let path = save_path.ok_or_else(|| "verify requires --save <path.d2s>".to_string())?;
+    let (game_version, originals, projected) = load_save_items_with_projection(&path, include_pos)?;
+    let pairs: Vec<(Item, TransferItem)> = originals.into_iter().zip(projected).collect();
+    let selected = filter_item_pairs(pairs, code_filter.as_deref(), index_filter.as_deref())?;
+    let (selected_originals, selected_projected): (Vec<Item>, Vec<TransferItem>) =
+        selected.into_iter().unzip();
+
+    let codec = default_transfer_codec();
+    let bundle = export_items_to_bundle(&codec, &selected_projected, game_version, include_pos, None)
+        .map_err(|e| e.to_string())?;
+    let plan = plan_incoming_transfer_json(
+        &codec,
+        &bundle.uri,
+        bundle.clipboard_json.as_deref(),
+        game_version,
+    )
+    .map_err(|e| e.to_string())?;
+    let rebuilt = reconstruct_core_items(&plan.preview, Some(game_version.is_alpha()));
+    if rebuilt.len() != selected_originals.len() {
+        return Err(format!(
+            "reconstructed item count mismatch: expected {}, got {}",
+            selected_originals.len(),
+            rebuilt.len()
+        ));
+    }
+
+    let mut verified_count = 0_usize;
+    for (idx, (orig, dec)) in selected_originals.iter().zip(rebuilt.iter()).enumerate() {
+        verify_semantic_parity(orig, dec)
+            .map_err(|e| format!("semantic parity mismatch at selected index {idx}: {e}"))?;
+        verified_count += 1;
+    }
+
+    let report = VerifyReport {
+        item_count: selected_originals.len(),
+        verified_count,
+        all_passed: verified_count == selected_originals.len(),
+        uri_len: bundle.uri.len(),
+        used_clipboard: bundle.used_clipboard,
+        compatibility: plan.compatibility,
+    };
+    if json_out {
+        let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+        println!("{json}");
+    } else {
+        println!(
+            "verified={}/{} uri_len={} used_clipboard={} compat={:?}",
+            report.verified_count,
+            report.item_count,
+            report.uri_len,
+            report.used_clipboard,
+            report.compatibility
+        );
+    }
+    Ok(())
+}
+
 fn run_cli(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         None | Some("--help" | "-h" | "help") => {
@@ -435,6 +557,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         Some("export") => run_export(&args[1..]),
         Some("plan") => run_plan(&args[1..]),
         Some("reconstruct") => run_reconstruct(&args[1..]),
+        Some("verify") => run_verify(&args[1..]),
         Some(other) => Err(format!("unknown subcommand: {other}")),
     }
 }
@@ -630,5 +753,25 @@ mod tests {
         assert_eq!(parsed.incoming_uri, "ortho://import?p=abc123");
         assert_eq!(parsed.target_version, TransferGameVersion::D2RAlphaV105);
         assert!(parsed.summary);
+    }
+
+    #[test]
+    fn verify_filtered_pairs_matches_codes_and_indices() {
+        let mut a = Item::empty_for_tests();
+        a.code = "hp1 ".to_string();
+        let mut b = Item::empty_for_tests();
+        b.code = "xrs".to_string();
+        b.is_runeword = true;
+        let originals = vec![a.clone(), b.clone()];
+        let projected: Vec<TransferItem> =
+            originals.iter().map(|it| project_item(it, false)).collect();
+        let pairs: Vec<(Item, TransferItem)> = originals.into_iter().zip(projected).collect();
+        let codes = parse_csv_codes("xrs").unwrap();
+        let indices = parse_csv_indices("1").unwrap();
+        let selected = filter_item_pairs(pairs, Some(&codes), Some(&indices)).unwrap();
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].0.code, "xrs");
+        assert!(selected[0].1.is_runeword);
+        verify_semantic_parity(&selected[0].0, &selected[0].0).unwrap();
     }
 }
