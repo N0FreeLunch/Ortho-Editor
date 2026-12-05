@@ -6,9 +6,9 @@ use std::fs;
 use std::process;
 
 use d2r_core::domain::transfer::{
-    TransferGameVersion, TransferImportPlan, TransferItem, TransferVersionCompatibility,
-    default_transfer_codec, export_items_to_bundle, plan_incoming_transfer_json, project_item,
-    reconstruct_core_items,
+    TransferGameVersion, TransferImportPlan, TransferItem, TransferPlacement,
+    TransferVersionCompatibility, default_transfer_codec, export_items_to_bundle,
+    plan_incoming_transfer_json, project_item, reconstruct_core_items,
 };
 use d2r_core::item::{HuffmanTree, Item};
 
@@ -17,6 +17,7 @@ fn print_usage() {
         "d2transfer - Ortho Editor Deep-Link Transfer CLI\n\
          \n\
          USAGE:\n\
+           d2transfer list --save <path.d2s> [--json]\n\
            d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--json]\n\
            d2transfer plan --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>]\n\
            d2transfer reconstruct --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
@@ -98,6 +99,92 @@ fn filter_projected_items(
     Ok(selected)
 }
 
+fn load_save_projected_items(
+    path: &str,
+    include_pos: bool,
+) -> Result<(TransferGameVersion, Vec<TransferItem>), String> {
+    let bytes = fs::read(path).map_err(|e| format!("failed to read {path}: {e}"))?;
+    if bytes.len() < 8 {
+        return Err(format!("save file too short: {path}"));
+    }
+    let version_le = u32::from_le_bytes(bytes[4..8].try_into().unwrap_or([0; 4]));
+    let is_alpha = version_le == 6 || version_le == 105;
+    let game_version = TransferGameVersion::from_save_header(version_le, is_alpha);
+    let tree = HuffmanTree::new();
+    let parsed_items = Item::read_player_items(&bytes, &tree, is_alpha)
+        .map_err(|e| format!("failed to parse save items in {path}: {e:?}"))?;
+    let projected: Vec<TransferItem> = parsed_items
+        .iter()
+        .filter(|it| !it.is_residue())
+        .map(|it| project_item(it, include_pos))
+        .collect();
+    Ok((game_version, projected))
+}
+
+#[derive(serde::Serialize)]
+struct ListedItemSummary {
+    index: usize,
+    code: String,
+    quality: u8,
+    level: Option<u8>,
+    is_runeword: bool,
+    is_socketed: bool,
+    properties_count: usize,
+    placement: Option<TransferPlacement>,
+}
+
+fn summarize_listed_items(items: &[TransferItem]) -> Vec<ListedItemSummary> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| ListedItemSummary {
+            index,
+            code: item.code.trim().to_string(),
+            quality: item.quality,
+            level: item.level,
+            is_runeword: item.is_runeword,
+            is_socketed: item.is_socketed,
+            properties_count: item.properties.len(),
+            placement: item.placement.clone(),
+        })
+        .collect()
+}
+
+fn run_list(args: &[String]) -> Result<(), String> {
+    let mut save_path: Option<String> = None;
+    let mut json_out = false;
+
+    let mut i = 0_usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--save" => save_path = Some(next_arg(args, &mut i, "--save")?),
+            "--json" => json_out = true,
+            "--help" | "-h" => {
+                print_usage();
+                return Ok(());
+            }
+            other => return Err(format!("unknown list argument: {other}")),
+        }
+        i += 1;
+    }
+
+    let path = save_path.ok_or_else(|| "list requires --save <path.d2s>".to_string())?;
+    let (_game_version, projected) = load_save_projected_items(&path, true)?;
+    let rows = summarize_listed_items(&projected);
+    if json_out {
+        let json = serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?;
+        println!("{json}");
+    } else {
+        for row in &rows {
+            println!(
+                "{}\t{}\tq={}\tprops={}",
+                row.index, row.code, row.quality, row.properties_count
+            );
+        }
+    }
+    Ok(())
+}
+
 fn run_export(args: &[String]) -> Result<(), String> {
     let mut save_path: Option<String> = None;
     let mut include_pos = true;
@@ -131,21 +218,7 @@ fn run_export(args: &[String]) -> Result<(), String> {
     }
 
     let path = save_path.ok_or_else(|| "export requires --save <path.d2s>".to_string())?;
-    let bytes = fs::read(&path).map_err(|e| format!("failed to read {path}: {e}"))?;
-    if bytes.len() < 8 {
-        return Err(format!("save file too short: {path}"));
-    }
-    let version_le = u32::from_le_bytes(bytes[4..8].try_into().unwrap_or([0; 4]));
-    let is_alpha = version_le == 6 || version_le == 105;
-    let game_version = TransferGameVersion::from_save_header(version_le, is_alpha);
-    let tree = HuffmanTree::new();
-    let parsed_items = Item::read_player_items(&bytes, &tree, is_alpha)
-        .map_err(|e| format!("failed to parse save items in {path}: {e:?}"))?;
-    let projected: Vec<TransferItem> = parsed_items
-        .iter()
-        .filter(|it| !it.is_residue())
-        .map(|it| project_item(it, include_pos))
-        .collect();
+    let (game_version, projected) = load_save_projected_items(&path, include_pos)?;
     let selected = filter_projected_items(projected, code_filter.as_deref(), index_filter.as_deref())?;
 
     let bundle = export_items_to_bundle(
@@ -288,6 +361,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
             print_usage();
             Ok(())
         }
+        Some("list") => run_list(&args[1..]),
         Some("export") => run_export(&args[1..]),
         Some("plan") => run_plan(&args[1..]),
         Some("reconstruct") => run_reconstruct(&args[1..]),
@@ -369,5 +443,24 @@ mod tests {
         assert!(parse_csv_codes(" , ").is_err());
         assert!(parse_csv_indices("abc").is_err());
         assert!(filter_projected_items(items, Some(&["nonexistent".to_string()]), None).is_err());
+    }
+
+    #[test]
+    fn summarize_listed_items_preserves_index_and_code() {
+        let mut a = Item::empty_for_tests();
+        a.code = "hp1 ".to_string();
+        let mut b = Item::empty_for_tests();
+        b.code = "xrs".to_string();
+        b.is_runeword = true;
+        let items = vec![project_item(&a, false), project_item(&b, true)];
+        let rows = summarize_listed_items(&items);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].index, 0);
+        assert_eq!(rows[0].code, "hp1");
+        assert!(!rows[0].is_runeword);
+        assert_eq!(rows[1].index, 1);
+        assert_eq!(rows[1].code, "xrs");
+        assert!(rows[1].is_runeword);
+        assert!(rows[1].placement.is_some());
     }
 }
