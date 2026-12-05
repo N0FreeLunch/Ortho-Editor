@@ -19,7 +19,7 @@ fn print_usage() {
          USAGE:\n\
            d2transfer list --save <path.d2s> [--code <csv>] [--json]\n\
            d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--out-clipboard <path>] [--json]\n\
-           d2transfer plan --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>]\n\
+           d2transfer plan --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--summary]\n\
            d2transfer reconstruct --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
            d2transfer --help\n\
          \n\
@@ -274,6 +274,7 @@ struct ImportArgs {
     clipboard_json: Option<String>,
     target_version: TransferGameVersion,
     allow_cross_alpha: bool,
+    summary: bool,
 }
 
 fn parse_import_args(args: &[String], cmd: &str, accept_cross_flag: bool) -> Result<Option<ImportArgs>, String> {
@@ -281,6 +282,7 @@ fn parse_import_args(args: &[String], cmd: &str, accept_cross_flag: bool) -> Res
     let mut clipboard_arg: Option<String> = None;
     let mut target_version = TransferGameVersion::D2RV3RotW;
     let mut allow_cross_alpha = false;
+    let mut summary = false;
 
     let mut i = 0_usize;
     while i < args.len() {
@@ -294,6 +296,7 @@ fn parse_import_args(args: &[String], cmd: &str, accept_cross_flag: bool) -> Res
                 target_version = parse_target_version(&raw)?;
             }
             "--allow-cross-alpha" if accept_cross_flag => allow_cross_alpha = true,
+            "--summary" if !accept_cross_flag => summary = true,
             "--help" | "-h" => {
                 print_usage();
                 return Ok(None);
@@ -317,7 +320,23 @@ fn parse_import_args(args: &[String], cmd: &str, accept_cross_flag: bool) -> Res
         clipboard_json,
         target_version,
         allow_cross_alpha,
+        summary,
     }))
+}
+
+fn format_plan_summary_lines(plan: &TransferImportPlan) -> Vec<String> {
+    let mut lines = vec![format!(
+        "compat={:?} items={}",
+        plan.compatibility,
+        plan.preview.items.len()
+    )];
+    for row in summarize_listed_items(&plan.preview.items) {
+        lines.push(format!(
+            "{}\t{}\tq={}\tprops={}",
+            row.index, row.code, row.quality, row.properties_count
+        ));
+    }
+    lines
 }
 
 fn run_plan_internal(parsed: &ImportArgs) -> Result<TransferImportPlan, String> {
@@ -335,8 +354,14 @@ fn run_plan(args: &[String]) -> Result<(), String> {
         return Ok(());
     };
     let plan = run_plan_internal(&parsed)?;
-    let json = serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?;
-    println!("{json}");
+    if parsed.summary {
+        for line in format_plan_summary_lines(&plan) {
+            println!("{line}");
+        }
+    } else {
+        let json = serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?;
+        println!("{json}");
+    }
     Ok(())
 }
 
@@ -539,5 +564,32 @@ mod tests {
         assert_eq!(filtered[0].code, "xrs");
         assert_eq!(filtered[1].index, 2);
         assert_eq!(filtered[1].code, "r30");
+    }
+
+    #[test]
+    fn format_plan_summary_lines_includes_header_and_items() {
+        use d2r_core::domain::transfer::{TransferImportPreview, build_preflight_summary};
+
+        let mut item = Item::empty_for_tests();
+        item.code = "xrs".to_string();
+        let projected = project_item(&item, false);
+        let summary = build_preflight_summary(
+            TransferGameVersion::D2RAlphaV105,
+            std::slice::from_ref(&projected),
+        );
+        let plan = TransferImportPlan {
+            preview: TransferImportPreview {
+                summary,
+                items: vec![projected],
+                used_clipboard: false,
+            },
+            compatibility: TransferVersionCompatibility::ExactMatch,
+            requires_confirmation: false,
+        };
+        let lines = format_plan_summary_lines(&plan);
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].contains("ExactMatch"));
+        assert!(lines[0].contains("items=1"));
+        assert!(lines[1].contains("xrs"));
     }
 }
