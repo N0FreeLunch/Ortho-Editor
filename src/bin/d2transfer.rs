@@ -17,7 +17,7 @@ fn print_usage() {
         "d2transfer - Ortho Editor Deep-Link Transfer CLI\n\
          \n\
          USAGE:\n\
-           d2transfer list --save <path.d2s> [--json]\n\
+           d2transfer list --save <path.d2s> [--code <csv>] [--json]\n\
            d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--out-clipboard <path>] [--json]\n\
            d2transfer plan --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>]\n\
            d2transfer reconstruct --uri <ortho://...> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
@@ -150,14 +150,33 @@ fn summarize_listed_items(items: &[TransferItem]) -> Vec<ListedItemSummary> {
         .collect()
 }
 
+fn filter_listed_items(
+    rows: Vec<ListedItemSummary>,
+    codes: Option<&[String]>,
+) -> Vec<ListedItemSummary> {
+    rows.into_iter()
+        .filter(|row| {
+            codes.is_none_or(|list| {
+                let norm = row.code.trim().to_ascii_lowercase();
+                list.iter().any(|c| c == &norm)
+            })
+        })
+        .collect()
+}
+
 fn run_list(args: &[String]) -> Result<(), String> {
     let mut save_path: Option<String> = None;
+    let mut code_filter: Option<Vec<String>> = None;
     let mut json_out = false;
 
     let mut i = 0_usize;
     while i < args.len() {
         match args[i].as_str() {
             "--save" => save_path = Some(next_arg(args, &mut i, "--save")?),
+            "--code" => {
+                let raw = next_arg(args, &mut i, "--code")?;
+                code_filter = Some(parse_csv_codes(&raw)?);
+            }
             "--json" => json_out = true,
             "--help" | "-h" => {
                 print_usage();
@@ -170,7 +189,7 @@ fn run_list(args: &[String]) -> Result<(), String> {
 
     let path = save_path.ok_or_else(|| "list requires --save <path.d2s>".to_string())?;
     let (_game_version, projected) = load_save_projected_items(&path, true)?;
-    let rows = summarize_listed_items(&projected);
+    let rows = filter_listed_items(summarize_listed_items(&projected), code_filter.as_deref());
     if json_out {
         let json = serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?;
         println!("{json}");
@@ -497,5 +516,28 @@ mod tests {
         );
         assert_eq!(parsed.target_version, TransferGameVersion::D2RAlphaV105);
         assert!(parsed.allow_cross_alpha);
+    }
+
+    #[test]
+    fn filter_listed_items_preserves_original_indices() {
+        let mut a = Item::empty_for_tests();
+        a.code = "hp1 ".to_string();
+        let mut b = Item::empty_for_tests();
+        b.code = "xrs".to_string();
+        let mut c = Item::empty_for_tests();
+        c.code = "r30".to_string();
+        let items = vec![
+            project_item(&a, false),
+            project_item(&b, false),
+            project_item(&c, false),
+        ];
+        let rows = summarize_listed_items(&items);
+        let codes = parse_csv_codes(" XRS , r30 ").unwrap();
+        let filtered = filter_listed_items(rows, Some(&codes));
+        assert_eq!(filtered.len(), 2);
+        assert_eq!(filtered[0].index, 1);
+        assert_eq!(filtered[0].code, "xrs");
+        assert_eq!(filtered[1].index, 2);
+        assert_eq!(filtered[1].code, "r30");
     }
 }
