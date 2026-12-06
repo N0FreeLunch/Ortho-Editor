@@ -1,6 +1,7 @@
 //! Public CLI adapter for Ortho Editor deep-link item transfer bundles and import plans.
 //! Uses only the public `d2r_core::domain::transfer` gateway without exposing codec internals.
 
+use rayon::prelude::*;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,7 +24,7 @@ fn print_usage() {
            d2transfer plan --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--summary]\n\
            d2transfer reconstruct --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
            d2transfer verify --save <path.d2s> [--no-pos] [--code <csv>] [--index <csv>] [--json]\n\
-           d2transfer verify --dir <dir> [--no-pos] [--json]\n\
+           d2transfer verify --dir <dir> [--recursive] [--no-pos] [--json]\n\
            d2transfer --help\n\
          \n\
          TARGET VERSIONS:\n\
@@ -493,6 +494,7 @@ enum VerifyTarget {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct VerifyArgs {
     target: VerifyTarget,
+    recursive: bool,
     include_pos: bool,
     code_filter: Option<Vec<String>>,
     index_filter: Option<Vec<usize>>,
@@ -502,6 +504,7 @@ struct VerifyArgs {
 fn parse_verify_args(args: &[String]) -> Result<Option<VerifyArgs>, String> {
     let mut save_path: Option<String> = None;
     let mut dir_path: Option<String> = None;
+    let mut recursive = false;
     let mut include_pos = true;
     let mut code_filter: Option<Vec<String>> = None;
     let mut index_filter: Option<Vec<usize>> = None;
@@ -512,6 +515,7 @@ fn parse_verify_args(args: &[String]) -> Result<Option<VerifyArgs>, String> {
         match args[i].as_str() {
             "--save" => save_path = Some(next_arg(args, &mut i, "--save")?),
             "--dir" => dir_path = Some(next_arg(args, &mut i, "--dir")?),
+            "--recursive" | "-r" => recursive = true,
             "--no-pos" => include_pos = false,
             "--code" => {
                 let raw = next_arg(args, &mut i, "--code")?;
@@ -535,7 +539,12 @@ fn parse_verify_args(args: &[String]) -> Result<Option<VerifyArgs>, String> {
         (Some(_), Some(_)) => {
             return Err("verify accepts either --save or --dir, not both".to_string());
         }
-        (Some(save), None) => VerifyTarget::Save(save),
+        (Some(save), None) => {
+            if recursive {
+                return Err("--recursive is only supported with --dir".to_string());
+            }
+            VerifyTarget::Save(save)
+        }
         (None, Some(dir)) => {
             if code_filter.is_some() || index_filter.is_some() {
                 return Err("--code and --index filters are only supported with --save".to_string());
@@ -549,6 +558,7 @@ fn parse_verify_args(args: &[String]) -> Result<Option<VerifyArgs>, String> {
 
     Ok(Some(VerifyArgs {
         target,
+        recursive,
         include_pos,
         code_filter,
         index_filter,
@@ -556,22 +566,35 @@ fn parse_verify_args(args: &[String]) -> Result<Option<VerifyArgs>, String> {
     }))
 }
 
-fn collect_d2s_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+fn collect_d2s_files_inner(
+    dir: &Path,
+    recursive: bool,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), String> {
     let entries = fs::read_dir(dir)
         .map_err(|e| format!("failed to read directory {}: {e}", dir.display()))?;
-    let mut files = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| format!("failed to read entry in {}: {e}", dir.display()))?;
         let path = entry.path();
-        if path.is_file()
+        if path.is_dir() {
+            if recursive {
+                collect_d2s_files_inner(&path, true, out)?;
+            }
+        } else if path.is_file()
             && path
                 .extension()
                 .and_then(|ext| ext.to_str())
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("d2s"))
         {
-            files.push(path);
+            out.push(path);
         }
     }
+    Ok(())
+}
+
+fn collect_d2s_files(dir: &Path, recursive: bool) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    collect_d2s_files_inner(dir, recursive, &mut files)?;
     files.sort();
     if files.is_empty() {
         return Err(format!("no .d2s files found in {}", dir.display()));
@@ -666,7 +689,58 @@ fn run_verify(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         VerifyTarget::Dir(dir) => {
-            let files = collect_d2s_files(Path::new(&dir))?;
+            enum DirVerifyOutcome {
+                Verified {
+                    items: usize,
+                    used_clipboard: bool,
+                    uri_len: usize,
+                },
+                Empty,
+                Failed(VerifyDirFailure),
+            }
+
+            let files = collect_d2s_files(Path::new(&dir), parsed.recursive)?;
+            let include_pos = parsed.include_pos;
+            let outcomes: Vec<DirVerifyOutcome> = files
+                .par_iter()
+                .map(|file| {
+                    let file_str = file.to_string_lossy().into_owned();
+                    let worker_codec = default_transfer_codec();
+                    let (game_version, originals, projected) =
+                        match load_save_items_with_projection(&file_str, include_pos) {
+                            Ok(data) => data,
+                            Err(err) => {
+                                return DirVerifyOutcome::Failed(VerifyDirFailure {
+                                    file: file_str,
+                                    stage: "load".to_string(),
+                                    error: err,
+                                });
+                            }
+                        };
+                    if originals.is_empty() {
+                        return DirVerifyOutcome::Empty;
+                    }
+                    match verify_item_slice(
+                        &worker_codec,
+                        game_version,
+                        &originals,
+                        &projected,
+                        include_pos,
+                    ) {
+                        Ok(report) => DirVerifyOutcome::Verified {
+                            items: report.verified_count,
+                            used_clipboard: report.used_clipboard,
+                            uri_len: report.uri_len,
+                        },
+                        Err((stage, error)) => DirVerifyOutcome::Failed(VerifyDirFailure {
+                            file: file_str,
+                            stage,
+                            error,
+                        }),
+                    }
+                })
+                .collect();
+
             let mut files_verified = 0_usize;
             let mut files_empty = 0_usize;
             let mut items_verified = 0_usize;
@@ -675,47 +749,27 @@ fn run_verify(args: &[String]) -> Result<(), String> {
             let mut max_uri_len = 0_usize;
             let mut failures = Vec::new();
 
-            for file in &files {
-                let file_str = file.to_string_lossy().into_owned();
-                let (game_version, originals, projected) =
-                    match load_save_items_with_projection(&file_str, parsed.include_pos) {
-                        Ok(data) => data,
-                        Err(err) => {
-                            failures.push(VerifyDirFailure {
-                                file: file_str,
-                                stage: "load".to_string(),
-                                error: err,
-                            });
-                            continue;
-                        }
-                    };
-                if originals.is_empty() {
-                    files_empty += 1;
-                    continue;
-                }
-                match verify_item_slice(
-                    &codec,
-                    game_version,
-                    &originals,
-                    &projected,
-                    parsed.include_pos,
-                ) {
-                    Ok(report) => {
+            for outcome in outcomes {
+                match outcome {
+                    DirVerifyOutcome::Verified {
+                        items,
+                        used_clipboard,
+                        uri_len,
+                    } => {
                         files_verified += 1;
-                        items_verified += report.verified_count;
-                        if report.used_clipboard {
+                        items_verified += items;
+                        if used_clipboard {
                             clipboard_count += 1;
                         } else {
                             direct_uri_count += 1;
                         }
-                        max_uri_len = max_uri_len.max(report.uri_len);
+                        max_uri_len = max_uri_len.max(uri_len);
                     }
-                    Err((stage, error)) => {
-                        failures.push(VerifyDirFailure {
-                            file: file_str,
-                            stage,
-                            error,
-                        });
+                    DirVerifyOutcome::Empty => {
+                        files_empty += 1;
+                    }
+                    DirVerifyOutcome::Failed(fail) => {
+                        failures.push(fail);
                     }
                 }
             }
@@ -997,15 +1051,23 @@ mod tests {
         let dir_parsed = parse_verify_args(&[
             "--dir".to_string(),
             "some/dir".to_string(),
+            "--recursive".to_string(),
             "--no-pos".to_string(),
             "--json".to_string(),
         ])
         .unwrap()
         .expect("should parse --dir");
         assert_eq!(dir_parsed.target, VerifyTarget::Dir("some/dir".to_string()));
+        assert!(dir_parsed.recursive);
         assert!(!dir_parsed.include_pos);
         assert!(dir_parsed.json_out);
 
+        assert!(parse_verify_args(&[
+            "--save".to_string(),
+            "a.d2s".to_string(),
+            "--recursive".to_string(),
+        ])
+        .is_err());
         assert!(parse_verify_args(&[
             "--save".to_string(),
             "a.d2s".to_string(),
@@ -1027,17 +1089,28 @@ mod tests {
     fn collect_d2s_files_filters_and_sorts_d2s_entries() {
         let tmp_dir = env::temp_dir().join("d2transfer_test_collect_dir");
         let _ = fs::remove_dir_all(&tmp_dir);
-        fs::create_dir_all(&tmp_dir).unwrap();
+        fs::create_dir_all(tmp_dir.join("nested")).unwrap();
         fs::write(tmp_dir.join("b.d2s"), b"b").unwrap();
         fs::write(tmp_dir.join("a.D2S"), b"a").unwrap();
+        fs::write(tmp_dir.join("nested").join("c.d2s"), b"c").unwrap();
         fs::write(tmp_dir.join("ignore.txt"), b"txt").unwrap();
 
-        let files = collect_d2s_files(&tmp_dir).unwrap();
-        let names: Vec<String> = files
+        let flat_files = collect_d2s_files(&tmp_dir, false).unwrap();
+        let flat_names: Vec<String> = flat_files
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(flat_names, vec!["a.D2S".to_string(), "b.d2s".to_string()]);
+
+        let rec_files = collect_d2s_files(&tmp_dir, true).unwrap();
+        let rec_names: Vec<String> = rec_files
             .iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         let _ = fs::remove_dir_all(&tmp_dir);
-        assert_eq!(names, vec!["a.D2S".to_string(), "b.d2s".to_string()]);
+        assert_eq!(
+            rec_names,
+            vec!["a.D2S".to_string(), "b.d2s".to_string(), "c.d2s".to_string()]
+        );
     }
 }
