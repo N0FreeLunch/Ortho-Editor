@@ -21,7 +21,7 @@ fn print_usage() {
          \n\
          USAGE:\n\
            d2transfer list --save <path.d2s> [--code <csv>] [--json]\n\
-           d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--out-uri <path>] [--out-clipboard <path>] [--json]\n\
+           d2transfer export (--save <path.d2s> | --from-json <path.json> [--version <ver>]) [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--out-uri <path>] [--out-clipboard <path>] [--json]\n\
            d2transfer plan --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--summary]\n\
            d2transfer reconstruct --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
            d2transfer inspect --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--json]\n\
@@ -234,8 +234,48 @@ fn run_list(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn load_transfer_items_from_json(
+    path: &str,
+    version_override: Option<TransferGameVersion>,
+    include_pos: bool,
+) -> Result<(TransferGameVersion, Vec<TransferItem>), String> {
+    let raw = fs::read_to_string(path).map_err(|e| format!("failed to read {path}: {e}"))?;
+    let (version, mut items) = if let Ok(plan) = serde_json::from_str::<TransferImportPlan>(&raw) {
+        (
+            version_override.unwrap_or(plan.preview.summary.game_version),
+            plan.preview.items,
+        )
+    } else if let Ok(preview) = serde_json::from_str::<TransferImportPreview>(&raw) {
+        (
+            version_override.unwrap_or(preview.summary.game_version),
+            preview.items,
+        )
+    } else if let Ok(items) = serde_json::from_str::<Vec<TransferItem>>(&raw) {
+        (
+            version_override.unwrap_or(TransferGameVersion::D2RV3RotW),
+            items,
+        )
+    } else {
+        return Err(format!(
+            "unsupported JSON transfer input in {path}: expected TransferImportPlan, TransferImportPreview, or Vec<TransferItem>"
+        ));
+    };
+
+    if !include_pos {
+        for item in &mut items {
+            item.placement = None;
+        }
+    }
+    if items.is_empty() {
+        return Err(format!("no transfer items found in {path}"));
+    }
+    Ok((version, items))
+}
+
 fn run_export(args: &[String]) -> Result<(), String> {
     let mut save_path: Option<String> = None;
+    let mut from_json_path: Option<String> = None;
+    let mut version_override: Option<TransferGameVersion> = None;
     let mut include_pos = true;
     let mut session_key: Option<String> = None;
     let mut code_filter: Option<Vec<String>> = None;
@@ -248,6 +288,11 @@ fn run_export(args: &[String]) -> Result<(), String> {
     while i < args.len() {
         match args[i].as_str() {
             "--save" => save_path = Some(next_arg(args, &mut i, "--save")?),
+            "--from-json" => from_json_path = Some(next_arg(args, &mut i, "--from-json")?),
+            "--version" => {
+                let raw = next_arg(args, &mut i, "--version")?;
+                version_override = Some(parse_target_version(&raw)?);
+            }
             "--no-pos" => include_pos = false,
             "--key" => session_key = Some(next_arg(args, &mut i, "--key")?),
             "--code" => {
@@ -270,8 +315,23 @@ fn run_export(args: &[String]) -> Result<(), String> {
         i += 1;
     }
 
-    let path = save_path.ok_or_else(|| "export requires --save <path.d2s>".to_string())?;
-    let (game_version, projected) = load_save_projected_items(&path, include_pos)?;
+    let (game_version, projected) = match (save_path, from_json_path) {
+        (Some(_), Some(_)) => {
+            return Err("export accepts either --save or --from-json, not both".to_string());
+        }
+        (Some(path), None) => {
+            if version_override.is_some() {
+                return Err("--version is only supported with --from-json".to_string());
+            }
+            load_save_projected_items(&path, include_pos)?
+        }
+        (None, Some(json_path)) => {
+            load_transfer_items_from_json(&json_path, version_override, include_pos)?
+        }
+        (None, None) => {
+            return Err("export requires --save <path.d2s> or --from-json <path.json>".to_string());
+        }
+    };
     let selected = filter_projected_items(projected, code_filter.as_deref(), index_filter.as_deref())?;
 
     let bundle = export_items_to_bundle(
@@ -1342,5 +1402,65 @@ mod tests {
         assert!(lines[1].contains("flags=[rw]"));
         assert!(lines[2].contains("stat id=16 param=0 value=150"));
         assert!(lines[3].contains("opaque id=320 bits=3"));
+    }
+
+    #[test]
+    fn load_transfer_items_from_json_supports_preview_plan_and_vec() {
+        use d2r_core::domain::transfer::build_preflight_summary;
+
+        let mut item = Item::empty_for_tests();
+        item.code = "xrs".to_string();
+        item.is_runeword = true;
+        let projected = project_item(&item, true);
+        let summary = build_preflight_summary(
+            TransferGameVersion::D2RAlphaV105,
+            std::slice::from_ref(&projected),
+        );
+        let preview = TransferImportPreview {
+            summary,
+            items: vec![projected.clone()],
+            used_clipboard: false,
+        };
+        let plan = TransferImportPlan {
+            preview: preview.clone(),
+            compatibility: TransferVersionCompatibility::ExactMatch,
+            requires_confirmation: false,
+        };
+
+        let tmp_dir = env::temp_dir().join("d2transfer_test_from_json");
+        let _ = fs::remove_dir_all(&tmp_dir);
+        fs::create_dir_all(&tmp_dir).unwrap();
+
+        let p_plan = tmp_dir.join("plan.json");
+        fs::write(&p_plan, serde_json::to_string(&plan).unwrap()).unwrap();
+        let (v1, items1) =
+            load_transfer_items_from_json(&p_plan.to_string_lossy(), None, true).unwrap();
+        assert_eq!(v1, TransferGameVersion::D2RAlphaV105);
+        assert_eq!(items1.len(), 1);
+        assert!(items1[0].placement.is_some());
+
+        let p_preview = tmp_dir.join("preview.json");
+        fs::write(&p_preview, serde_json::to_string(&preview).unwrap()).unwrap();
+        let (v2, items2) = load_transfer_items_from_json(
+            &p_preview.to_string_lossy(),
+            Some(TransferGameVersion::D2RV3RotW),
+            false,
+        )
+        .unwrap();
+        assert_eq!(v2, TransferGameVersion::D2RV3RotW);
+        assert!(items2[0].placement.is_none());
+
+        let p_vec = tmp_dir.join("vec.json");
+        fs::write(&p_vec, serde_json::to_string(&vec![projected]).unwrap()).unwrap();
+        let (v3, items3) =
+            load_transfer_items_from_json(&p_vec.to_string_lossy(), None, true).unwrap();
+        assert_eq!(v3, TransferGameVersion::D2RV3RotW);
+        assert_eq!(items3[0].code, "xrs");
+
+        let p_empty = tmp_dir.join("empty.json");
+        fs::write(&p_empty, "[]").unwrap();
+        assert!(load_transfer_items_from_json(&p_empty.to_string_lossy(), None, true).is_err());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 }
