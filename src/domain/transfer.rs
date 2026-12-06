@@ -1188,6 +1188,147 @@ pub fn verify_semantic_parity(orig: &Item, rebuilt: &Item) -> Result<(), String>
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TransferItemDiffEntry {
+    pub index: usize,
+    pub left_code: Option<String>,
+    pub right_code: Option<String>,
+    pub changed_fields: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TransferDiffSummary {
+    pub identical: bool,
+    pub left_count: usize,
+    pub right_count: usize,
+    pub matched_count: usize,
+    pub changed_count: usize,
+    pub left_only_count: usize,
+    pub right_only_count: usize,
+    pub entries: Vec<TransferItemDiffEntry>,
+}
+
+fn collect_changed_transfer_fields(left: &TransferItem, right: &TransferItem) -> Vec<String> {
+    let mut changed = Vec::new();
+    if left.code != right.code {
+        changed.push("code".to_string());
+    }
+    if left.placement != right.placement {
+        changed.push("placement".to_string());
+    }
+    if (
+        left.is_compact,
+        left.is_identified,
+        left.is_ethereal,
+        left.is_socketed,
+        left.is_runeword,
+        left.is_personalized,
+    ) != (
+        right.is_compact,
+        right.is_identified,
+        right.is_ethereal,
+        right.is_socketed,
+        right.is_runeword,
+        right.is_personalized,
+    ) {
+        changed.push("flags".to_string());
+    }
+    if left.quality != right.quality {
+        changed.push("quality".to_string());
+    }
+    if left.level != right.level {
+        changed.push("level".to_string());
+    }
+    if left.defense != right.defense {
+        changed.push("defense".to_string());
+    }
+    if (left.max_durability, left.current_durability)
+        != (right.max_durability, right.current_durability)
+    {
+        changed.push("durability".to_string());
+    }
+    if left.quantity != right.quantity {
+        changed.push("quantity".to_string());
+    }
+    if left.sockets != right.sockets {
+        changed.push("sockets".to_string());
+    }
+    if left.properties != right.properties {
+        changed.push("properties".to_string());
+    }
+    if left.set_attributes != right.set_attributes {
+        changed.push("set_attributes".to_string());
+    }
+    if left.runeword_attributes != right.runeword_attributes {
+        changed.push("runeword_attributes".to_string());
+    }
+    if left.socketed_items != right.socketed_items {
+        changed.push("socketed_items".to_string());
+    }
+    if changed.is_empty() && left != right {
+        changed.push("other_meta".to_string());
+    }
+    changed
+}
+
+/// Computes an indexed field-level diff across two `TransferItem` slices.
+pub fn diff_transfer_items(left: &[TransferItem], right: &[TransferItem]) -> TransferDiffSummary {
+    let max_len = left.len().max(right.len());
+    let mut matched_count = 0_usize;
+    let mut changed_count = 0_usize;
+    let mut left_only_count = 0_usize;
+    let mut right_only_count = 0_usize;
+    let mut entries = Vec::new();
+
+    for index in 0..max_len {
+        match (left.get(index), right.get(index)) {
+            (Some(l), Some(r)) if l == r => {
+                matched_count += 1;
+            }
+            (Some(l), Some(r)) => {
+                changed_count += 1;
+                entries.push(TransferItemDiffEntry {
+                    index,
+                    left_code: Some(l.code.clone()),
+                    right_code: Some(r.code.clone()),
+                    changed_fields: collect_changed_transfer_fields(l, r),
+                });
+            }
+            (Some(l), None) => {
+                left_only_count += 1;
+                entries.push(TransferItemDiffEntry {
+                    index,
+                    left_code: Some(l.code.clone()),
+                    right_code: None,
+                    changed_fields: vec!["left_only".to_string()],
+                });
+            }
+            (None, Some(r)) => {
+                right_only_count += 1;
+                entries.push(TransferItemDiffEntry {
+                    index,
+                    left_code: None,
+                    right_code: Some(r.code.clone()),
+                    changed_fields: vec!["right_only".to_string()],
+                });
+            }
+            (None, None) => {}
+        }
+    }
+
+    let identical = changed_count == 0 && left_only_count == 0 && right_only_count == 0;
+    TransferDiffSummary {
+        identical,
+        left_count: left.len(),
+        right_count: right.len(),
+        matched_count,
+        changed_count,
+        left_only_count,
+        right_only_count,
+        entries,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1685,5 +1826,39 @@ mod tests {
             ));
             assert!(cross_plan.requires_confirmation);
         }
+    }
+
+    #[test]
+    fn diff_transfer_items_detects_equal_changed_and_length_mismatch() {
+        let base = project_item(&sample_item(), false);
+        let mut modified = base.clone();
+        modified.defense = Some(999);
+        modified.properties.push(TransferStat::Decoded {
+            stat_id: 16,
+            param: 0,
+            value: 50,
+        });
+
+        let same = diff_transfer_items(std::slice::from_ref(&base), std::slice::from_ref(&base));
+        assert!(same.identical);
+        assert_eq!(same.matched_count, 1);
+        assert!(same.entries.is_empty());
+
+        let diff = diff_transfer_items(
+            &[base.clone(), base.clone()],
+            std::slice::from_ref(&modified),
+        );
+        assert!(!diff.identical);
+        assert_eq!(diff.left_count, 2);
+        assert_eq!(diff.right_count, 1);
+        assert_eq!(diff.matched_count, 0);
+        assert_eq!(diff.changed_count, 1);
+        assert_eq!(diff.left_only_count, 1);
+        assert_eq!(diff.right_only_count, 0);
+        assert_eq!(diff.entries[0].index, 0);
+        assert!(diff.entries[0].changed_fields.contains(&"defense".to_string()));
+        assert!(diff.entries[0].changed_fields.contains(&"properties".to_string()));
+        assert_eq!(diff.entries[1].index, 1);
+        assert_eq!(diff.entries[1].changed_fields, vec!["left_only".to_string()]);
     }
 }

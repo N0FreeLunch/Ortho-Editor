@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use d2r_core::domain::transfer::{
-    TransferGameVersion, TransferImportPlan, TransferImportPreview, TransferItem,
-    TransferPlacement, TransferStat, TransferVersionCompatibility, default_transfer_codec,
-    export_items_to_bundle, plan_incoming_transfer_json, preview_incoming_transfer_json,
-    project_item, reconstruct_core_items, verify_semantic_parity,
+    TransferDiffSummary, TransferGameVersion, TransferImportPlan, TransferImportPreview,
+    TransferItem, TransferPlacement, TransferStat, TransferVersionCompatibility,
+    default_transfer_codec, diff_transfer_items, export_items_to_bundle,
+    plan_incoming_transfer_json, preview_incoming_transfer_json, project_item,
+    reconstruct_core_items, verify_semantic_parity,
 };
 use d2r_core::item::{HuffmanTree, Item};
 
@@ -25,6 +26,7 @@ fn print_usage() {
            d2transfer plan --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--summary]\n\
            d2transfer reconstruct --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
            d2transfer inspect --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--json]\n\
+           d2transfer diff --left <uri_or_@path_or_save.d2s> --right <uri_or_@path_or_save.d2s> [--left-clipboard-json <raw_or_@path>] [--right-clipboard-json <raw_or_@path>] [--no-pos] [--check] [--json]\n\
            d2transfer verify --save <path.d2s> [--no-pos] [--code <csv>] [--index <csv>] [--json]\n\
            d2transfer verify --dir <dir> [--recursive] [--no-pos] [--json]\n\
            d2transfer --help\n\
@@ -604,6 +606,146 @@ fn run_inspect(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DiffArgs {
+    left: String,
+    right: String,
+    left_clipboard_json: Option<String>,
+    right_clipboard_json: Option<String>,
+    include_pos: bool,
+    check: bool,
+    json_out: bool,
+}
+
+fn parse_diff_args(args: &[String]) -> Result<Option<DiffArgs>, String> {
+    let mut left: Option<String> = None;
+    let mut right: Option<String> = None;
+    let mut left_clip: Option<String> = None;
+    let mut right_clip: Option<String> = None;
+    let mut include_pos = true;
+    let mut check = false;
+    let mut json_out = false;
+
+    let mut i = 0_usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--left" => left = Some(next_arg(args, &mut i, "--left")?),
+            "--right" => right = Some(next_arg(args, &mut i, "--right")?),
+            "--left-clipboard-json" => {
+                left_clip = Some(next_arg(args, &mut i, "--left-clipboard-json")?)
+            }
+            "--right-clipboard-json" => {
+                right_clip = Some(next_arg(args, &mut i, "--right-clipboard-json")?)
+            }
+            "--no-pos" => include_pos = false,
+            "--check" => check = true,
+            "--json" => json_out = true,
+            "--help" | "-h" => {
+                print_usage();
+                return Ok(None);
+            }
+            other => return Err(format!("unknown diff argument: {other}")),
+        }
+        i += 1;
+    }
+
+    let left = left.ok_or_else(|| "diff requires --left <uri_or_@path_or_save.d2s>".to_string())?;
+    let right =
+        right.ok_or_else(|| "diff requires --right <uri_or_@path_or_save.d2s>".to_string())?;
+    let left_clipboard_json = left_clip
+        .map(|raw| resolve_at_file_arg(raw, None))
+        .transpose()?;
+    let right_clipboard_json = right_clip
+        .map(|raw| resolve_at_file_arg(raw, None))
+        .transpose()?;
+
+    Ok(Some(DiffArgs {
+        left,
+        right,
+        left_clipboard_json,
+        right_clipboard_json,
+        include_pos,
+        check,
+        json_out,
+    }))
+}
+
+fn load_diff_source(
+    raw: &str,
+    clipboard_json: Option<&str>,
+    include_pos: bool,
+) -> Result<Vec<TransferItem>, String> {
+    if raw.starts_with("ortho://") || raw.starts_with('@') {
+        let uri = resolve_at_file_arg(raw.to_string(), Some("URI"))?;
+        let mut preview =
+            preview_incoming_transfer_json(&default_transfer_codec(), &uri, clipboard_json)
+                .map_err(|e| e.to_string())?;
+        if !include_pos {
+            for item in &mut preview.items {
+                item.placement = None;
+            }
+        }
+        Ok(preview.items)
+    } else {
+        load_save_projected_items(raw, include_pos).map(|(_, items)| items)
+    }
+}
+
+fn format_diff_lines(summary: &TransferDiffSummary) -> Vec<String> {
+    let mut lines = vec![format!(
+        "identical={} left={} right={} matched={} changed={} left_only={} right_only={}",
+        summary.identical,
+        summary.left_count,
+        summary.right_count,
+        summary.matched_count,
+        summary.changed_count,
+        summary.left_only_count,
+        summary.right_only_count
+    )];
+    for entry in &summary.entries {
+        lines.push(format!(
+            "[{}] left={} right={} fields=[{}]",
+            entry.index,
+            entry.left_code.as_deref().unwrap_or("-"),
+            entry.right_code.as_deref().unwrap_or("-"),
+            entry.changed_fields.join(",")
+        ));
+    }
+    lines
+}
+
+fn run_diff(args: &[String]) -> Result<(), String> {
+    let Some(parsed) = parse_diff_args(args)? else {
+        return Ok(());
+    };
+    let left_items = load_diff_source(
+        &parsed.left,
+        parsed.left_clipboard_json.as_deref(),
+        parsed.include_pos,
+    )?;
+    let right_items = load_diff_source(
+        &parsed.right,
+        parsed.right_clipboard_json.as_deref(),
+        parsed.include_pos,
+    )?;
+    let summary = diff_transfer_items(&left_items, &right_items);
+    if parsed.json_out {
+        let json = serde_json::to_string_pretty(&summary).map_err(|e| e.to_string())?;
+        println!("{json}");
+    } else {
+        for line in format_diff_lines(&summary) {
+            println!("{line}");
+        }
+    }
+    if parsed.check && !summary.identical {
+        return Err(format!(
+            "transfer diff detected differences (changed={}, left_only={}, right_only={})",
+            summary.changed_count, summary.left_only_count, summary.right_only_count
+        ));
+    }
+    Ok(())
+}
+
 fn format_plan_summary_lines(plan: &TransferImportPlan) -> Vec<String> {
     let mut lines = vec![format!(
         "compat={:?} items={}",
@@ -1063,6 +1205,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         Some("plan") => run_plan(&args[1..]),
         Some("reconstruct") => run_reconstruct(&args[1..]),
         Some("inspect") => run_inspect(&args[1..]),
+        Some("diff") => run_diff(&args[1..]),
         Some("verify") => run_verify(&args[1..]),
         Some(other) => Err(format!("unknown subcommand: {other}")),
     }
@@ -1462,5 +1605,44 @@ mod tests {
         assert!(load_transfer_items_from_json(&p_empty.to_string_lossy(), None, true).is_err());
 
         let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn parse_diff_args_validates_required_flags() {
+        let parsed = parse_diff_args(&[
+            "--left".to_string(),
+            "a.d2s".to_string(),
+            "--right".to_string(),
+            "ortho://import?p=abc".to_string(),
+            "--no-pos".to_string(),
+            "--check".to_string(),
+            "--json".to_string(),
+        ])
+        .unwrap()
+        .expect("should parse diff args");
+        assert_eq!(parsed.left, "a.d2s");
+        assert_eq!(parsed.right, "ortho://import?p=abc");
+        assert!(!parsed.include_pos);
+        assert!(parsed.check);
+        assert!(parsed.json_out);
+
+        assert!(parse_diff_args(&["--left".to_string(), "a.d2s".to_string()]).is_err());
+        assert!(parse_diff_args(&["--right".to_string(), "b.d2s".to_string()]).is_err());
+        assert!(parse_diff_args(&[]).is_err());
+    }
+
+    #[test]
+    fn format_diff_lines_renders_summary_and_entries() {
+        let mut a = Item::empty_for_tests();
+        a.code = "xrs".to_string();
+        let left_item = project_item(&a, false);
+        let mut right_item = left_item.clone();
+        right_item.defense = Some(500);
+        let summary = diff_transfer_items(&[left_item.clone(), left_item], &[right_item]);
+        let lines = format_diff_lines(&summary);
+        assert_eq!(lines.len(), 3);
+        assert!(lines[0].contains("identical=false left=2 right=1"));
+        assert!(lines[1].contains("[0] left=xrs right=xrs fields=[defense]"));
+        assert!(lines[2].contains("[1] left=xrs right=- fields=[left_only]"));
     }
 }
