@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use d2r_core::domain::transfer::{
-    TransferGameVersion, TransferImportPlan, TransferItem, TransferPlacement,
-    TransferVersionCompatibility, default_transfer_codec, export_items_to_bundle,
-    plan_incoming_transfer_json, project_item, reconstruct_core_items, verify_semantic_parity,
+    TransferGameVersion, TransferImportPlan, TransferImportPreview, TransferItem,
+    TransferPlacement, TransferStat, TransferVersionCompatibility, default_transfer_codec,
+    export_items_to_bundle, plan_incoming_transfer_json, preview_incoming_transfer_json,
+    project_item, reconstruct_core_items, verify_semantic_parity,
 };
 use d2r_core::item::{HuffmanTree, Item};
 
@@ -23,6 +24,7 @@ fn print_usage() {
            d2transfer export --save <path.d2s> [--no-pos] [--key <session_key>] [--code <csv>] [--index <csv>] [--out-uri <path>] [--out-clipboard <path>] [--json]\n\
            d2transfer plan --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--summary]\n\
            d2transfer reconstruct --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--target-version <ver>] [--allow-cross-alpha]\n\
+           d2transfer inspect --uri <ortho://..._or_@path> [--clipboard-json <raw_or_@path>] [--json]\n\
            d2transfer verify --save <path.d2s> [--no-pos] [--code <csv>] [--index <csv>] [--json]\n\
            d2transfer verify --dir <dir> [--recursive] [--no-pos] [--json]\n\
            d2transfer --help\n\
@@ -303,6 +305,25 @@ fn run_export(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn resolve_at_file_arg(raw: String, trim_nonempty_label: Option<&str>) -> Result<String, String> {
+    match raw.strip_prefix('@') {
+        Some(path) => {
+            let content =
+                fs::read_to_string(path).map_err(|e| format!("failed to read {path}: {e}"))?;
+            if let Some(label) = trim_nonempty_label {
+                let trimmed = content.trim().to_string();
+                if trimmed.is_empty() {
+                    return Err(format!("{label} file is empty: {path}"));
+                }
+                Ok(trimmed)
+            } else {
+                Ok(content)
+            }
+        }
+        None => Ok(raw),
+    }
+}
+
 struct ImportArgs {
     incoming_uri: String,
     clipboard_json: Option<String>,
@@ -341,25 +362,10 @@ fn parse_import_args(args: &[String], cmd: &str, accept_cross_flag: bool) -> Res
     }
 
     let incoming_uri_raw = uri.ok_or_else(|| format!("{cmd} requires --uri <ortho://...>"))?;
-    let incoming_uri = match incoming_uri_raw.strip_prefix('@') {
-        Some(path) => {
-            let content =
-                fs::read_to_string(path).map_err(|e| format!("failed to read {path}: {e}"))?;
-            let trimmed = content.trim().to_string();
-            if trimmed.is_empty() {
-                return Err(format!("URI file is empty: {path}"));
-            }
-            trimmed
-        }
-        None => incoming_uri_raw,
-    };
-    let clipboard_json = match clipboard_arg {
-        Some(raw) if raw.starts_with('@') => {
-            let path = &raw[1..];
-            Some(fs::read_to_string(path).map_err(|e| format!("failed to read {path}: {e}"))?)
-        }
-        other => other,
-    };
+    let incoming_uri = resolve_at_file_arg(incoming_uri_raw, Some("URI"))?;
+    let clipboard_json = clipboard_arg
+        .map(|raw| resolve_at_file_arg(raw, None))
+        .transpose()?;
 
     Ok(Some(ImportArgs {
         incoming_uri,
@@ -368,6 +374,174 @@ fn parse_import_args(args: &[String], cmd: &str, accept_cross_flag: bool) -> Res
         allow_cross_alpha,
         summary,
     }))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct InspectArgs {
+    incoming_uri: String,
+    clipboard_json: Option<String>,
+    json_out: bool,
+}
+
+fn parse_inspect_args(args: &[String]) -> Result<Option<InspectArgs>, String> {
+    let mut uri: Option<String> = None;
+    let mut clipboard_arg: Option<String> = None;
+    let mut json_out = false;
+
+    let mut i = 0_usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--uri" => uri = Some(next_arg(args, &mut i, "--uri")?),
+            "--clipboard-json" => {
+                clipboard_arg = Some(next_arg(args, &mut i, "--clipboard-json")?)
+            }
+            "--json" => json_out = true,
+            "--help" | "-h" => {
+                print_usage();
+                return Ok(None);
+            }
+            other => return Err(format!("unknown inspect argument: {other}")),
+        }
+        i += 1;
+    }
+
+    let incoming_uri_raw = uri.ok_or_else(|| "inspect requires --uri <ortho://...>".to_string())?;
+    let incoming_uri = resolve_at_file_arg(incoming_uri_raw, Some("URI"))?;
+    let clipboard_json = clipboard_arg
+        .map(|raw| resolve_at_file_arg(raw, None))
+        .transpose()?;
+
+    Ok(Some(InspectArgs {
+        incoming_uri,
+        clipboard_json,
+        json_out,
+    }))
+}
+
+fn format_inspect_lines(preview: &TransferImportPreview) -> Vec<String> {
+    let s = &preview.summary;
+    let mut lines = vec![format!(
+        "version={:?} items={} compact={} extended={} opaque_stats={} used_clipboard={}",
+        s.game_version,
+        s.item_count,
+        s.compact_count,
+        s.extended_count,
+        s.opaque_stat_count,
+        preview.used_clipboard
+    )];
+
+    for (idx, item) in preview.items.iter().enumerate() {
+        let mut flags = Vec::new();
+        if item.is_compact {
+            flags.push("compact");
+        }
+        if item.is_identified {
+            flags.push("id");
+        }
+        if item.is_ethereal {
+            flags.push("eth");
+        }
+        if item.is_socketed {
+            flags.push("sock");
+        }
+        if item.is_runeword {
+            flags.push("rw");
+        }
+        if item.is_personalized {
+            flags.push("pers");
+        }
+        let mut parts = vec![
+            format!("[{idx}]"),
+            item.code.trim().to_string(),
+            format!("q={}", item.quality),
+            format!("flags=[{}]", flags.join(",")),
+        ];
+        if let Some(lvl) = item.level {
+            parts.push(format!("lvl={lvl}"));
+        }
+        if let Some(def) = item.defense {
+            parts.push(format!("def={def}"));
+        }
+        if let (Some(cur), Some(max)) = (item.current_durability, item.max_durability) {
+            parts.push(format!("dur={cur}/{max}"));
+        } else if let Some(max) = item.max_durability {
+            parts.push(format!("max_dur={max}"));
+        }
+        if let Some(qty) = item.quantity {
+            parts.push(format!("qty={qty}"));
+        }
+        if let Some(sockets) = item.sockets {
+            parts.push(format!("sockets={sockets}"));
+        }
+        if let Some(ref pos) = item.placement {
+            parts.push(format!(
+                "pos={}/{}/{},{}/{}",
+                pos.mode, pos.location, pos.x, pos.y, pos.page
+            ));
+        }
+        lines.push(parts.join(" "));
+
+        for st in &item.properties {
+            match st {
+                TransferStat::Decoded {
+                    stat_id,
+                    param,
+                    value,
+                } => {
+                    lines.push(format!("  stat id={stat_id} param={param} value={value}"));
+                }
+                TransferStat::Opaque { stat_id, raw_bits } => {
+                    lines.push(format!(
+                        "  opaque id={stat_id} bits={}",
+                        raw_bits.len()
+                    ));
+                }
+            }
+        }
+        if !item.runeword_attributes.is_empty() {
+            lines.push(format!(
+                "  runeword_props={}",
+                item.runeword_attributes.len()
+            ));
+        }
+        if !item.set_attributes.is_empty() {
+            let total_set: usize = item.set_attributes.iter().map(Vec::len).sum();
+            lines.push(format!(
+                "  set_groups={} set_props={total_set}",
+                item.set_attributes.len()
+            ));
+        }
+        if !item.socketed_items.is_empty() {
+            let child_codes: Vec<String> = item
+                .socketed_items
+                .iter()
+                .map(|c| c.code.trim().to_string())
+                .collect();
+            lines.push(format!("  socketed=[{}]", child_codes.join(",")));
+        }
+    }
+    lines
+}
+
+fn run_inspect(args: &[String]) -> Result<(), String> {
+    let Some(parsed) = parse_inspect_args(args)? else {
+        return Ok(());
+    };
+    let preview = preview_incoming_transfer_json(
+        &default_transfer_codec(),
+        &parsed.incoming_uri,
+        parsed.clipboard_json.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+    if parsed.json_out {
+        let json = serde_json::to_string_pretty(&preview).map_err(|e| e.to_string())?;
+        println!("{json}");
+    } else {
+        for line in format_inspect_lines(&preview) {
+            println!("{line}");
+        }
+    }
+    Ok(())
 }
 
 fn format_plan_summary_lines(plan: &TransferImportPlan) -> Vec<String> {
@@ -828,6 +1002,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         Some("export") => run_export(&args[1..]),
         Some("plan") => run_plan(&args[1..]),
         Some("reconstruct") => run_reconstruct(&args[1..]),
+        Some("inspect") => run_inspect(&args[1..]),
         Some("verify") => run_verify(&args[1..]),
         Some(other) => Err(format!("unknown subcommand: {other}")),
     }
@@ -1112,5 +1287,60 @@ mod tests {
             rec_names,
             vec!["a.D2S".to_string(), "b.d2s".to_string(), "c.d2s".to_string()]
         );
+    }
+
+    #[test]
+    fn parse_inspect_args_reads_at_uri_file() {
+        let tmp_path = env::temp_dir().join("d2transfer_test_inspect_uri.txt");
+        fs::write(&tmp_path, " ortho://import?p=xyz789 \n").unwrap();
+        let at_arg = format!("@{}", tmp_path.display());
+        let parsed = parse_inspect_args(&[
+            "--uri".to_string(),
+            at_arg,
+            "--json".to_string(),
+        ])
+        .unwrap()
+        .expect("should parse inspect args");
+        let _ = fs::remove_file(&tmp_path);
+        assert_eq!(parsed.incoming_uri, "ortho://import?p=xyz789");
+        assert!(parsed.json_out);
+        assert!(parsed.clipboard_json.is_none());
+        assert!(parse_inspect_args(&[]).is_err());
+    }
+
+    #[test]
+    fn format_inspect_lines_renders_item_stats_and_flags() {
+        use d2r_core::domain::transfer::build_preflight_summary;
+
+        let mut item = Item::empty_for_tests();
+        item.code = "xrs".to_string();
+        item.is_runeword = true;
+        let mut projected = project_item(&item, false);
+        projected.properties.push(TransferStat::Decoded {
+            stat_id: 16,
+            param: 0,
+            value: 150,
+        });
+        projected.properties.push(TransferStat::Opaque {
+            stat_id: 320,
+            raw_bits: vec![true, false, true],
+        });
+        let summary = build_preflight_summary(
+            TransferGameVersion::D2RAlphaV105,
+            std::slice::from_ref(&projected),
+        );
+        let preview = TransferImportPreview {
+            summary,
+            items: vec![projected],
+            used_clipboard: false,
+        };
+        let lines = format_inspect_lines(&preview);
+        assert!(lines[0].contains("version=D2RAlphaV105"));
+        assert!(lines[0].contains("items=1"));
+        assert!(lines[0].contains("opaque_stats=1"));
+        assert!(lines[1].contains("[0] xrs"));
+        assert!(lines[1].contains("flags=[rw]"));
+        assert!(lines[2].contains("stat id=16 param=0 value=150"));
+        assert!(lines[3].contains("opaque id=320 bits=3"));
     }
 }
