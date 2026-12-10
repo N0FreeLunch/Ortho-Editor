@@ -200,17 +200,30 @@ viewItemEditorModal ui session =
                                                 )
                                             ]
                                         ]
-                                    , if List.isEmpty item.allowedQualityTargets && item.quality /= QualityUnique then
+                                    , if List.isEmpty item.allowedQualityTargets && List.isEmpty item.allowedFreeQualityTargets && item.quality /= QualityUnique then
                                         text ""
 
                                       else
                                         let
-                                            qualityTargets =
-                                                if List.isEmpty item.allowedQualityTargets && item.quality == QualityUnique then
-                                                    [ QualityUnique ]
+                                            isQualityFree =
+                                                ForgeState.qualityFreeMode ui.forge
+
+                                            hasFreeExpansion =
+                                                item.allowedFreeQualityTargets /= item.allowedQualityTargets
+
+                                            activeQualityTargets =
+                                                if isQualityFree && not (List.isEmpty item.allowedFreeQualityTargets) then
+                                                    item.allowedFreeQualityTargets
 
                                                 else
                                                     item.allowedQualityTargets
+
+                                            qualityTargets =
+                                                if List.isEmpty activeQualityTargets && item.quality == QualityUnique then
+                                                    [ QualityUnique ]
+
+                                                else
+                                                    activeQualityTargets
                                         in
                                         div [ class "item-editor-field-row", attribute "data-testid" "modal-quality-selector" ]
                                             [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeQuality ]
@@ -290,6 +303,23 @@ viewItemEditorModal ui session =
                                                             [ I18n.renderText (I18n.qualityLabelLocalized ui.languageMode targetQ) ]
                                                     )
                                                     qualityTargets
+                                                    ++ (if hasFreeExpansion then
+                                                            [ button
+                                                                [ type_ "button"
+                                                                , classList
+                                                                    [ ( "mini-btn", True )
+                                                                    , ( "is-active", isQualityFree )
+                                                                    ]
+                                                                , attribute "data-testid" "modal-quality-free-toggle"
+                                                                , disabled (isFullyImmutable || isQuantityOnly)
+                                                                , onClick (SetQualityFreeMode (not isQualityFree))
+                                                                ]
+                                                                [ I18n.uiHtml ui.languageMode I18n.UiForgeQualityModeFree ]
+                                                            ]
+
+                                                        else
+                                                            []
+                                                       )
                                                 )
                                             ]
                                     , div [ class "item-editor-field-row" ]

@@ -3365,12 +3365,13 @@ impl Item {
                     )
             }
             D2rV3StoredLayout::Accessory => match self.body.code.trim() {
-                "cm1" | "cm2" | "cm3" => {
-                    matches!(quality, ItemQuality::Magic | ItemQuality::Unique)
-                }
-                "jew" => matches!(
+                "cm1" | "cm2" | "cm3" | "jew" => matches!(
                     quality,
-                    ItemQuality::Magic | ItemQuality::Rare | ItemQuality::Unique
+                    ItemQuality::Normal
+                        | ItemQuality::Magic
+                        | ItemQuality::Rare
+                        | ItemQuality::Crafted
+                        | ItemQuality::Unique
                 ),
                 _ => false,
             },
@@ -3399,40 +3400,95 @@ impl Item {
                     }
             }
         };
-        if auxiliary.save_version != 0x69
-            || auxiliary.quest_difficulty.is_some()
-            || (!allows_concealed && auxiliary.concealed_stats.is_some())
-            || header.save_is_alpha
-            || !supported_kind
-            || header.is_compact
-            || (!allows_concealed && !header.is_identified)
-            || header.is_ear
-            || header.is_socketed != socket_layout
-            || (header.is_personalized && !allows_personalized)
-            || (header.is_runeword && !runeword_layout)
-            || H::GROUND_MODES.contains(&header.mode)
-            || (header.mode == 6 && (!accessory_layout || self.body.code.trim() != "jew"))
-            || (!socket_host_layout
-                && (auxiliary.filled_sockets != 0 || !self.socketed_items.is_empty()))
-            || (!runeword_layout && !self.runeword_attributes.is_empty())
-            || !self.properties_complete
+        let layout_label = match layout {
+            D2rV3StoredLayout::SocketWeapon | D2rV3StoredLayout::SocketArmor => "socket host",
+            D2rV3StoredLayout::StoredMisc => "stored miscellaneous",
+            D2rV3StoredLayout::StoredWeapon => "stored weapon",
+            D2rV3StoredLayout::StoredJewelry => "stored jewelry",
+            D2rV3StoredLayout::StoredArmor => "stored armor",
+            D2rV3StoredLayout::Weapon => "weapon",
+            D2rV3StoredLayout::Jewelry => "jewelry",
+            D2rV3StoredLayout::Accessory => "accessory",
+            D2rV3StoredLayout::Armor => "armor",
+            D2rV3StoredLayout::EmptySocketArmor => "empty-socket armor",
+        };
+        let reject_layout = |reason: String| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("Unsupported D2R v3 {layout_label} layout: {reason}"),
+            )
+        };
+        if auxiliary.save_version != 0x69 {
+            return Err(reject_layout(format!(
+                "save_version=0x{:02x} (expected 0x69)",
+                auxiliary.save_version
+            )));
+        }
+        if auxiliary.quest_difficulty.is_some() {
+            return Err(reject_layout("unexpected quest_difficulty".to_string()));
+        }
+        if !allows_concealed && auxiliary.concealed_stats.is_some() {
+            return Err(reject_layout("concealed_stats is not allowed".to_string()));
+        }
+        if header.save_is_alpha {
+            return Err(reject_layout("save_is_alpha=true".to_string()));
+        }
+        if !supported_kind {
+            return Err(reject_layout(format!(
+                "unsupported code='{}' quality={quality:?}",
+                self.body.code.trim()
+            )));
+        }
+        if header.is_compact {
+            return Err(reject_layout("is_compact=true".to_string()));
+        }
+        if !allows_concealed && !header.is_identified {
+            return Err(reject_layout("unidentified item is not allowed".to_string()));
+        }
+        if header.is_ear {
+            return Err(reject_layout("is_ear=true".to_string()));
+        }
+        if header.is_socketed != socket_layout {
+            return Err(reject_layout(format!(
+                "is_socketed={} mismatches expected {}",
+                header.is_socketed, socket_layout
+            )));
+        }
+        if header.is_personalized && !allows_personalized {
+            return Err(reject_layout("is_personalized=true is not allowed".to_string()));
+        }
+        if header.is_runeword && !runeword_layout {
+            return Err(reject_layout("is_runeword=true is not allowed".to_string()));
+        }
+        if H::GROUND_MODES.contains(&header.mode) {
+            return Err(reject_layout(format!(
+                "ground mode={} is not supported",
+                header.mode
+            )));
+        }
+        if header.mode == 6 && (!accessory_layout || self.body.code.trim() != "jew") {
+            return Err(reject_layout(format!(
+                "socketed mode=6 is only supported for jewel ('jew'), got '{}'",
+                self.body.code.trim()
+            )));
+        }
+        if !socket_host_layout
+            && (auxiliary.filled_sockets != 0 || !self.socketed_items.is_empty())
         {
-            return Err(invalid(match layout {
-                D2rV3StoredLayout::SocketWeapon | D2rV3StoredLayout::SocketArmor => {
-                    "Unsupported D2R v3 socket host layout"
-                }
-                D2rV3StoredLayout::StoredMisc => "Unsupported D2R v3 stored miscellaneous layout",
-                D2rV3StoredLayout::StoredWeapon => "Unsupported D2R v3 stored weapon layout",
-                D2rV3StoredLayout::StoredJewelry => "Unsupported D2R v3 stored jewelry layout",
-                D2rV3StoredLayout::StoredArmor => "Unsupported D2R v3 stored armor layout",
-                D2rV3StoredLayout::Weapon => "Unsupported D2R v3 weapon layout",
-                D2rV3StoredLayout::Jewelry => "Unsupported D2R v3 jewelry layout",
-                D2rV3StoredLayout::Accessory => "Unsupported D2R v3 accessory layout",
-                D2rV3StoredLayout::Armor => "Unsupported D2R v3 armor layout",
-                D2rV3StoredLayout::EmptySocketArmor => {
-                    "Unsupported D2R v3 empty-socket armor layout"
-                }
-            }));
+            return Err(reject_layout(format!(
+                "filled_sockets={} / socketed_items={} not allowed",
+                auxiliary.filled_sockets,
+                self.socketed_items.len()
+            )));
+        }
+        if !runeword_layout && !self.runeword_attributes.is_empty() {
+            return Err(reject_layout(format!(
+                "runeword_attributes={} not allowed",
+                self.runeword_attributes.len()
+            )));
+        }
+        if !self.properties_complete {
+            return Err(reject_layout("properties_complete=false".to_string()));
         }
         if socket_host_layout
             && (self.sockets.is_none_or(|capacity| capacity == 0)
@@ -3574,7 +3630,8 @@ impl Item {
         if accessory_layout || stored_jewelry_layout || stored_misc_layout {
             let magic = quality == ItemQuality::Magic;
             let rare = quality == ItemQuality::Rare
-                || (stored_jewelry_layout && quality == ItemQuality::Crafted);
+                || ((stored_jewelry_layout || accessory_layout)
+                    && quality == ItemQuality::Crafted);
             let unique = quality == ItemQuality::Unique
                 || (stored_jewelry_layout && quality == ItemQuality::Set);
             if self.is_opaque()
@@ -3935,6 +3992,14 @@ impl Item {
                     V3W::QUALITY_SUBTYPE,
                     "High subtype",
                 )?;
+            }
+            ItemQuality::Normal
+                if crate::data::generated::layout_policy::d2r_v3_normal_payload_code_policy(
+                    self.body.code.trim(),
+                )
+                .has_charm_reserved =>
+            {
+                d2r_v3_write_checked(&mut emitter, 0, V3W::CHARM_RESERVED, "charm reserved")?;
             }
             ItemQuality::Normal if stored_misc_layout && is_tome => {
                 d2r_v3_write_checked(

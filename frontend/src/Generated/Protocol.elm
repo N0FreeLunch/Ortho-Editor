@@ -219,9 +219,25 @@ questSemanticStatusViewEncoder enum =
         QuestCompleted ->
             Json.Encode.string "QuestCompleted"
 
+type alias ManufactureAffixRoll =
+    { slot : Int
+    , values : List (( Int, Int ))
+    }
+
+
+manufactureAffixRollEncoder : ManufactureAffixRoll -> Json.Encode.Value
+manufactureAffixRollEncoder struct =
+    Json.Encode.object
+        [ ( "slot", (Json.Encode.int) struct.slot )
+        , ( "values", (Json.Encode.list (\( a, b) -> Json.Encode.list identity [ Json.Encode.int a, Json.Encode.int b ])) struct.values )
+        ]
+
+
 type ManufactureRollPolicy
     = RollMinimum
     | RollMaximum
+    | RollUnique { values : List (( Int, Int )) }
+    | RollAffixes { maximum : Bool, slots : List (ManufactureAffixRoll) }
 
 
 manufactureRollPolicyEncoder : ManufactureRollPolicy -> Json.Encode.Value
@@ -231,6 +247,10 @@ manufactureRollPolicyEncoder enum =
             Json.Encode.string "RollMinimum"
         RollMaximum ->
             Json.Encode.string "RollMaximum"
+        RollUnique { values } ->
+            Json.Encode.object [ ( "RollUnique", Json.Encode.object [ ( "values", (Json.Encode.list (\( a, b) -> Json.Encode.list identity [ Json.Encode.int a, Json.Encode.int b ])) values ) ] ) ]
+        RollAffixes { maximum, slots } ->
+            Json.Encode.object [ ( "RollAffixes", Json.Encode.object [ ( "maximum", (Json.Encode.bool) maximum ), ( "slots", (Json.Encode.list (manufactureAffixRollEncoder)) slots ) ] ) ]
 
 type alias ManufactureStaffmodView =
     { skillId : Int
@@ -293,6 +313,7 @@ type alias ManufactureItemSpec =
     , sockets : Maybe (Int)
     , staffmods : List (ManufactureStaffmodView)
     , automagicRowId : Maybe (Int)
+    , graphics : Maybe (Int)
     }
 
 
@@ -308,6 +329,7 @@ manufactureItemSpecEncoder struct =
         , ( "sockets", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) struct.sockets )
         , ( "staffmods", (Json.Encode.list (manufactureStaffmodViewEncoder)) struct.staffmods )
         , ( "automagic_row_id", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) struct.automagicRowId )
+        , ( "graphics", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) struct.graphics )
         ]
 
 
@@ -372,8 +394,8 @@ type UiIntent
     | SetItemSkillCharges { itemIndex : Int, skillId : Int, level : Int, current : Int }
     | SetItemAffixSlot { itemIndex : Int, slotIndex : Int, affixId : Maybe (Int), applyEffects : Bool }
     | SetItemRareName { itemIndex : Int, rareName1 : Int, rareName2 : Int }
-    | SetItemQuality { itemIndex : Int, quality : ItemQualityKind }
-    | ConvertItemQuality { itemIndex : Int, quality : ItemQualityKind, preserveOptions : Bool }
+    | SetItemQuality { itemIndex : Int, quality : ItemQualityKind, allowFreeQuality : Bool }
+    | ConvertItemQuality { itemIndex : Int, quality : ItemQualityKind, preserveOptions : Bool, allowFreeQuality : Bool }
     | ConvertItemToUnique { itemIndex : Int, uniqueId : Int, allowAnyBase : Bool }
     | RestoreUniqueEffect { itemIndex : Int, statId : Maybe (Int), param : Maybe (Int) }
     | MutateItemBase { itemIndex : Int, defense : Maybe (Int), currentDurability : Maybe (Int), maxDurability : Maybe (Int), quantity : Maybe (Int), isEthereal : Maybe (Bool) }
@@ -481,10 +503,10 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "SetItemAffixSlot", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "slot_index", (Json.Encode.int) slotIndex ), ( "affix_id", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.int)) affixId ), ( "apply_effects", (Json.Encode.bool) applyEffects ) ] ) ]
         SetItemRareName { itemIndex, rareName1, rareName2 } ->
             Json.Encode.object [ ( "SetItemRareName", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "rare_name_1", (Json.Encode.int) rareName1 ), ( "rare_name_2", (Json.Encode.int) rareName2 ) ] ) ]
-        SetItemQuality { itemIndex, quality } ->
-            Json.Encode.object [ ( "SetItemQuality", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "quality", (itemQualityKindEncoder) quality ) ] ) ]
-        ConvertItemQuality { itemIndex, quality, preserveOptions } ->
-            Json.Encode.object [ ( "ConvertItemQuality", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "quality", (itemQualityKindEncoder) quality ), ( "preserve_options", (Json.Encode.bool) preserveOptions ) ] ) ]
+        SetItemQuality { itemIndex, quality, allowFreeQuality } ->
+            Json.Encode.object [ ( "SetItemQuality", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "quality", (itemQualityKindEncoder) quality ), ( "allow_free_quality", (Json.Encode.bool) allowFreeQuality ) ] ) ]
+        ConvertItemQuality { itemIndex, quality, preserveOptions, allowFreeQuality } ->
+            Json.Encode.object [ ( "ConvertItemQuality", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "quality", (itemQualityKindEncoder) quality ), ( "preserve_options", (Json.Encode.bool) preserveOptions ), ( "allow_free_quality", (Json.Encode.bool) allowFreeQuality ) ] ) ]
         ConvertItemToUnique { itemIndex, uniqueId, allowAnyBase } ->
             Json.Encode.object [ ( "ConvertItemToUnique", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "unique_id", (Json.Encode.int) uniqueId ), ( "allow_any_base", (Json.Encode.bool) allowAnyBase ) ] ) ]
         RestoreUniqueEffect { itemIndex, statId, param } ->
@@ -1564,6 +1586,7 @@ type alias ItemCardView =
     , rareName2 : Maybe (Int)
     , editPolicy : ItemEditPolicy
     , allowedQualityTargets : List (ItemQualityKind)
+    , allowedFreeQualityTargets : List (ItemQualityKind)
     }
 
 
@@ -1615,6 +1638,7 @@ itemCardViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_2" (Json.Decode.nullable (Json.Decode.int))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "edit_policy" (itemEditPolicyDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "allowed_quality_targets" (Json.Decode.list (itemQualityKindDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "allowed_free_quality_targets" (Json.Decode.list (itemQualityKindDecoder))))
 
 
 type alias AllowedMoveTargetView =

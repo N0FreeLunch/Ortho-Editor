@@ -207,6 +207,7 @@ sampleSessionJson =
             "rare_name_2": null,
             "edit_policy": "Editable",
             "allowed_quality_targets": [],
+            "allowed_free_quality_targets": [],
             "max_quantity": null
           }
         ],
@@ -248,6 +249,7 @@ sampleSessionJson =
             "rare_name_2": null,
             "edit_policy": "Editable",
             "allowed_quality_targets": [],
+            "allowed_free_quality_targets": [],
             "max_quantity": null
           }
         ],
@@ -285,6 +287,7 @@ sampleSessionJson =
             "rare_name_2": null,
             "edit_policy": "Editable",
             "allowed_quality_targets": [],
+            "allowed_free_quality_targets": [],
             "max_quantity": null
           }
         ],
@@ -1283,7 +1286,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
+                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing
                         }
 
                     viewAModel =
@@ -1442,7 +1445,7 @@ suite =
                                 , isIdentified = True
                                 , maxSockets = 0
                                 , itemTypes = []
-                                , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
+                                , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing
                                 }
                         in
                         { base
@@ -1648,7 +1651,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
+                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing
                         }
 
                     baseViewA =
@@ -1992,7 +1995,7 @@ suite =
                                                     , isIdentified = True
                                                     , maxSockets = 0
                                                     , itemTypes = []
-                                                    , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], maxQuantity = Nothing
+                                                    , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing
                                                     , detailedProperties = []
                                                     }
                                             in
@@ -5018,6 +5021,7 @@ suite =
                                                                 | quality = QualityNormal
                                                                 , editPolicy = Editable
                                                                 , allowedQualityTargets = [ QualityLow, QualityNormal, QualitySuperior, QualityMagic, QualityRare, QualityCrafted ]
+                                                                , allowedFreeQualityTargets = [ QualityLow, QualityNormal, QualitySuperior, QualityMagic, QualityRare, QualityCrafted ]
                                                             }
 
                                                         else
@@ -5061,6 +5065,74 @@ suite =
 
                             _ ->
                                 Expect.fail "Expected EmitIntent (SetItemQuality ...)"
+                    ]
+                    ()
+        , test "ForgeModal quality Free toggle expands charm quality targets and emits allowFreeQuality = True" <|
+            \_ ->
+                let
+                    charmModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | code = "cm1"
+                                                                , quality = QualityMagic
+                                                                , editPolicy = Editable
+                                                                , allowedQualityTargets = [ QualityMagic, QualityUnique ]
+                                                                , allowedFreeQualityTargets = [ QualityNormal, QualityMagic, QualityRare, QualityCrafted, QualityUnique ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    ( freeModel, _ ) =
+                        Update.update (SetQualityFreeMode True) charmModel
+
+                    ( _, freeOut ) =
+                        Update.update (ConfirmConvertQuality 0 QualityCrafted True) freeModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view charmModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-quality-free-toggle" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (SetQualityFreeMode True)
+                                , Query.find [ testId "modal-quality-selector" ]
+                                    >> Query.hasNot [ testId "modal-quality-crafted" ]
+                                ]
+                    , \_ ->
+                        Workspace.view freeModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-quality-normal" ]
+                                    >> Query.has [ Selector.text "Normal" ]
+                                , Query.find [ testId "modal-quality-rare" ]
+                                    >> Query.has [ Selector.text "Rare" ]
+                                , Query.find [ testId "modal-quality-crafted" ]
+                                    >> Query.has [ Selector.text "Crafted" ]
+                                ]
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.ConvertItemQuality { itemIndex = 0, quality = QualityCrafted, preserveOptions = True, allowFreeQuality = True }))
+                            freeOut
                     ]
                     ()
         , test "C duplicates and D deletes the hovered item via ShortcutPolicy" <|
@@ -5868,6 +5940,7 @@ suite =
                                                         | code = "uap"
                                                         , quality = QualityNormal
                                                         , allowedQualityTargets = [ QualityNormal, QualityMagic, QualityRare, QualityUnique ]
+                                                        , allowedFreeQualityTargets = [ QualityNormal, QualityMagic, QualityRare, QualityUnique ]
                                                     }
 
                                                 else
@@ -6035,6 +6108,7 @@ suite =
                                                         | code = "uap"
                                                         , quality = QualityRare
                                                         , allowedQualityTargets = [ QualityNormal, QualityMagic, QualityRare, QualityCrafted, QualityUnique ]
+                                                        , allowedFreeQualityTargets = [ QualityNormal, QualityMagic, QualityRare, QualityCrafted, QualityUnique ]
                                                     }
 
                                                 else
@@ -6083,9 +6157,9 @@ suite =
                     , \_ -> Expect.equal Nothing (ForgeState.qualityConfirmTarget escClosedConfirmModal.ui.forge)
                     , \_ -> Expect.equal True (ForgeState.isOpen escClosedConfirmModal.ui.forge)
                     , \_ -> Expect.equal Nothing (ForgeState.qualityConfirmTarget losslessModel.ui.forge)
-                    , \_ -> Expect.equal (EmitIntent (Protocol.ConvertItemQuality { itemIndex = 0, quality = QualityNormal, preserveOptions = True })) losslessOut
+                    , \_ -> Expect.equal (EmitIntent (Protocol.ConvertItemQuality { itemIndex = 0, quality = QualityNormal, preserveOptions = True, allowFreeQuality = False })) losslessOut
                     , \_ -> Expect.equal Nothing (ForgeState.qualityConfirmTarget lossyModel.ui.forge)
-                    , \_ -> Expect.equal (EmitIntent (Protocol.ConvertItemQuality { itemIndex = 0, quality = QualityNormal, preserveOptions = False })) lossyOut
+                    , \_ -> Expect.equal (EmitIntent (Protocol.ConvertItemQuality { itemIndex = 0, quality = QualityNormal, preserveOptions = False, allowFreeQuality = False })) lossyOut
                     ]
                     ()
         , test "Reverse affix lookup returns candidates respecting Legit aLvl and toggles Free/Legit state" <|

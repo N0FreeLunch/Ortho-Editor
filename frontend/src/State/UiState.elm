@@ -62,6 +62,7 @@ module State.UiState exposing
     , setPaperdollItemViewMode
     , setQuickMoveOrigin
     , setSelectedItem
+    , setQualityFreeMode
     , setShopCategoryFilter
     , setShopIlvlMax
     , setShopIlvlMin
@@ -314,6 +315,11 @@ setUniqueSearchQuery query ui =
 setUniqueFreeMode : Bool -> UiState -> UiState
 setUniqueFreeMode enabled ui =
     { ui | forge = ItemForge.setUniqueFreeMode enabled ui.forge }
+
+
+setQualityFreeMode : Bool -> UiState -> UiState
+setQualityFreeMode enabled ui =
+    { ui | forge = ItemForge.setQualityFreeMode enabled ui.forge }
 
 
 setItemEditorNotice : Maybe ModalNotice -> UiState -> UiState

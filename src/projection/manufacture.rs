@@ -581,7 +581,18 @@ pub fn manufacture_v3_item(
 
     builder = match &spec.kind {
         ManufactureKind::ManufactureNormal | ManufactureKind::ManufactureEthereal => {
-            if !template.is_armor && !template.is_weapon {
+            let is_noncompact_accessory_normal =
+                matches!(spec.kind, ManufactureKind::ManufactureNormal)
+                    && !is_eth
+                    && type_hierarchy::get_all_item_types(code.trim())
+                        .iter()
+                        .any(|t| {
+                            matches!(
+                                *t,
+                                "char" | "scha" | "mcha" | "lcha" | "jewl" | "ring" | "amul"
+                            )
+                        });
+            if !template.is_armor && !template.is_weapon && !is_noncompact_accessory_normal {
                 return Err(spawn_rejection(
                     "unsupported_normal_base",
                     format!("Non-gear code '{code}' cannot be authored as Normal/Ethereal extended equipment."),
@@ -1968,6 +1979,22 @@ fn affix_has_missing_options(
     let structural = uses_v3_affix_effects(item);
     for modifier in selected
         .iter()
+        .filter(|m| structural && m.code == policy::INDESTRUCTIBLE_PROPERTY.0)
+    {
+        let Ok(Some(expected)) =
+            ItemBuilder::selected_indestructible_property(modifier, &AffixRoll::Maximum)
+        else {
+            return true;
+        };
+        if recipe_property_witness(item, (expected.stat_id, expected.param), |saved| {
+            (saved.value, saved.raw_value) == (expected.value, expected.raw_value)
+        }) != Some(true)
+        {
+            return true;
+        }
+    }
+    for modifier in selected
+        .iter()
         .filter(|m| structural && m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
     {
         let Some(capacity) = item
@@ -2086,7 +2113,22 @@ fn missing_ordinary_affix_options(
     modifiers: &[&[AffixCreationModifier]; 6],
     check_shared: bool,
 ) -> bool {
-    'property: for (key, (min, max)) in ordinary_additive_bounds(modifiers[slot]) {
+    let selected_bounds = ordinary_additive_bounds(modifiers[slot]);
+    if selected_bounds.is_empty() {
+        return false;
+    }
+    let recipe_bounds = if check_shared && item.header.quality == Some(ItemQuality::Crafted) {
+        let affix_stat_ids = modifiers
+            .iter()
+            .flat_map(|group| group.iter().flat_map(|modifier| modifier.stats))
+            .map(|stat| stat.stat_id)
+            .collect();
+        let edited_stat_ids = selected_bounds.keys().map(|key| key.0).collect();
+        crafted_recipe_bounds(item, &affix_stat_ids, &edited_stat_ids).ok()
+    } else {
+        Some(AdditiveStatBounds::new())
+    };
+    'property: for (key, (min, max)) in selected_bounds {
         let mut saved = item
             .properties
             .iter()
@@ -2102,6 +2144,9 @@ fn missing_ordinary_affix_options(
         {
             continue;
         }
+        let Some(recipe) = recipe_bounds.as_ref() else {
+            continue;
+        };
 
         let mut kept_min = 0;
         let mut kept_max = 0;
@@ -2112,18 +2157,25 @@ fn missing_ordinary_affix_options(
             .filter(|(index, _)| *index != slot)
         {
             for modifier in *group {
-                let Some(stat) = ordinary_additive_stat(modifier) else {
+                let Some((stat, (minimum, maximum))) =
+                    ItemBuilder::ordinary_additive_modifier(modifier)
+                else {
                     if modifier.stats.iter().any(|stat| stat.stat_id == key.0) {
                         continue 'property;
                     }
                     continue;
                 };
                 if (stat.stat_id, stat.param) == key {
-                    kept_min += i64::from(stat.min);
-                    kept_max += i64::from(stat.max);
+                    kept_min += i64::from(minimum);
+                    kept_max += i64::from(maximum);
                     has_other_source = true;
                 }
             }
+        }
+        if let Some(&(minimum, maximum)) = recipe.get(&key) {
+            kept_min += minimum;
+            kept_max += maximum;
+            has_other_source = true;
         }
 
         // A value in both intervals does not identify the contribution of the selected slot.
@@ -2141,27 +2193,18 @@ fn missing_ordinary_affix_options(
 type AdditiveStatBounds = BTreeMap<(u32, u32), (i64, i64)>;
 
 fn ordinary_additive_stat(modifier: &AffixCreationModifier) -> Option<&AffixCreationStat> {
-    let ([stat], [function]) = (modifier.stats, modifier.property_functions) else {
-        return None;
-    };
-    let ordinary = function
-        .function
-        .is_some_and(|opcode| policy::ADDITIVE_AFFIX_FUNCTIONS.contains(&opcode))
-        && function.function == stat.function
-        && function.set_function.is_none_or(|set| set == 0)
-        && stat.set_function.is_none_or(|set| set == 0)
-        && modifier.source_min == Some(stat.min)
-        && modifier.source_max == Some(stat.max)
-        && stat.min <= stat.max;
-    ordinary.then_some(stat)
+    ItemBuilder::ordinary_additive_modifier(modifier).map(|(stat, _)| stat)
 }
 
 fn ordinary_additive_bounds(modifiers: &[AffixCreationModifier]) -> AdditiveStatBounds {
     let mut bounds = AdditiveStatBounds::new();
-    for stat in modifiers.iter().filter_map(ordinary_additive_stat) {
+    for (stat, (minimum, maximum)) in modifiers
+        .iter()
+        .filter_map(ItemBuilder::ordinary_additive_modifier)
+    {
         let total = bounds.entry((stat.stat_id, stat.param)).or_default();
-        total.0 += i64::from(stat.min);
-        total.1 += i64::from(stat.max);
+        total.0 += i64::from(minimum);
+        total.1 += i64::from(maximum);
     }
     bounds
 }
@@ -2235,12 +2278,30 @@ fn crafted_recipe_bounds(
             .flat_map(|modifier| modifier.stats)
             .any(|stat| edited_stat_ids.contains(&stat.stat_id));
         relevant |= touches_edited;
-        let bounds = ordinary_additive_bounds(recipe.effects);
+        let mut bounds = ordinary_additive_bounds(recipe.effects);
+        let enhancement = enhanced_damage_source(recipe.effects);
+        let channels = policy::ENHANCED_DAMAGE_PROPERTY.2;
+        if let Ok(Some((min, max))) = enhancement {
+            for id in channels {
+                bounds.insert((id, 0), (min, max));
+            }
+        }
         let independent = |id| !affix_stat_ids.contains(&id) && !edited_stat_ids.contains(&id);
         let mut witnessed = false;
         let mut contradicts = false;
+        let mut complete = enhancement.is_ok();
+        if let Ok(Some((min, max))) = enhancement
+            && channels.into_iter().all(independent)
+        {
+            match saved_enhanced_damage(original) {
+                Ok(Some(value)) if (min..=max).contains(&value) => witnessed = true,
+                Ok(_) => contradicts = true,
+                Err(_) => complete = false,
+            }
+        }
         for (&(id, param), &(min, max)) in &bounds {
-            if independent(id)
+            if !channels.contains(&id)
+                && independent(id)
                 && let Some(matching) = recipe_property_witness(original, (id, param), |property| {
                     (min..=max).contains(&i64::from(property.value))
                 })
@@ -2250,12 +2311,15 @@ fn crafted_recipe_bounds(
             }
         }
 
-        let mut complete = true;
         for effect in recipe
             .effects
             .iter()
             .filter(|effect| ordinary_additive_stat(effect).is_none())
         {
+            if AffixDamageGroup::ENHANCED.touches(effect) {
+                complete &= enhancement.is_ok();
+                continue;
+            }
             // In trigger rows, source_max is the skill level. Zero permits a variable level.
             if effect.source_max.is_none_or(|level| level <= 0) {
                 complete = false;
@@ -2395,6 +2459,108 @@ fn reconcile_class_skill_affix(
         }
     } else if let Some(property) = next {
         insert_property_by_key(&mut candidate.properties, property);
+    }
+    if !candidate.stats.properties.is_empty() {
+        candidate.stats.properties = candidate.properties.clone();
+    }
+    candidate.bits.clear();
+    Ok(())
+}
+
+fn reconcile_indestructible_affix(
+    original: &Item,
+    candidate: &mut Item,
+    slot: usize,
+    original_slots: [Option<u16>; 6],
+    new_id: Option<u16>,
+) -> Result<(), ActionRejection> {
+    let reject = |detail| {
+        ActionRejection::new(
+            RejectionCode::RejectionStatOutOfRange,
+            "affix_indestructible_owner_unresolved",
+            detail,
+        )
+        .with_target(format!("affix_slot_{slot}"))
+    };
+    let encode = |index, id| {
+        let mut modifiers = slot_stat_modifiers(index, id)
+            .iter()
+            .filter(|modifier| modifier.code == policy::INDESTRUCTIBLE_PROPERTY.0);
+        let Some(modifier) = modifiers.next() else {
+            return Ok(None);
+        };
+        if modifiers.next().is_some() {
+            return Err(reject("Multiple fixed flags on one affix."));
+        }
+        ItemBuilder::selected_indestructible_property(modifier, &AffixRoll::Maximum)
+            .map_err(|_| reject("The source flag is not uniquely resolved."))
+    };
+    let previous = encode(slot, original_slots[slot])?;
+    let next = encode(slot, new_id)?;
+    if previous.is_none() && next.is_none() {
+        return Ok(());
+    }
+    if original.header.quality != Some(ItemQuality::Magic)
+        || !original.is_completely_parsed()
+        || original.is_runeword
+        || original.header.is_runeword
+    {
+        return Err(reject("The saved item has no provable Magic flag owner."));
+    }
+    let stat_id = policy::INDESTRUCTIBLE_PROPERTY.2;
+    for (index, id) in original_slots.into_iter().enumerate() {
+        if index == slot || id.is_none_or(|id| id == 0) {
+            continue;
+        }
+        let modifiers = slot_stat_modifiers(index, id);
+        if modifiers.is_empty()
+            || modifiers
+                .iter()
+                .any(|modifier| modifier.stats.iter().any(|stat| stat.stat_id == stat_id))
+        {
+            return Err(reject("Another affix may own the saved flag."));
+        }
+    }
+    let mut saved = original
+        .properties
+        .iter()
+        .enumerate()
+        .filter(|(_, property)| property.stat_id == stat_id);
+    let existing = saved.next();
+    if saved.next().is_some()
+        || existing.is_some_and(|(_, property)| {
+            property.param != 0
+                || (property.value, property.raw_value) != (1, 1)
+                || !property.is_verified()
+                || property.is_opaque
+                || property.opaque_bits.is_some()
+        })
+    {
+        return Err(reject("The saved flag is not uniquely verified as true."));
+    }
+    if previous.is_none() && existing.is_some() {
+        return Err(reject("The new affix would claim an unrelated saved flag."));
+    }
+    if previous == next && existing.is_some() {
+        return Ok(());
+    }
+    candidate
+        .properties
+        .retain(|property| property.stat_id != stat_id);
+    if let Some(property) = next {
+        let successor = existing.and_then(|(index, _)| {
+            original.properties[index + 1..].iter().find_map(|next| {
+                candidate
+                    .properties
+                    .iter()
+                    .position(|entry| (entry.stat_id, entry.param) == (next.stat_id, next.param))
+            })
+        });
+        if let Some(position) = successor {
+            candidate.properties.insert(position, property);
+        } else {
+            insert_property_by_key(&mut candidate.properties, property);
+        }
     }
     if !candidate.stats.properties.is_empty() {
         candidate.stats.properties = candidate.properties.clone();
@@ -2752,6 +2918,7 @@ fn enhanced_damage_source(
 }
 
 fn retained_enhanced_damage(
+    item: &Item,
     modifiers: &[&[AffixCreationModifier]; 6],
     slot: usize,
 ) -> Result<Option<(i64, i64)>, &'static str> {
@@ -2762,6 +2929,23 @@ fn retained_enhanced_damage(
         {
             let (previous_min, previous_max) = total.unwrap_or((0, 0));
             total = Some((previous_min + min, previous_max + max));
+        }
+    }
+    if item.header.quality == Some(ItemQuality::Crafted) {
+        let channels = policy::ENHANCED_DAMAGE_PROPERTY.2;
+        let affix_stat_ids = modifiers
+            .iter()
+            .flat_map(|group| group.iter().flat_map(|modifier| modifier.stats))
+            .map(|stat| stat.stat_id)
+            .collect();
+        let recipe = crafted_recipe_bounds(item, &affix_stat_ids, &channels.into_iter().collect())?;
+        match (recipe.get(&(channels[0], 0)), recipe.get(&(channels[1], 0))) {
+            (Some(&first), Some(&second)) if first == second => {
+                let (min, max) = total.unwrap_or((0, 0));
+                total = Some((min + first.0, max + first.1));
+            }
+            (None, None) => {}
+            _ => return Err("The recipe does not define one equal enhancement pair."),
         }
     }
     Ok(total)
@@ -2789,8 +2973,9 @@ fn has_enhanced_damage_aggregate(
     let Ok(Some((min, max))) = enhanced_damage_source(modifiers[slot]) else {
         return false;
     };
-    let Ok(retained) = retained_enhanced_damage(modifiers, slot) else {
-        return false;
+    let Ok(retained) = retained_enhanced_damage(item, modifiers, slot) else {
+        // Unresolved recipe evidence cannot certify a missing contribution.
+        return item.header.quality == Some(ItemQuality::Crafted);
     };
     let (retained_min, retained_max) = retained.unwrap_or((0, 0));
     saved_enhanced_damage(item).is_ok_and(|saved| {
@@ -2821,14 +3006,13 @@ fn reconcile_enhanced_damage(
     }
     let before = enhanced_damage_source(modifiers[slot]).map_err(unresolved)?;
     let after = enhanced_damage_source(slot_stat_modifiers(slot, new_id)).map_err(unresolved)?;
-    let kept = retained_enhanced_damage(&modifiers, slot).map_err(unresolved)?;
+    let kept = retained_enhanced_damage(original, &modifiers, slot).map_err(unresolved)?;
     let saved = saved_enhanced_damage(original).map_err(unresolved)?;
     if saved.is_some()
         && (original.has_class_specific_data
             || original.class_specific_bits.is_some()
             || original.is_runeword
-            || original.header.is_runeword
-            || compatible_crafted_recipe_uses(original, |modifier| group.touches(modifier)))
+            || original.header.is_runeword)
     {
         return Err(unresolved("Another primary-list effect can own this damage pair."));
     }
@@ -3048,6 +3232,7 @@ pub(super) fn reconcile_affix_overlaps(
     let original_slots = selected_affix_ids(original);
     let old_id = original_slots[slot];
     let new_id = selected_affix_ids(candidate)[slot];
+    reconcile_indestructible_affix(original, candidate, slot, original_slots, new_id)?;
     reconcile_class_skill_affix(original, candidate, slot, original_slots, new_id)?;
     reconcile_charged_affix(original, candidate, slot, original_slots, new_id)?;
     for kind in FlatDamageAffix::KINDS {
@@ -3100,11 +3285,16 @@ pub(super) fn reconcile_affix_overlaps(
         .chain(added.keys().filter(|key| !removed.contains_key(*key)))
         .copied()
         .filter(|&key| {
-            matches!(original.header.quality, Some(ItemQuality::Magic | ItemQuality::Rare))
-                && key.1 == 0
+            matches!(
+                original.header.quality,
+                Some(ItemQuality::Magic | ItemQuality::Rare | ItemQuality::Crafted)
+            ) && key.1 == 0
                 && !kept.contains_key(&key)
                 && (old_id != new_id
-                    || !original.properties.iter().any(|p| (p.stat_id, p.param) == key))
+                    || !original
+                        .properties
+                        .iter()
+                        .any(|p| (p.stat_id, p.param) == key))
         });
     let shared = kept.iter().map(|(&key, &bounds)| (key, Some(bounds)));
     let single = scalar_keys.map(|key| (key, None));
@@ -3273,6 +3463,104 @@ pub(super) fn reconcile_affix_overlaps(
     Ok(())
 }
 
+/// Keeps unrelated roles on the existing path and withholds unmatched typed keys.
+fn registered_unique_skill_range(
+    unique_id: u32,
+    stat_id: u32,
+    param: u32,
+) -> Option<Option<(i32, i32)>> {
+    let template = UNIQUE_CREATION_TEMPLATES
+        .iter()
+        .find(|t| t.id == unique_id)?;
+    let mut owns_stat = false;
+    let mut bounds = None;
+    for source in template.primary {
+        let modifier = AffixCreationModifier {
+            slot: source.slot,
+            code: source.code,
+            source_min: source.source_min,
+            source_max: source.source_max,
+            source_param: source.source_param,
+            resolved_parameter: source.resolved_parameter,
+            stats: source.stats,
+            property_functions: source.property_functions,
+        };
+        let minimum = match ItemBuilder::selected_registered_skill_bonus_property(
+            &modifier,
+            &AffixRoll::Minimum,
+        ) {
+            Ok(Some(property)) if property.stat_id == stat_id => property,
+            Ok(_) => continue,
+            Err(_) => return Some(None),
+        };
+        owns_stat = true;
+        if minimum.param != param {
+            continue;
+        }
+        if bounds.is_some() {
+            return Some(None);
+        }
+        let maximum = match ItemBuilder::selected_registered_skill_bonus_property(
+            &modifier,
+            &AffixRoll::Maximum,
+        ) {
+            Ok(Some(property))
+                if (property.stat_id, property.param) == (stat_id, param)
+                    && property.value >= minimum.value =>
+            {
+                property
+            }
+            _ => return Some(None),
+        };
+        bounds = Some((minimum.value, maximum.value));
+    }
+    owns_stat.then_some(bounds)
+}
+
+/// Distinguishes grouped source operands from the bounds of each emitted saved key.
+fn grouped_damage_source_range(
+    sources: &[AffixCreationModifier],
+    stat_id: u32,
+    param: u32,
+) -> Option<Option<(i32, i32)>> {
+    let mut owners = sources.iter().enumerate().filter(|(_, source)| {
+        AffixDamageGroup::for_template_code(source.code)
+            .is_some_and(|group| group.contains(stat_id))
+    });
+    let (index, source) = owners.next()?;
+    if owners.next().is_some()
+        || sources.iter().enumerate().any(|(other_index, other)| {
+            other_index != index && other.stats.iter().any(|stat| stat.stat_id == stat_id)
+        })
+    {
+        return Some(None);
+    }
+    let bounds = || {
+        let endpoint = |roll| {
+            ItemBuilder::template_damage_group_properties(source, roll)
+                .ok()?
+                .into_iter()
+                .find(|property| (property.stat_id, property.param) == (stat_id, param))
+                .map(|property| property.value)
+        };
+        let minimum = endpoint(&AffixRoll::Minimum)?;
+        let maximum = endpoint(&AffixRoll::Maximum)?;
+        (minimum <= maximum).then_some((minimum, maximum))
+    };
+    Some(bounds())
+}
+
+fn grouped_unique_damage_range(
+    unique_id: u32,
+    stat_id: u32,
+    param: u32,
+) -> Option<Option<(i32, i32)>> {
+    let template = UNIQUE_CREATION_TEMPLATES
+        .iter()
+        .find(|t| t.id == unique_id)?;
+    grouped_damage_source_range(template.primary, stat_id, param)
+}
+
 /// Resolves which attached Magic/Rare/Crafted affix explains a projected property and its `(min, max)` bounds.
 pub(crate) fn resolve_property_affix_info(
     item: &Item,
@@ -3299,6 +3587,14 @@ pub(crate) fn resolve_property_affix_info(
             else {
                 return None;
             };
+            if let Some(bounds) = grouped_unique_damage_range(u32::from(uid), stat_id, param)
+                .or_else(|| registered_unique_skill_range(u32::from(uid), stat_id, param))
+            {
+                return bounds.map(|(min, max)| {
+                    let name_en = crate::localization::get_loc(u_entry.index, "en");
+                    (format!("Unique #{} {}", u_entry.id, name_en), min, max)
+                });
+            }
             let mut sum_min: i32 = 0;
             let mut sum_max: i32 = 0;
             let mut matched = false;
@@ -3399,12 +3695,11 @@ pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
     };
     let selected = selected_affix_ids(item).map(|id| id.filter(|&id| id > 0));
     let modifiers = std::array::from_fn(|slot| slot_stat_modifiers(slot, selected[slot]));
-    // A Crafted recipe can own part of the same property without having an affix slot.
-    let check_shared = item.header.quality != Some(ItemQuality::Crafted)
-        && selected
-            .iter()
-            .zip(&modifiers)
-            .all(|(id, rows)| id.is_none() || !rows.is_empty());
+    // Every selected source must resolve before inferring retained peers or a recipe.
+    let check_shared = selected
+        .iter()
+        .zip(&modifiers)
+        .all(|(id, rows)| id.is_none() || !rows.is_empty());
     (0..count)
         .map(|slot| {
             let is_prefix = slot.is_multiple_of(2);
@@ -4014,6 +4309,19 @@ pub fn allowed_white_quality_targets(
 
     let base = item.code.trim();
     let types = type_hierarchy::get_all_item_types(base);
+    if types
+        .iter()
+        .any(|t| matches!(*t, "char" | "scha" | "mcha" | "lcha"))
+    {
+        return vec![ItemQualityKind::QualityMagic, ItemQualityKind::QualityUnique];
+    }
+    if types.contains(&"jewl") {
+        return vec![
+            ItemQualityKind::QualityMagic,
+            ItemQualityKind::QualityRare,
+            ItemQualityKind::QualityUnique,
+        ];
+    }
     let is_gear = types.iter().any(|t| *t == "weap" || *t == "armo");
 
     let mut targets = Vec::new();
@@ -4038,6 +4346,33 @@ pub fn allowed_white_quality_targets(
     }
     targets.push(ItemQualityKind::QualityUnique);
     targets
+}
+
+/// Returns quality conversion targets permitted when Free mode is enabled for the quality field.
+/// For charms (`cm1`/`cm2`/`cm3`) and jewels (`jew`), expands targets to include out-of-game
+/// `Normal`, `Rare`, and `Crafted` layouts supported by the V3 serializer.
+pub fn allowed_free_quality_targets(
+    item: &Item,
+    policy: super::ItemEditPolicy,
+) -> Vec<ItemQualityKind> {
+    let legit = allowed_white_quality_targets(item, policy);
+    if legit.is_empty() {
+        return legit;
+    }
+    let types = type_hierarchy::get_all_item_types(item.code.trim());
+    if types
+        .iter()
+        .any(|t| matches!(*t, "char" | "scha" | "mcha" | "lcha" | "jewl"))
+    {
+        return vec![
+            ItemQualityKind::QualityNormal,
+            ItemQualityKind::QualityMagic,
+            ItemQualityKind::QualityRare,
+            ItemQualityKind::QualityCrafted,
+            ItemQualityKind::QualityUnique,
+        ];
+    }
+    legit
 }
 
 pub fn resolve_unique_template_version(item: &Item) -> String {
@@ -4525,9 +4860,10 @@ pub fn convert_item_to_unique(
 pub fn convert_white_item_quality(
     item: &Item,
     target_quality: ItemQualityKind,
+    allow_free_quality: bool,
     item_index: i32,
 ) -> Result<Item, ActionRejection> {
-    convert_item_quality(item, target_quality, false, item_index)
+    convert_item_quality(item, target_quality, false, allow_free_quality, item_index)
 }
 
 /// Converts an editable item into `Low`, `Normal`, `Superior`, `Magic`, `Rare`, or `Crafted`,
@@ -4535,20 +4871,34 @@ pub fn convert_white_item_quality(
 /// When `preserve_options` is `true` (Lossless), retains existing properties (turning
 /// dropped affix/unique stats into Custom stats) and carries over compatible affixes
 /// between `Magic`, `Rare`, and `Crafted`.
+/// When `allow_free_quality` is `true`, permits out-of-game accessory qualities (`Normal`,
+/// `Rare`, `Crafted` on charms/jewels) without a crafted recipe.
 pub fn convert_item_quality(
     item: &Item,
     target_quality: ItemQualityKind,
     preserve_options: bool,
+    allow_free_quality: bool,
     item_index: i32,
 ) -> Result<Item, ActionRejection> {
     let policy = super::item_edit_policy(item);
-    let allowed = allowed_white_quality_targets(item, policy);
+    let allowed = if allow_free_quality {
+        allowed_free_quality_targets(item, policy)
+    } else {
+        allowed_white_quality_targets(item, policy)
+    };
     if !allowed.contains(&target_quality) {
+        let free_hint = if !allow_free_quality
+            && allowed_free_quality_targets(item, policy).contains(&target_quality)
+        {
+            " Enable Free mode to override."
+        } else {
+            ""
+        };
         return Err(ActionRejection::new(
             RejectionCode::RejectionInvalidPlacement,
             "quality_conversion_unsupported",
             format!(
-                "Item #{item_index} cannot be converted to {:?}.",
+                "Item #{item_index} cannot be converted to {:?}.{free_hint}",
                 target_quality
             ),
         )
@@ -4562,6 +4912,7 @@ pub fn convert_item_quality(
 
     let base = item.code.trim();
     let types = type_hierarchy::get_all_item_types(base);
+    let mut override_crafted_quality = false;
 
     let kind = match target_quality {
         ItemQualityKind::QualityLow => ManufactureKind::ManufactureLowQuality { subtype: 0 },
@@ -4582,27 +4933,32 @@ pub fn convert_item_quality(
             }
         }
         ItemQualityKind::QualityCrafted => {
-            let recipe = CRAFTED_CREATION_TEMPLATES
-                .iter()
-                .find(|r| {
-                    r.allowed_type.map_or_else(
-                        || r.allowed_codes.contains(&base),
-                        |k| types.contains(&k),
-                    )
-                })
-                .ok_or_else(|| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionInvalidPlacement,
-                        "quality_conversion_unsupported",
-                        format!("No crafted recipe supports item base '{base}'."),
-                    )
-                    .with_target("quality")
-                })?;
-            let (prefixes, suffixes) = deterministic_affix_pair(base, true);
-            ManufactureKind::ManufactureCrafted {
-                recipe_id: recipe.id as i32,
-                prefix_ids: prefixes.into_iter().map(i32::from).collect(),
-                suffix_ids: suffixes.into_iter().map(i32::from).collect(),
+            if let Some(recipe) = CRAFTED_CREATION_TEMPLATES.iter().find(|r| {
+                r.allowed_type.map_or_else(
+                    || r.allowed_codes.contains(&base),
+                    |k| types.contains(&k),
+                )
+            }) {
+                let (prefixes, suffixes) = deterministic_affix_pair(base, true);
+                ManufactureKind::ManufactureCrafted {
+                    recipe_id: recipe.id as i32,
+                    prefix_ids: prefixes.into_iter().map(i32::from).collect(),
+                    suffix_ids: suffixes.into_iter().map(i32::from).collect(),
+                }
+            } else if allow_free_quality {
+                let (prefixes, suffixes) = deterministic_affix_pair(base, true);
+                override_crafted_quality = true;
+                ManufactureKind::ManufactureRare {
+                    prefix_ids: prefixes.into_iter().map(i32::from).collect(),
+                    suffix_ids: suffixes.into_iter().map(i32::from).collect(),
+                }
+            } else {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "quality_conversion_unsupported",
+                    format!("No crafted recipe supports item base '{base}'."),
+                )
+                .with_target("quality"));
             }
         }
         _ => {
@@ -4636,6 +4992,9 @@ pub fn convert_item_quality(
         u32::from(item_level).wrapping_add(item_index.max(0) as u32)
     });
     let mut converted = manufacture_v3_item(&spec, saved_id)?;
+    if override_crafted_quality {
+        converted.header.quality = Some(ItemQuality::Crafted);
+    }
     converted.x = item.x;
     converted.y = item.y;
     converted.page = item.page;
@@ -4701,4 +5060,103 @@ pub fn convert_item_quality(
     })?;
 
     Ok(converted)
+}
+
+#[cfg(test)]
+mod unique_damage_range_ownership_tests {
+    use super::*;
+    use d2r_macros::invariant_test;
+
+    #[invariant_test]
+    fn grouped_ranges_match_exact_saved_keys_and_ignore_unrelated_roles() {
+        let template = UNIQUE_CREATION_TEMPLATES
+            .iter()
+            .find(|t| t.id == 301)
+            .unwrap();
+        for (id, value) in [(52, 250), (53, 500), (54, 250), (55, 500), (56, 250)] {
+            assert_eq!(
+                grouped_damage_source_range(template.primary, id, 0),
+                Some(Some((value, value)))
+            );
+            assert_eq!(
+                grouped_damage_source_range(template.primary, id, 1),
+                Some(None)
+            );
+        }
+        for id in [17, 18] {
+            assert_eq!(
+                grouped_damage_source_range(template.primary, id, 0),
+                Some(Some((230, 270)))
+            );
+            assert_eq!(
+                grouped_damage_source_range(template.primary, id, 1),
+                Some(None)
+            );
+        }
+        assert_eq!(
+            grouped_damage_source_range(template.primary, 151, 119),
+            None
+        );
+        let magic = template
+            .primary
+            .iter()
+            .find(|s| s.code == policy::AUTOMAGIC_MAGIC_DAMAGE.0)
+            .unwrap();
+        let malformed = AffixCreationModifier {
+            source_min: None,
+            ..*magic
+        };
+        assert_eq!(grouped_damage_source_range(&[malformed], 151, 119), None);
+    }
+
+    #[invariant_test]
+    fn ambiguous_or_malformed_damage_owners_withhold_bounds() {
+        let template = UNIQUE_CREATION_TEMPLATES
+            .iter()
+            .find(|t| t.id == 301)
+            .unwrap();
+        let magic = template
+            .primary
+            .iter()
+            .find(|s| s.code == policy::AUTOMAGIC_MAGIC_DAMAGE.0)
+            .unwrap();
+        let copy = || AffixCreationModifier { ..*magic };
+        assert_eq!(
+            grouped_damage_source_range(&[copy(), copy()], 52, 0),
+            Some(None)
+        );
+        let scalar = AffixCreationModifier {
+            code: "scalar-control",
+            ..*magic
+        };
+        assert_eq!(
+            grouped_damage_source_range(&[copy(), scalar], 52, 0),
+            Some(None)
+        );
+        let malformed = AffixCreationModifier {
+            source_min: Some(249),
+            ..*magic
+        };
+        assert_eq!(grouped_damage_source_range(&[malformed], 52, 0), Some(None));
+        let unknown = AffixCreationModifier {
+            code: "unrelated-control",
+            stats: &[],
+            ..*magic
+        };
+        assert_eq!(
+            grouped_damage_source_range(&[copy(), unknown], 52, 0),
+            Some(Some((250, 250)))
+        );
+        let cold = template
+            .primary
+            .iter()
+            .find(|s| s.code == policy::COLD_DAMAGE_PROPERTY_CODE)
+            .unwrap();
+        let missing = AffixCreationModifier {
+            source_param: crate::data::affix_construction::AffixParameter::Missing,
+            resolved_parameter: None,
+            ..*cold
+        };
+        assert_eq!(grouped_damage_source_range(&[missing], 56, 0), Some(None));
+    }
 }

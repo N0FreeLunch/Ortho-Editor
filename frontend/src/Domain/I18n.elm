@@ -247,6 +247,7 @@ type UiKey
     | UiForgeCloseCancelBtn
     | UiForgeUniqueModeLegit
     | UiForgeUniqueModeFree
+    | UiForgeQualityModeFree
     | UiForgeUniqueModalTitle
     | UiForgeUniqueSearchPlaceholder
     | UiForgeUniqueNoMatchLegit
@@ -1067,6 +1068,9 @@ uiEntry uiKey =
 
         UiForgeUniqueModeFree ->
             { key = "ui.forge.uniqueModeFree", en = "Free (All Uniques)", ko = Just "프리 (모든 유니크)" }
+
+        UiForgeQualityModeFree ->
+            { key = "ui.forge.qualityModeFree", en = "Free", ko = Just "프리 모드" }
 
         UiForgeUniqueModalTitle ->
             { key = "ui.forge.uniqueModalTitle", en = "Select Unique Template", ko = Just "유니크 템플릿 선택" }

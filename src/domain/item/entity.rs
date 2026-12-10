@@ -2763,7 +2763,21 @@ impl Item {
             emitter.extend_bits(item.gap_bits.iter().cloned())?;
             let is_v3 = item.body.d2r_v3_auxiliary.is_some() || (!alpha_mode && item.is_compact);
             if is_v3 {
-                let item_bits = item.to_bits_d2r_v3(huffman)?;
+                let item_bits = item.to_bits_d2r_v3(huffman).map_err(|e| {
+                    io::Error::new(
+                        e.kind(),
+                        format!(
+                            "item #{i} (code='{}', quality={:?}, mode={}, loc={}, page={}, x={}, y={}): {e}",
+                            item.code.trim(),
+                            item.header.quality,
+                            item.header.mode,
+                            item.header.location,
+                            item.header.page,
+                            item.header.x,
+                            item.header.y
+                        ),
+                    )
+                })?;
                 emitter.extend_bits(item_bits)?;
                 continue;
             }

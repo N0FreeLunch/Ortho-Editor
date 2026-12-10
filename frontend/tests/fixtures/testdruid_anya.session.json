@@ -1289,9 +1289,14 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityMagic",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
+        "QualityCrafted",
         "QualityUnique"
       ]
     },
@@ -1442,9 +1447,14 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityMagic",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
+        "QualityCrafted",
         "QualityUnique"
       ]
     },
@@ -1546,6 +1556,13 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityNormal",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
@@ -1736,6 +1753,13 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
+        "QualityNormal",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
       ]
     },
     {
@@ -1833,9 +1857,15 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityMagic",
+        "QualityRare",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
+        "QualityCrafted",
         "QualityUnique"
       ]
     },
@@ -2087,9 +2117,15 @@
       "rare_name_2": 124,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityMagic",
+        "QualityRare",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
+        "QualityCrafted",
         "QualityUnique"
       ]
     },
@@ -2192,9 +2228,14 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityMagic",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
+        "QualityCrafted",
         "QualityUnique"
       ]
     },
@@ -2297,9 +2338,14 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityMagic",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
+        "QualityCrafted",
         "QualityUnique"
       ]
     },
@@ -2356,7 +2402,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 9,
@@ -2411,7 +2458,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 10,
@@ -2511,6 +2559,13 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityNormal",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
@@ -2617,9 +2672,14 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityMagic",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
+        "QualityCrafted",
         "QualityUnique"
       ]
     },
@@ -2891,6 +2951,13 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
+        "QualityNormal",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
       ]
     },
     {
@@ -3016,6 +3083,13 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityNormal",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
@@ -3233,6 +3307,13 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
+        "QualityNormal",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
       ]
     },
     {
@@ -3358,6 +3439,13 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityNormal",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityNormal",
         "QualityMagic",
         "QualityRare",
@@ -3628,6 +3716,14 @@
       "rare_name_2": 110,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityLow",
         "QualityNormal",
         "QualitySuperior",
@@ -3980,6 +4076,15 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
       ]
     },
     {
@@ -4224,6 +4329,14 @@
         "QualityMagic",
         "QualityRare",
         "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityUnique"
       ]
     },
     {
@@ -4279,7 +4392,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 20,
@@ -4334,7 +4448,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 21,
@@ -4389,7 +4504,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 22,
@@ -4444,7 +4560,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 23,
@@ -4501,7 +4618,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 24,
@@ -4614,10 +4732,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #44 Razortine",
+          "affix_min_value": 30,
+          "affix_max_value": 50,
+          "affix_range_strict": true
         },
         {
           "stat_id": 18,
@@ -4637,10 +4755,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #44 Razortine",
+          "affix_min_value": 30,
+          "affix_max_value": 50,
+          "affix_range_strict": true
         },
         {
           "stat_id": 93,
@@ -4805,6 +4923,15 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityLow",
         "QualityNormal",
         "QualitySuperior",
@@ -5083,6 +5210,15 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
       ]
     },
     {
@@ -5140,7 +5276,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 27,
@@ -5191,7 +5328,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 28,
@@ -5245,7 +5383,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "QuantityOnly",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 29,
@@ -5324,6 +5463,13 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
+        "QualityNormal",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
       ]
     },
     {
@@ -5379,7 +5525,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 31,
@@ -5434,7 +5581,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 32,
@@ -5489,7 +5637,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 33,
@@ -5544,7 +5693,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 34,
@@ -5599,7 +5749,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 35,
@@ -5648,7 +5799,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableQuest",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 36,
@@ -5705,7 +5857,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 37,
@@ -5762,7 +5915,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 38,
@@ -5819,7 +5973,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 39,
@@ -5874,7 +6029,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 40,
@@ -5928,7 +6084,8 @@
       "rare_name_1": null,
       "rare_name_2": null,
       "edit_policy": "QuantityOnly",
-      "allowed_quality_targets": []
+      "allowed_quality_targets": [],
+      "allowed_free_quality_targets": []
     },
     {
       "index": 41,
@@ -6016,10 +6173,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #19 Crushflange",
+          "affix_min_value": 50,
+          "affix_max_value": 60,
+          "affix_range_strict": true
         },
         {
           "stat_id": 18,
@@ -6039,10 +6196,10 @@
           "charge_level": null,
           "charge_current": null,
           "charge_max": null,
-          "affix_source": null,
-          "affix_min_value": null,
-          "affix_max_value": null,
-          "affix_range_strict": false
+          "affix_source": "Unique #19 Crushflange",
+          "affix_min_value": 50,
+          "affix_max_value": 60,
+          "affix_range_strict": true
         },
         {
           "stat_id": 39,
@@ -6230,6 +6387,15 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityLow",
         "QualityNormal",
         "QualitySuperior",
@@ -6512,6 +6678,14 @@
         "QualityMagic",
         "QualityRare",
         "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityUnique"
       ]
     }
   ],
@@ -6626,6 +6800,14 @@
         "QualityMagic",
         "QualityRare",
         "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityUnique"
       ]
     },
     {
@@ -6687,6 +6869,15 @@
       "rare_name_2": null,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityLow",
         "QualityNormal",
         "QualitySuperior",
@@ -6911,6 +7102,15 @@
       "rare_name_2": 150,
       "edit_policy": "Editable",
       "allowed_quality_targets": [
+        "QualityLow",
+        "QualityNormal",
+        "QualitySuperior",
+        "QualityMagic",
+        "QualityRare",
+        "QualityCrafted",
+        "QualityUnique"
+      ],
+      "allowed_free_quality_targets": [
         "QualityLow",
         "QualityNormal",
         "QualitySuperior",
@@ -29109,6 +29309,34 @@
       ]
     },
     {
+      "catalog_id": "craft:72:mac",
+      "code": "mac",
+      "name_en": "Crafted #72 Mace",
+      "name_ko": "크래프트 #72 메이스",
+      "quality": "QualityCrafted",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/mace/mace.svg",
+      "summary": "Crafted Recipe #72 · mac",
+      "properties": [
+        "+80% Enhanced Damage",
+        "+20 to Attack Rating",
+        "Attacker Takes Damage of 7",
+        "+10% Increased Attack Speed",
+        "-25 to Monster Defense Per Hit",
+        "5% Chance to cast level 4 Frost Nova when struck"
+      ],
+      "properties_ko": [
+        "+80% 증가된 데미지",
+        "+20 공격등급",
+        "+7 공격자가 받는 데미지",
+        "+10 공격속도 증가",
+        "-25 몬스터 방어 감소(명중시)",
+        "5% 기회로 레벨 4 프로스트 노바 시전 (반격시)"
+      ]
+    },
+    {
       "catalog_id": "craft:73:hlm",
       "code": "hlm",
       "name_en": "Crafted #73 Helm",
@@ -29344,6 +29572,34 @@
         "+1 데미지 감소",
         "+1 마법 데미지 감소",
         "+3 라이프 획득(공격 명중시)"
+      ]
+    },
+    {
+      "catalog_id": "craft:81:hax",
+      "code": "hax",
+      "name_en": "Crafted #81 Hand Axe",
+      "name_ko": "크래프트 #81 핸드액스",
+      "quality": "QualityCrafted",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/axe/hand_axe.svg",
+      "summary": "Crafted Recipe #81 · hax",
+      "properties": [
+        "+20 to Life",
+        "+80% Enhanced Damage",
+        "+20 to Attack Rating",
+        "4% Life stolen per hit",
+        "+10% Increased Attack Speed",
+        "-25 to Monster Defense Per Hit"
+      ],
+      "properties_ko": [
+        "+20 라이프",
+        "+80% 증가된 데미지",
+        "+20 공격등급",
+        "+4 라이프 획득(공격 명중시)",
+        "+10 공격속도 증가",
+        "-25 몬스터 방어 감소(명중시)"
       ]
     },
     {
@@ -29849,8 +30105,8 @@
         "+20 to Attack Rating",
         "Damage Reduced by 4",
         "Magic Damage Reduced by 2",
-        "Adds 1-4 cold damage (5 sec duration)",
-        "+10% Increased Attack Speed"
+        "+10% Increased Attack Speed",
+        "-25 to Monster Defense Per Hit"
       ],
       "properties_ko": [
         "+10 방어 상승",
@@ -29858,8 +30114,8 @@
         "+20 공격등급",
         "+4 데미지 감소",
         "+2 마법 데미지 감소",
-        "1 - 4 콜드 데미지 추가 (5초 동안 지속)",
-        "+10 공격속도 증가"
+        "+10 공격속도 증가",
+        "-25 몬스터 방어 감소(명중시)"
       ]
     },
     {
@@ -29880,6 +30136,36 @@
       "properties_ko": [
         "+20 라이프",
         "+10 공격속도 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:69",
+      "code": "xtb",
+      "name_en": "Aldur's Advance",
+      "name_ko": "알더의 어드벤스",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/light_plate_boots.svg",
+      "summary": "Set · Aldur's Watchtower",
+      "properties": [
+        "+50 to Life",
+        "+180 Maximum Stamina",
+        "Heal Stamina Plus 32%",
+        "Fire Resist +40%",
+        "+40% Faster Run/Walk",
+        "+10% Damage Taken Goes To Mana",
+        "Indestructible"
+      ],
+      "properties_ko": [
+        "+50 라이프",
+        "+180 스태미나 최대치",
+        "+32 스태미나 회복률 상승",
+        "+40 파이어 저항력",
+        "+40 매우 빠른 달리기/걷기 속도 증가",
+        "+10 데미지 마나로 흡수",
+        "(파괴안됨)"
       ]
     },
     {
@@ -29910,6 +30196,62 @@
         "-50 착용 가능 요구치",
         "+1 쉐이프 쉬프팅 스킬",
         "+1 엘러멘틀 스킬"
+      ]
+    },
+    {
+      "catalog_id": "set:68",
+      "code": "9mt",
+      "name_en": "Aldur's Rhythm",
+      "name_ko": "알더의 리듬",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/mace/bloodrise.svg",
+      "summary": "Set · Aldur's Watchtower",
+      "properties": [
+        "+40 to Minimum Damage",
+        "+62 to Maximum Damage",
+        "Adds 50-75 lightning damage",
+        "10% Life stolen per hit",
+        "5% Mana stolen per hit",
+        "+30% Increased Attack Speed",
+        "+200% Damage to Demons"
+      ],
+      "properties_ko": [
+        "+40 최소 데미지",
+        "+62 최대 데미지",
+        "50 - 75 라이트닝 데미지 추가",
+        "+10 라이프 획득(공격 명중시)",
+        "+5 마나 획득(공격 명중시)",
+        "+30 공격속도 증가",
+        "+200 데몬에게 주는 데미지 상승"
+      ]
+    },
+    {
+      "catalog_id": "set:66",
+      "code": "dr8",
+      "name_en": "Aldur's Stony Gaze",
+      "name_ko": "알더의 스토니 게이즈",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/pelt/antlers.svg",
+      "summary": "Set · Aldur's Watchtower",
+      "properties": [
+        "Regenerate Mana 17%",
+        "+90 Defense",
+        "Cold Resist +40%",
+        "+5 to Light Radius",
+        "+25% Faster Hit Recovery"
+      ],
+      "properties_ko": [
+        "+17 마나 재생",
+        "+90 방어",
+        "+40 콜드 저항력",
+        "+5 시야 증가",
+        "+25 매우 빠른 회복속도 증가"
       ]
     },
     {
@@ -29953,6 +30295,26 @@
       ]
     },
     {
+      "catalog_id": "set:50",
+      "code": "sbr",
+      "name_en": "Angelic Sickle",
+      "name_ko": "엔젤릭 시클",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/sword/krintizs_skewer.svg",
+      "summary": "Set · Angelical Raiment",
+      "properties": [
+        "+75 to Attack Rating",
+        "+250% Damage to Undead"
+      ],
+      "properties_ko": [
+        "+75 공격등급",
+        "+250 언데드에게 주는 데미지 상승"
+      ]
+    },
+    {
       "catalog_id": "set:53",
       "code": "amu",
       "name_en": "Angelic Wings",
@@ -29970,6 +30332,26 @@
       "properties_ko": [
         "+3 시야 증가",
         "+20 데미지 마나로 흡수"
+      ]
+    },
+    {
+      "catalog_id": "set:59",
+      "code": "wst",
+      "name_en": "Arcanna's Deathwand",
+      "name_ko": "아칸나의 데쓰원드",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 4,
+      "image_url": "/item-vectors/weapon/staff/war_staff.svg",
+      "summary": "Set · Arcanna's Tricks",
+      "properties": [
+        "+1 to Sorceress Skill Levels",
+        "+25% Deadly Strike"
+      ],
+      "properties_ko": [
+        "+1 소서리스 스킬 레벨 상승",
+        "+25 치명적 공격"
       ]
     },
     {
@@ -30073,6 +30455,126 @@
       ]
     },
     {
+      "catalog_id": "set:54",
+      "code": "swb",
+      "name_en": "Arctic Horn",
+      "name_ko": "아틱 혼",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/bow/hellclap.svg",
+      "summary": "Set · Arctic Gear",
+      "properties": [
+        "+50% Enhanced Damage",
+        "20% Bonus to Attack Rating"
+      ],
+      "properties_ko": [
+        "+50% 증가된 데미지",
+        "+20 공격등급 추가 상승"
+      ]
+    },
+    {
+      "catalog_id": "set:134",
+      "code": "vbl",
+      "name_en": "Bane's Authority",
+      "name_ko": "Bane's Authority",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 1,
+      "image_url": "/item-vectors/armor/belt/light_belt.svg",
+      "summary": "Set · Bane's Garments",
+      "properties": [
+        "+20 to Life",
+        "+10% Faster Cast Rate"
+      ],
+      "properties_ko": [
+        "+20 라이프",
+        "+10 매우 빠른 캐스팅 속도 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:132",
+      "code": "kri",
+      "name_en": "Bane's Oathmaker",
+      "name_ko": "Bane's Oathmaker",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/knife/banes_spire.svg",
+      "summary": "Set · Bane's Garments",
+      "properties": [
+        "+20% Faster Run/Walk",
+        "+85 to Maximum Damage (+1 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+20 매우 빠른 달리기/걷기 속도 증가",
+        "+85 최대 데미지 (+1 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
+      "catalog_id": "set:133",
+      "code": "hla",
+      "name_en": "Bane's Wraithskin",
+      "name_ko": "Bane's Wraithskin",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/hard_leather_armor.svg",
+      "summary": "Set · Bane's Garments",
+      "properties": [
+        "+50 Defense",
+        "Magic Resist +30%"
+      ],
+      "properties_ko": [
+        "+50 방어",
+        "+30 마법 저항력"
+      ]
+    },
+    {
+      "catalog_id": "set:46",
+      "code": "2ax",
+      "name_en": "Berserker's Hatchet",
+      "name_ko": "버서커의 헤칫",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/axe/double_axe.svg",
+      "summary": "Set · Berserker's Garb",
+      "properties": [
+        "5% Mana stolen per hit",
+        "30% Bonus to Attack Rating"
+      ],
+      "properties_ko": [
+        "+5 마나 획득(공격 명중시)",
+        "+30 공격등급 추가 상승"
+      ]
+    },
+    {
+      "catalog_id": "set:45",
+      "code": "spl",
+      "name_en": "Berserker's Hauberk",
+      "name_ko": "버서커의 허버크",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/splint_mail.svg",
+      "summary": "Set · Berserker's Garb",
+      "properties": [
+        "Magic Damage Reduced by 2",
+        "+1 to Barbarian Skill Levels"
+      ],
+      "properties_ko": [
+        "+2 마법 데미지 감소",
+        "+1 바바리안 스킬 레벨 상승"
+      ]
+    },
+    {
       "catalog_id": "set:44",
       "code": "hlm",
       "name_en": "Berserker's Headgear",
@@ -30090,6 +30592,56 @@
       "properties_ko": [
         "+15 방어",
         "+25 파이어 저항력"
+      ]
+    },
+    {
+      "catalog_id": "set:115",
+      "code": "7gd",
+      "name_en": "Bul-Kathos' Sacred Charge",
+      "name_ko": "발카서스의 세이크리드 차지",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 4,
+      "image_url": "/item-vectors/weapon/sword/the_patriarch.svg",
+      "summary": "Set · Bul-Kathos' Children",
+      "properties": [
+        "All Resistances +20",
+        "+200% Enhanced Damage",
+        "+20% Increased Attack Speed",
+        "+35% Chance of Crushing Blow"
+      ],
+      "properties_ko": [
+        "모든 저항력 +20",
+        "+200% 증가된 데미지",
+        "+20 공격속도 증가",
+        "+35 강한 타격 확률"
+      ]
+    },
+    {
+      "catalog_id": "set:116",
+      "code": "7wd",
+      "name_en": "Bul-Kathos' Tribal Guardian",
+      "name_ko": "발카서스의 트라이벌 가디안",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/sword/war_sword.svg",
+      "summary": "Set · Bul-Kathos' Children",
+      "properties": [
+        "+20 to Strength",
+        "+200% Enhanced Damage",
+        "Fire Resist +50%",
+        "+49 poison damage over 2 seconds",
+        "+20% Increased Attack Speed"
+      ],
+      "properties_ko": [
+        "+20 힘",
+        "+200% 증가된 데미지",
+        "+50 파이어 저항력",
+        "+49 포이즌 데미지 (2 초 이상)",
+        "+20 공격속도 증가"
       ]
     },
     {
@@ -30113,6 +30665,24 @@
       ]
     },
     {
+      "catalog_id": "set:25",
+      "code": "bst",
+      "name_en": "Cathan's Rule",
+      "name_ko": "캐산의 룰",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 4,
+      "image_url": "/item-vectors/weapon/staff/battle_staff.svg",
+      "summary": "Set · Cathan's Traps",
+      "properties": [
+        "+1 to Fire Skills"
+      ],
+      "properties_ko": [
+        "+1 번개 스킬 레벨 상승"
+      ]
+    },
+    {
       "catalog_id": "set:29",
       "code": "rin",
       "name_en": "Cathan's Seal",
@@ -30130,6 +30700,26 @@
       "properties_ko": [
         "+2 데미지 감소",
         "+6 라이프 획득(공격 명중시)"
+      ]
+    },
+    {
+      "catalog_id": "set:28",
+      "code": "amu",
+      "name_en": "Cathan's Sigil",
+      "name_ko": "캐산의 씨질",
+      "quality": "QualitySet",
+      "category": "jewelry_charms",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/amulet/amulet.svg",
+      "summary": "Set · Cathan's Traps",
+      "properties": [
+        "+10% Faster Hit Recovery",
+        "Attacker Takes Lightning Damage of 5"
+      ],
+      "properties_ko": [
+        "+10 매우 빠른 회복속도 증가",
+        "+5 공격자가 받는 라이트닝 데미지"
       ]
     },
     {
@@ -30153,6 +30743,28 @@
       ]
     },
     {
+      "catalog_id": "set:2",
+      "code": "gsc",
+      "name_en": "Civerb's Cudgel",
+      "name_ko": "시버브의 커질",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/scepter/grand_scepter.svg",
+      "summary": "Set · Civerb's Vestments",
+      "properties": [
+        "+75 to Attack Rating",
+        "+17 to Maximum Damage",
+        "+85 to Maximum Damage (+1 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+75 공격등급",
+        "+17 최대 데미지",
+        "+85 최대 데미지 (+1 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
       "catalog_id": "set:1",
       "code": "amu",
       "name_en": "Civerb's Icon",
@@ -30170,6 +30782,26 @@
       "properties_ko": [
         "+40 마나 재생",
         "+4 라이프 회복"
+      ]
+    },
+    {
+      "catalog_id": "set:0",
+      "code": "lrg",
+      "name_en": "Civerb's Ward",
+      "name_ko": "시버브의 워드",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/shield/stormguild.svg",
+      "summary": "Set · Civerb's Vestments",
+      "properties": [
+        "15% Increased Chance of Blocking",
+        "+15 Defense"
+      ],
+      "properties_ko": [
+        "+15 공격저지 성공율 증가",
+        "+15 방어"
       ]
     },
     {
@@ -30233,6 +30865,56 @@
       ]
     },
     {
+      "catalog_id": "set:118",
+      "code": "stu",
+      "name_en": "Cow King's Hide",
+      "name_ko": "카우 킹의 하이드",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/studded_leather.svg",
+      "summary": "Set · Cow King's Leathers",
+      "properties": [
+        "All Resistances +18",
+        "+30 to Life",
+        "+60% Enhanced Defense",
+        "18% Chance to cast level 5 Chain Lightning when struck"
+      ],
+      "properties_ko": [
+        "모든 저항력 +18",
+        "+30 라이프",
+        "+60 방어 상승",
+        "18% 기회로 레벨 5 체인 라이트닝 시전 (반격시)"
+      ]
+    },
+    {
+      "catalog_id": "set:119",
+      "code": "vbt",
+      "name_en": "Cow King's Hooves",
+      "name_ko": "카우 킹의 후브",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/heavy_boots.svg",
+      "summary": "Set · Cow King's Leathers",
+      "properties": [
+        "+20 to Dexterity",
+        "+25 Defense",
+        "Adds 25-35 fire damage",
+        "25% Better Chance of Getting Magic Items",
+        "+30% Faster Run/Walk"
+      ],
+      "properties_ko": [
+        "+20 민첩성",
+        "+25 방어",
+        "25 - 35 파이어 데미지 추가",
+        "+25 매직 아이템 얻을 확률 증가",
+        "+30 매우 빠른 달리기/걷기 속도 증가"
+      ]
+    },
+    {
       "catalog_id": "set:117",
       "code": "xap",
       "name_en": "Cow King's Horns",
@@ -30281,6 +30963,30 @@
       ]
     },
     {
+      "catalog_id": "set:100",
+      "code": "7ma",
+      "name_en": "Dangoon's Teaching",
+      "name_ko": "단군의 가르침",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/mace/dangoons_teaching.svg",
+      "summary": "Set · Heaven's Brethren",
+      "properties": [
+        "Adds 20-30 fire damage",
+        "+40% Increased Attack Speed",
+        "10% Chance to cast level 3 Frost Nova on striking",
+        "+127 to Maximum Damage (+1.5 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "20 - 30 파이어 데미지 추가",
+        "+40 공격속도 증가",
+        "10% 기회로 레벨 3 프로스트 노바 시전 (타격시)",
+        "+127 최대 데미지 (+1.5 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
       "catalog_id": "set:48",
       "code": "lbl",
       "name_en": "Death's Guard",
@@ -30298,6 +31004,170 @@
       "properties_ko": [
         "+20 방어",
         "+1 결빙되지 않음"
+      ]
+    },
+    {
+      "catalog_id": "set:47",
+      "code": "lgl",
+      "name_en": "Death's Hand",
+      "name_ko": "데쓰 핸드",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/gloves_l.svg",
+      "summary": "Set · Death's Disguise",
+      "properties": [
+        "Poison Resist +50%",
+        "Poison Length Reduced by 75%"
+      ],
+      "properties_ko": [
+        "+50 포이즌 저항력",
+        "+75 중독 시간 감소"
+      ]
+    },
+    {
+      "catalog_id": "set:49",
+      "code": "wsd",
+      "name_en": "Death's Touch",
+      "name_ko": "데쓰 터치",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/sword/war_sword.svg",
+      "summary": "Set · Death's Disguise",
+      "properties": [
+        "+25% Enhanced Damage",
+        "4% Life stolen per hit"
+      ],
+      "properties_ko": [
+        "+25% 증가된 데미지",
+        "+4 라이프 획득(공격 명중시)"
+      ]
+    },
+    {
+      "catalog_id": "set:82",
+      "code": "xar",
+      "name_en": "Griswold's Heart",
+      "name_ko": "그리스월드의 하트",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/corpsemourn.svg",
+      "summary": "Set · Griswold's Legacy",
+      "properties": [
+        "+20 to Strength",
+        "+500 Defense",
+        "Requirements -40%",
+        "+2 to Defensive Auras"
+      ],
+      "properties_ko": [
+        "+20 힘",
+        "+500 방어",
+        "-40 착용 가능 요구치",
+        "+2 방어 오오라"
+      ]
+    },
+    {
+      "catalog_id": "set:84",
+      "code": "paf",
+      "name_en": "Griswold's Honor",
+      "name_ko": "그리스월드의 아너",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/shield/crown_shield.svg",
+      "summary": "Set · Griswold's Legacy",
+      "properties": [
+        "All Resistances +45",
+        "20% Increased Chance of Blocking",
+        "+108 Defense",
+        "+65% Faster Block Rate"
+      ],
+      "properties_ko": [
+        "모든 저항력 +45",
+        "+20 공격저지 성공율 증가",
+        "+108 방어",
+        "+65 매우 빠른 방어속도 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:81",
+      "code": "urn",
+      "name_en": "Griswold's Valor",
+      "name_ko": "그리스월드의 밸러",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/helmet/crown.svg",
+      "summary": "Set · Griswold's Legacy",
+      "properties": [
+        "All Resistances +5",
+        "+50% Enhanced Defense",
+        "20% Better Chance of Getting Magic Items",
+        "Requirements -40%",
+        "+21 Absorbs Cold Damage (+0.25 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "모든 저항력 +5",
+        "+50 방어 상승",
+        "+20 매직 아이템 얻을 확률 증가",
+        "-40 착용 가능 요구치",
+        "+21 콜드 데미지 흡수 (+0.25 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
+      "catalog_id": "set:83",
+      "code": "7ws",
+      "name_en": "Griswold's Redemption",
+      "name_ko": "그리스월드의 리뎀프션",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/scepter/war_scepter.svg",
+      "summary": "Set · Griswold's Legacy",
+      "properties": [
+        "+200% Enhanced Damage",
+        "Requirements -20%",
+        "+40% Increased Attack Speed",
+        "+200% Damage to Undead"
+      ],
+      "properties_ko": [
+        "+200% 증가된 데미지",
+        "-20 착용 가능 요구치",
+        "+40 공격속도 증가",
+        "+200 언데드에게 주는 데미지 상승"
+      ]
+    },
+    {
+      "catalog_id": "set:104",
+      "code": "xhm",
+      "name_en": "Guillaume's Face",
+      "name_ko": "길리엄의 페이스",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/helmet/great_helm.svg",
+      "summary": "Set · Orphan's Call",
+      "properties": [
+        "+15 to Strength",
+        "+120% Enhanced Defense",
+        "+30% Faster Hit Recovery",
+        "+35% Chance of Crushing Blow",
+        "+15% Deadly Strike"
+      ],
+      "properties_ko": [
+        "+15 힘",
+        "+120 방어 상승",
+        "+30 매우 빠른 회복속도 증가",
+        "+35 강한 타격 확률",
+        "+15 치명적 공격"
       ]
     },
     {
@@ -30324,6 +31194,60 @@
         "+35 원거리 공격 방어",
         "+40 근거리 공격 방어",
         "-20 착용 가능 요구치"
+      ]
+    },
+    {
+      "catalog_id": "set:101",
+      "code": "uts",
+      "name_en": "Taebaek's Glory",
+      "name_ko": "태백의 영광",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 4,
+      "image_url": "/item-vectors/armor/shield/heavens_taebaek.svg",
+      "summary": "Set · Heaven's Brethren",
+      "properties": [
+        "+100 to Mana",
+        "25% Increased Chance of Blocking",
+        "+50 Defense",
+        "Lightning Resist +30%",
+        "Attacker Takes Damage of 30",
+        "+30% Faster Block Rate",
+        "Indestructible"
+      ],
+      "properties_ko": [
+        "+100 마나",
+        "+25 공격저지 성공율 증가",
+        "+50 방어",
+        "+30 라이트닝 저항력",
+        "+30 공격자가 받는 데미지",
+        "+30 매우 빠른 방어속도 증가",
+        "(파괴안됨)"
+      ]
+    },
+    {
+      "catalog_id": "set:135",
+      "code": "usk",
+      "name_en": "Horazon's Countenance",
+      "name_ko": "Horazon's Countenance",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/helmet/horazons_countenance.svg",
+      "summary": "Set · Horazon's Splendor",
+      "properties": [
+        "+10 to Strength",
+        "Magic Damage Reduced by 7",
+        "++1 to Warlock Skills",
+        "85% Bonus to Attack Rating (+1 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+10 힘",
+        "+7 마법 데미지 감소",
+        "++1 to Warlock Skills",
+        "+85 공격등급 추가 상승 (+1 캐릭터 레벨에 비례해서)"
       ]
     },
     {
@@ -30355,6 +31279,86 @@
       ]
     },
     {
+      "catalog_id": "set:137",
+      "code": "xlg",
+      "name_en": "Horazon's Hold",
+      "name_ko": "Horazon's Hold",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/gloves_l.svg",
+      "summary": "Set · Horazon's Splendor",
+      "properties": [
+        "+10 to Dexterity",
+        "+30 to Life",
+        "+95 to Attack Rating",
+        "Adds 140-270 fire damage",
+        "+10% Chance of Crushing Blow"
+      ],
+      "properties_ko": [
+        "+10 민첩성",
+        "+30 라이프",
+        "+95 공격등급",
+        "140 - 270 파이어 데미지 추가",
+        "+10 강한 타격 확률"
+      ]
+    },
+    {
+      "catalog_id": "set:138",
+      "code": "utb",
+      "name_en": "Horazon's Legacy",
+      "name_ko": "Horazon's Legacy",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/light_plate_boots.svg",
+      "summary": "Set · Horazon's Splendor",
+      "properties": [
+        "+10 to Strength",
+        "+10 to Dexterity",
+        "Magic Resist +20%",
+        "Requirements -30%",
+        "+30% Faster Run/Walk",
+        "+1 Cannot Be Frozen"
+      ],
+      "properties_ko": [
+        "+10 힘",
+        "+10 민첩성",
+        "+20 마법 저항력",
+        "-30 착용 가능 요구치",
+        "+30 매우 빠른 달리기/걷기 속도 증가",
+        "+1 결빙되지 않음"
+      ]
+    },
+    {
+      "catalog_id": "set:139",
+      "code": "wad",
+      "name_en": "Horazon's Secrets",
+      "name_ko": "Horazon's Secrets",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/grimoires/ars_torbaalos.svg",
+      "summary": "Set · Horazon's Splendor",
+      "properties": [
+        "+20 to Vitality",
+        "+30 to Life",
+        "20% Increased Chance of Blocking",
+        "+30% Faster Hit Recovery",
+        "+2 to Eldritch Skills"
+      ],
+      "properties_ko": [
+        "+20 생명력",
+        "+30 라이프",
+        "+20 공격저지 성공율 증가",
+        "+30 매우 빠른 회복속도 증가",
+        "+2 to Eldritch Skills"
+      ]
+    },
+    {
       "catalog_id": "set:4",
       "code": "buc",
       "name_en": "Hsarus' Iron Fist",
@@ -30375,6 +31379,26 @@
       ]
     },
     {
+      "catalog_id": "set:3",
+      "code": "mbt",
+      "name_en": "Hsarus' Iron Heel",
+      "name_ko": "사루의 아이언 힐",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/chain_boots.svg",
+      "summary": "Set · Hsarus' Defense",
+      "properties": [
+        "Fire Resist +25%",
+        "+20% Faster Run/Walk"
+      ],
+      "properties_ko": [
+        "+25 파이어 저항력",
+        "+20 매우 빠른 달리기/걷기 속도 증가"
+      ]
+    },
+    {
       "catalog_id": "set:5",
       "code": "mbl",
       "name_en": "Hsarus' Iron Stay",
@@ -30392,6 +31416,82 @@
       "properties_ko": [
         "+20 라이프",
         "+20 콜드 저항력"
+      ]
+    },
+    {
+      "catalog_id": "set:111",
+      "code": "9vo",
+      "name_en": "Hwanin's Justice",
+      "name_ko": "한인의 정의",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 4,
+      "image_url": "/item-vectors/weapon/polearm/voulge.svg",
+      "summary": "Set · Hwanin's Majesty",
+      "properties": [
+        "+200% Enhanced Damage",
+        "+330 to Attack Rating",
+        "Adds 5-25 lightning damage",
+        "+40% Increased Attack Speed",
+        "Indestructible",
+        "10% Chance to cast level 3 Ice Blast on striking"
+      ],
+      "properties_ko": [
+        "+200% 증가된 데미지",
+        "+330 공격등급",
+        "5 - 25 라이트닝 데미지 추가",
+        "+40 공격속도 증가",
+        "(파괴안됨)",
+        "10% 기회로 레벨 3 아이스 블래스트 시전 (타격시)"
+      ]
+    },
+    {
+      "catalog_id": "set:109",
+      "code": "xcl",
+      "name_en": "Hwanin's Refuge",
+      "name_ko": "한인의 보호",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/scale_mail.svg",
+      "summary": "Set · Hwanin's Majesty",
+      "properties": [
+        "+100 to Life",
+        "+200 Defense",
+        "Poison Resist +27%",
+        "10% Chance to cast level 3 Static Field when struck"
+      ],
+      "properties_ko": [
+        "+100 라이프",
+        "+200 방어",
+        "+27 포이즌 저항력",
+        "10% 기회로 레벨 3 스태틱 필드 시전 (반격시)"
+      ]
+    },
+    {
+      "catalog_id": "set:110",
+      "code": "mbl",
+      "name_en": "Hwanin's Blessing",
+      "name_ko": "한인의 축복",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 1,
+      "image_url": "/item-vectors/armor/belt/belt_m.svg",
+      "summary": "Set · Hwanin's Majesty",
+      "properties": [
+        "Adds 3-33 lightning damage",
+        "+12% Damage Taken Goes To Mana",
+        "+1 Prevent Monster Heal",
+        "+127 Defense (+1.5 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "3 - 33 라이트닝 데미지 추가",
+        "+12 데미지 마나로 흡수",
+        "+1 몬스터 회복 저지",
+        "+127 방어 (+1.5 캐릭터 레벨에 비례해서)"
       ]
     },
     {
@@ -30416,6 +31516,156 @@
         "+10 마법 데미지 감소",
         "+37 콜드 저항력",
         "+20 라이프 회복"
+      ]
+    },
+    {
+      "catalog_id": "set:72",
+      "code": "zhb",
+      "name_en": "Immortal King's Detail",
+      "name_ko": "임모틀 킹의 디테일",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 1,
+      "image_url": "/item-vectors/armor/belt/girdle_h.svg",
+      "summary": "Set · Immortal King",
+      "properties": [
+        "+25 to Strength",
+        "+36 Defense",
+        "Fire Resist +28%",
+        "Lightning Resist +31%"
+      ],
+      "properties_ko": [
+        "+25 힘",
+        "+36 방어",
+        "+28 파이어 저항력",
+        "+31 라이트닝 저항력"
+      ]
+    },
+    {
+      "catalog_id": "set:73",
+      "code": "xhg",
+      "name_en": "Immortal King's Forge",
+      "name_ko": "임모틀 킹의 포지",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/gaunlets_h.svg",
+      "summary": "Set · Immortal King",
+      "properties": [
+        "+20 to Strength",
+        "+20 to Dexterity",
+        "+65 Defense",
+        "12% Chance to cast level 4 Charged Bolt when struck"
+      ],
+      "properties_ko": [
+        "+20 힘",
+        "+20 민첩성",
+        "+65 방어",
+        "12% 기회로 레벨 4 차지드 볼트 시전 (반격시)"
+      ]
+    },
+    {
+      "catalog_id": "set:74",
+      "code": "xhb",
+      "name_en": "Immortal King's Pillar",
+      "name_ko": "임모틀 킹의 필라",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/plate_boots.svg",
+      "summary": "Set · Immortal King",
+      "properties": [
+        "+44 to Life",
+        "+110 to Attack Rating",
+        "+75 Defense",
+        "+40% Faster Run/Walk"
+      ],
+      "properties_ko": [
+        "+44 라이프",
+        "+110 공격등급",
+        "+75 방어",
+        "+40 매우 빠른 달리기/걷기 속도 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:71",
+      "code": "uar",
+      "name_en": "Immortal King's Soul Cage",
+      "name_ko": "임모틀 킹의 소울 케이지",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/victors_silk.svg",
+      "summary": "Set · Immortal King",
+      "properties": [
+        "+400 Defense",
+        "Poison Resist +50%",
+        "+2 to Combat Skills",
+        "5% Chance to cast level 5 Enchant when struck"
+      ],
+      "properties_ko": [
+        "+400 방어",
+        "+50 포이즌 저항력",
+        "+2 전투 스킬",
+        "5% 기회로 레벨 5 인첸트 시전 (반격시)"
+      ]
+    },
+    {
+      "catalog_id": "set:75",
+      "code": "7m7",
+      "name_en": "Immortal King's Stone Crusher",
+      "name_ko": "임모틀 킹의 스톤 크러셔",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 4,
+      "image_url": "/item-vectors/weapon/hammer/maul.svg",
+      "summary": "Set · Immortal King",
+      "properties": [
+        "+200% Enhanced Damage",
+        "+40% Increased Attack Speed",
+        "+200% Damage to Demons",
+        "+200% Damage to Undead",
+        "+35% Chance of Crushing Blow",
+        "Indestructible"
+      ],
+      "properties_ko": [
+        "+200% 증가된 데미지",
+        "+40 공격속도 증가",
+        "+200 데몬에게 주는 데미지 상승",
+        "+200 언데드에게 주는 데미지 상승",
+        "+35 강한 타격 확률",
+        "(파괴안됨)"
+      ]
+    },
+    {
+      "catalog_id": "set:70",
+      "code": "ba5",
+      "name_en": "Immortal King's Will",
+      "name_ko": "임모틀 킹의 윌",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/helmet/avenger_guard.svg",
+      "summary": "Set · Immortal King",
+      "properties": [
+        "+125 Defense",
+        "37% Extra Gold from Monsters",
+        "25% Better Chance of Getting Magic Items",
+        "+4 to Light Radius",
+        "+2 to Warcries"
+      ],
+      "properties_ko": [
+        "+125 방어",
+        "+37 몬스터로 부터 얻는 골드 증가",
+        "+25 매직 아이템 얻을 확률 증가",
+        "+4 시야 증가",
+        "+2 함성"
       ]
     },
     {
@@ -30459,6 +31709,26 @@
       ]
     },
     {
+      "catalog_id": "set:42",
+      "code": "gwn",
+      "name_en": "Infernal Torch",
+      "name_ko": "인퍼널 토치",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 2,
+      "image_url": "/item-vectors/weapon/wand/grim_wand.svg",
+      "summary": "Set · Infernal Tools",
+      "properties": [
+        "+8 to Minimum Damage",
+        "+1 to Necromancer Skill Levels"
+      ],
+      "properties_ko": [
+        "+8 최소 데미지",
+        "+1 네크로맨서 스킬 레벨 상승"
+      ]
+    },
+    {
       "catalog_id": "set:11",
       "code": "crn",
       "name_en": "Iratha's Coil",
@@ -30496,6 +31766,46 @@
       "properties_ko": [
         "+30 포이즌 저항력",
         "+75 중독 시간 감소"
+      ]
+    },
+    {
+      "catalog_id": "set:12",
+      "code": "tbl",
+      "name_en": "Iratha's Cord",
+      "name_ko": "이라사의 코드",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 1,
+      "image_url": "/item-vectors/armor/belt/heavy_belt.svg",
+      "summary": "Set · Iratha's Finery",
+      "properties": [
+        "+5 to Minimum Damage",
+        "+25 Defense"
+      ],
+      "properties_ko": [
+        "+5 최소 데미지",
+        "+25 방어"
+      ]
+    },
+    {
+      "catalog_id": "set:10",
+      "code": "tgl",
+      "name_en": "Iratha's Cuff",
+      "name_ko": "이라사의 커프",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/light_gauntlets.svg",
+      "summary": "Set · Iratha's Finery",
+      "properties": [
+        "Cold Resist +30%",
+        "+1 Half Freeze Duration"
+      ],
+      "properties_ko": [
+        "+30 콜드 저항력",
+        "+1 결빙 시간 1/2 감소"
       ]
     },
     {
@@ -30539,6 +31849,26 @@
       ]
     },
     {
+      "catalog_id": "set:13",
+      "code": "bsd",
+      "name_en": "Isenhart's Lightbrand",
+      "name_ko": "아이젠하트의 라이트브랜드",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/sword/griswolds_edge.svg",
+      "summary": "Set · Isenhart's Armory",
+      "properties": [
+        "+10 to Minimum Damage",
+        "+20% Increased Attack Speed"
+      ],
+      "properties_ko": [
+        "+10 최소 데미지",
+        "+20 공격속도 증가"
+      ]
+    },
+    {
       "catalog_id": "set:14",
       "code": "gts",
       "name_en": "Isenhart's Parry",
@@ -30556,6 +31886,186 @@
       "properties_ko": [
         "+40 방어",
         "+4 공격자가 받는 라이트닝 데미지"
+      ]
+    },
+    {
+      "catalog_id": "set:96",
+      "code": "ulg",
+      "name_en": "Laying of Hands",
+      "name_ko": "레잉 오브 핸즈",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/gloves_l.svg",
+      "summary": "Set · The Disciple",
+      "properties": [
+        "+25 Defense",
+        "Fire Resist +50%",
+        "+20% Increased Attack Speed",
+        "+350% Damage to Demons",
+        "10% Chance to cast level 3 Holy Bolt on striking"
+      ],
+      "properties_ko": [
+        "+25 방어",
+        "+50 파이어 저항력",
+        "+20 공격속도 증가",
+        "+350 데몬에게 주는 데미지 상승",
+        "10% 기회로 레벨 3 홀리 볼트 시전 (타격시)"
+      ]
+    },
+    {
+      "catalog_id": "set:94",
+      "code": "amc",
+      "name_en": "M'avina's Caster",
+      "name_ko": "마비나의 캐스터",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 4,
+      "image_url": "/item-vectors/weapon/bow/reflex_bow.svg",
+      "summary": "Set · M'avina's Battle Hymn",
+      "properties": [
+        "+188% Enhanced Damage",
+        "+50 to Attack Rating",
+        "+40% Increased Attack Speed",
+        "+1 Fires Magic Arrows"
+      ],
+      "properties_ko": [
+        "+188% 증가된 데미지",
+        "+50 공격등급",
+        "+40 공격속도 증가",
+        "+1 매직 화살 발사"
+      ]
+    },
+    {
+      "catalog_id": "set:91",
+      "code": "uld",
+      "name_en": "M'avina's Embrace",
+      "name_ko": "마비나의 엠브레스",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/field_plate.svg",
+      "summary": "Set · M'avina's Battle Hymn",
+      "properties": [
+        "+350 Defense",
+        "Magic Damage Reduced by 5",
+        "Requirements -30%",
+        "+2 to Passive and Magic Skills",
+        "10% Chance to cast level 3 Glacial Spike when struck",
+        "+340 Defense (+4 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+350 방어",
+        "+5 마법 데미지 감소",
+        "-30 착용 가능 요구치",
+        "+2 패시브 & 마법 스킬",
+        "10% 기회로 레벨 3 글래셜 스파이크 시전 (반격시)",
+        "+340 방어 (+4 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
+      "catalog_id": "set:92",
+      "code": "xtg",
+      "name_en": "M'avina's Icy Clutch",
+      "name_ko": "마비나의 아이시 클러쳐",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/light_gauntlets.svg",
+      "summary": "Set · M'avina's Battle Hymn",
+      "properties": [
+        "+10 to Strength",
+        "+15 to Dexterity",
+        "+45 Defense",
+        "Adds 6-18 cold damage (6 sec duration)",
+        "56% Extra Gold from Monsters",
+        "+1 Half Freeze Duration"
+      ],
+      "properties_ko": [
+        "+10 힘",
+        "+15 민첩성",
+        "+45 방어",
+        "6 - 18 콜드 데미지 추가 (6초 동안 지속)",
+        "+56 몬스터로 부터 얻는 골드 증가",
+        "+1 결빙 시간 1/2 감소"
+      ]
+    },
+    {
+      "catalog_id": "set:93",
+      "code": "zvb",
+      "name_en": "M'avina's Tenet",
+      "name_ko": "마비나의 테너트",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 1,
+      "image_url": "/item-vectors/armor/belt/light_belt.svg",
+      "summary": "Set · M'avina's Battle Hymn",
+      "properties": [
+        "+50 Defense",
+        "5% Mana stolen per hit",
+        "+5 to Light Radius",
+        "+20% Faster Run/Walk"
+      ],
+      "properties_ko": [
+        "+50 방어",
+        "+5 마나 획득(공격 명중시)",
+        "+5 시야 증가",
+        "+20 매우 빠른 달리기/걷기 속도 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:90",
+      "code": "ci3",
+      "name_en": "M'avina's True Sight",
+      "name_ko": "마비나의 트루 사이트",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/circlet/diadem.svg",
+      "summary": "Set · M'avina's Battle Hymn",
+      "properties": [
+        "+25 to Mana",
+        "+150 Defense",
+        "Replenish Life +10",
+        "+30% Increased Attack Speed"
+      ],
+      "properties_ko": [
+        "+25 마나",
+        "+150 방어",
+        "+10 라이프 회복",
+        "+30 공격속도 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:106",
+      "code": "xvg",
+      "name_en": "Magnus' Skin",
+      "name_ko": "메이그너스의 스킨",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/heavy_gloves.svg",
+      "summary": "Set · Orphan's Call",
+      "properties": [
+        "+50% Enhanced Defense",
+        "+100 to Attack Rating",
+        "Fire Resist +15%",
+        "+3 to Light Radius",
+        "+20% Increased Attack Speed"
+      ],
+      "properties_ko": [
+        "+50 방어 상승",
+        "+100 공격등급",
+        "+15 파이어 저항력",
+        "+3 시야 증가",
+        "+20 공격속도 증가"
       ]
     },
     {
@@ -30578,6 +32088,80 @@
         "+8 공격자가 받는 데미지",
         "+35 매직 아이템 얻을 확률 증가",
         "+85 방어 (+1 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
+      "catalog_id": "set:124",
+      "code": "vbt",
+      "name_en": "Sander's Riprap",
+      "name_ko": "샌더의 립랩",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/heavy_boots.svg",
+      "summary": "Set · McAuley's Folly",
+      "properties": [
+        "+5 to Strength",
+        "+10 to Dexterity",
+        "+100 to Attack Rating",
+        "+40% Faster Run/Walk"
+      ],
+      "properties_ko": [
+        "+5 힘",
+        "+10 민첩성",
+        "+100 공격등급",
+        "+40 매우 빠른 달리기/걷기 속도 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:126",
+      "code": "bwn",
+      "name_en": "Sander's Superstition",
+      "name_ko": "샌더의 수퍼스티션",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 2,
+      "image_url": "/item-vectors/weapon/wand/bone_wand.svg",
+      "summary": "Set · McAuley's Folly",
+      "properties": [
+        "+25 to Mana",
+        "+75% Enhanced Damage",
+        "Adds 25-75 cold damage (2 sec duration)",
+        "8% Mana stolen per hit",
+        "+20% Faster Cast Rate"
+      ],
+      "properties_ko": [
+        "+25 마나",
+        "+75% 증가된 데미지",
+        "25 - 75 콜드 데미지 추가 (2초 동안 지속)",
+        "+8 마나 획득(공격 명중시)",
+        "+20 매우 빠른 캐스팅 속도 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:125",
+      "code": "vgl",
+      "name_en": "Sander's Taboo",
+      "name_ko": "샌더의 타부",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/heavy_gloves.svg",
+      "summary": "Set · McAuley's Folly",
+      "properties": [
+        "+40 to Life",
+        "+20 Defense",
+        "Adds 8-10 poison damage over 3 seconds",
+        "+20% Increased Attack Speed"
+      ],
+      "properties_ko": [
+        "+40 라이프",
+        "+20 방어",
+        "8 - 10 포이즌 데미지 추가 (3 초 이상)",
+        "+20 공격속도 증가"
       ]
     },
     {
@@ -30641,6 +32225,54 @@
       ]
     },
     {
+      "catalog_id": "set:22",
+      "code": "wsp",
+      "name_en": "Milabrega's Rod",
+      "name_ko": "밀라브레가의 로드",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/scepter/war_scepter.svg",
+      "summary": "Set · Milabrega's Regalia",
+      "properties": [
+        "+50% Enhanced Damage",
+        "+1 to Paladin Skill Levels",
+        "+2 to Light Radius"
+      ],
+      "properties_ko": [
+        "+50% 증가된 데미지",
+        "+1 팔라딘 스킬 레벨 상승",
+        "+2 시야 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:122",
+      "code": "ci0",
+      "name_en": "Naj's Circlet",
+      "name_ko": "나즈 서클리트",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/circlet/circlet.svg",
+      "summary": "Set · Naj's Ancient Set",
+      "properties": [
+        "+15 to Strength",
+        "+75 Defense",
+        "Adds 25-35 fire damage",
+        "+5 to Light Radius",
+        "12% Chance to cast level 5 Chain Lightning when struck"
+      ],
+      "properties_ko": [
+        "+15 힘",
+        "+75 방어",
+        "25 - 35 파이어 데미지 추가",
+        "+5 시야 증가",
+        "12% 기회로 레벨 5 체인 라이트닝 시전 (반격시)"
+      ]
+    },
+    {
       "catalog_id": "set:121",
       "code": "ult",
       "name_en": "Naj's Light Plate",
@@ -30666,6 +32298,120 @@
         "-60 착용 가능 요구치",
         "+45 데미지 마나로 흡수",
         "+1 모든 스킬 상승"
+      ]
+    },
+    {
+      "catalog_id": "set:120",
+      "code": "6cs",
+      "name_en": "Naj's Puzzler",
+      "name_ko": "나즈 퍼즐",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 4,
+      "image_url": "/item-vectors/weapon/staff/lazarus_spire.svg",
+      "summary": "Set · Naj's Ancient Set",
+      "properties": [
+        "+35 to Energy",
+        "+70 to Mana",
+        "+150% Enhanced Damage",
+        "Adds 6-45 lightning damage",
+        "+30% Faster Cast Rate",
+        "+1 to All Skills",
+        "Level 11 Teleport (69/69 Charges)"
+      ],
+      "properties_ko": [
+        "+35 에너지",
+        "+70 마나",
+        "+150% 증가된 데미지",
+        "6 - 45 라이트닝 데미지 추가",
+        "+30 매우 빠른 캐스팅 속도 증가",
+        "+1 모든 스킬 상승",
+        "레벨 11 텔레포트 (69/69 회)"
+      ]
+    },
+    {
+      "catalog_id": "set:63",
+      "code": "7qr",
+      "name_en": "Natalya's Mark",
+      "name_ko": "나탈리아의 마크",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/h2h/natalyas_mark.svg",
+      "summary": "Set · Natalya's Odium",
+      "properties": [
+        "+200% Enhanced Damage",
+        "Adds 12-17 fire damage",
+        "Adds 50 cold damage (4 sec duration)",
+        "+40% Increased Attack Speed",
+        "+1 Ignore Target's Defense",
+        "+200% Damage to Demons",
+        "+200% Damage to Undead"
+      ],
+      "properties_ko": [
+        "+200% 증가된 데미지",
+        "12 - 17 파이어 데미지 추가",
+        "+50 콜드 데미지 추가 (4초 동안 지속)",
+        "+40 공격속도 증가",
+        "+1 목표물의 방어력 무시",
+        "+200 데몬에게 주는 데미지 상승",
+        "+200 언데드에게 주는 데미지 상승"
+      ]
+    },
+    {
+      "catalog_id": "set:64",
+      "code": "ucl",
+      "name_en": "Natalya's Shadow",
+      "name_ko": "나탈리아의 쉐도우",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/scale_mail.svg",
+      "summary": "Set · Natalya's Odium",
+      "properties": [
+        "+150 Defense",
+        "Poison Resist +25%",
+        "Poison Length Reduced by 75%",
+        "+2 to Shadow Disciplines",
+        "+85 to Life (+1 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+150 방어",
+        "+25 포이즌 저항력",
+        "+75 중독 시간 감소",
+        "+2 쉐도우 디서플린",
+        "+85 라이프 (+1 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
+      "catalog_id": "set:65",
+      "code": "xmb",
+      "name_en": "Natalya's Soul",
+      "name_ko": "나탈리아의 소울",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/chain_boots.svg",
+      "summary": "Set · Natalya's Odium",
+      "properties": [
+        "+75 Defense",
+        "Lightning Resist +15%",
+        "Cold Resist +15%",
+        "maxdurability (value: 50)",
+        "+40% Faster Run/Walk",
+        "Heal Stamina Plus 21% (+0.25 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+75 방어",
+        "+15 라이트닝 저항력",
+        "+15 콜드 저항력",
+        "maxdurability (value: 50)",
+        "+40 매우 빠른 달리기/걷기 속도 증가",
+        "+21 스태미나 회복률 상승 (+0.25 캐릭터 레벨에 비례해서)"
       ]
     },
     {
@@ -30695,6 +32441,114 @@
       ]
     },
     {
+      "catalog_id": "set:103",
+      "code": "uhm",
+      "name_en": "Ondal's Almighty",
+      "name_ko": "온달의 사랑",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/helmet/ondals_almighty.svg",
+      "summary": "Set · Heaven's Brethren",
+      "properties": [
+        "+10 to Strength",
+        "+15 to Dexterity",
+        "+50 Defense",
+        "Requirements -40%",
+        "+24% Faster Hit Recovery",
+        "10% Chance to cast level 3 Weaken on striking"
+      ],
+      "properties_ko": [
+        "+10 힘",
+        "+15 민첩성",
+        "+50 방어",
+        "-40 착용 가능 요구치",
+        "+24 매우 빠른 회복속도 증가",
+        "10% 기회로 레벨 3 위큰 시전 (타격시)"
+      ]
+    },
+    {
+      "catalog_id": "set:97",
+      "code": "xlb",
+      "name_en": "Rite of Passage",
+      "name_ko": "고대인의 통과의례",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/leather_boots.svg",
+      "summary": "Set · The Disciple",
+      "properties": [
+        "+15 Maximum Stamina",
+        "+25 Defense",
+        "+30% Faster Run/Walk",
+        "+1 Half Freeze Duration"
+      ],
+      "properties_ko": [
+        "+15 스태미나 최대치",
+        "+25 방어",
+        "+30 매우 빠른 달리기/걷기 속도 증가",
+        "+1 결빙 시간 1/2 감소"
+      ]
+    },
+    {
+      "catalog_id": "set:112",
+      "code": "7ls",
+      "name_en": "Sazabi's Cobalt Redeemer",
+      "name_ko": "사자바이의 코발트 리디머르",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/sword/hellplague.svg",
+      "summary": "Set · Sazabi's Grand Tribute",
+      "properties": [
+        "+5 to Strength",
+        "+15 to Dexterity",
+        "+150% Enhanced Damage",
+        "Adds 25-35 cold damage (2 sec duration)",
+        "+40% Increased Attack Speed",
+        "+318% Damage to Demons",
+        "Indestructible"
+      ],
+      "properties_ko": [
+        "+5 힘",
+        "+15 민첩성",
+        "+150% 증가된 데미지",
+        "25 - 35 콜드 데미지 추가 (2초 동안 지속)",
+        "+40 공격속도 증가",
+        "+318 데몬에게 주는 데미지 상승",
+        "(파괴안됨)"
+      ]
+    },
+    {
+      "catalog_id": "set:113",
+      "code": "upl",
+      "name_en": "Sazabi's Ghost Liberator",
+      "name_ko": "사자바이의 고스트 리버레이터",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/splint_mail.svg",
+      "summary": "Set · Sazabi's Grand Tribute",
+      "properties": [
+        "+25 to Strength",
+        "+50 to Life",
+        "+400 Defense",
+        "+30% Faster Hit Recovery",
+        "+300 to Attack Rating against Demons"
+      ],
+      "properties_ko": [
+        "+25 힘",
+        "+50 라이프",
+        "+400 방어",
+        "+30 매우 빠른 회복속도 증가",
+        "+300 데몬에 대한 공격등급 상승"
+      ]
+    },
+    {
       "catalog_id": "set:114",
       "code": "xhl",
       "name_en": "Sazabi's Mental Sheath",
@@ -30719,6 +32573,26 @@
       ]
     },
     {
+      "catalog_id": "set:35",
+      "code": "hgl",
+      "name_en": "Sigon's Gage",
+      "name_ko": "사이곤의 게이지",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/gaunlets_h.svg",
+      "summary": "Set · Sigon's Complete Steel",
+      "properties": [
+        "+10 to Strength",
+        "+20 to Attack Rating"
+      ],
+      "properties_ko": [
+        "+10 힘",
+        "+20 공격등급"
+      ]
+    },
+    {
       "catalog_id": "set:40",
       "code": "tow",
       "name_en": "Sigon's Guard",
@@ -30736,6 +32610,26 @@
       "properties_ko": [
         "+20 공격저지 성공율 증가",
         "+1 모든 스킬 상승"
+      ]
+    },
+    {
+      "catalog_id": "set:38",
+      "code": "hbt",
+      "name_en": "Sigon's Sabot",
+      "name_ko": "사이곤의 새보우",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/plate_boots.svg",
+      "summary": "Set · Sigon's Complete Steel",
+      "properties": [
+        "Cold Resist +40%",
+        "+20% Faster Run/Walk"
+      ],
+      "properties_ko": [
+        "+40 콜드 저항력",
+        "+20 매우 빠른 달리기/걷기 속도 증가"
       ]
     },
     {
@@ -30799,6 +32693,82 @@
       ]
     },
     {
+      "catalog_id": "set:98",
+      "code": "uui",
+      "name_en": "Dark Adherent",
+      "name_ko": "다크 애드히어런트",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/quilted_armor.svg",
+      "summary": "Set · The Disciple",
+      "properties": [
+        "+305 Defense",
+        "Fire Resist +24%",
+        "Adds 24-34 poison damage over 2 seconds",
+        "25% Chance to cast level 3 Nova when struck"
+      ],
+      "properties_ko": [
+        "+305 방어",
+        "+24 파이어 저항력",
+        "24 - 34 포이즌 데미지 추가 (2 초 이상)",
+        "25% 기회로 레벨 3 노바 시전 (반격시)"
+      ]
+    },
+    {
+      "catalog_id": "set:77",
+      "code": "amu",
+      "name_en": "Tal Rasha's Adjudication",
+      "name_ko": "탈 라샤의 어쥬디케이션",
+      "quality": "QualitySet",
+      "category": "jewelry_charms",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/amulet/amulet.svg",
+      "summary": "Set · Tal Rasha's Wrappings",
+      "properties": [
+        "+50 to Life",
+        "+42 to Mana",
+        "Lightning Resist +33%",
+        "Adds 3-32 lightning damage",
+        "+2 to Sorceress Skill Levels"
+      ],
+      "properties_ko": [
+        "+50 라이프",
+        "+42 마나",
+        "+33 라이트닝 저항력",
+        "3 - 32 라이트닝 데미지 추가",
+        "+2 소서리스 스킬 레벨 상승"
+      ]
+    },
+    {
+      "catalog_id": "set:76",
+      "code": "zmb",
+      "name_en": "Tal Rasha's Fine-Spun Cloth",
+      "name_ko": "탈 라샤의 파인-스펀 클로쓰",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 1,
+      "image_url": "/item-vectors/armor/belt/belt_m.svg",
+      "summary": "Set · Tal Rasha's Wrappings",
+      "properties": [
+        "+20 to Dexterity",
+        "+30 to Mana",
+        "10% Better Chance of Getting Magic Items",
+        "Requirements -20%",
+        "+37% Damage Taken Goes To Mana"
+      ],
+      "properties_ko": [
+        "+20 민첩성",
+        "+30 마나",
+        "+10 매직 아이템 얻을 확률 증가",
+        "-20 착용 가능 요구치",
+        "+37 데미지 마나로 흡수"
+      ]
+    },
+    {
       "catalog_id": "set:80",
       "code": "xsk",
       "name_en": "Tal Rasha's Horadric Crest",
@@ -30824,6 +32794,126 @@
         "+45 방어",
         "+10 라이프 획득(공격 명중시)",
         "+10 마나 획득(공격 명중시)"
+      ]
+    },
+    {
+      "catalog_id": "set:79",
+      "code": "uth",
+      "name_en": "Tal Rasha's Guardianship",
+      "name_ko": "탈 라샤의 가이언쉽",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/gothic_plate.svg",
+      "summary": "Set · Tal Rasha's Wrappings",
+      "properties": [
+        "+400 Defense",
+        "Magic Damage Reduced by 15",
+        "Fire Resist +40%",
+        "Lightning Resist +40%",
+        "Cold Resist +40%",
+        "88% Better Chance of Getting Magic Items",
+        "Requirements -60%"
+      ],
+      "properties_ko": [
+        "+400 방어",
+        "+15 마법 데미지 감소",
+        "+40 파이어 저항력",
+        "+40 라이트닝 저항력",
+        "+40 콜드 저항력",
+        "+88 매직 아이템 얻을 확률 증가",
+        "-60 착용 가능 요구치"
+      ]
+    },
+    {
+      "catalog_id": "set:78",
+      "code": "oba",
+      "name_en": "Tal Rasha's Lidless Eye",
+      "name_ko": "탈 라샤의 리드리스 아이",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/orb/dragon_stone.svg",
+      "summary": "Set · Tal Rasha's Wrappings",
+      "properties": [
+        "+10 to Energy",
+        "+57 to Life",
+        "+77 to Mana",
+        "+20% Faster Cast Rate",
+        "+1 to Fire Mastery ",
+        "+1 to Lightning Mastery ",
+        "+1 to Cold Mastery "
+      ],
+      "properties_ko": [
+        "+10 에너지",
+        "+57 라이프",
+        "+77 마나",
+        "+20 매우 빠른 캐스팅 속도 증가",
+        "+1 to 파이어 마스터리 ",
+        "+1 to 라이트닝 마스터리 ",
+        "+1 to 콜드 마스터리 "
+      ]
+    },
+    {
+      "catalog_id": "set:30",
+      "code": "mpi",
+      "name_en": "Tancred's Crowbill",
+      "name_ko": "탄크레드의 크로우빌",
+      "quality": "QualitySet",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/axe/mindrend.svg",
+      "summary": "Set · Tancred's Battlegear",
+      "properties": [
+        "+80% Enhanced Damage",
+        "+75 to Attack Rating"
+      ],
+      "properties_ko": [
+        "+80% 증가된 데미지",
+        "+75 공격등급"
+      ]
+    },
+    {
+      "catalog_id": "set:32",
+      "code": "lbt",
+      "name_en": "Tancred's Hobnails",
+      "name_ko": "탄크레드의 헙네일즈",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/leather_boots.svg",
+      "summary": "Set · Tancred's Battlegear",
+      "properties": [
+        "+10 to Dexterity",
+        "Heal Stamina Plus 25%"
+      ],
+      "properties_ko": [
+        "+10 민첩성",
+        "+25 스태미나 회복률 상승"
+      ]
+    },
+    {
+      "catalog_id": "set:34",
+      "code": "bhm",
+      "name_en": "Tancred's Skull",
+      "name_ko": "탄크레드의 스컬",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/helmet/wormskull.svg",
+      "summary": "Set · Tancred's Battlegear",
+      "properties": [
+        "+10% Enhanced Damage",
+        "+40 to Attack Rating"
+      ],
+      "properties_ko": [
+        "+10% 증가된 데미지",
+        "+40 공격등급"
       ]
     },
     {
@@ -30891,6 +32981,32 @@
       ]
     },
     {
+      "catalog_id": "set:88",
+      "code": "xmg",
+      "name_en": "Trang-Oul's Claws",
+      "name_ko": "트랑-울의 클러스",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/bracers_m.svg",
+      "summary": "Set · Trang-Oul's Avatar",
+      "properties": [
+        "+30 Defense",
+        "Cold Resist +30%",
+        "+20% Faster Cast Rate",
+        "+2 to Curses",
+        "+25% to Poison Skill Damage"
+      ],
+      "properties_ko": [
+        "+30 방어",
+        "+30 콜드 저항력",
+        "+20 매우 빠른 캐스팅 속도 증가",
+        "+2 저주",
+        "+25 포이즌 스킬 데미지에 대하여"
+      ]
+    },
+    {
       "catalog_id": "set:89",
       "code": "utc",
       "name_en": "Trang-Oul's Girth",
@@ -30918,6 +33034,60 @@
         "+5 라이프 회복",
         "-40 착용 가능 요구치",
         "+1 결빙되지 않음"
+      ]
+    },
+    {
+      "catalog_id": "set:85",
+      "code": "uh9",
+      "name_en": "Trang-Oul's Guise",
+      "name_ko": "트랑-울의 가이즈",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/helmet/wormskull.svg",
+      "summary": "Set · Trang-Oul's Avatar",
+      "properties": [
+        "+150 to Mana",
+        "+80 Defense",
+        "Replenish Life +5",
+        "Attacker Takes Damage of 20",
+        "+25% Faster Hit Recovery"
+      ],
+      "properties_ko": [
+        "+150 마나",
+        "+80 방어",
+        "+5 라이프 회복",
+        "+20 공격자가 받는 데미지",
+        "+25 매우 빠른 회복속도 증가"
+      ]
+    },
+    {
+      "catalog_id": "set:86",
+      "code": "xul",
+      "name_en": "Trang-Oul's Scales",
+      "name_ko": "트랑-울의 스케일스",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/full_plate_mail.svg",
+      "summary": "Set · Trang-Oul's Avatar",
+      "properties": [
+        "+150% Enhanced Defense",
+        "+100 Defense vs. Missile",
+        "Poison Resist +40%",
+        "Requirements -40%",
+        "+40% Faster Run/Walk",
+        "+2 to Summoning Skills"
+      ],
+      "properties_ko": [
+        "+150 방어 상승",
+        "+100 원거리 공격 방어",
+        "+40 포이즌 저항력",
+        "-40 착용 가능 요구치",
+        "+40 매우 빠른 달리기/걷기 속도 증가",
+        "+2 소환 스킬"
       ]
     },
     {
@@ -30989,6 +33159,26 @@
       ]
     },
     {
+      "catalog_id": "set:18",
+      "code": "tbt",
+      "name_en": "Vidala's Fetlock",
+      "name_ko": "비달라의 페트락",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/light_plate_boots.svg",
+      "summary": "Set · Vidala's Rig",
+      "properties": [
+        "+150 Maximum Stamina",
+        "+30% Faster Run/Walk"
+      ],
+      "properties_ko": [
+        "+150 스태미나 최대치",
+        "+30 매우 빠른 달리기/걷기 속도 증가"
+      ]
+    },
+    {
       "catalog_id": "set:20",
       "code": "amu",
       "name_en": "Vidala's Snare",
@@ -31029,6 +33219,46 @@
       ]
     },
     {
+      "catalog_id": "set:127",
+      "code": "hgl",
+      "name_en": "Warlord's Conquest",
+      "name_ko": "Warlord's Conquest",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/glove/gaunlets_h.svg",
+      "summary": "Set · Warlord's Glory",
+      "properties": [
+        "+15 to Strength",
+        "+45 to Attack Rating"
+      ],
+      "properties_ko": [
+        "+15 힘",
+        "+45 공격등급"
+      ]
+    },
+    {
+      "catalog_id": "set:130",
+      "code": "hbt",
+      "name_en": "Warlord's Crushers",
+      "name_ko": "Warlord's Crushers",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/plate_boots.svg",
+      "summary": "Set · Warlord's Glory",
+      "properties": [
+        "Fire Resist +20%",
+        "+20% Faster Run/Walk"
+      ],
+      "properties_ko": [
+        "+20 파이어 저항력",
+        "+20 매우 빠른 달리기/걷기 속도 증가"
+      ]
+    },
+    {
       "catalog_id": "set:129",
       "code": "ful",
       "name_en": "Warlord's Mantle",
@@ -31046,6 +33276,32 @@
       "properties_ko": [
         "+25 방어 상승",
         "+30 콜드 저항력"
+      ]
+    },
+    {
+      "catalog_id": "set:107",
+      "code": "xml",
+      "name_en": "Whitstan's Guard",
+      "name_ko": "위트스탄의 가드",
+      "quality": "QualitySet",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/shield/mosers_blessed_circle.svg",
+      "summary": "Set · Orphan's Call",
+      "properties": [
+        "+175% Enhanced Defense",
+        "55% Increased Chance of Blocking",
+        "+5 to Light Radius",
+        "+40% Faster Block Rate",
+        "+1 Half Freeze Duration"
+      ],
+      "properties_ko": [
+        "+175 방어 상승",
+        "+55 공격저지 성공율 증가",
+        "+5 시야 증가",
+        "+40 매우 빠른 방어속도 증가",
+        "+1 결빙 시간 1/2 감소"
       ]
     },
     {
@@ -31405,6 +33661,28 @@
       ]
     },
     {
+      "catalog_id": "uniq:123",
+      "code": "vip",
+      "name_en": "Amulet of the Viper",
+      "name_ko": "아뮬렛 오브 더 바이퍼",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/amulet/viper_amulet.svg",
+      "summary": "Unique · qlvl 0",
+      "properties": [
+        "+10 to Life",
+        "+10 to Mana",
+        "Poison Resist +25%"
+      ],
+      "properties_ko": [
+        "+10 라이프",
+        "+10 마나",
+        "+25 포이즌 저항력"
+      ]
+    },
+    {
       "catalog_id": "uniq:345",
       "code": "usk",
       "name_en": "Andariel's Visage",
@@ -31617,6 +33895,40 @@
       ]
     },
     {
+      "catalog_id": "uniq:408",
+      "code": "waf",
+      "name_en": "Ars Al'Diabolos",
+      "name_ko": "Ars Al'Diabolos",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/grimoires/ars_aldiablolos.svg",
+      "summary": "Unique · qlvl 85",
+      "properties": [
+        "+170% Enhanced Defense",
+        "Fire Resist +20%",
+        "+5 to Light Radius",
+        "+25% Faster Cast Rate",
+        "+3 to Apocalypse ",
+        "+5 to Mana after each Kill",
+        "+2 to Chaos Skills",
+        "15% Chance to cast level 1 Terror when struck",
+        "+15% to Fire Skill Damage"
+      ],
+      "properties_ko": [
+        "+170 방어 상승",
+        "+20 파이어 저항력",
+        "+5 시야 증가",
+        "+25 매우 빠른 캐스팅 속도 증가",
+        "+3 to Apocalypse ",
+        "+5 마나 상승(적 제거시)",
+        "+2 to Chaos Skills",
+        "15% 기회로 레벨 1 테러 시전 (반격시)",
+        "+15 파이어 스킬 데미지에 대하여"
+      ]
+    },
+    {
       "catalog_id": "uniq:410",
       "code": "wac",
       "name_en": "Ars Dul'Mephistos",
@@ -31648,6 +33960,40 @@
         "+50 공격등급 추가 상승",
         "15% 기회로 레벨 28 블리자드 시전 (반격시)",
         "-10% to Enemy Magic Resistance"
+      ]
+    },
+    {
+      "catalog_id": "uniq:409",
+      "code": "wae",
+      "name_en": "Ars Tor'Baalos",
+      "name_ko": "Ars Tor'Baalos",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/grimoires/ars_aldiablolos.svg",
+      "summary": "Unique · qlvl 85",
+      "properties": [
+        "+120% Enhanced Defense",
+        "Physical Damage Received Reduced by 5%",
+        "+2 to Demonic Mastery ",
+        "+2 to Engorge ",
+        "+2 to Blood Boil ",
+        "+2 to Consume ",
+        "+2 to Demon Skills",
+        "15% Chance to cast level 1 Decrepify when struck",
+        "+127 to Life (+1.5 Based on Character Level)"
+      ],
+      "properties_ko": [
+        "+120 방어 상승",
+        "Physical Damage Received Reduced by 5%",
+        "+2 to Demonic Mastery ",
+        "+2 to Engorge ",
+        "+2 to Blood Boil ",
+        "+2 to Consume ",
+        "+2 to Demon Skills",
+        "15% 기회로 레벨 1 디크리피파이 시전 (반격시)",
+        "+127 라이프 (+1.5 캐릭터 레벨에 비례해서)"
       ]
     },
     {
@@ -31739,6 +34085,38 @@
       ]
     },
     {
+      "catalog_id": "uniq:301",
+      "code": "7cr",
+      "name_en": "Azurewrath",
+      "name_ko": "에이져래쓰",
+      "quality": "QualityUnique",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
+      "summary": "Unique · qlvl 87",
+      "properties": [
+        "+5 to all Attributes",
+        "+230% Enhanced Damage",
+        "Adds 250-500 magic damage",
+        "Adds 250-500 cold damage (10 sec duration)",
+        "+3 to Light Radius",
+        "+30% Increased Attack Speed",
+        "+1 to All Skills",
+        "Level 10 Sanctuary Aura When Equipped"
+      ],
+      "properties_ko": [
+        "+5 모든 능력치",
+        "+230% 증가된 데미지",
+        "250 - 500 마법 데미지 추가",
+        "250 - 500 콜드 데미지 추가 (10초 동안 지속)",
+        "+3 시야 증가",
+        "+30 공격속도 증가",
+        "+1 모든 스킬 상승",
+        "장착시 10레벨의 생츄어리 오라의 효과 적용"
+      ]
+    },
+    {
       "catalog_id": "uniq:150",
       "code": "9fl",
       "name_en": "Baezil's Vortex",
@@ -31769,6 +34147,36 @@
       ]
     },
     {
+      "catalog_id": "uniq:54",
+      "code": "sst",
+      "name_en": "Bane Ash",
+      "name_ko": "베인 애쉬",
+      "quality": "QualityUnique",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/staff/short_staff.svg",
+      "summary": "Unique · qlvl 7",
+      "properties": [
+        "+30 to Mana",
+        "+50% Enhanced Damage",
+        "Fire Resist +50%",
+        "Adds 4-6 fire damage",
+        "+20% Increased Attack Speed",
+        "+5 to Fire Bolt ",
+        "+2 to Warmth "
+      ],
+      "properties_ko": [
+        "+30 마나",
+        "+50% 증가된 데미지",
+        "+50 파이어 저항력",
+        "4 - 6 파이어 데미지 추가",
+        "+20 공격속도 증가",
+        "+5 to 파이어 볼트 ",
+        "+2 to 웜쓰 "
+      ]
+    },
+    {
       "catalog_id": "uniq:163",
       "code": "9cm",
       "name_en": "Bing Sz Wang",
@@ -31794,6 +34202,32 @@
         "-30 착용 가능 요구치",
         "목표물 결빙 +2",
         "5% 기회로 레벨 3 프로즌 오브 시전 (타격시)"
+      ]
+    },
+    {
+      "catalog_id": "uniq:221",
+      "code": "xul",
+      "name_en": "Black Hades",
+      "name_ko": "블랙 하이드스",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/full_plate_mail.svg",
+      "summary": "Unique · qlvl 61",
+      "properties": [
+        "+140% Enhanced Defense",
+        "-2 to Light Radius",
+        "+1 Half Freeze Duration",
+        "+30% Damage to Demons",
+        "+200 to Attack Rating against Demons"
+      ],
+      "properties_ko": [
+        "+140 방어 상승",
+        "-2 시야 증가",
+        "+1 결빙 시간 1/2 감소",
+        "+30 데몬에게 주는 데미지 상승",
+        "+200 데몬에 대한 공격등급 상승"
       ]
     },
     {
@@ -31951,207 +34385,29 @@
       ]
     },
     {
-      "catalog_id": "uniq:116",
-      "code": "hbl",
-      "name_en": "Bladebuckle",
-      "name_ko": "브레이드버클",
-      "quality": "QualityUnique",
-      "category": "armor",
-      "width": 2,
-      "height": 1,
-      "image_url": "/item-vectors/armor/belt/girdle_h.svg",
-      "summary": "Unique · qlvl 39",
-      "properties": [
-        "+5 to Strength",
-        "+10 to Dexterity",
-        "+80% Enhanced Defense",
-        "+30 Defense",
-        "Damage Reduced by 3",
-        "Attacker Takes Damage of 8",
-        "+30% Faster Hit Recovery"
-      ],
-      "properties_ko": [
-        "+5 힘",
-        "+10 민첩성",
-        "+80 방어 상승",
-        "+30 방어",
-        "+3 데미지 감소",
-        "+8 공격자가 받는 데미지",
-        "+30 매우 빠른 회복속도 증가"
-      ]
-    },
-    {
-      "catalog_id": "uniq:26",
-      "code": "scm",
-      "name_en": "Blood Crescent",
-      "name_ko": "블러드 크레센트",
+      "catalog_id": "uniq:157",
+      "code": "9fc",
+      "name_en": "Blade of Ali Baba",
+      "name_ko": "블레이드 오브 알리바바",
       "quality": "QualityUnique",
       "category": "weapons",
       "width": 1,
       "height": 3,
-      "image_url": "/item-vectors/weapon/sword/blood_crescent.svg",
-      "summary": "Unique · qlvl 10",
+      "image_url": "/item-vectors/weapon/sword/falchion.svg",
+      "summary": "Unique · qlvl 43",
       "properties": [
-        "All Resistances +15",
-        "+15 to Life",
+        "+5 to Dexterity",
+        "+15 to Mana",
         "+60% Enhanced Damage",
-        "15% Life stolen per hit",
-        "+4 to Light Radius",
-        "+15% Increased Attack Speed",
-        "+33% Chance of Open Wounds"
+        "212% Extra Gold from Monsters (+2.5 Based on Character Level)",
+        "85% Better Chance of Getting Magic Items (+1 Based on Character Level)"
       ],
       "properties_ko": [
-        "모든 저항력 +15",
-        "+15 라이프",
+        "+5 민첩성",
+        "+15 마나",
         "+60% 증가된 데미지",
-        "+15 라이프 획득(공격 명중시)",
-        "+4 시야 증가",
-        "+15 공격속도 증가",
-        "+33 상처 악화"
-      ]
-    },
-    {
-      "catalog_id": "uniq:154",
-      "code": "9ss",
-      "name_en": "Bloodletter",
-      "name_ko": "블러드레터",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 1,
-      "height": 3,
-      "image_url": "/item-vectors/weapon/sword/short_sword.svg",
-      "summary": "Unique · qlvl 38",
-      "properties": [
-        "+140% Enhanced Damage",
-        "+90 to Attack Rating",
-        "+12 to Minimum Damage",
-        "+45 to Maximum Damage",
-        "8% Life stolen per hit",
-        "maxdurability (value: 30)",
-        "+20% Increased Attack Speed",
-        "+2 to Blade Mastery ",
-        "+1 to Whirlwind ",
-        "10% Slower Stamina Drain"
-      ],
-      "properties_ko": [
-        "+140% 증가된 데미지",
-        "+90 공격등급",
-        "+12 최소 데미지",
-        "+45 최대 데미지",
-        "+8 라이프 획득(공격 명중시)",
-        "maxdurability (value: 30)",
-        "+20 공격속도 증가",
-        "+2 to 소드 마스터리 ",
-        "+1 to 훨윈드 ",
-        "+10 스테미나 소모 지연"
-      ]
-    },
-    {
-      "catalog_id": "uniq:289",
-      "code": "7sb",
-      "name_en": "Bloodmoon",
-      "name_ko": "블러드문",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 1,
-      "height": 3,
-      "image_url": "/item-vectors/weapon/sword/hexfire.svg",
-      "summary": "Unique · qlvl 69",
-      "properties": [
-        "+210% Enhanced Damage",
-        "10% Life stolen per hit",
-        "+7 Life after each Kill",
-        "+50% Chance of Open Wounds",
-        "Level 15 Blood Golem (9/9 Charges)"
-      ],
-      "properties_ko": [
-        "+210% 증가된 데미지",
-        "+10 라이프 획득(공격 명중시)",
-        "+7 몬스터를 죽일 때마다 라이프를 얻음",
-        "+50 상처 악화",
-        "레벨 15 블러드 골렘 (9/9 회)"
-      ]
-    },
-    {
-      "catalog_id": "uniq:332",
-      "code": "amb",
-      "name_en": "Blood Raven's Charge",
-      "name_ko": "블러드 레이븐의 차지",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 2,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/bow/hellclap.svg",
-      "summary": "Unique · qlvl 79",
-      "properties": [
-        "+180% Enhanced Damage",
-        "200% Bonus to Attack Rating",
-        "Fires Explosive Arrows or Bolts [Level 13]",
-        "+2 to Bow and Crossbow Skills",
-        "Level 5 Revive (30/30 Charges)"
-      ],
-      "properties_ko": [
-        "+180% 증가된 데미지",
-        "+200 공격등급 추가 상승",
-        "폭발 화살 발사 [레벨 13]",
-        "+2 보우 & 크로스보우 스킬",
-        "레벨 5 리바이브 (30/30 회)"
-      ]
-    },
-    {
-      "catalog_id": "uniq:20",
-      "code": "mst",
-      "name_en": "Bloodrise",
-      "name_ko": "블러드라이즈",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 1,
-      "height": 3,
-      "image_url": "/item-vectors/weapon/mace/bloodrise.svg",
-      "summary": "Unique · qlvl 20",
-      "properties": [
-        "+120% Enhanced Damage",
-        "5% Life stolen per hit",
-        "+2 to Light Radius",
-        "+10% Increased Attack Speed",
-        "+3 to Sacrifice ",
-        "50% Bonus to Attack Rating",
-        "+25% Chance of Open Wounds"
-      ],
-      "properties_ko": [
-        "+120% 증가된 데미지",
-        "+5 라이프 획득(공격 명중시)",
-        "+2 시야 증가",
-        "+10 공격속도 증가",
-        "+3 to 세크리파이스 ",
-        "+50 공격등급 추가 상승",
-        "+25 상처 악화"
-      ]
-    },
-    {
-      "catalog_id": "uniq:45",
-      "code": "brn",
-      "name_en": "Bloodthief",
-      "name_ko": "블러드씨프",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 2,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/spear/brandistock.svg",
-      "summary": "Unique · qlvl 23",
-      "properties": [
-        "+10 to Strength",
-        "+26 to Life",
-        "+50% Enhanced Damage",
-        "8% Life stolen per hit",
-        "+35% Chance of Open Wounds"
-      ],
-      "properties_ko": [
-        "+10 힘",
-        "+26 라이프",
-        "+50% 증가된 데미지",
-        "+8 라이프 획득(공격 명중시)",
-        "+35 상처 악화"
+        "+212 몬스터로 부터 얻는 골드 증가 (+2.5 캐릭터 레벨에 비례해서)",
+        "+85 매직 아이템 얻을 확률 증가 (+1 캐릭터 레벨에 비례해서)"
       ]
     },
     {
@@ -66184,6 +68440,15 @@
       "version": "d2r-v105"
     },
     {
+      "id": 123,
+      "base_code": "vip",
+      "name_en": "Amulet of the Viper",
+      "name_ko": "아뮬렛 오브 더 바이퍼",
+      "qlvl": 0,
+      "level_req": 0,
+      "version": "d2r-v105"
+    },
+    {
       "id": 345,
       "base_code": "usk",
       "name_en": "Andariel's Visage",
@@ -67381,6 +69646,15 @@
       "version": "d2r-v105"
     },
     {
+      "id": 39,
+      "base_code": "dgr",
+      "name_en": "Gull",
+      "name_ko": "걸",
+      "qlvl": 6,
+      "level_req": 4,
+      "version": "d2r-v105"
+    },
+    {
       "id": 293,
       "base_code": "6rx",
       "name_en": "Gut Siphon",
@@ -67468,6 +69742,15 @@
       "name_ko": "헤븐리 가브",
       "qlvl": 39,
       "level_req": 29,
+      "version": "d2r-v105"
+    },
+    {
+      "id": 126,
+      "base_code": "hfh",
+      "name_en": "Hell Forge Hammer",
+      "name_ko": "헬 포지 해머",
+      "qlvl": 0,
+      "level_req": 0,
       "version": "d2r-v105"
     },
     {
@@ -67588,6 +69871,15 @@
       "version": "d2r-v105"
     },
     {
+      "id": 125,
+      "base_code": "hst",
+      "name_en": "Horadric Staff",
+      "name_ko": "호라드릭 스태프",
+      "qlvl": 0,
+      "level_req": 0,
+      "version": "d2r-v105"
+    },
+    {
       "id": 306,
       "base_code": "7fl",
       "name_en": "Horizon's Tornado",
@@ -67702,6 +69994,24 @@
       "name_ko": "켈피 스네어",
       "qlvl": 41,
       "level_req": 33,
+      "version": "d2r-v105"
+    },
+    {
+      "id": 127,
+      "base_code": "qf1",
+      "name_en": "Khalim's Flail",
+      "name_ko": "칼림스 프레일",
+      "qlvl": 0,
+      "level_req": 0,
+      "version": "d2r-v105"
+    },
+    {
+      "id": 128,
+      "base_code": "qf2",
+      "name_en": "Khalim's Will",
+      "name_ko": "칼림스 윌",
+      "qlvl": 0,
+      "level_req": 0,
       "version": "d2r-v105"
     },
     {
@@ -68722,6 +71032,15 @@
       "version": "d2r-v105"
     },
     {
+      "id": 124,
+      "base_code": "msf",
+      "name_en": "Staff of Kings",
+      "name_ko": "스태프 오브 킹스",
+      "qlvl": 0,
+      "level_req": 0,
+      "version": "d2r-v105"
+    },
+    {
       "id": 203,
       "base_code": "xlm",
       "name_en": "Stealskull",
@@ -69656,43 +71975,43 @@
     {
       "offer_id": "roll:9e37599f6e6c7c14:0",
       "code": "8rx",
-      "name_en": "Weird Chu-Ko-Nu of Magic Arrow",
-      "name_ko": "와이어드 초코누오브 매직 애로우",
+      "name_en": "Weird Chu-Ko-Nu of Performance",
+      "name_ko": "와이어드 초코누오브 퍼포먼스",
       "quality": "QualityMagic",
       "category": "weapons",
       "item_level": 81,
       "width": 2,
       "height": 3,
       "image_url": "/item-vectors/weapon/bow/repeating_crossbow.svg",
-      "summary": "iLvl 81 · Weird + of Magic Arrows",
+      "summary": "iLvl 81 · Weird + of Performance",
       "properties": [
-        "+450 to Attack Rating",
-        "Level 8 Magic Arrow (60/60 Charges)"
+        "+301 to Attack Rating",
+        "+9 to Minimum Damage"
       ],
       "properties_ko": [
-        "+450 공격등급",
-        "레벨 8 매직 애로우 (60/60 회)"
+        "+301 공격등급",
+        "+9 최소 데미지"
       ]
     },
     {
       "offer_id": "roll:9e37599f6e6c7c14:1",
-      "code": "7m7",
-      "name_en": "Jester's Ogre Maul",
-      "name_ko": "제스터 오우거 마울",
+      "code": "ltp",
+      "name_en": "Jade Light Plate of Restoration",
+      "name_ko": "제이드 라이트플레이트오브 리스토어레이션",
       "quality": "QualityMagic",
-      "category": "weapons",
-      "item_level": 81,
+      "category": "armor",
+      "item_level": 83,
       "width": 2,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/hammer/maul.svg",
-      "summary": "iLvl 81 · Jester's",
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/light_plate.svg",
+      "summary": "iLvl 83 · Jade + of Fast Repair",
       "properties": [
-        "+30 to Maximum Damage (+0.375 Based on Character Level)",
-        "+891 to Attack Rating (+11 Based on Character Level)"
+        "Poison Resist +21%",
+        "Repairs 1 durability in 20 seconds"
       ],
       "properties_ko": [
-        "+30 최대 데미지 (+0.375 캐릭터 레벨에 비례해서)",
-        "+891 공격등급 (+11 캐릭터 레벨에 비례해서)"
+        "+21 포이즌 저항력",
+        "내구력 1 회복 (매 20 초당)"
       ]
     },
     {
@@ -70145,6 +72464,35 @@
       "name_ko": "섀도우크레스트",
       "quality": "QualityCrafted",
       "category": "weapons",
+      "item_level": 89,
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/axe/hand_axe.svg",
+      "summary": "iLvl 89 · Slayer's + of Chain Lightning + Massive + of Performance",
+      "properties": [
+        "+10 to Life",
+        "+86% Enhanced Damage",
+        "+9 to Minimum Damage",
+        "1% Life stolen per hit",
+        "+1 to Barbarian Skill Levels",
+        "5% Chance to cast level 3 Chain Lightning on attack"
+      ],
+      "properties_ko": [
+        "+10 라이프",
+        "+86% 증가된 데미지",
+        "+9 최소 데미지",
+        "+1 라이프 획득(공격 명중시)",
+        "+1 바바리안 스킬 레벨 상승",
+        "5% 기회로 레벨 3 체인 라이트닝 시전 (공격시)"
+      ]
+    },
+    {
+      "offer_id": "roll:daa64d0a6cf9743e:2",
+      "code": "hax",
+      "name_en": "Shadow Crest",
+      "name_ko": "섀도우크레스트",
+      "quality": "QualityCrafted",
+      "category": "weapons",
       "item_level": 76,
       "width": 1,
       "height": 3,
@@ -70168,7 +72516,7 @@
       ]
     },
     {
-      "offer_id": "roll:daa64d0a6cf9743e:2",
+      "offer_id": "roll:daa64d0a6cf9743e:3",
       "code": "spr",
       "name_en": "Shadow Crest",
       "name_ko": "섀도우크레스트",
@@ -70197,7 +72545,7 @@
       ]
     },
     {
-      "offer_id": "roll:daa64d0a6cf9743e:3",
+      "offer_id": "roll:daa64d0a6cf9743e:4",
       "code": "vbl",
       "name_en": "Shadow Crest",
       "name_ko": "섀도우크레스트",
@@ -70224,7 +72572,7 @@
       ]
     },
     {
-      "offer_id": "roll:daa64d0a6cf9743e:4",
+      "offer_id": "roll:daa64d0a6cf9743e:5",
       "code": "rin",
       "name_en": "Shadow Crest",
       "name_ko": "섀도우크레스트",
@@ -70254,292 +72602,306 @@
     },
     {
       "offer_id": "roll:78ddc6c3ec0ff055:0",
-      "code": "9gw",
-      "name_en": "Blackhand Key",
-      "name_ko": "블랙핸드 키",
+      "code": "7lw",
+      "name_en": "Firelizard's Talons",
+      "name_ko": "파이어리저드의 탤런스",
       "quality": "QualityUnique",
       "category": "weapons",
       "item_level": 82,
       "width": 1,
-      "height": 2,
-      "image_url": "/item-vectors/weapon/wand/blackhand_key.svg",
-      "summary": "iLvl 82 · 9gw",
+      "height": 3,
+      "image_url": "/item-vectors/weapon/h2h/claws.svg",
+      "summary": "iLvl 82 · 7lw",
       "properties": [
-        "+50 to Life",
-        "Fire Resist +37%",
-        "+2 to Necromancer Skill Levels",
-        "-2 to Light Radius",
-        "+30% Faster Cast Rate",
-        "+20% Damage Taken Goes To Mana",
-        "+1 to Curses",
-        "Level 13 Grim Ward (30/30 Charges)"
+        "+200% Enhanced Damage",
+        "Fire Resist +40%",
+        "Adds 236-480 fire damage",
+        "+15% Increased Attack Speed",
+        "+1 to Wake of Fire ",
+        "+1 to Wake of Inferno ",
+        "+1 to Martial Arts"
       ],
       "properties_ko": [
-        "+50 라이프",
-        "+37 파이어 저항력",
-        "+2 네크로맨서 스킬 레벨 상승",
-        "-2 시야 증가",
-        "+30 매우 빠른 캐스팅 속도 증가",
-        "+20 데미지 마나로 흡수",
-        "+1 저주",
-        "레벨 13 그림 워드 (30/30 회)"
+        "+200% 증가된 데미지",
+        "+40 파이어 저항력",
+        "236 - 480 파이어 데미지 추가",
+        "+15 공격속도 증가",
+        "+1 to 웨이크 오브 파이어 ",
+        "+1 to 웨이크 오브 인페르노 ",
+        "+1 마샬 아트"
       ]
     },
     {
       "offer_id": "roll:78ddc6c3ec0ff055:1",
-      "code": "mac",
-      "name_en": "Crushflange",
-      "name_ko": "크러쉬플랜지",
+      "code": "ci2",
+      "name_en": "Kira's Guardian",
+      "name_ko": "기라의 가디안",
       "quality": "QualityUnique",
-      "category": "weapons",
-      "item_level": 86,
-      "width": 1,
-      "height": 3,
-      "image_url": "/item-vectors/weapon/mace/mace.svg",
-      "summary": "iLvl 86 · mac",
+      "category": "armor",
+      "item_level": 78,
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/circlet/tiara.svg",
+      "summary": "iLvl 78 · ci2",
       "properties": [
-        "+15 to Strength",
-        "+50% Enhanced Damage",
-        "Fire Resist +50%",
-        "+1 Knockback",
-        "+2 to Light Radius",
-        "+33% Chance of Crushing Blow"
+        "All Resistances +50",
+        "+50 Defense",
+        "+20% Faster Hit Recovery",
+        "+1 Cannot Be Frozen"
       ],
       "properties_ko": [
-        "+15 힘",
-        "+50% 증가된 데미지",
-        "+50 파이어 저항력",
-        "+1 적을 밀쳐냄",
-        "+2 시야 증가",
-        "+33 강한 타격 확률"
+        "모든 저항력 +50",
+        "+50 방어",
+        "+20 매우 빠른 회복속도 증가",
+        "+1 결빙되지 않음"
       ]
     },
     {
       "offer_id": "roll:78ddc6c3ec0ff055:2",
-      "code": "cm3",
-      "name_en": "Latent Rotting Fissure",
-      "name_ko": "Latent Rotting Fissure",
+      "code": "ama",
+      "name_en": "Titan's Revenge",
+      "name_ko": "타이탄의 리벤지",
       "quality": "QualityUnique",
-      "category": "jewelry_charms",
-      "item_level": 78,
+      "category": "weapons",
+      "item_level": 81,
       "width": 1,
       "height": 3,
-      "image_url": "/item-vectors/misc/charm/charm_large.svg",
-      "summary": "iLvl 78 · cm3",
+      "image_url": "/item-vectors/weapon/javelin/maiden_javelin.svg",
+      "summary": "iLvl 81 · ama",
       "properties": [
-        "Poison Resist -90%",
-        "+300 Monster Poison Immunity is Sundered"
+        "+20 to Strength",
+        "+20 to Dexterity",
+        "+150% Enhanced Damage",
+        "+25 to Minimum Damage",
+        "+50 to Maximum Damage",
+        "5% Life stolen per hit",
+        "+2 %+d to Amazon Skill Levels",
+        "+30% Faster Run/Walk",
+        "+2 to Javelin and Spear Skills",
+        "Replenishes quantity",
+        "+60 Increased Stack Size"
       ],
       "properties_ko": [
-        "-90 포이즌 저항력",
-        "+300 Monster Poison Immunity is Sundered"
+        "+20 힘",
+        "+20 민첩성",
+        "+150% 증가된 데미지",
+        "+25 최소 데미지",
+        "+50 최대 데미지",
+        "+5 라이프 획득(공격 명중시)",
+        "+2 모든 아마존 스킬 레벨 상승",
+        "+30 매우 빠른 달리기/걷기 속도 증가",
+        "+2 재벌린 & 스피어 스킬",
+        "(자동수량회복)",
+        "+60 보관량 증가"
       ]
     },
     {
       "offer_id": "roll:78ddc6c3ec0ff055:3",
-      "code": "amu",
-      "name_en": "Atma's Scarab",
-      "name_ko": "아트마의 스캐럽",
+      "code": "92a",
+      "name_en": "Islestrike",
+      "name_ko": "아일스트라이크",
       "quality": "QualityUnique",
-      "category": "jewelry_charms",
-      "item_level": 81,
-      "width": 1,
-      "height": 1,
-      "image_url": "/item-vectors/misc/amulet/amulet.svg",
-      "summary": "iLvl 81 · amu",
+      "category": "weapons",
+      "item_level": 75,
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/axe/double_axe.svg",
+      "summary": "iLvl 75 · 92a",
       "properties": [
-        "Poison Resist +75%",
-        "+39 poison damage over 4 seconds",
-        "Attacker Takes Damage of 5",
-        "+3 to Light Radius",
-        "20% Bonus to Attack Rating",
-        "5% Chance to cast level 2 Amplify Damage on striking"
+        "+10 to all Attributes",
+        "+170% Enhanced Damage",
+        "+50 Defense vs. Missile",
+        "+2 to Druid Skill Levels",
+        "+1 to Maul ",
+        "+1 to Fury ",
+        "+25% Chance of Crushing Blow"
       ],
       "properties_ko": [
-        "+75 포이즌 저항력",
-        "+39 포이즌 데미지 (4 초 이상)",
-        "+5 공격자가 받는 데미지",
-        "+3 시야 증가",
-        "+20 공격등급 추가 상승",
-        "5% 기회로 레벨 2 앰플리파이 데미지 시전 (타격시)"
+        "+10 모든 능력치",
+        "+170% 증가된 데미지",
+        "+50 원거리 공격 방어",
+        "+2 드루이드 스킬 레벨 상승",
+        "+1 to 마울 ",
+        "+1 to 퓨리 ",
+        "+25 강한 타격 확률"
       ]
     },
     {
       "offer_id": "roll:78ddc6c3ec0ff055:4",
-      "code": "rin",
-      "name_en": "Carrion Wind",
-      "name_ko": "캐리언 윈드",
-      "quality": "QualityUnique",
-      "category": "jewelry_charms",
-      "item_level": 75,
-      "width": 1,
-      "height": 1,
-      "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "iLvl 75 · rin",
-      "properties": [
-        "+100 Defense vs. Missile",
-        "Poison Resist +55%",
-        "6% Life stolen per hit",
-        "+10% Damage Taken Goes To Mana",
-        "8% Chance to cast level 13 Twister on striking",
-        "10% Chance to cast level 10 Poison Nova when struck",
-        "Level 21 Poison Creeper (15/15 Charges)"
-      ],
-      "properties_ko": [
-        "+100 원거리 공격 방어",
-        "+55 포이즌 저항력",
-        "+6 라이프 획득(공격 명중시)",
-        "+10 데미지 마나로 흡수",
-        "8% 기회로 레벨 13 트위스터 시전 (타격시)",
-        "10% 기회로 레벨 10 포이즌 노바 시전 (반격시)",
-        "레벨 21 워울프 (15/15 회)"
-      ]
-    },
-    {
-      "offer_id": "roll:78ddc6c3ec0ff055:5",
-      "code": "9cm",
-      "name_en": "Bing Sz Wang",
-      "name_ko": "빙 쯔 왕",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "item_level": 75,
-      "width": 1,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/sword/claymore.svg",
-      "summary": "iLvl 75 · 9cm",
-      "properties": [
-        "+20 to Strength",
-        "+160% Enhanced Damage",
-        "Adds 50-140 cold damage (3 sec duration)",
-        "Requirements -30%",
-        "Freezes target +2",
-        "5% Chance to cast level 3 Frozen Orb on striking"
-      ],
-      "properties_ko": [
-        "+20 힘",
-        "+160% 증가된 데미지",
-        "50 - 140 콜드 데미지 추가 (3초 동안 지속)",
-        "-30 착용 가능 요구치",
-        "목표물 결빙 +2",
-        "5% 기회로 레벨 3 프로즌 오브 시전 (타격시)"
-      ]
-    },
-    {
-      "offer_id": "roll:78ddc6c3ec0ff055:6",
-      "code": "ltp",
-      "name_en": "Heavenly Garb",
-      "name_ko": "헤븐리 가브",
+      "code": "nea",
+      "name_en": "Homunculus",
+      "name_ko": "호우먼컬러스",
       "quality": "QualityUnique",
       "category": "armor",
       "item_level": 75,
       "width": 2,
-      "height": 3,
-      "image_url": "/item-vectors/armor/armor/light_plate.svg",
-      "summary": "iLvl 75 · ltp",
+      "height": 2,
+      "image_url": "/item-vectors/armor/voodoo_head/demon_head.svg",
+      "summary": "iLvl 75 · nea",
       "properties": [
-        "All Resistances +10",
-        "+15 to Energy",
-        "+100% Enhanced Defense",
-        "Regenerate Mana 25%",
-        "+50% Damage to Undead",
-        "+100 to Attack Rating against Undead"
+        "All Resistances +40",
+        "+20 to Energy",
+        "+200% Enhanced Defense",
+        "40% Increased Chance of Blocking",
+        "Regenerate Mana 33%",
+        "+2 to Necromancer Skill Levels",
+        "+30% Faster Block Rate",
+        "+5 to Mana after each Kill",
+        "+2 to Curses"
       ],
       "properties_ko": [
-        "모든 저항력 +10",
-        "+15 에너지",
-        "+100 방어 상승",
-        "+25 마나 재생",
-        "+50 언데드에게 주는 데미지 상승",
-        "+100 언데드에 대한 공격등급 상승"
+        "모든 저항력 +40",
+        "+20 에너지",
+        "+200 방어 상승",
+        "+40 공격저지 성공율 증가",
+        "+33 마나 재생",
+        "+2 네크로맨서 스킬 레벨 상승",
+        "+30 매우 빠른 방어속도 증가",
+        "+5 마나 상승(적 제거시)",
+        "+2 저주"
       ]
     },
     {
-      "offer_id": "roll:78ddc6c3ec0ff055:7",
-      "code": "hbt",
-      "name_en": "Tearhaunch",
-      "name_ko": "티어헌치",
+      "offer_id": "roll:78ddc6c3ec0ff055:5",
+      "code": "9tw",
+      "name_en": "Bartuc's Cut-Throat",
+      "name_ko": "바르턱스의 촙촙",
+      "quality": "QualityUnique",
+      "category": "weapons",
+      "item_level": 75,
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/h2h/claws.svg",
+      "summary": "iLvl 75 · 9tw",
+      "properties": [
+        "+20 to Strength",
+        "+20 to Dexterity",
+        "+150% Enhanced Damage",
+        "+25 to Minimum Damage",
+        "+50 to Maximum Damage",
+        "5% Life stolen per hit",
+        "+2 to Assassin Skill Levels",
+        "+30% Faster Hit Recovery",
+        "20% Bonus to Attack Rating",
+        "+1 to Martial Arts"
+      ],
+      "properties_ko": [
+        "+20 힘",
+        "+20 민첩성",
+        "+150% 증가된 데미지",
+        "+25 최소 데미지",
+        "+50 최대 데미지",
+        "+5 라이프 획득(공격 명중시)",
+        "+2 어쎄신 스킬 레벨 상승",
+        "+30 매우 빠른 회복속도 증가",
+        "+20 공격등급 추가 상승",
+        "+1 마샬 아트"
+      ]
+    },
+    {
+      "offer_id": "roll:78ddc6c3ec0ff055:6",
+      "code": "xmg",
+      "name_en": "Ghoulhide",
+      "name_ko": "구울하이드",
       "quality": "QualityUnique",
       "category": "armor",
       "item_level": 73,
       "width": 2,
       "height": 2,
-      "image_url": "/item-vectors/armor/boot/plate_boots.svg",
-      "summary": "iLvl 73 · hbt",
+      "image_url": "/item-vectors/armor/glove/bracers_m.svg",
+      "summary": "iLvl 73 · xmg",
       "properties": [
-        "All Resistances +10",
-        "+5 to Strength",
-        "+5 to Dexterity",
-        "+80% Enhanced Defense",
-        "+35 Defense",
-        "+20% Faster Run/Walk",
-        "+2 to Vigor "
+        "+20 to Life",
+        "+190% Enhanced Defense",
+        "5% Mana stolen per hit",
+        "+146% Damage to Undead (+2 Based on Character Level)",
+        "+584 to Attack Rating against Undead (+8 Based on Character Level)"
       ],
       "properties_ko": [
-        "모든 저항력 +10",
-        "+5 힘",
-        "+5 민첩성",
-        "+80 방어 상승",
-        "+35 방어",
-        "+20 매우 빠른 달리기/걷기 속도 증가",
-        "+2 to 비거 "
+        "+20 라이프",
+        "+190 방어 상승",
+        "+5 마나 획득(공격 명중시)",
+        "+146 언데드에게 주는 데미지 상승 (+2 캐릭터 레벨에 비례해서)",
+        "+584 언데드에 대한 공격등급 상승 (+8 캐릭터 레벨에 비례해서)"
+      ]
+    },
+    {
+      "offer_id": "roll:78ddc6c3ec0ff055:7",
+      "code": "nef",
+      "name_en": "Darkforce Spawn",
+      "name_ko": "타크포스 스폰",
+      "quality": "QualityUnique",
+      "category": "armor",
+      "item_level": 85,
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/voodoo_head/demon_head.svg",
+      "summary": "iLvl 85 · nef",
+      "properties": [
+        "+180% Enhanced Defense",
+        "Increase Maximum Mana 10%",
+        "+30% Faster Cast Rate",
+        "+3 to Curses",
+        "+3 to Poison and Bone Skills",
+        "+3 to Summoning Skills"
+      ],
+      "properties_ko": [
+        "+180 방어 상승",
+        "+10 최대 마나 증가",
+        "+30 매우 빠른 캐스팅 속도 증가",
+        "+3 저주",
+        "+3 포이즌 & 본 스펠",
+        "+3 소환 스킬"
       ]
     },
     {
       "offer_id": "roll:78ddc6c3ec0ff055:8",
-      "code": "rin",
-      "name_en": "Bul-Kathos' Wedding Band",
-      "name_ko": "발카서스의 웨딩 밴드",
+      "code": "amu",
+      "name_en": "Saracen's Chance",
+      "name_ko": "사라센의 찬스",
       "quality": "QualityUnique",
       "category": "jewelry_charms",
-      "item_level": 85,
+      "item_level": 80,
       "width": 1,
       "height": 1,
-      "image_url": "/item-vectors/misc/ring/ring.svg",
-      "summary": "iLvl 85 · rin",
+      "image_url": "/item-vectors/misc/amulet/amulet.svg",
+      "summary": "iLvl 80 · amu",
       "properties": [
-        "+50 Maximum Stamina",
-        "5% Life stolen per hit",
-        "+1 to All Skills",
-        "+42 to Life (+0.5 Based on Character Level)"
+        "All Resistances +25",
+        "+12 to all Attributes",
+        "10% Chance to cast level 2 Iron Maiden when struck"
       ],
       "properties_ko": [
-        "+50 스태미나 최대치",
-        "+5 라이프 획득(공격 명중시)",
-        "+1 모든 스킬 상승",
-        "+42 라이프 (+0.5 캐릭터 레벨에 비례해서)"
+        "모든 저항력 +25",
+        "+12 모든 능력치",
+        "10% 기회로 레벨 2 아이언 메이든 시전 (반격시)"
       ]
     },
     {
       "offer_id": "roll:78ddc6c3ec0ff055:9",
-      "code": "hla",
-      "name_en": "The Centurion",
-      "name_ko": "더 센츄리언",
+      "code": "xmb",
+      "name_en": "Silkweave",
+      "name_ko": "실크위버",
       "quality": "QualityUnique",
       "category": "armor",
       "item_level": 72,
       "width": 2,
-      "height": 3,
-      "image_url": "/item-vectors/armor/armor/hard_leather_armor.svg",
-      "summary": "iLvl 72 · hla",
+      "height": 2,
+      "image_url": "/item-vectors/armor/boot/chain_boots.svg",
+      "summary": "iLvl 72 · xmb",
       "properties": [
-        "+15 to Life",
-        "+15 to Mana",
-        "+15 Maximum Stamina",
-        "+50 to Attack Rating",
-        "+30 Defense",
-        "Damage Reduced by 2",
-        "Replenish Life +5",
-        "25% Slower Stamina Drain"
+        "+190% Enhanced Defense",
+        "+200 Defense vs. Missile",
+        "Increase Maximum Mana 10%",
+        "+30% Faster Run/Walk",
+        "+5 to Mana after each Kill"
       ],
       "properties_ko": [
-        "+15 라이프",
-        "+15 마나",
-        "+15 스태미나 최대치",
-        "+50 공격등급",
-        "+30 방어",
-        "+2 데미지 감소",
-        "+5 라이프 회복",
-        "+25 스테미나 소모 지연"
+        "+190 방어 상승",
+        "+200 원거리 공격 방어",
+        "+10 최대 마나 증가",
+        "+30 매우 빠른 달리기/걷기 속도 증가",
+        "+5 마나 상승(적 제거시)"
       ]
     }
   ]

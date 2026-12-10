@@ -51,6 +51,8 @@ module State.ItemForge exposing
     , uniqueFreeMode
     , uniquePickerOpen
     , uniqueSearchQuery
+    , qualityFreeMode
+    , setQualityFreeMode
     , setUniqueFreeMode
     , setUniqueSearchQuery
     )
@@ -112,6 +114,7 @@ type alias ActiveModal =
     , uniquePickerOpen : Bool
     , uniqueSearchQuery : String
     , uniqueFreeMode : Bool
+    , qualityFreeMode : Bool
     , notice : Maybe ModalNotice
     }
 
@@ -177,6 +180,7 @@ open idx (ItemForgeState state) =
                     , uniquePickerOpen = False
                     , uniqueSearchQuery = ""
                     , uniqueFreeMode = False
+                    , qualityFreeMode = False
                     , notice = Nothing
                     }
         }
@@ -467,6 +471,21 @@ uniqueFreeMode (ItemForgeState state) =
 setUniqueFreeMode : Bool -> ItemForgeState -> ItemForgeState
 setUniqueFreeMode enabled =
     mapOpen (\active -> { active | uniqueFreeMode = enabled })
+
+
+qualityFreeMode : ItemForgeState -> Bool
+qualityFreeMode (ItemForgeState state) =
+    case state.modal of
+        Closed ->
+            False
+
+        Open active ->
+            active.qualityFreeMode
+
+
+setQualityFreeMode : Bool -> ItemForgeState -> ItemForgeState
+setQualityFreeMode enabled =
+    mapOpen (\active -> { active | qualityFreeMode = enabled })
 
 
 qualityConfirmTarget : ItemForgeState -> Maybe ItemQualityKind

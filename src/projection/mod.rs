@@ -51,8 +51,7 @@ use crate::domain::progression::waypoint::WaypointSet;
 use crate::engine::character_sheet::{
     Difficulty, calculate_combat_sheet,
 };
-use crate::engine::defense::equipped_set_piece_counts;
-use crate::engine::formatter::format_item;
+use crate::engine::formatter::{equipped_set_member_ids, format_item, format_item_with_set_members};
 use crate::localization::get_loc;
 use crate::engine::mercenary_items::{collect_mercenary_items, mercenary_item_slot};
 use crate::inventory::get_item_size;
@@ -868,6 +867,8 @@ pub struct ItemCardView {
     pub edit_policy: ItemEditPolicy,
     #[serde(default)]
     pub allowed_quality_targets: Vec<ItemQualityKind>,
+    #[serde(default)]
+    pub allowed_free_quality_targets: Vec<ItemQualityKind>,
 }
 
 /// Valid placement slot projected by Rust for the currently selected move item.
@@ -1167,11 +1168,15 @@ pub enum UiIntent {
     SetItemQuality {
         item_index: i32,
         quality: ItemQualityKind,
+        #[serde(default)]
+        allow_free_quality: bool,
     },
     ConvertItemQuality {
         item_index: i32,
         quality: ItemQualityKind,
         preserve_options: bool,
+        #[serde(default)]
+        allow_free_quality: bool,
     },
     ConvertItemToUnique {
         item_index: i32,
@@ -1508,7 +1513,7 @@ impl EditorSession {
         }
         .to_string();
 
-        let set_piece_counts = equipped_set_piece_counts(
+        let set_members = equipped_set_member_ids(
             stream
                 .items
                 .iter()
@@ -1519,19 +1524,10 @@ impl EditorSession {
         let mut item_cards = Vec::with_capacity(stream.items.len());
         for (idx, item) in stream.items.iter().enumerate() {
             let placement = stream.placement(item);
-            let active_set_count = if placement.container == ItemContainer::Equipment
-                && item.quality == Some(ItemQuality::Set)
-            {
-                item.unique_id
-                    .and_then(|id| {
-                        crate::data::set_items::SET_ITEMS
-                            .iter()
-                            .find(|s| s.id == id as u32)
-                    })
-                    .and_then(|s| set_piece_counts.get(s.set_id).copied())
-                    .unwrap_or(0)
+            let active_members = if placement.container == ItemContainer::Equipment {
+                set_members.as_slice()
             } else {
-                0
+                &[]
             };
             let container_kind = ContainerKind::from_item_container(placement.container);
             let resolved_slot_label = placement
@@ -1548,7 +1544,7 @@ impl EditorSession {
                 idx as i32,
                 item,
                 char_level,
-                active_set_count,
+                active_members,
                 container_kind,
                 resolved_slot_label,
                 i32::from(placement.x),
@@ -1585,7 +1581,7 @@ impl EditorSession {
                 global_idx,
                 &item,
                 merc_level.clamp(1, 98) as u8,
-                0,
+                &[],
                 ContainerKind::MercEquipment,
                 merc::merc_slot_label(body_loc).map(str::to_string).or(Some(slot)),
                 body_loc,
@@ -1922,6 +1918,7 @@ impl EditorSession {
         let (allowed_move_targets, belt_move_restricted_reason) =
             self.project_allowed_move_targets();
 
+        let set_members = self.equipped_set_members(None);
         let player_items: Vec<ItemCardView> = self
             .item_cards
             .iter()
@@ -1932,11 +1929,34 @@ impl EditorSession {
                 )
             })
             .map(|card| {
-                let mut projected = card.clone();
+                let mut projected = usize::try_from(card.index)
+                    .ok()
+                    .and_then(|index| self.player_items_with_container.get(index))
+                    .filter(|(item, _)| item.quality == Some(ItemQuality::Set))
+                    .map_or_else(
+                        || card.clone(),
+                        |(item, _)| {
+                            build_item_card(
+                                card.index,
+                                item,
+                                self.char_level,
+                                if card.container == ContainerKind::Equipment {
+                                    &set_members
+                                } else {
+                                    &[]
+                                },
+                                card.container,
+                                card.slot_label.clone(),
+                                card.x,
+                                card.y,
+                            )
+                        },
+                    );
                 self.project_affix_range_flags(&mut projected);
                 projected
             })
             .collect();
+
         let merc_cards: Vec<ItemCardView> = self
             .item_cards
             .iter()
@@ -2041,11 +2061,12 @@ impl EditorSession {
                 let idx = usize::try_from(draft.item_index).ok()?;
                 let (_, container) = self.player_items_with_container.get(idx)?;
                 let container_kind = self.effective_container_kind(idx, *container);
+                let set_members = self.equipped_set_members(Some((idx, &draft.item)));
                 let mut card = build_item_card(
                     draft.item_index,
                     &draft.item,
                     self.char_level,
-                    0,
+                    if container_kind == ContainerKind::Equipment { &set_members } else { &[] },
                     container_kind,
                     self.item_cards.get(idx).and_then(|c| c.slot_label.clone()),
                     self.item_cards.get(idx).map_or(0, |c| c.x),
@@ -3128,12 +3149,19 @@ impl EditorSession {
             UiIntent::SetItemQuality {
                 item_index,
                 quality,
-            } => self.apply_set_item_quality(item_index, quality),
+                allow_free_quality,
+            } => self.apply_set_item_quality(item_index, quality, allow_free_quality),
             UiIntent::ConvertItemQuality {
                 item_index,
                 quality,
                 preserve_options,
-            } => self.apply_convert_item_quality(item_index, quality, preserve_options),
+                allow_free_quality,
+            } => self.apply_convert_item_quality(
+                item_index,
+                quality,
+                preserve_options,
+                allow_free_quality,
+            ),
             UiIntent::ConvertItemToUnique {
                 item_index,
                 unique_id,
@@ -3566,14 +3594,54 @@ impl EditorSession {
         }
     }
 
+    fn equipped_set_members(&self, replacement: Option<(usize, &Item)>) -> Vec<u16> {
+        equipped_set_member_ids(
+            self.player_items_with_container
+                .iter()
+                .enumerate()
+                .filter(|(index, (item, _))| {
+                    self.item_cards.get(*index).is_some_and(|card| {
+                        card.container == ContainerKind::Equipment
+                            && if self.item_dialect == "d2r-v3" {
+                                match item.location {
+                                    4 | 5 => self.active_weapon_set == 1,
+                                    11 | 12 => self.active_weapon_set == 2,
+                                    _ => true,
+                                }
+                            } else {
+                                match card.slot_label.as_deref() {
+                                    Some("Weapon1") | Some("Weapon2") => {
+                                        self.active_weapon_set == 1
+                                    }
+                                    Some("Weapon1Swap") | Some("Weapon2Swap") => {
+                                        self.active_weapon_set == 2
+                                    }
+                                    _ => true,
+                                }
+                            }
+                    })
+                })
+                .map(|(index, (item, _))| {
+                    replacement
+                        .filter(|(target, _)| *target == index)
+                        .map_or(item, |(_, item)| item)
+                }),
+        )
+    }
+
     fn rebuild_player_item_card_at(&mut self, idx: usize) {
+        let set_members = self.equipped_set_members(None);
         let (item, container) = &self.player_items_with_container[idx];
         let container_kind = self.effective_container_kind(idx, *container);
         let new_card = build_item_card(
             idx as i32,
             item,
             self.char_level,
-            0,
+            if container_kind == ContainerKind::Equipment {
+                &set_members
+            } else {
+                &[]
+            },
             container_kind,
             self.item_cards.get(idx).and_then(|c| c.slot_label.clone()),
             self.item_cards.get(idx).map_or(0, |c| c.x),
@@ -4224,9 +4292,15 @@ impl EditorSession {
         &mut self,
         item_index: i32,
         quality: ItemQualityKind,
+        allow_free_quality: bool,
     ) -> Result<(), ActionRejection> {
         self.mutate_forge_item(item_index, |item| {
-            let converted = manufacture::convert_white_item_quality(item, quality, item_index)?;
+            let converted = manufacture::convert_white_item_quality(
+                item,
+                quality,
+                allow_free_quality,
+                item_index,
+            )?;
             *item = converted;
             Ok(())
         })
@@ -4237,10 +4311,16 @@ impl EditorSession {
         item_index: i32,
         quality: ItemQualityKind,
         preserve_options: bool,
+        allow_free_quality: bool,
     ) -> Result<(), ActionRejection> {
         self.mutate_forge_item(item_index, |item| {
-            let converted =
-                manufacture::convert_item_quality(item, quality, preserve_options, item_index)?;
+            let converted = manufacture::convert_item_quality(
+                item,
+                quality,
+                preserve_options,
+                allow_free_quality,
+                item_index,
+            )?;
             *item = converted;
             Ok(())
         })
@@ -6173,7 +6253,7 @@ impl EditorSession {
             new_idx as i32,
             &canonical,
             self.char_level,
-            0,
+            &[],
             dest_kind,
             None,
             i32::from(canonical.x),
@@ -6547,14 +6627,14 @@ fn build_item_card(
     index: i32,
     item: &Item,
     level: u8,
-    active_set_count: usize,
+    active_set_members: &[u16],
     container: ContainerKind,
     slot_label: Option<String>,
     x: i32,
     y: i32,
 ) -> ItemCardView {
-    let en = format_item(item, "en", active_set_count, level);
-    let ko = format_item(item, "ko", active_set_count, level);
+    let en = format_item_with_set_members(item, "en", active_set_members, level);
+    let ko = format_item_with_set_members(item, "ko", active_set_members, level);
     let (w, h) = get_item_size(&item.code);
     let socket_count = item
         .sockets
@@ -6736,6 +6816,10 @@ fn build_item_card(
         rare_name_2: item.rare_name_2.map(i32::from),
         edit_policy: item_edit_policy(item),
         allowed_quality_targets: manufacture::allowed_white_quality_targets(
+            item,
+            item_edit_policy(item),
+        ),
+        allowed_free_quality_targets: manufacture::allowed_free_quality_targets(
             item,
             item_edit_policy(item),
         ),

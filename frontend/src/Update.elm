@@ -171,6 +171,7 @@ type Msg
     | ToggleUniquePicker
     | SetUniqueSearchQuery String
     | SetUniqueFreeMode Bool
+    | SetQualityFreeMode Bool
     | ConvertItemToUnique Int Int Bool
     | RestoreUniqueEffect Int (Maybe Int) (Maybe Int)
     | OpenQualityConfirm ItemQualityKind
@@ -952,9 +953,13 @@ update msg model =
                 (Protocol.SetItemQuality
                     { itemIndex = itemIndex
                     , quality = quality
+                    , allowFreeQuality = State.ItemForge.qualityFreeMode model.ui.forge
                     }
                 )
             )
+
+        SetQualityFreeMode enabled ->
+            ( { model | ui = UiState.setQualityFreeMode enabled model.ui }, NoOut )
 
         ToggleUniquePicker ->
             ( { model | ui = UiState.toggleUniquePicker model.ui }, NoOut )
@@ -1000,6 +1005,7 @@ update msg model =
                     { itemIndex = itemIndex
                     , quality = targetQ
                     , preserveOptions = preserveOptions
+                    , allowFreeQuality = State.ItemForge.qualityFreeMode model.ui.forge
                     }
                 )
             )

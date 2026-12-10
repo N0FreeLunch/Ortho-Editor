@@ -221,10 +221,13 @@ fn intents_mutate_state_and_reject_invalid_merc_level() {
         max_sockets: 0,
         item_types: vec![],
         affix_slots: vec![],
+        unique_version: None,
+        unique_effects: vec![],
         rare_name_1: None,
         rare_name_2: None,
         edit_policy: d2r_core::projection::ItemEditPolicy::ImmutableCompact,
         allowed_quality_targets: vec![],
+        allowed_free_quality_targets: vec![],
     });
     let projected = session.project();
     assert!(
@@ -1151,6 +1154,157 @@ fn cycle_19_quick_move_duplicate_delete_and_d2s_roundtrip() {
 }
 
 #[test]
+fn duplicate_v3_helmet_and_jewels_get_distinct_saved_ids() {
+    use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
+    use d2r_core::domain::item::{HuffmanTree, Item};
+
+    fn tree_ids(item: &Item) -> impl Iterator<Item = u32> + '_ {
+        item.header.id.into_iter().chain(
+            item.socketed_items
+                .iter()
+                .filter_map(|child| child.header.id),
+        )
+    }
+
+    fn stored_bits(bytes: &[u8], item: &Item) -> Vec<bool> {
+        (item.range.start..item.range.end)
+            .map(|bit| bytes[bit as usize / 8] & (1 << (bit % 8)) != 0)
+            .collect()
+    }
+
+    let original = fixture_bytes(
+        "tests/fixtures/savegames/gameplay/normal/act1/TESTASSASSIN_Act1_Rogue_Stats_Verify.d2s",
+    );
+    let tree = HuffmanTree::new();
+    let before = PlayerItemStream::read(&original, &tree).unwrap();
+    assert_eq!(before.dialect, ItemStreamDialect::D2rV3);
+    assert!(before.diagnostics.is_empty());
+    let source_index = 6;
+    let source = &before.items[source_index];
+    assert_eq!(source.code.trim(), "cap");
+    assert_eq!(source.header.id, Some(751292568));
+    assert_eq!(source.socketed_items.len(), 2);
+
+    let mut session = EditorSession::from_bytes(&original, "source.d2s").unwrap();
+    let duplicate = || UiIntent::DuplicateItem {
+        item_index: source_index as i32,
+    };
+    let result = session.apply_intent(duplicate());
+    assert!(result.ok, "{:?}", result.rejection);
+    let edited = session.to_save_bytes().unwrap();
+    let after = PlayerItemStream::read(&edited, &tree).unwrap();
+    assert_eq!(after.dialect, before.dialect);
+    assert!(after.diagnostics.is_empty());
+    assert_eq!(after.items.len(), before.items.len() + 1);
+
+    let copied = after.items.last().unwrap();
+    assert_eq!(copied.code, source.code);
+    assert_eq!(copied.quality, source.quality);
+    assert_eq!(copied.sockets, source.sockets);
+    assert_eq!(copied.level, source.level);
+    assert_eq!(copied.socketed_items.len(), 2);
+    let mut ids: std::collections::BTreeSet<_> = before.items.iter().flat_map(tree_ids).collect();
+    let new_ids: Vec<_> = tree_ids(copied).collect();
+    assert_eq!(new_ids.len(), 3);
+    for id in new_ids {
+        assert!(ids.insert(id), "copy reused saved item ID {id}");
+    }
+
+    for (old, new) in source.socketed_items.iter().zip(&copied.socketed_items) {
+        assert_eq!(old.code.trim(), "jew");
+        assert_eq!(new.code, old.code);
+        assert_eq!(new.id, new.header.id);
+        let old_id = old.header.id.unwrap();
+        let new_id = new.header.id.unwrap();
+        let old_id_bits: Vec<_> = (0..32).map(|bit| old_id & (1 << bit) != 0).collect();
+        let new_id_bits: Vec<_> = (0..32).map(|bit| new_id & (1 << bit) != 0).collect();
+        let mut expected = stored_bits(&original, old);
+        let id_offsets: Vec<_> = expected
+            .windows(32)
+            .enumerate()
+            .filter_map(|(offset, window)| (window == old_id_bits).then_some(offset))
+            .collect();
+        assert_eq!(
+            id_offsets.len(),
+            1,
+            "the fixture must anchor the saved ID unambiguously"
+        );
+        let start = id_offsets[0];
+        expected[start..start + 32].copy_from_slice(&new_id_bits);
+        assert_eq!(
+            stored_bits(&edited, new),
+            expected,
+            "copied jewel changed outside the ID field"
+        );
+    }
+
+    let count_offset = before.items[0].range.start as usize / 8 - 2;
+    let before_tail = before.items.last().unwrap().range.end as usize / 8;
+    let after_tail = copied.range.end as usize / 8;
+    assert_eq!(copied.range.start as usize / 8, before_tail);
+    assert_eq!(&edited[..8], &original[..8]);
+    assert_eq!(&edited[16..count_offset], &original[16..count_offset]);
+    assert_eq!(
+        &edited[count_offset + 2..before_tail],
+        &original[count_offset + 2..before_tail]
+    );
+    assert_eq!(&edited[after_tail..], &original[before_tail..]);
+
+    let rejected = session.apply_intent(duplicate());
+    assert_eq!(rejected.rejection.unwrap().raw_code, "already_holding_item");
+    assert_eq!(session.to_save_bytes().unwrap(), edited);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(session.to_save_bytes().unwrap(), original);
+    assert!(session.apply_intent(UiIntent::Redo).ok);
+    assert_eq!(session.to_save_bytes().unwrap(), edited);
+
+    let mut reopened = EditorSession::from_bytes(&edited, "duplicated.d2s").unwrap();
+    assert!(
+        reopened
+            .apply_intent(UiIntent::DeleteItem {
+                item_index: before.items.len() as i32
+            })
+            .ok
+    );
+    assert_eq!(reopened.to_save_bytes().unwrap(), original);
+}
+
+#[test]
+fn duplicate_v3_compact_item_preserves_idless_layout() {
+    use d2r_core::domain::item::HuffmanTree;
+    use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
+
+    let original = fixture_bytes("tests/fixtures/savegames/retail/amazon_initial.d2s");
+    let tree = HuffmanTree::new();
+    let before = PlayerItemStream::read(&original, &tree).unwrap();
+    assert_eq!(before.dialect, ItemStreamDialect::D2rV3);
+    let index = before
+        .items
+        .iter()
+        .position(|item| item.header.is_compact)
+        .unwrap();
+    let source = &before.items[index];
+    assert_eq!(source.header.id, None);
+
+    let mut session = EditorSession::from_bytes(&original, "source.d2s").unwrap();
+    let result = session.apply_intent(UiIntent::DuplicateItem {
+        item_index: index as i32,
+    });
+    assert!(result.ok, "{:?}", result.rejection);
+    let edited = session.to_save_bytes().unwrap();
+    let after = PlayerItemStream::read(&edited, &tree).unwrap();
+    assert_eq!(after.dialect, before.dialect);
+    assert!(after.diagnostics.is_empty());
+    assert_eq!(after.items.len(), before.items.len() + 1);
+    let copy = after.items.last().unwrap();
+    assert_eq!(copy.code, source.code);
+    assert!(copy.header.is_compact);
+    assert_eq!(copy.header.id, None);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(session.to_save_bytes().unwrap(), original);
+}
+
+#[test]
 fn cycle_20_add_remove_item_property_and_d2s_roundtrip() {
     let bytes = fixture_bytes(
         "tests/fixtures/savegames/gameplay/normal/act3/TESTASSASSIN_Act3_ColdMercLvl21.d2s",
@@ -1837,6 +1991,7 @@ fn saved_class_skill_pair() -> (i32, Vec<u8>, Vec<u8>) {
             sockets: None,
             staffmods: vec![],
             automagic_row_id: None,
+            graphics: None,
         },
     )
     .index;
@@ -2240,6 +2395,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(pb.code, "7cr");
@@ -2260,6 +2416,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert!(eth_xrs.is_ethereal);
@@ -2276,6 +2433,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert!(eth_jav.is_ethereal);
@@ -2294,6 +2452,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(sup.quality, ItemQualityKind::QualitySuperior);
@@ -2310,6 +2469,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(low.quality, ItemQualityKind::QualityLow);
@@ -2330,6 +2490,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(magic.quality, ItemQualityKind::QualityMagic);
@@ -2349,6 +2510,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(rare.quality, ItemQualityKind::QualityRare);
@@ -2370,6 +2532,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(crafted.quality, ItemQualityKind::QualityCrafted);
@@ -2387,6 +2550,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(set_item.quality, ItemQualityKind::QualitySet);
@@ -2403,6 +2567,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(uniq.quality, ItemQualityKind::QualityUnique);
@@ -2419,6 +2584,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(rw.quality, ItemQualityKind::QualityRuneword);
@@ -2440,6 +2606,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
                 bonus: 2,
             }],
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert!(wand.detailed_properties.iter().any(|p| p.stat_id == 107 && p.param == 66));
@@ -2456,6 +2623,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: Some(22),
+            graphics: None,
         },
     );
     assert!(!targe.detailed_properties.is_empty());
@@ -2470,6 +2638,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
         sockets: None,
         staffmods: Vec::new(),
         automagic_row_id: None,
+        graphics: None,
     };
     let javelin = manufacture_and_stash(&mut session, ordinary_javelin(5));
     assert!(!javelin.is_ethereal);
@@ -2497,6 +2666,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         target_container: ShopSpawnTarget::SpawnAuto,
     });
@@ -2517,6 +2687,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         target_container: ShopSpawnTarget::SpawnAuto,
     });
@@ -2537,6 +2708,7 @@ fn source_free_v3_manufacturing_all_families_and_explicit_rejections() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         target_container: ShopSpawnTarget::SpawnAuto,
     });
@@ -2602,6 +2774,7 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     let armor_idx = armor.index;
@@ -2669,6 +2842,7 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
             sockets: Some(2),
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     let magic_idx = magic_armor.index;
@@ -2772,6 +2946,7 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     let after_ed_add = session.apply_intent(UiIntent::AddItemProperty {
@@ -2850,6 +3025,7 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
                 bonus: 2,
             }],
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert!(session
@@ -2873,6 +3049,7 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     let charge_prop = nords
@@ -2909,6 +3086,7 @@ fn v3_item_editor_symmetry_identification_sockets_ed_skills_and_charges() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     assert_eq!(magic_cap.affix_slots.len(), 2);
@@ -3074,6 +3252,7 @@ fn save_wide_alignment_waypoints_warlock_merc_and_manufactured_items_roundtrip()
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
 
@@ -3108,6 +3287,7 @@ fn save_wide_alignment_waypoints_warlock_merc_and_manufactured_items_roundtrip()
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
     );
     let merc_saved = merc_session.to_save_bytes().expect("export ColdMerc save");
@@ -3351,6 +3531,7 @@ fn forge_rare_name_catalog_and_mutation_symmetry() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         target_container: ShopSpawnTarget::SpawnAuto,
     });
@@ -3424,6 +3605,7 @@ fn forge_affix_range_strict_and_free_override_symmetry() {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         target_container: ShopSpawnTarget::SpawnAuto,
     });
@@ -3581,7 +3763,7 @@ fn shop_reroll_generates_level_bounded_offers_without_runewords_and_buys_into_in
 }
 
 #[test]
-fn white_item_quality_conversion_supports_white_magic_rare_crafted_and_rejects_non_white() {
+fn item_quality_conversion_supports_superior_rare_magic_and_crafted() {
     let bytes = std::fs::read("tests/fixtures/savegames/original/amazon_10_scrolls.d2s")
         .expect("read amazon_10_scrolls.d2s");
     let mut session = EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
@@ -3599,6 +3781,7 @@ fn white_item_quality_conversion_supports_white_magic_rare_crafted_and_rejects_n
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         target_container: ShopSpawnTarget::SpawnTempInventory,
     });
@@ -3619,6 +3802,7 @@ fn white_item_quality_conversion_supports_white_magic_rare_crafted_and_rejects_n
     let sup_env = session.apply_intent(UiIntent::SetItemQuality {
         item_index: vgl_card.index,
         quality: ItemQualityKind::QualitySuperior,
+        allow_free_quality: false,
     });
     assert!(sup_env.ok, "White -> Superior failed: {:?}", sup_env.rejection);
     let sup_card = sup_env
@@ -3634,6 +3818,7 @@ fn white_item_quality_conversion_supports_white_magic_rare_crafted_and_rejects_n
     let rare_env = session.apply_intent(UiIntent::SetItemQuality {
         item_index: vgl_card.index,
         quality: ItemQualityKind::QualityRare,
+        allow_free_quality: false,
     });
     assert!(rare_env.ok, "Superior -> Rare failed: {:?}", rare_env.rejection);
     let rare_card = rare_env
@@ -3644,15 +3829,17 @@ fn white_item_quality_conversion_supports_white_magic_rare_crafted_and_rejects_n
         .find(|c| c.index == vgl_card.index)
         .unwrap();
     assert_eq!(rare_card.quality, ItemQualityKind::QualityRare);
-    assert!(rare_card.allowed_quality_targets.is_empty());
+    assert!(rare_card.allowed_quality_targets.contains(&ItemQualityKind::QualityMagic));
+    assert!(!rare_card.allowed_quality_targets.contains(&ItemQualityKind::QualitySet));
     assert_eq!(rare_card.affix_slots.len(), 6);
     assert!(rare_card.rare_name_1.is_some());
     assert!(rare_card.rare_name_2.is_some());
 
-    // Attempting to convert Rare -> Magic must be rejected
+    // A target absent from the projection must also be rejected by the writer.
     let rej_env = session.apply_intent(UiIntent::SetItemQuality {
         item_index: vgl_card.index,
-        quality: ItemQualityKind::QualityMagic,
+        quality: ItemQualityKind::QualitySet,
+        allow_free_quality: false,
     });
     assert!(!rej_env.ok);
     assert_eq!(
@@ -3660,12 +3847,24 @@ fn white_item_quality_conversion_supports_white_magic_rare_crafted_and_rejects_n
         Some("quality_conversion_unsupported")
     );
 
-    // Undo restores Superior so we can also verify -> Crafted
-    let undo_env = session.apply_intent(UiIntent::Undo);
-    assert!(undo_env.ok);
+    let magic_env = session.apply_intent(UiIntent::SetItemQuality {
+        item_index: vgl_card.index,
+        quality: ItemQualityKind::QualityMagic,
+        allow_free_quality: false,
+    });
+    assert!(magic_env.ok, "Rare -> Magic failed: {:?}", magic_env.rejection);
+    let magic_view = magic_env.session.unwrap();
+    let magic_card = magic_view.items.iter().find(|card| card.index == vgl_card.index).unwrap();
+    assert_eq!(magic_card.quality, ItemQualityKind::QualityMagic);
+
+    // Restore the Superior state before checking the Crafted conversion.
+    for _ in 0..2 {
+        assert!(session.apply_intent(UiIntent::Undo).ok);
+    }
     let craft_env = session.apply_intent(UiIntent::SetItemQuality {
         item_index: vgl_card.index,
         quality: ItemQualityKind::QualityCrafted,
+        allow_free_quality: false,
     });
     assert!(craft_env.ok, "Superior -> Crafted failed: {:?}", craft_env.rejection);
     let craft_card = craft_env
@@ -3715,6 +3914,7 @@ fn temp_inventory_forge_draft_save_preserves_temp_inventory_container() {
     let magic_env = session.apply_intent(UiIntent::SetItemQuality {
         item_index: cap_idx,
         quality: ItemQualityKind::QualityMagic,
+        allow_free_quality: false,
     });
     assert!(magic_env.ok);
 
@@ -3887,4 +4087,91 @@ fn forge_catalogs_and_item_properties_project_korean_labels() {
             .any(|prop| !prop.label_ko.is_empty()),
         "ItemPropertyView.label_ko must be projected on items with magic properties"
     );
+}
+
+#[test]
+fn accessory_quality_conversion_respects_legit_vs_free_mode_and_roundtrips() {
+    let bytes = std::fs::read("tests/fixtures/savegames/original/amazon_10_scrolls.d2s")
+        .expect("read amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+
+    let spawn_env = session.apply_intent(UiIntent::SpawnShopItem {
+        catalog_id: "base:cm1".to_string(),
+        target_container: ShopSpawnTarget::SpawnInventory,
+    });
+    assert!(spawn_env.ok, "spawn cm1 failed: {:?}", spawn_env.rejection);
+    let cm1_card = spawn_env
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .rfind(|c| c.container == ContainerKind::Inventory && c.code.trim() == "cm1")
+        .expect("spawned cm1");
+
+    assert_eq!(
+        cm1_card.allowed_quality_targets,
+        vec![ItemQualityKind::QualityMagic, ItemQualityKind::QualityUnique]
+    );
+    assert_eq!(
+        cm1_card.allowed_free_quality_targets,
+        vec![
+            ItemQualityKind::QualityNormal,
+            ItemQualityKind::QualityMagic,
+            ItemQualityKind::QualityRare,
+            ItemQualityKind::QualityCrafted,
+            ItemQualityKind::QualityUnique,
+        ]
+    );
+
+    // Legit mode rejects out-of-game Rare charm conversion with a Free mode hint.
+    let legit_rej = session.apply_intent(UiIntent::ConvertItemQuality {
+        item_index: cm1_card.index,
+        quality: ItemQualityKind::QualityRare,
+        preserve_options: false,
+        allow_free_quality: false,
+    });
+    assert!(!legit_rej.ok);
+    let rej_msg = legit_rej.rejection.expect("expected rejection").message;
+    assert!(
+        rej_msg.contains("Free mode"),
+        "expected Free mode hint in '{rej_msg}'"
+    );
+
+    for target in [
+        ItemQualityKind::QualityNormal,
+        ItemQualityKind::QualityRare,
+        ItemQualityKind::QualityCrafted,
+    ] {
+        let conv = session.apply_intent(UiIntent::ConvertItemQuality {
+            item_index: cm1_card.index,
+            quality: target,
+            preserve_options: false,
+            allow_free_quality: true,
+        });
+        assert!(conv.ok, "free convert to {target:?} failed: {:?}", conv.rejection);
+        let saved = session
+            .to_save_bytes()
+            .unwrap_or_else(|e| panic!("to_save_bytes failed for {target:?}: {e}"));
+        let reloaded = EditorSession::from_bytes(&saved, "roundtrip.d2s")
+            .expect("reload saved bytes");
+        let reloaded_items = reloaded.project().items;
+        let reloaded_card = reloaded_items
+            .iter()
+            .rfind(|c| c.code.trim() == "cm1")
+            .unwrap_or_else(|| {
+                panic!(
+                    "reloaded cm1 missing for {target:?}; last items: {:?}",
+                    reloaded_items
+                        .iter()
+                        .rev()
+                        .take(3)
+                        .map(|c| (&c.code, c.container, c.x, c.y, c.quality))
+                        .collect::<Vec<_>>()
+                )
+            });
+        assert_eq!(reloaded_card.container, ContainerKind::Inventory);
+        assert_eq!((reloaded_card.x, reloaded_card.y), (cm1_card.x, cm1_card.y));
+        assert_eq!(reloaded_card.quality, target);
+    }
 }
