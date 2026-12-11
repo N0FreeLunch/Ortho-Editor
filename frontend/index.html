@@ -28,6 +28,34 @@
       <button class="host-btn" id="host-export-btn" type="button" title="Save As in loaded save folder">Save As...</button>
     </div>
   </div>
+  <div class="host-loading-modal" id="host-loading-modal" role="status" aria-live="polite" hidden>
+    <span class="host-spinner host-spinner-lg" aria-hidden="true"></span>
+    <span class="host-loading-modal-text" id="host-loading-text">Loading...</span>
+  </div>
+  <div class="host-browser-overlay" id="host-browser-modal" hidden>
+    <div class="host-browser-dialog" role="dialog" aria-modal="true" aria-labelledby="host-browser-title">
+      <div class="host-browser-header">
+        <span class="host-browser-title" id="host-browser-title">Browse</span>
+        <button class="host-btn host-btn-sm" id="host-browser-close" type="button">✕</button>
+      </div>
+      <div class="host-browser-pathbar">
+        <button class="host-btn host-btn-sm" id="host-browser-up" type="button" title="Parent folder">⬆ Up</button>
+        <button class="host-btn host-btn-sm" id="host-browser-home" type="button" title="Default D2R save folder">🏠 D2R</button>
+        <input class="host-browser-input" id="host-browser-path" type="text" spellcheck="false" />
+        <button class="host-btn host-btn-sm" id="host-browser-go" type="button">Go</button>
+      </div>
+      <div class="host-browser-error" id="host-browser-error" hidden></div>
+      <div class="host-browser-list" id="host-browser-list"></div>
+      <div class="host-browser-footer">
+        <input class="host-browser-input" id="host-browser-filename" type="text" placeholder="character.d2s" hidden />
+        <div class="host-browser-actions">
+          <button class="host-btn host-btn-sm" id="host-browser-upload" type="button" hidden>Upload File...</button>
+          <button class="host-btn host-btn-sm" id="host-browser-cancel" type="button">Cancel</button>
+          <button class="host-btn host-btn-sm host-btn-accent" id="host-browser-confirm" type="button" hidden>Select</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="ortho-root"></div>
   <script src="build/main.js"></script>
   <script>
@@ -140,7 +168,26 @@
       const altDirLabel = document.getElementById("host-alt-dir-label");
       const altKeepBtn = document.getElementById("host-alt-keep-btn");
       const altReplaceBtn = document.getElementById("host-alt-replace-btn");
+      const loadingModal = document.getElementById("host-loading-modal");
+      const loadingText = document.getElementById("host-loading-text");
       const activeFileEl = document.getElementById("host-active-file");
+
+      let activeLoadToken = 0;
+
+      function beginLoad(label) {
+        const token = ++activeLoadToken;
+        if (loadingModal) loadingModal.hidden = false;
+        if (loadingText) {
+          loadingText.textContent = label ? "Loading " + label + "..." : "Loading...";
+        }
+        return token;
+      }
+
+      function finishLoad(token) {
+        if (token === activeLoadToken && loadingModal) {
+          loadingModal.hidden = true;
+        }
+      }
 
       const STORAGE_KEYS = {
         primaryDir: "ortho.primarySaveDir",
@@ -283,6 +330,12 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ initial_dir: initialDir || null }),
               }),
+            browseDir: (dir) =>
+              fetchJson("/api/elm/browse", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ dir: dir || null }),
+              }),
             saveToPath: (path) =>
               fetchJson("/api/elm/save-path", {
                 method: "POST",
@@ -414,30 +467,44 @@
       }
 
       async function openByPath(filePath) {
-        const env = await hostApi.loadPath(filePath);
-        if (env && env.ok) {
-          recordOpenedPath(filePath);
+        const token = beginLoad(basenameOf(filePath));
+        try {
+          const env = await hostApi.loadPath(filePath);
+          if (token !== activeLoadToken) return null;
+          if (env && env.ok) {
+            recordOpenedPath(filePath);
+          }
+          deliverEnvelope(env, filePath);
+          await refreshFileCatalog();
+          return env;
+        } finally {
+          finishLoad(token);
         }
-        deliverEnvelope(env, filePath);
-        await refreshFileCatalog();
-        return env;
       }
 
       async function openByFixture(fixtureKey) {
-        const env = await hostApi.loadFixture(fixtureKey);
-        if (env && env.ok) {
-          writeStorage(STORAGE_KEYS.lastFixture, fixtureKey);
-          writeStorage(STORAGE_KEYS.lastKind, "fixture");
+        const token = beginLoad(fixtureKey);
+        try {
+          const env = await hostApi.loadFixture(fixtureKey);
+          if (token !== activeLoadToken) return null;
+          if (env && env.ok) {
+            writeStorage(STORAGE_KEYS.lastFixture, fixtureKey);
+            writeStorage(STORAGE_KEYS.lastKind, "fixture");
+          }
+          deliverEnvelope(env, fixtureKey);
+          await refreshFileCatalog();
+          return env;
+        } finally {
+          finishLoad(token);
         }
-        deliverEnvelope(env, fixtureKey);
-        await refreshFileCatalog();
-        return env;
       }
 
       async function bootstrapHostSession() {
+        const token = beginLoad("save");
         try {
           if (!readStorage(STORAGE_KEYS.primaryDir)) {
             const def = await hostApi.getDefaultDir().catch(() => ({ dir: null }));
+            if (token !== activeLoadToken) return;
             if (def && def.dir) {
               writeStorage(STORAGE_KEYS.primaryDir, def.dir);
             }
@@ -450,7 +517,9 @@
           let loadedInitial = false;
 
           if (lastKind !== "fixture" && lastPath) {
+            if (loadingText) loadingText.textContent = "Loading " + basenameOf(lastPath) + "...";
             const env = await hostApi.loadPath(lastPath).catch(() => null);
+            if (token !== activeLoadToken) return;
             if (env && env.ok) {
               deliverEnvelope(env, lastPath);
               loadedInitial = true;
@@ -458,7 +527,9 @@
               writeStorage(STORAGE_KEYS.lastPath, "");
             }
           } else if (lastKind === "fixture" && lastFixture) {
+            if (loadingText) loadingText.textContent = "Loading " + lastFixture + "...";
             const env = await hostApi.loadFixture(lastFixture).catch(() => null);
+            if (token !== activeLoadToken) return;
             if (env && env.ok) {
               deliverEnvelope(env, lastFixture);
               loadedInitial = true;
@@ -466,10 +537,13 @@
           }
 
           const primaryFiles = await refreshFileCatalog();
+          if (token !== activeLoadToken) return;
           if (!loadedInitial) {
             if (lastKind !== "fixture" && primaryFiles.length > 0) {
               const firstPath = primaryFiles[0].full_path;
+              if (loadingText) loadingText.textContent = "Loading " + basenameOf(firstPath) + "...";
               const env = await hostApi.loadPath(firstPath).catch(() => null);
+              if (token !== activeLoadToken) return;
               if (env && env.ok) {
                 writeStorage(STORAGE_KEYS.lastPath, firstPath);
                 writeStorage(STORAGE_KEYS.lastKind, "path");
@@ -478,13 +552,16 @@
                 loadedInitial = true;
               }
             }
-            if (!loadedInitial) {
+            if (!loadedInitial && token === activeLoadToken) {
               const env = await hostApi.getSession();
+              if (token !== activeLoadToken) return;
               deliverEnvelope(env);
             }
           }
         } catch (err) {
           console.error("Failed to bootstrap host session:", err);
+        } finally {
+          finishLoad(token);
         }
       }
 
@@ -543,19 +620,199 @@
         });
       }
 
+      const browserModal = document.getElementById("host-browser-modal");
+      const browserTitle = document.getElementById("host-browser-title");
+      const browserClose = document.getElementById("host-browser-close");
+      const browserCancel = document.getElementById("host-browser-cancel");
+      const browserUp = document.getElementById("host-browser-up");
+      const browserHome = document.getElementById("host-browser-home");
+      const browserPathInput = document.getElementById("host-browser-path");
+      const browserGo = document.getElementById("host-browser-go");
+      const browserError = document.getElementById("host-browser-error");
+      const browserList = document.getElementById("host-browser-list");
+      const browserFilename = document.getElementById("host-browser-filename");
+      const browserUpload = document.getElementById("host-browser-upload");
+      const browserConfirm = document.getElementById("host-browser-confirm");
+
+      let browserState = {
+        mode: "open",
+        dir: "",
+        parentDir: null,
+        defaultDir: null,
+        onSelectPath: null,
+        onSelectDir: null,
+      };
+
+      function closePathBrowser() {
+        if (browserModal) browserModal.hidden = true;
+      }
+
+      async function navigatePathBrowser(dir) {
+        if (!hostApi.browseDir) return;
+        if (browserError) {
+          browserError.hidden = true;
+          browserError.textContent = "";
+        }
+        try {
+          const res = await hostApi.browseDir(dir || null);
+          if (!res || !res.ok || !res.result) {
+            if (browserError) {
+              browserError.hidden = false;
+              browserError.textContent = (res && res.error) || "Failed to read directory.";
+            }
+            return;
+          }
+          const r = res.result;
+          browserState.dir = r.dir || "";
+          browserState.parentDir = r.parent_dir || null;
+          browserState.defaultDir = r.default_dir || null;
+          if (browserPathInput) browserPathInput.value = browserState.dir;
+          if (browserUp) browserUp.disabled = !browserState.parentDir;
+          if (browserHome) browserHome.disabled = !browserState.defaultDir;
+
+          if (!browserList) return;
+          browserList.innerHTML = "";
+          const entries = r.entries || [];
+          if (entries.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "host-browser-empty";
+            empty.textContent = "No subfolders or .d2s files in this folder.";
+            browserList.appendChild(empty);
+            return;
+          }
+
+          for (const entry of entries) {
+            const row = document.createElement("button");
+            row.type = "button";
+            row.className = "host-browser-entry " + (entry.is_dir ? "is-dir" : "is-file");
+            row.textContent = (entry.is_dir ? "📁 " : "📄 ") + entry.name;
+            row.title = entry.full_path;
+            row.addEventListener("click", async () => {
+              if (entry.is_dir) {
+                await navigatePathBrowser(entry.full_path);
+              } else if (browserState.mode === "open" && browserState.onSelectPath) {
+                closePathBrowser();
+                await browserState.onSelectPath(entry.full_path);
+              } else if (browserState.mode === "save-as" && browserFilename) {
+                browserFilename.value = entry.name;
+              }
+            });
+            browserList.appendChild(row);
+          }
+        } catch (err) {
+          if (browserError) {
+            browserError.hidden = false;
+            browserError.textContent = String(err);
+          }
+        }
+      }
+
+      async function openPathBrowser(opts) {
+        browserState = {
+          mode: opts.mode || "open",
+          dir: opts.initialDir || "",
+          parentDir: null,
+          defaultDir: null,
+          onSelectPath: opts.onSelectPath || null,
+          onSelectDir: opts.onSelectDir || null,
+        };
+        if (browserTitle) {
+          browserTitle.textContent =
+            browserState.mode === "dir"
+              ? "Select Save Folder"
+              : browserState.mode === "save-as"
+              ? "Save As (.d2s)"
+              : "Open Save (.d2s)";
+        }
+        if (browserFilename) {
+          browserFilename.hidden = browserState.mode !== "save-as";
+          browserFilename.value = opts.defaultName || "save.d2s";
+        }
+        if (browserUpload) {
+          browserUpload.hidden = browserState.mode !== "open";
+        }
+        if (browserConfirm) {
+          browserConfirm.hidden = browserState.mode === "open";
+          browserConfirm.textContent =
+            browserState.mode === "dir" ? "Select This Folder" : "Save Here";
+        }
+        if (browserModal) browserModal.hidden = false;
+        await navigatePathBrowser(browserState.dir);
+      }
+
+      if (browserClose) browserClose.addEventListener("click", closePathBrowser);
+      if (browserCancel) browserCancel.addEventListener("click", closePathBrowser);
+      if (browserModal) {
+        browserModal.addEventListener("click", (e) => {
+          if (e.target === browserModal) closePathBrowser();
+        });
+      }
+      if (browserUp) {
+        browserUp.addEventListener("click", () => {
+          if (browserState.parentDir) navigatePathBrowser(browserState.parentDir);
+        });
+      }
+      if (browserHome) {
+        browserHome.addEventListener("click", () => {
+          if (browserState.defaultDir) navigatePathBrowser(browserState.defaultDir);
+        });
+      }
+      if (browserGo && browserPathInput) {
+        browserGo.addEventListener("click", () => navigatePathBrowser(browserPathInput.value));
+        browserPathInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") navigatePathBrowser(browserPathInput.value);
+        });
+      }
+      if (browserUpload && fileInput) {
+        browserUpload.addEventListener("click", () => {
+          closePathBrowser();
+          fileInput.click();
+        });
+      }
+      if (browserConfirm) {
+        browserConfirm.addEventListener("click", async () => {
+          if (browserState.mode === "dir" && browserState.onSelectDir && browserState.dir) {
+            const chosenDir = browserState.dir;
+            closePathBrowser();
+            await browserState.onSelectDir(chosenDir);
+          } else if (browserState.mode === "save-as" && browserState.onSelectPath && browserState.dir) {
+            let name = ((browserFilename && browserFilename.value) || "").trim();
+            if (!name) return;
+            if (!name.toLowerCase().endsWith(".d2s")) name += ".d2s";
+            const sep = browserState.dir.includes("\\") ? "\\" : "/";
+            const fullPath = browserState.dir.replace(/[\\/]+$/, "") + sep + name;
+            closePathBrowser();
+            await browserState.onSelectPath(fullPath);
+          }
+        });
+      }
+
       if (primaryDirBtn) {
         primaryDirBtn.addEventListener("click", async () => {
-          try {
-            const res = await hostApi.pickDir(readStorage(STORAGE_KEYS.primaryDir));
-            if (res && res.ok && res.dir) {
-              writeStorage(STORAGE_KEYS.primaryDir, res.dir);
+          if (isTauriHost) {
+            try {
+              const res = await hostApi.pickDir(readStorage(STORAGE_KEYS.primaryDir));
+              if (res && res.ok && res.dir) {
+                writeStorage(STORAGE_KEYS.primaryDir, res.dir);
+                writeStorage(STORAGE_KEYS.alternateDir, "");
+                renderPathBadges();
+                await refreshFileCatalog();
+              }
+            } catch (err) {
+              console.error("Failed to pick save folder:", err);
+            }
+            return;
+          }
+          await openPathBrowser({
+            mode: "dir",
+            initialDir: readStorage(STORAGE_KEYS.primaryDir),
+            onSelectDir: async (dir) => {
+              writeStorage(STORAGE_KEYS.primaryDir, dir);
               writeStorage(STORAGE_KEYS.alternateDir, "");
               renderPathBadges();
               await refreshFileCatalog();
-            }
-          } catch (err) {
-            console.error("Failed to pick save folder:", err);
-          }
+            },
+          });
         });
       }
 
@@ -581,18 +838,24 @@
 
       if (openFileBtn) {
         openFileBtn.addEventListener("click", async () => {
-          try {
-            const res = await hostApi.pickFile(readStorage(STORAGE_KEYS.primaryDir));
-            if (res && res.ok) {
-              if (res.path) {
+          if (isTauriHost) {
+            try {
+              const res = await hostApi.pickFile(readStorage(STORAGE_KEYS.primaryDir));
+              if (res && res.ok && res.path) {
                 await openByPath(res.path);
               }
               return;
-            }
-          } catch (_) {}
-          if (fileInput) {
-            fileInput.click();
+            } catch (_) {}
+            if (fileInput) fileInput.click();
+            return;
           }
+          await openPathBrowser({
+            mode: "open",
+            initialDir: readStorage(STORAGE_KEYS.primaryDir),
+            onSelectPath: async (filePath) => {
+              await openByPath(filePath);
+            },
+          });
         });
       }
 
@@ -621,27 +884,41 @@
           const lastPath = readStorage(STORAGE_KEYS.lastPath);
           const defaultDir = dirnameOf(lastPath) || readStorage(STORAGE_KEYS.primaryDir);
           const defaultName = (activeFileEl && activeFileEl.textContent.replace(/ \(Saved\)$/, "")) || "save.d2s";
-          try {
-            const res = await hostApi.saveAs(defaultDir, defaultName);
-            if (res && res.ok) {
-              if (res.path) {
+          if (isTauriHost) {
+            try {
+              const res = await hostApi.saveAs(defaultDir, defaultName);
+              if (res && res.ok && res.path) {
                 recordOpenedPath(res.path);
                 if (activeFileEl) {
                   activeFileEl.textContent = basenameOf(res.path) + " (Saved)";
                   activeFileEl.title = res.path;
                 }
                 await refreshFileCatalog();
+              } else if (res && res.error) {
+                window.alert("Save As failed: " + res.error);
               }
               return;
-            }
-            if (res && res.error) {
-              window.alert("Save As failed: " + res.error);
-              return;
-            }
-          } catch (_) {}
-          if (hostApi.exportSave) {
-            hostApi.exportSave();
+            } catch (_) {}
+            return;
           }
+          await openPathBrowser({
+            mode: "save-as",
+            initialDir: defaultDir,
+            defaultName,
+            onSelectPath: async (targetPath) => {
+              const res = await hostApi.saveToPath(targetPath);
+              if (res && res.ok) {
+                recordOpenedPath(targetPath);
+                if (activeFileEl) {
+                  activeFileEl.textContent = basenameOf(targetPath) + " (Saved)";
+                  activeFileEl.title = targetPath;
+                }
+                await refreshFileCatalog();
+              } else if (res && res.error) {
+                window.alert("Save As failed: " + res.error);
+              }
+            },
+          });
         });
       }
 
@@ -649,6 +926,7 @@
         fileInput.addEventListener("change", async () => {
           const file = fileInput.files && fileInput.files[0];
           if (!file) return;
+          const token = beginLoad(file.name);
           try {
             const buf = await file.arrayBuffer();
             const env = await fetchJson("/api/elm/upload", {
@@ -656,10 +934,13 @@
               headers: { "Content-Type": "application/octet-stream" },
               body: buf,
             });
+            if (token !== activeLoadToken) return;
             deliverEnvelope(env, file.name);
             if (activeFileEl) activeFileEl.textContent = file.name;
           } catch (err) {
             console.error("Failed to upload .d2s save:", err);
+          } finally {
+            finishLoad(token);
           }
         });
       }
