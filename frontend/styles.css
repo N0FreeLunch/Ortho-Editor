@@ -259,14 +259,52 @@ body:has(.ortho-shell.theme-light) {
 
 .host-select,
 .host-btn {
-  background: var(--btn-bg);
-  color: var(--text-main);
+  background: var(--surface-raised, #18171f);
+  color: var(--text-main, #e5e5e7);
   border: 1px solid var(--border-color);
   border-radius: 6px;
   padding: 4px 10px;
   font-size: var(--font-md);
   text-decoration: none;
   cursor: pointer;
+}
+
+.host-select {
+  color-scheme: dark;
+}
+
+.host-select option {
+  background-color: #18171f;
+  color: #e5e5e7;
+}
+
+.host-select optgroup {
+  background-color: #111017;
+  color: #9ca3af;
+  font-weight: 600;
+}
+
+body:has(.ortho-shell.theme-light) .host-select {
+  color-scheme: light;
+  background: #f8fafc;
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+body:has(.ortho-shell.theme-light) .host-select option {
+  background-color: #ffffff;
+  color: #1e293b;
+}
+
+body:has(.ortho-shell.theme-light) .host-select optgroup {
+  background-color: #f1f5f9;
+  color: #475569;
+}
+
+body:has(.ortho-shell.theme-light) .host-btn {
+  background: #f8fafc;
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.18);
 }
 
 .host-btn:hover:not(:disabled) {
@@ -277,6 +315,37 @@ body:has(.ortho-shell.theme-light) {
 .merc-lvl-input:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.host-dir-btn {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-alt-dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px dashed rgba(56, 189, 248, 0.55);
+  background: rgba(14, 116, 144, 0.16);
+  border-radius: 999px;
+}
+
+.host-alt-dir[hidden] {
+  display: none;
+}
+
+.host-btn-sm {
+  padding: 2px 7px;
+  font-size: var(--font-sm);
+}
+
+.host-btn-accent {
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #7dd3fc;
 }
 
 /* Shared Buttons */

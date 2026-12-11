@@ -10,15 +10,22 @@
   <div class="host-toolbar" data-testid="host-toolbar">
     <div class="host-toolbar-group">
       <span class="host-pill" id="host-mode-pill">Connecting...</span>
-      <label class="host-label" for="host-fixture-select">Save Fixture</label>
+      <label class="host-label" for="host-fixture-select">Save</label>
       <select class="host-select" id="host-fixture-select"></select>
-      <button class="host-btn" id="host-reload-btn" type="button">Load Fixture</button>
-      <label class="host-btn host-upload-label" for="host-file-input">Open .d2s</label>
+      <button class="host-btn" id="host-reload-btn" type="button">Load</button>
+      <button class="host-btn" id="host-open-file-btn" type="button">Open .d2s</button>
       <input type="file" id="host-file-input" accept=".d2s" hidden />
+      <button class="host-btn host-dir-btn" id="host-primary-dir-btn" type="button" title="Select default save folder">📁 Folder</button>
+      <span class="host-alt-dir" id="host-alt-dir-wrap" hidden>
+        <span class="host-meta" id="host-alt-dir-label"></span>
+        <button class="host-btn host-btn-sm" id="host-alt-keep-btn" type="button" title="Keep existing primary save folder">Keep</button>
+        <button class="host-btn host-btn-sm host-btn-accent" id="host-alt-replace-btn" type="button" title="Replace primary save folder with this path">Replace</button>
+      </span>
     </div>
     <div class="host-toolbar-group">
       <span class="host-meta" id="host-active-file"></span>
-      <button class="host-btn" id="host-export-btn" type="button">Export .d2s</button>
+      <button class="host-btn" id="host-save-overwrite-btn" type="button" title="Overwrite loaded save file">Save</button>
+      <button class="host-btn" id="host-export-btn" type="button" title="Save As in loaded save folder">Save As...</button>
     </div>
   </div>
   <div id="ortho-root"></div>
@@ -124,21 +131,83 @@
       const modePill = document.getElementById("host-mode-pill");
       const fixtureSelect = document.getElementById("host-fixture-select");
       const reloadBtn = document.getElementById("host-reload-btn");
+      const saveOverwriteBtn = document.getElementById("host-save-overwrite-btn");
       const exportBtn = document.getElementById("host-export-btn");
+      const openFileBtn = document.getElementById("host-open-file-btn");
       const fileInput = document.getElementById("host-file-input");
+      const primaryDirBtn = document.getElementById("host-primary-dir-btn");
+      const altDirWrap = document.getElementById("host-alt-dir-wrap");
+      const altDirLabel = document.getElementById("host-alt-dir-label");
+      const altKeepBtn = document.getElementById("host-alt-keep-btn");
+      const altReplaceBtn = document.getElementById("host-alt-replace-btn");
       const activeFileEl = document.getElementById("host-active-file");
 
-      function deliverEnvelope(envelope) {
+      const STORAGE_KEYS = {
+        primaryDir: "ortho.primarySaveDir",
+        alternateDir: "ortho.alternateSaveDir",
+        lastPath: "ortho.lastSavePath",
+        lastFixture: "ortho.lastFixtureKey",
+        lastKind: "ortho.lastSelectionKind",
+      };
+
+      function readStorage(key) {
+        try {
+          return window.localStorage ? window.localStorage.getItem(key) || "" : "";
+        } catch (_) {
+          return "";
+        }
+      }
+
+      function writeStorage(key, value) {
+        try {
+          if (!window.localStorage) return;
+          if (value) {
+            window.localStorage.setItem(key, value);
+          } else {
+            window.localStorage.removeItem(key);
+          }
+        } catch (_) {}
+      }
+
+      function dirnameOf(filePath) {
+        if (!filePath) return "";
+        const normalized = filePath.replace(/[\\/]+$/, "");
+        const idx = Math.max(normalized.lastIndexOf("\\"), normalized.lastIndexOf("/"));
+        return idx > 0 ? normalized.slice(0, idx) : "";
+      }
+
+      function basenameOf(filePath) {
+        if (!filePath) return "";
+        const normalized = filePath.replace(/[\\/]+$/, "");
+        const idx = Math.max(normalized.lastIndexOf("\\"), normalized.lastIndexOf("/"));
+        return idx >= 0 ? normalized.slice(idx + 1) : normalized;
+      }
+
+      function samePath(a, b) {
+        return (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+      }
+
+      function deliverEnvelope(envelope, pathHint) {
         if (envelope && app.ports && app.ports.receiveSessionEnvelope) {
           app.ports.receiveSessionEnvelope.send(envelope);
           const session = envelope.session;
           if (session && activeFileEl && session.fixture_label) {
             activeFileEl.textContent = session.fixture_label;
+            activeFileEl.title = pathHint || session.fixture_label;
+          }
+          const lastPath = readStorage(STORAGE_KEYS.lastPath);
+          const lastKind = readStorage(STORAGE_KEYS.lastKind);
+          const canOverwrite = Boolean(session && lastKind !== "fixture" && lastPath && session.export_supported !== false);
+          if (saveOverwriteBtn) {
+            saveOverwriteBtn.disabled = !canOverwrite;
+            saveOverwriteBtn.title = canOverwrite
+              ? "Overwrite: " + lastPath
+              : "Open a save file by path to enable overwrite save";
           }
           if (exportBtn) {
             if (session) {
               exportBtn.disabled = session.export_supported === false;
-              exportBtn.title = session.export_unsupported_reason || "Export modified .d2s save";
+              exportBtn.title = session.export_unsupported_reason || "Save As .d2s (defaults to loaded save folder)";
             } else {
               exportBtn.disabled = true;
               exportBtn.title = "Load a save file first";
@@ -147,65 +216,286 @@
         }
       }
 
-      if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === "function") {
-        if (modePill) modePill.textContent = "Tauri Desktop IPC";
-        const invoke = window.__TAURI_INTERNALS__.invoke;
-        invoke("load_initial_session", {})
-          .then(deliverEnvelope)
-          .catch((err) => console.error("Tauri load_initial_session failed:", err));
-        if (app.ports && app.ports.sendIntent) {
-          app.ports.sendIntent.subscribe((intent) => {
-            invoke("dispatch_intent", { intent })
-              .then(deliverEnvelope)
-              .catch((err) => console.error("Tauri dispatch_intent failed:", err));
-          });
-        }
-        return;
-      }
-
-      if (modePill) modePill.textContent = "HTTP Preview Store";
-
       async function fetchJson(url, options) {
         const resp = await fetch(url, options);
         return resp.json();
       }
 
-      async function refreshFixtures() {
-        if (!fixtureSelect) return;
-        try {
-          const data = await fetchJson("/api/elm/fixtures");
-          fixtureSelect.innerHTML = "";
-          for (const key of data.fixtures || []) {
-            const opt = document.createElement("option");
-            opt.value = key;
-            opt.textContent = key;
-            if (key === data.active) opt.selected = true;
-            fixtureSelect.appendChild(opt);
+      const isTauriHost = Boolean(
+        window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === "function"
+      );
+
+      const hostApi = isTauriHost
+        ? {
+            modeLabel: "Tauri Desktop IPC",
+            getSession: () => window.__TAURI_INTERNALS__.invoke("load_initial_session", {}),
+            dispatchIntent: (intent) => window.__TAURI_INTERNALS__.invoke("dispatch_intent", { intent }),
+            listFixtures: () => Promise.resolve({ active: "", fixtures: [] }),
+            loadFixture: (fixture) => window.__TAURI_INTERNALS__.invoke("load_fixture", { fixture }),
+            getDefaultDir: () => window.__TAURI_INTERNALS__.invoke("get_default_save_dir", {}),
+            scanDir: (dir) => window.__TAURI_INTERNALS__.invoke("scan_save_dir", { dir }),
+            loadPath: (path) => window.__TAURI_INTERNALS__.invoke("load_save_path", { path }),
+            pickFile: (initialDir) => window.__TAURI_INTERNALS__.invoke("pick_save_file", { initialDir }),
+            pickDir: (initialDir) => window.__TAURI_INTERNALS__.invoke("pick_save_dir", { initialDir }),
+            saveToPath: (path) => window.__TAURI_INTERNALS__.invoke("save_to_path", { path }),
+            saveAs: (initialDir, defaultName) =>
+              window.__TAURI_INTERNALS__.invoke("save_as_path", { initialDir, defaultName }),
+            exportSave: null,
           }
-          if (data.active && activeFileEl) {
-            activeFileEl.textContent = data.active;
+        : {
+            modeLabel: "HTTP Preview Store",
+            getSession: () => fetchJson("/api/elm/session"),
+            dispatchIntent: (intent) =>
+              fetchJson("/api/elm/intent", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(intent),
+              }),
+            listFixtures: () => fetchJson("/api/elm/fixtures"),
+            loadFixture: (fixture) =>
+              fetchJson("/api/elm/load", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ fixture }),
+              }),
+            getDefaultDir: () => fetchJson("/api/elm/default-dir"),
+            scanDir: (dir) =>
+              fetchJson("/api/elm/scan-dir", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ dir }),
+              }),
+            loadPath: (path) =>
+              fetchJson("/api/elm/load-path", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ path }),
+              }),
+            pickFile: (initialDir) =>
+              fetchJson("/api/elm/pick-file", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ initial_dir: initialDir || null }),
+              }),
+            pickDir: (initialDir) =>
+              fetchJson("/api/elm/pick-dir", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ initial_dir: initialDir || null }),
+              }),
+            saveToPath: (path) =>
+              fetchJson("/api/elm/save-path", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ path }),
+              }),
+            saveAs: (initialDir, defaultName) =>
+              fetchJson("/api/elm/save-as", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ initial_dir: initialDir || null, default_name: defaultName || null }),
+              }),
+            exportSave: () => {
+              window.location.href = "/api/elm/export";
+            },
+          };
+
+      if (modePill) modePill.textContent = hostApi.modeLabel;
+
+      function renderPathBadges() {
+        const primaryDir = readStorage(STORAGE_KEYS.primaryDir);
+        const altDir = readStorage(STORAGE_KEYS.alternateDir);
+        if (primaryDirBtn) {
+          primaryDirBtn.textContent = primaryDir ? "📁 " + basenameOf(primaryDir) : "📁 Folder";
+          primaryDirBtn.title = primaryDir
+            ? "Primary save folder: " + primaryDir + " (click to change)"
+            : "Select primary save folder";
+        }
+        if (altDirWrap && altDirLabel) {
+          if (altDir && (!primaryDir || !samePath(primaryDir, altDir))) {
+            altDirWrap.hidden = false;
+            altDirLabel.textContent = "New: " + basenameOf(altDir);
+            altDirLabel.title = "Alternate folder: " + altDir;
+          } else {
+            altDirWrap.hidden = true;
+            altDirLabel.textContent = "";
           }
-        } catch (err) {
-          console.warn("Unable to list fixtures:", err);
         }
       }
 
-      fetchJson("/api/elm/session")
-        .then((env) => {
-          deliverEnvelope(env);
-          refreshFixtures();
-        })
-        .catch((err) => console.error("Failed to fetch /api/elm/session:", err));
+      async function refreshFileCatalog() {
+        if (!fixtureSelect) return [];
+        const primaryDir = readStorage(STORAGE_KEYS.primaryDir);
+        const altDir = readStorage(STORAGE_KEYS.alternateDir);
+        const lastPath = readStorage(STORAGE_KEYS.lastPath);
+        const lastFixture = readStorage(STORAGE_KEYS.lastFixture);
+        const lastKind = readStorage(STORAGE_KEYS.lastKind);
+
+        const [primaryScan, altScan, fixtureData] = await Promise.all([
+          primaryDir ? hostApi.scanDir(primaryDir).catch(() => ({ ok: false, files: [] })) : Promise.resolve({ ok: false, files: [] }),
+          altDir && !samePath(altDir, primaryDir)
+            ? hostApi.scanDir(altDir).catch(() => ({ ok: false, files: [] }))
+            : Promise.resolve({ ok: false, files: [] }),
+          hostApi.listFixtures().catch(() => ({ active: "", fixtures: [] })),
+        ]);
+
+        fixtureSelect.innerHTML = "";
+        const primaryFiles = (primaryScan && primaryScan.ok && primaryScan.files) || [];
+        const altFiles = (altScan && altScan.ok && altScan.files) || [];
+
+        if (primaryFiles.length > 0) {
+          const grp = document.createElement("optgroup");
+          grp.label = "Saved Folder (" + basenameOf(primaryDir) + ")";
+          for (const entry of primaryFiles) {
+            const opt = document.createElement("option");
+            opt.value = "path:" + entry.full_path;
+            opt.textContent = entry.file_name;
+            if (lastKind !== "fixture" && samePath(entry.full_path, lastPath)) {
+              opt.selected = true;
+            }
+            grp.appendChild(opt);
+          }
+          fixtureSelect.appendChild(grp);
+        }
+
+        if (altFiles.length > 0) {
+          const grp = document.createElement("optgroup");
+          grp.label = "New Folder (" + basenameOf(altDir) + ")";
+          for (const entry of altFiles) {
+            const opt = document.createElement("option");
+            opt.value = "path:" + entry.full_path;
+            opt.textContent = entry.file_name;
+            if (lastKind !== "fixture" && samePath(entry.full_path, lastPath)) {
+              opt.selected = true;
+            }
+            grp.appendChild(opt);
+          }
+          fixtureSelect.appendChild(grp);
+        }
+
+        const fixtures = (fixtureData && fixtureData.fixtures) || [];
+        if (fixtures.length > 0) {
+          const grp = document.createElement("optgroup");
+          grp.label = "Built-in Fixtures";
+          for (const key of fixtures) {
+            const opt = document.createElement("option");
+            opt.value = "fixture:" + key;
+            opt.textContent = key;
+            if (
+              (lastKind === "fixture" && key === lastFixture) ||
+              (!lastPath && primaryFiles.length === 0 && key === fixtureData.active)
+            ) {
+              opt.selected = true;
+            }
+            grp.appendChild(opt);
+          }
+          fixtureSelect.appendChild(grp);
+        }
+
+        return primaryFiles;
+      }
+
+      function recordOpenedPath(filePath) {
+        const dir = dirnameOf(filePath);
+        const primaryDir = readStorage(STORAGE_KEYS.primaryDir);
+        writeStorage(STORAGE_KEYS.lastPath, filePath);
+        writeStorage(STORAGE_KEYS.lastKind, "path");
+        if (dir) {
+          if (!primaryDir) {
+            writeStorage(STORAGE_KEYS.primaryDir, dir);
+            writeStorage(STORAGE_KEYS.alternateDir, "");
+          } else if (!samePath(primaryDir, dir)) {
+            writeStorage(STORAGE_KEYS.alternateDir, dir);
+          } else {
+            writeStorage(STORAGE_KEYS.alternateDir, "");
+          }
+        }
+        renderPathBadges();
+      }
+
+      async function openByPath(filePath) {
+        const env = await hostApi.loadPath(filePath);
+        if (env && env.ok) {
+          recordOpenedPath(filePath);
+        }
+        deliverEnvelope(env, filePath);
+        await refreshFileCatalog();
+        return env;
+      }
+
+      async function openByFixture(fixtureKey) {
+        const env = await hostApi.loadFixture(fixtureKey);
+        if (env && env.ok) {
+          writeStorage(STORAGE_KEYS.lastFixture, fixtureKey);
+          writeStorage(STORAGE_KEYS.lastKind, "fixture");
+        }
+        deliverEnvelope(env, fixtureKey);
+        await refreshFileCatalog();
+        return env;
+      }
+
+      async function bootstrapHostSession() {
+        try {
+          if (!readStorage(STORAGE_KEYS.primaryDir)) {
+            const def = await hostApi.getDefaultDir().catch(() => ({ dir: null }));
+            if (def && def.dir) {
+              writeStorage(STORAGE_KEYS.primaryDir, def.dir);
+            }
+          }
+          renderPathBadges();
+
+          const lastKind = readStorage(STORAGE_KEYS.lastKind);
+          const lastPath = readStorage(STORAGE_KEYS.lastPath);
+          const lastFixture = readStorage(STORAGE_KEYS.lastFixture);
+          let loadedInitial = false;
+
+          if (lastKind !== "fixture" && lastPath) {
+            const env = await hostApi.loadPath(lastPath).catch(() => null);
+            if (env && env.ok) {
+              deliverEnvelope(env, lastPath);
+              loadedInitial = true;
+            } else {
+              writeStorage(STORAGE_KEYS.lastPath, "");
+            }
+          } else if (lastKind === "fixture" && lastFixture) {
+            const env = await hostApi.loadFixture(lastFixture).catch(() => null);
+            if (env && env.ok) {
+              deliverEnvelope(env, lastFixture);
+              loadedInitial = true;
+            }
+          }
+
+          const primaryFiles = await refreshFileCatalog();
+          if (!loadedInitial) {
+            if (lastKind !== "fixture" && primaryFiles.length > 0) {
+              const firstPath = primaryFiles[0].full_path;
+              const env = await hostApi.loadPath(firstPath).catch(() => null);
+              if (env && env.ok) {
+                writeStorage(STORAGE_KEYS.lastPath, firstPath);
+                writeStorage(STORAGE_KEYS.lastKind, "path");
+                deliverEnvelope(env, firstPath);
+                await refreshFileCatalog();
+                loadedInitial = true;
+              }
+            }
+            if (!loadedInitial) {
+              const env = await hostApi.getSession();
+              deliverEnvelope(env);
+            }
+          }
+        } catch (err) {
+          console.error("Failed to bootstrap host session:", err);
+        }
+      }
+
+      bootstrapHostSession();
 
       if (app.ports && app.ports.sendIntent) {
         app.ports.sendIntent.subscribe((intent) => {
-          fetchJson("/api/elm/intent", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(intent),
-          })
-            .then(deliverEnvelope)
-            .catch((err) => console.error("Failed to dispatch /api/elm/intent:", err));
+          hostApi
+            .dispatchIntent(intent)
+            .then((env) => deliverEnvelope(env))
+            .catch((err) => console.error("Failed to dispatch intent:", err));
         });
       }
 
@@ -232,26 +522,126 @@
         });
       }
 
+      async function loadSelectedOption() {
+        if (!fixtureSelect) return;
+        const val = fixtureSelect.value || "";
+        if (val.startsWith("path:")) {
+          await openByPath(val.slice(5));
+        } else if (val.startsWith("fixture:")) {
+          await openByFixture(val.slice(8));
+        } else if (val) {
+          await openByFixture(val);
+        }
+      }
+
       if (reloadBtn && fixtureSelect) {
         reloadBtn.addEventListener("click", () => {
-          const fixture = fixtureSelect.value;
-          if (!fixture) return;
-          fetchJson("/api/elm/load", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ fixture }),
-          })
-            .then((env) => {
-              deliverEnvelope(env);
-              refreshFixtures();
-            })
-            .catch((err) => console.error("Failed to load fixture:", err));
+          loadSelectedOption().catch((err) => console.error("Failed to load selection:", err));
+        });
+        fixtureSelect.addEventListener("change", () => {
+          loadSelectedOption().catch((err) => console.error("Failed to switch selection:", err));
+        });
+      }
+
+      if (primaryDirBtn) {
+        primaryDirBtn.addEventListener("click", async () => {
+          try {
+            const res = await hostApi.pickDir(readStorage(STORAGE_KEYS.primaryDir));
+            if (res && res.ok && res.dir) {
+              writeStorage(STORAGE_KEYS.primaryDir, res.dir);
+              writeStorage(STORAGE_KEYS.alternateDir, "");
+              renderPathBadges();
+              await refreshFileCatalog();
+            }
+          } catch (err) {
+            console.error("Failed to pick save folder:", err);
+          }
+        });
+      }
+
+      if (altKeepBtn) {
+        altKeepBtn.addEventListener("click", () => {
+          writeStorage(STORAGE_KEYS.alternateDir, "");
+          renderPathBadges();
+          refreshFileCatalog();
+        });
+      }
+
+      if (altReplaceBtn) {
+        altReplaceBtn.addEventListener("click", () => {
+          const altDir = readStorage(STORAGE_KEYS.alternateDir);
+          if (altDir) {
+            writeStorage(STORAGE_KEYS.primaryDir, altDir);
+            writeStorage(STORAGE_KEYS.alternateDir, "");
+            renderPathBadges();
+            refreshFileCatalog();
+          }
+        });
+      }
+
+      if (openFileBtn) {
+        openFileBtn.addEventListener("click", async () => {
+          try {
+            const res = await hostApi.pickFile(readStorage(STORAGE_KEYS.primaryDir));
+            if (res && res.ok) {
+              if (res.path) {
+                await openByPath(res.path);
+              }
+              return;
+            }
+          } catch (_) {}
+          if (fileInput) {
+            fileInput.click();
+          }
+        });
+      }
+
+      if (saveOverwriteBtn) {
+        saveOverwriteBtn.addEventListener("click", async () => {
+          const targetPath = readStorage(STORAGE_KEYS.lastPath);
+          if (!targetPath) return;
+          try {
+            const res = await hostApi.saveToPath(targetPath);
+            if (res && res.ok) {
+              if (activeFileEl) {
+                activeFileEl.textContent = basenameOf(targetPath) + " (Saved)";
+              }
+              await refreshFileCatalog();
+            } else if (res && res.error) {
+              window.alert("Save failed: " + res.error);
+            }
+          } catch (err) {
+            console.error("Failed to overwrite save:", err);
+          }
         });
       }
 
       if (exportBtn) {
-        exportBtn.addEventListener("click", () => {
-          window.location.href = "/api/elm/export";
+        exportBtn.addEventListener("click", async () => {
+          const lastPath = readStorage(STORAGE_KEYS.lastPath);
+          const defaultDir = dirnameOf(lastPath) || readStorage(STORAGE_KEYS.primaryDir);
+          const defaultName = (activeFileEl && activeFileEl.textContent.replace(/ \(Saved\)$/, "")) || "save.d2s";
+          try {
+            const res = await hostApi.saveAs(defaultDir, defaultName);
+            if (res && res.ok) {
+              if (res.path) {
+                recordOpenedPath(res.path);
+                if (activeFileEl) {
+                  activeFileEl.textContent = basenameOf(res.path) + " (Saved)";
+                  activeFileEl.title = res.path;
+                }
+                await refreshFileCatalog();
+              }
+              return;
+            }
+            if (res && res.error) {
+              window.alert("Save As failed: " + res.error);
+              return;
+            }
+          } catch (_) {}
+          if (hostApi.exportSave) {
+            hostApi.exportSave();
+          }
         });
       }
 
@@ -266,7 +656,7 @@
               headers: { "Content-Type": "application/octet-stream" },
               body: buf,
             });
-            deliverEnvelope(env);
+            deliverEnvelope(env, file.name);
             if (activeFileEl) activeFileEl.textContent = file.name;
           } catch (err) {
             console.error("Failed to upload .d2s save:", err);
