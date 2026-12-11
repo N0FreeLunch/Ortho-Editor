@@ -21,6 +21,24 @@ pub struct SaveFileEntry {
     pub modified_ms: u64,
 }
 
+/// Directory entry returned when browsing local folders and `.d2s` saves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirBrowseEntry {
+    pub name: String,
+    pub full_path: String,
+    pub is_dir: bool,
+    pub modified_ms: u64,
+}
+
+/// Result of browsing a local directory in HTTP or Tauri host mode.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowseDirectoryResult {
+    pub dir: String,
+    pub parent_dir: Option<String>,
+    pub default_dir: Option<String>,
+    pub entries: Vec<DirBrowseEntry>,
+}
+
 /// IPC command request handled by [`HostSessionStore`].
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -429,6 +447,101 @@ pub fn scan_save_dir(dir: &str) -> Result<Vec<SaveFileEntry>, String> {
             .then_with(|| a.file_name.cmp(&b.file_name))
     });
     Ok(entries)
+}
+
+/// Lists subdirectories and `.d2s` files inside `dir` (falling back to the default D2R save dir or user home).
+pub fn browse_directory(dir: Option<&str>) -> Result<BrowseDirectoryResult, String> {
+    let default_dir = default_d2r_save_dir();
+    let requested = dir.map(str::trim).filter(|s| !s.is_empty());
+    let target = if let Some(raw) = requested {
+        PathBuf::from(raw)
+    } else if let Some(ref def) = default_dir {
+        PathBuf::from(def)
+    } else if let Ok(profile) = std::env::var("USERPROFILE") {
+        PathBuf::from(profile)
+    } else if let Ok(home) = std::env::var("HOME") {
+        PathBuf::from(home)
+    } else {
+        std::env::current_dir().map_err(|err| format!("Failed to resolve directory: {err}"))?
+    };
+
+    if !target.is_dir() {
+        return Err(format!("Directory does not exist: `{}`", target.display()));
+    }
+
+    let canonical = fs::canonicalize(&target).unwrap_or_else(|_| target.clone());
+    #[cfg(target_os = "windows")]
+    let display_dir = canonical
+        .to_string_lossy()
+        .strip_prefix(r"\\?\")
+        .map(str::to_string)
+        .unwrap_or_else(|| canonical.to_string_lossy().into_owned());
+    #[cfg(not(target_os = "windows"))]
+    let display_dir = canonical.to_string_lossy().into_owned();
+
+    let parent_dir = Path::new(&display_dir)
+        .parent()
+        .map(|p| p.to_string_lossy().into_owned())
+        .filter(|p| !p.is_empty() && p != &display_dir);
+
+    let read_dir = fs::read_dir(Path::new(&display_dir))
+        .map_err(|err| format!("Failed to read directory `{display_dir}`: {err}"))?;
+
+    let mut dirs = Vec::new();
+    let mut files = Vec::new();
+
+    for entry in read_dir.flatten() {
+        let entry_path = entry.path();
+        let Some(name) = entry_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        if entry_path.is_dir() {
+            dirs.push(DirBrowseEntry {
+                name,
+                full_path: entry_path.to_string_lossy().into_owned(),
+                is_dir: true,
+                modified_ms: 0,
+            });
+        } else if entry_path.is_file()
+            && entry_path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("d2s"))
+        {
+            let modified_ms = entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|dur| dur.as_millis() as u64)
+                .unwrap_or(0);
+            files.push(DirBrowseEntry {
+                name,
+                full_path: entry_path.to_string_lossy().into_owned(),
+                is_dir: false,
+                modified_ms,
+            });
+        }
+    }
+
+    dirs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    files.sort_by(|a, b| {
+        b.modified_ms
+            .cmp(&a.modified_ms)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+
+    dirs.extend(files);
+    Ok(BrowseDirectoryResult {
+        dir: display_dir,
+        parent_dir,
+        default_dir,
+        entries: dirs,
+    })
 }
 
 /// Opens a native OS `.d2s` file picker dialog (Windows HTTP preview parity with Tauri).
