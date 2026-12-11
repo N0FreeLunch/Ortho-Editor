@@ -247,7 +247,9 @@ type UiKey
     | UiForgeCloseCancelBtn
     | UiForgeUniqueModeLegit
     | UiForgeUniqueModeFree
+    | UiForgeQualityModeLegit
     | UiForgeQualityModeFree
+    | UiForgeQualityLegitBlockedNotice String
     | UiForgeUniqueModalTitle
     | UiForgeUniqueSearchPlaceholder
     | UiForgeUniqueNoMatchLegit
@@ -1069,8 +1071,17 @@ uiEntry uiKey =
         UiForgeUniqueModeFree ->
             { key = "ui.forge.uniqueModeFree", en = "Free (All Uniques)", ko = Just "프리 (모든 유니크)" }
 
+        UiForgeQualityModeLegit ->
+            { key = "ui.forge.qualityModeLegit", en = "🔒 Legit", ko = Just "🔒 정규" }
+
         UiForgeQualityModeFree ->
-            { key = "ui.forge.qualityModeFree", en = "Free", ko = Just "프리 모드" }
+            { key = "ui.forge.qualityModeFree", en = "🔓 Free", ko = Just "🔓 프리" }
+
+        UiForgeQualityLegitBlockedNotice allowedText ->
+            { key = "ui.forge.qualityLegitBlockedNotice"
+            , en = "Current quality is outside Legit rules. Convert to (" ++ allowedText ++ ") first."
+            , ko = Just ("현재 등급은 정규 규칙에 없습니다. 먼저 허용된 등급(" ++ allowedText ++ ")으로 변경해 주세요.")
+            }
 
         UiForgeUniqueModalTitle ->
             { key = "ui.forge.uniqueModalTitle", en = "Select Unique Template", ko = Just "유니크 템플릿 선택" }

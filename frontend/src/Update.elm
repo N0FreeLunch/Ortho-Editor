@@ -734,12 +734,46 @@ update msg model =
             )
 
         ContextEditItem itemIndex ->
-            ( { model | ui = UiState.openItemEditorModal itemIndex model.ui }
+            let
+                openedUi =
+                    UiState.openItemEditorModal itemIndex model.ui
+
+                initialFree =
+                    model.session
+                        |> Maybe.andThen (ItemForge.findForgeTargetItem itemIndex)
+                        |> Maybe.map ItemForge.isOutOfGameQuality
+                        |> Maybe.withDefault False
+
+                nextUi =
+                    if initialFree then
+                        UiState.setQualityFreeMode True openedUi
+
+                    else
+                        openedUi
+            in
+            ( { model | ui = nextUi }
             , EmitIntent (Protocol.OpenItemForgeDraft { itemIndex = itemIndex })
             )
 
         OpenItemEditorModal itemIndex ->
-            ( { model | ui = UiState.openItemEditorModal itemIndex model.ui }
+            let
+                openedUi =
+                    UiState.openItemEditorModal itemIndex model.ui
+
+                initialFree =
+                    model.session
+                        |> Maybe.andThen (ItemForge.findForgeTargetItem itemIndex)
+                        |> Maybe.map ItemForge.isOutOfGameQuality
+                        |> Maybe.withDefault False
+
+                nextUi =
+                    if initialFree then
+                        UiState.setQualityFreeMode True openedUi
+
+                    else
+                        openedUi
+            in
+            ( { model | ui = nextUi }
             , EmitIntent (Protocol.OpenItemForgeDraft { itemIndex = itemIndex })
             )
 
@@ -948,18 +982,58 @@ update msg model =
             )
 
         SetItemQuality itemIndex quality ->
+            let
+                allowFree =
+                    model.session
+                        |> Maybe.andThen (ItemForge.findForgeTargetItem itemIndex)
+                        |> Maybe.map (ItemForge.isQualityFreeActive model.ui.forge)
+                        |> Maybe.withDefault (State.ItemForge.qualityFreeMode model.ui.forge)
+            in
             ( { model | ui = UiState.closeSkillDropdown model.ui }
             , EmitIntent
                 (Protocol.SetItemQuality
                     { itemIndex = itemIndex
                     , quality = quality
-                    , allowFreeQuality = State.ItemForge.qualityFreeMode model.ui.forge
+                    , allowFreeQuality = allowFree
                     }
                 )
             )
 
         SetQualityFreeMode enabled ->
-            ( { model | ui = UiState.setQualityFreeMode enabled model.ui }, NoOut )
+            if enabled then
+                ( { model | ui = model.ui |> UiState.setQualityFreeMode True |> UiState.setItemEditorNotice Nothing }, NoOut )
+
+            else
+                let
+                    currentItem =
+                        case ( State.ItemForge.modalIndex model.ui.forge, model.session ) of
+                            ( Just idx, Just session ) ->
+                                ItemForge.findForgeTargetItem idx session
+
+                            _ ->
+                                Nothing
+                in
+                case currentItem of
+                    Just item ->
+                        if ItemForge.isOutOfGameQuality item then
+                            let
+                                allowedText =
+                                    item.allowedQualityTargets
+                                        |> List.map (\q -> Domain.I18n.textOf (Domain.I18n.qualityLabelLocalized model.ui.languageMode q))
+                                        |> String.join ", "
+
+                                warningMsg =
+                                    Domain.I18n.uiStr model.ui.languageMode (Domain.I18n.UiForgeQualityLegitBlockedNotice allowedText)
+                            in
+                            ( { model | ui = UiState.setItemEditorNotice (Just (State.ItemForge.NoticeWarning warningMsg)) model.ui }
+                            , NoOut
+                            )
+
+                        else
+                            ( { model | ui = model.ui |> UiState.setQualityFreeMode False |> UiState.setItemEditorNotice Nothing }, NoOut )
+
+                    Nothing ->
+                        ( { model | ui = model.ui |> UiState.setQualityFreeMode False |> UiState.setItemEditorNotice Nothing }, NoOut )
 
         ToggleUniquePicker ->
             ( { model | ui = UiState.toggleUniquePicker model.ui }, NoOut )
@@ -999,13 +1073,20 @@ update msg model =
             ( { model | ui = UiState.closeQualityConfirm model.ui }, NoOut )
 
         ConfirmConvertQuality itemIndex targetQ preserveOptions ->
+            let
+                allowFree =
+                    model.session
+                        |> Maybe.andThen (ItemForge.findForgeTargetItem itemIndex)
+                        |> Maybe.map (ItemForge.isQualityFreeActive model.ui.forge)
+                        |> Maybe.withDefault (State.ItemForge.qualityFreeMode model.ui.forge)
+            in
             ( { model | ui = model.ui |> UiState.closeSkillDropdown |> UiState.closeQualityConfirm }
             , EmitIntent
                 (Protocol.ConvertItemQuality
                     { itemIndex = itemIndex
                     , quality = targetQ
                     , preserveOptions = preserveOptions
-                    , allowFreeQuality = State.ItemForge.qualityFreeMode model.ui.forge
+                    , allowFreeQuality = allowFree
                     }
                 )
             )

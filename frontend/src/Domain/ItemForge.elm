@@ -5,10 +5,13 @@ module Domain.ItemForge exposing
     , effectivePropBounds
     , effectivePropBoundsWithSource
     , findCatalogStat
+    , findForgeTargetItem
     , findItemCardProperty
     , findItemProperty
     , findSingleSkillBonusProp
     , findSkillChargesProp
+    , isOutOfGameQuality
+    , isQualityFreeActive
     , itemMaxDurability
     , itemMaxQuantity
     , maxParamForBits
@@ -586,3 +589,41 @@ setInjectParam maybeSession ui raw =
 
         Nothing ->
             ui
+
+
+{-| Resolves the Forge target item by index, preferring an active matching draft
+before scanning all projected containers.
+-}
+findForgeTargetItem : Int -> SessionView -> Maybe ItemCardView
+findForgeTargetItem itemIndex session =
+    case session.activeItemDraft of
+        Just draft ->
+            if draft.itemIndex == itemIndex then
+                Just draft.card
+
+            else
+                (session.items ++ session.mercItems ++ session.mercReplacedItems ++ session.tempItems)
+                    |> List.filter (\it -> it.index == itemIndex)
+                    |> List.head
+
+        Nothing ->
+            (session.items ++ session.mercItems ++ session.mercReplacedItems ++ session.tempItems)
+                |> List.filter (\it -> it.index == itemIndex)
+                |> List.head
+
+
+{-| True when an item's current quality lies outside Legit targets but inside
+the Free-mode expansion set projected by Rust.
+-}
+isOutOfGameQuality : ItemCardView -> Bool
+isOutOfGameQuality item =
+    not (List.member item.quality item.allowedQualityTargets)
+        && List.member item.quality item.allowedFreeQualityTargets
+
+
+{-| Effective quality Free-mode flag: true when toggled on or when the item
+already holds an out-of-game quality.
+-}
+isQualityFreeActive : ForgeState.ItemForgeState -> ItemCardView -> Bool
+isQualityFreeActive forge item =
+    ForgeState.qualityFreeMode forge || isOutOfGameQuality item

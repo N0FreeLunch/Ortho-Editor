@@ -5135,6 +5135,55 @@ suite =
                             freeOut
                     ]
                     ()
+        , test "ForgeModal opens out-of-game charm in Free mode and warns when switching to Legit" <|
+            \_ ->
+                let
+                    craftedCharmModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | code = "cm1"
+                                                                , quality = QualityCrafted
+                                                                , editPolicy = Editable
+                                                                , allowedQualityTargets = [ QualityMagic, QualityUnique ]
+                                                                , allowedFreeQualityTargets = [ QualityNormal, QualityMagic, QualityRare, QualityCrafted, QualityUnique ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    ( blockedLegitModel, _ ) =
+                        Update.update (SetQualityFreeMode False) craftedCharmModel
+                in
+                Expect.all
+                    [ \_ -> Expect.equal True (ForgeState.qualityFreeMode craftedCharmModel.ui.forge)
+                    , \_ -> Expect.equal True (ForgeState.qualityFreeMode blockedLegitModel.ui.forge)
+                    , \_ ->
+                        case ForgeState.notice blockedLegitModel.ui.forge of
+                            Just (ForgeState.NoticeWarning msg) ->
+                                Expect.equal True (String.contains "Magic" msg && String.contains "Unique" msg)
+
+                            other ->
+                                Expect.fail ("Expected NoticeWarning, got " ++ Debug.toString other)
+                    ]
+                    ()
         , test "C duplicates and D deletes the hovered item via ShortcutPolicy" <|
             \_ ->
                 let

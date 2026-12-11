@@ -206,7 +206,7 @@ viewItemEditorModal ui session =
                                       else
                                         let
                                             isQualityFree =
-                                                ForgeState.qualityFreeMode ui.forge
+                                                ItemForge.isQualityFreeActive ui.forge item
 
                                             hasFreeExpansion =
                                                 item.allowedFreeQualityTargets /= item.allowedQualityTargets
@@ -227,94 +227,106 @@ viewItemEditorModal ui session =
                                         in
                                         div [ class "item-editor-field-row", attribute "data-testid" "modal-quality-selector" ]
                                             [ span [ class "item-editor-field-label" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeQuality ]
-                                            , div [ class "quality-conversion-group" ]
-                                                (List.map
-                                                    (\targetQ ->
-                                                        let
-                                                            qTestId =
-                                                                case targetQ of
-                                                                    QualityLow ->
-                                                                        "low"
+                                            , div [ class "quality-selector-controls" ]
+                                                ([ div [ class "quality-conversion-group" ]
+                                                    (List.map
+                                                        (\targetQ ->
+                                                            let
+                                                                qTestId =
+                                                                    case targetQ of
+                                                                        QualityLow ->
+                                                                            "low"
 
-                                                                    QualityNormal ->
-                                                                        "normal"
+                                                                        QualityNormal ->
+                                                                            "normal"
 
-                                                                    QualitySuperior ->
-                                                                        "superior"
+                                                                        QualitySuperior ->
+                                                                            "superior"
 
-                                                                    QualityMagic ->
-                                                                        "magic"
+                                                                        QualityMagic ->
+                                                                            "magic"
 
-                                                                    QualityRare ->
-                                                                        "rare"
+                                                                        QualityRare ->
+                                                                            "rare"
 
-                                                                    QualityCrafted ->
-                                                                        "crafted"
+                                                                        QualityCrafted ->
+                                                                            "crafted"
 
-                                                                    QualityUnique ->
-                                                                        "unique"
+                                                                        QualityUnique ->
+                                                                            "unique"
 
-                                                                    _ ->
-                                                                        "other"
+                                                                        _ ->
+                                                                            "other"
 
-                                                            isCurrent =
-                                                                item.quality == targetQ
+                                                                isCurrent =
+                                                                    item.quality == targetQ
 
-                                                            isUniquePickerBtn =
-                                                                targetQ == QualityUnique
+                                                                isUniquePickerBtn =
+                                                                    targetQ == QualityUnique
 
-                                                            btnDisabled =
-                                                                if isUniquePickerBtn then
-                                                                    isFullyImmutable || isQuantityOnly
+                                                                btnDisabled =
+                                                                    if isUniquePickerBtn then
+                                                                        isFullyImmutable || isQuantityOnly
 
-                                                                else
-                                                                    isFullyImmutable || isQuantityOnly || isCurrent
+                                                                    else
+                                                                        isFullyImmutable || isQuantityOnly || isCurrent
 
-                                                            btnActive =
-                                                                if isUniquePickerBtn then
-                                                                    isCurrent || ForgeState.uniquePickerOpen ui.forge
+                                                                btnActive =
+                                                                    if isUniquePickerBtn then
+                                                                        isCurrent || ForgeState.uniquePickerOpen ui.forge
 
-                                                                else
-                                                                    isCurrent
+                                                                    else
+                                                                        isCurrent
 
-                                                            isCurrentWhite =
-                                                                item.quality == QualityLow || item.quality == QualityNormal || item.quality == QualitySuperior
+                                                                isCurrentWhite =
+                                                                    item.quality == QualityLow || item.quality == QualityNormal || item.quality == QualitySuperior
 
-                                                            btnClick =
-                                                                if isUniquePickerBtn then
-                                                                    ToggleUniquePicker
+                                                                btnClick =
+                                                                    if isUniquePickerBtn then
+                                                                        ToggleUniquePicker
 
-                                                                else if isCurrentWhite then
-                                                                    SetItemQuality item.index targetQ
+                                                                    else if isCurrentWhite then
+                                                                        SetItemQuality item.index targetQ
 
-                                                                else
-                                                                    OpenQualityConfirm targetQ
-                                                        in
-                                                        button
-                                                            [ type_ "button"
-                                                            , classList
-                                                                [ ( "mini-btn", True )
-                                                                , ( "is-active", btnActive )
-                                                                ]
-                                                            , attribute "data-testid" ("modal-quality-" ++ qTestId)
-                                                            , disabled btnDisabled
-                                                            , onClick btnClick
-                                                            ]
-                                                            [ I18n.renderText (I18n.qualityLabelLocalized ui.languageMode targetQ) ]
-                                                    )
-                                                    qualityTargets
-                                                    ++ (if hasFreeExpansion then
-                                                            [ button
+                                                                    else
+                                                                        OpenQualityConfirm targetQ
+                                                            in
+                                                            button
                                                                 [ type_ "button"
                                                                 , classList
                                                                     [ ( "mini-btn", True )
-                                                                    , ( "is-active", isQualityFree )
+                                                                    , ( "is-active", btnActive )
                                                                     ]
-                                                                , attribute "data-testid" "modal-quality-free-toggle"
-                                                                , disabled (isFullyImmutable || isQuantityOnly)
-                                                                , onClick (SetQualityFreeMode (not isQualityFree))
+                                                                , attribute "data-testid" ("modal-quality-" ++ qTestId)
+                                                                , disabled btnDisabled
+                                                                , onClick btnClick
                                                                 ]
-                                                                [ I18n.uiHtml ui.languageMode I18n.UiForgeQualityModeFree ]
+                                                                [ I18n.renderText (I18n.qualityLabelLocalized ui.languageMode targetQ) ]
+                                                        )
+                                                        qualityTargets
+                                                    )
+                                                 ]
+                                                    ++ (if hasFreeExpansion then
+                                                            [ div [ class "quality-free-toggle-wrap" ]
+                                                                [ button
+                                                                    [ type_ "button"
+                                                                    , classList
+                                                                        [ ( "quality-free-toggle", True )
+                                                                        , ( "is-free", isQualityFree )
+                                                                        ]
+                                                                    , attribute "data-testid" "modal-quality-free-toggle"
+                                                                    , disabled (isFullyImmutable || isQuantityOnly)
+                                                                    , onClick (SetQualityFreeMode (not isQualityFree))
+                                                                    ]
+                                                                    [ I18n.uiHtml ui.languageMode
+                                                                        (if isQualityFree then
+                                                                            I18n.UiForgeQualityModeFree
+
+                                                                         else
+                                                                            I18n.UiForgeQualityModeLegit
+                                                                        )
+                                                                    ]
+                                                                ]
                                                             ]
 
                                                         else
