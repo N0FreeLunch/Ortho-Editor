@@ -13,12 +13,21 @@ use serde::{Deserialize, Serialize};
 
 use super::{ActionRejection, EditorSession, ItemCardView, SessionEnvelope, UiIntent};
 
+/// Save file entry returned when scanning a local save directory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveFileEntry {
+    pub file_name: String,
+    pub full_path: String,
+    pub modified_ms: u64,
+}
+
 /// IPC command request handled by [`HostSessionStore`].
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum HostRequest {
     GetSession,
     LoadFixturePath { path: String },
+    LoadSavePath { path: String },
     LoadSaveHex { label: String, hex: String },
     DispatchIntent { intent: UiIntent },
     SeedTempItem { card: ItemCardView },
@@ -91,12 +100,29 @@ impl HostSessionStore {
 
     pub fn load_fixture_path(&mut self, raw_path: &str) -> SessionEnvelope {
         let resolved = resolve_fixture_path(raw_path);
-        match fs::read(&resolved) {
+        self.load_path_inner(&resolved, raw_path)
+    }
+
+    pub fn load_save_path(&mut self, raw_path: &str) -> SessionEnvelope {
+        let trimmed = raw_path.trim();
+        if trimmed.is_empty() {
+            return rejection_envelope(
+                self.session.as_ref().map(EditorSession::project),
+                super::RejectionCode::RejectionUnknown,
+                "empty_path",
+                "Save file path cannot be empty.",
+            );
+        }
+        self.load_path_inner(Path::new(trimmed), trimmed)
+    }
+
+    fn load_path_inner(&mut self, resolved: &Path, fallback_label: &str) -> SessionEnvelope {
+        match fs::read(resolved) {
             Ok(bytes) => {
                 let label = resolved
                     .file_name()
                     .and_then(|s| s.to_str())
-                    .unwrap_or(raw_path)
+                    .unwrap_or(fallback_label)
                     .to_string();
                 self.load_save_bytes(&bytes, label)
             }
@@ -153,6 +179,26 @@ impl HostSessionStore {
         Ok((hex::encode(&bytes), len))
     }
 
+    pub fn save_to_path(&self, raw_path: &str) -> Result<usize, ActionRejection> {
+        let trimmed = raw_path.trim();
+        if trimmed.is_empty() {
+            return Err(ActionRejection::new(
+                super::RejectionCode::RejectionUnknown,
+                "empty_path",
+                "Target save path cannot be empty.",
+            ));
+        }
+        let bytes = self.export_save_bytes()?;
+        fs::write(Path::new(trimmed), &bytes).map_err(|err| {
+            ActionRejection::new(
+                super::RejectionCode::RejectionUnknown,
+                "io_error",
+                format!("Failed to write `{trimmed}`: {err}"),
+            )
+        })?;
+        Ok(bytes.len())
+    }
+
     pub fn handle_request(&mut self, req: HostRequest) -> HostResponse {
         match req {
             HostRequest::GetSession => {
@@ -161,6 +207,10 @@ impl HostSessionStore {
             }
             HostRequest::LoadFixturePath { path } => {
                 let env = self.load_fixture_path(&path);
+                response_from_envelope(env)
+            }
+            HostRequest::LoadSavePath { path } => {
+                let env = self.load_save_path(&path);
                 response_from_envelope(env)
             }
             HostRequest::LoadSaveHex { label, hex } => {
@@ -297,5 +347,246 @@ fn response_from_envelope(envelope: SessionEnvelope) -> HostResponse {
         envelope,
         export_hex: None,
         export_byte_len: None,
+    }
+}
+
+/// Returns the default OS save directory for Diablo II Resurrected if it exists.
+pub fn default_d2r_save_dir() -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(profile) = std::env::var("USERPROFILE") {
+            let saved_games = Path::new(&profile).join("Saved Games");
+            let d2r_dir = saved_games.join("Diablo II Resurrected");
+            if d2r_dir.is_dir() {
+                return Some(d2r_dir.to_string_lossy().into_owned());
+            }
+            if saved_games.is_dir() {
+                return Some(saved_games.to_string_lossy().into_owned());
+            }
+        }
+        None
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let candidate = Path::new(&home).join("Saved Games").join("Diablo II Resurrected");
+            if candidate.is_dir() {
+                return Some(candidate.to_string_lossy().into_owned());
+            }
+        }
+        None
+    }
+}
+
+/// Scans `dir` for `.d2s` save files, sorted by most-recently modified first.
+pub fn scan_save_dir(dir: &str) -> Result<Vec<SaveFileEntry>, String> {
+    let trimmed = dir.trim();
+    if trimmed.is_empty() {
+        return Err("Directory path cannot be empty.".to_string());
+    }
+    let path = Path::new(trimmed);
+    if !path.is_dir() {
+        return Err(format!("Directory does not exist: `{}`", path.display()));
+    }
+    let read_dir = fs::read_dir(path)
+        .map_err(|err| format!("Failed to read directory `{}`: {err}", path.display()))?;
+    let mut entries = Vec::new();
+    for entry in read_dir.flatten() {
+        let entry_path = entry.path();
+        if !entry_path.is_file() {
+            continue;
+        }
+        let is_d2s = entry_path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("d2s"));
+        if !is_d2s {
+            continue;
+        }
+        let Some(file_name) = entry_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        let modified_ms = entry
+            .metadata()
+            .ok()
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|dur| dur.as_millis() as u64)
+            .unwrap_or(0);
+        entries.push(SaveFileEntry {
+            file_name,
+            full_path: entry_path.to_string_lossy().into_owned(),
+            modified_ms,
+        });
+    }
+    entries.sort_by(|a, b| {
+        b.modified_ms
+            .cmp(&a.modified_ms)
+            .then_with(|| a.file_name.cmp(&b.file_name))
+    });
+    Ok(entries)
+}
+
+/// Opens a native OS `.d2s` file picker dialog (Windows HTTP preview parity with Tauri).
+pub fn pick_save_file_dialog(initial_dir: Option<&str>) -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let init_dir = initial_dir
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && Path::new(s).is_dir())
+            .map(|s| s.replace('\'', "''"))
+            .unwrap_or_default();
+        let script = format!(
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+             Add-Type -AssemblyName System.Windows.Forms; \
+             $owner = New-Object System.Windows.Forms.Form; \
+             $owner.TopMost = $true; $owner.ShowInTaskbar = $false; \
+             $owner.StartPosition = 'Manual'; $owner.Location = New-Object System.Drawing.Point(-32000, -32000); \
+             $owner.Size = New-Object System.Drawing.Size(1, 1); $owner.Show(); $owner.Activate(); \
+             $dlg = New-Object System.Windows.Forms.OpenFileDialog; \
+             $dlg.Filter = 'D2R Save Files (*.d2s)|*.d2s|All Files (*.*)|*.*'; \
+             $dlg.Title = 'Open Diablo II Resurrected Save (.d2s)'; \
+             if ('{init_dir}' -ne '') {{ $dlg.InitialDirectory = '{init_dir}'; }}; \
+             if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $dlg.FileName }}; \
+             $owner.Close(); $owner.Dispose()"
+        );
+        run_windows_picker(&script)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = initial_dir;
+        Err("Native file picker is only available on Windows in HTTP preview mode.".to_string())
+    }
+}
+
+/// Opens a native OS `.d2s` Save As dialog (Windows HTTP preview parity with Tauri).
+pub fn pick_save_as_dialog(
+    initial_dir: Option<&str>,
+    default_name: Option<&str>,
+) -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let init_dir = initial_dir
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && Path::new(s).is_dir())
+            .map(|s| s.replace('\'', "''"))
+            .unwrap_or_default();
+        let def_name = default_name
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.replace('\'', "''"))
+            .unwrap_or_else(|| "save.d2s".to_string());
+        let script = format!(
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+             Add-Type -AssemblyName System.Windows.Forms; \
+             $owner = New-Object System.Windows.Forms.Form; \
+             $owner.TopMost = $true; $owner.ShowInTaskbar = $false; \
+             $owner.StartPosition = 'Manual'; $owner.Location = New-Object System.Drawing.Point(-32000, -32000); \
+             $owner.Size = New-Object System.Drawing.Size(1, 1); $owner.Show(); $owner.Activate(); \
+             $dlg = New-Object System.Windows.Forms.SaveFileDialog; \
+             $dlg.Filter = 'D2R Save Files (*.d2s)|*.d2s|All Files (*.*)|*.*'; \
+             $dlg.DefaultExt = 'd2s'; \
+             $dlg.AddExtension = $true; \
+             $dlg.OverwritePrompt = $true; \
+             $dlg.FileName = '{def_name}'; \
+             $dlg.Title = 'Save Diablo II Resurrected Save As (.d2s)'; \
+             if ('{init_dir}' -ne '') {{ $dlg.InitialDirectory = '{init_dir}'; }}; \
+             if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $dlg.FileName }}; \
+             $owner.Close(); $owner.Dispose()"
+        );
+        run_windows_picker(&script)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (initial_dir, default_name);
+        Err("Native save dialog is only available on Windows in HTTP preview mode.".to_string())
+    }
+}
+
+/// Opens a native OS folder picker dialog (Windows HTTP preview parity with Tauri).
+pub fn pick_save_dir_dialog(initial_dir: Option<&str>) -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let init_dir = initial_dir
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && Path::new(s).is_dir())
+            .map(|s| s.replace('\'', "''"))
+            .unwrap_or_default();
+        let script = format!(
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+             Add-Type -AssemblyName System.Windows.Forms; \
+             $owner = New-Object System.Windows.Forms.Form; \
+             $owner.TopMost = $true; $owner.ShowInTaskbar = $false; \
+             $owner.StartPosition = 'Manual'; $owner.Location = New-Object System.Drawing.Point(-32000, -32000); \
+             $owner.Size = New-Object System.Drawing.Size(1, 1); $owner.Show(); $owner.Activate(); \
+             $dlg = New-Object System.Windows.Forms.FolderBrowserDialog; \
+             $dlg.Description = 'Select Diablo II Resurrected Save Folder'; \
+             if ('{init_dir}' -ne '') {{ $dlg.SelectedPath = '{init_dir}'; }}; \
+             if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $dlg.SelectedPath }}; \
+             $owner.Close(); $owner.Dispose()"
+        );
+        run_windows_picker(&script)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = initial_dir;
+        Err("Native folder picker is only available on Windows in HTTP preview mode.".to_string())
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn run_windows_picker(script: &str) -> Result<Option<String>, String> {
+    let output = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-STA", "-Command", script])
+        .output()
+        .map_err(|err| format!("Failed to launch Windows file dialog: {err}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Windows file dialog failed: {}", stderr.trim()));
+    }
+    let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if selected.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(selected))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scan_save_dir_filters_d2s_and_loads_by_path() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ortho_host_scan_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).expect("create temp dir");
+
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+        let target_d2s = temp_dir.join("hero.d2s");
+        fs::copy(&fixture, &target_d2s).expect("copy fixture");
+        fs::write(temp_dir.join("notes.txt"), b"ignore me").expect("write txt");
+
+        let entries = scan_save_dir(&temp_dir.to_string_lossy()).expect("scan_save_dir");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].file_name, "hero.d2s");
+
+        let mut store = HostSessionStore::new();
+        let env = store.load_save_path(&entries[0].full_path);
+        assert!(env.ok, "load_save_path failed: {:?}", env.rejection);
+        assert_eq!(
+            env.session.as_ref().map(|s| s.fixture_label.as_str()),
+            Some("hero.d2s")
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }
