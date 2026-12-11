@@ -4,15 +4,13 @@ use d2r_core::data::item_specs::get_base_item_spec;
 use d2r_core::domain::item::image::ItemImageKey;
 #[path = "dashboard/image_service.rs"]
 mod image_service;
-use d2r_core::data::set_items::SET_ITEMS;
 use d2r_core::domain::character::skills::parse_skill_section;
 use d2r_core::domain::item::ItemModule;
 use d2r_core::domain::item::quality::ItemQuality;
 use d2r_core::domain::item::stream::{ItemContainer, PlayerItemStream};
 use d2r_core::domain::progression::Progression;
 use d2r_core::domain::progression::waypoint::WaypointSet;
-use d2r_core::engine::defense::equipped_set_piece_counts;
-use d2r_core::engine::formatter::{FormattedSetBonus, format_item};
+use d2r_core::engine::formatter::{FormattedSetBonus, equipped_set_member_ids, format_item_with_set_members};
 use d2r_core::item::{HuffmanTree, Item, ItemProperty};
 use d2r_core::save::{AttributeSection, Save, class_skill_base_id, map_core_sections};
 use d2r_core::projection::{EditorSession, SessionEnvelope, UiIntent};
@@ -43,7 +41,10 @@ fn main() -> std::io::Result<()> {
     eprintln!("dashboard server listening on http://127.0.0.1:{port}");
     for stream in listener.incoming() {
         if let Ok(stream) = stream {
-            let _ = handle(stream, observe);
+            std::thread::spawn(move || {
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                let _ = handle(stream, observe);
+            });
         }
     }
     Ok(())
@@ -205,6 +206,168 @@ fn handle(mut stream: TcpStream, observe: bool) -> std::io::Result<()> {
                     json_reply(&mut stream, 200, &envelope)
                 }
                 Err(error) => json_reply(&mut stream, 422, &json!({"error": error})),
+            }
+        }
+        ("GET", "/api/elm/default-dir") => {
+            let dir = d2r_core::projection::host::default_d2r_save_dir();
+            json_reply(&mut stream, 200, &json!({ "dir": dir }))
+        }
+        ("POST", "/api/elm/scan-dir") => {
+            if body.len() > MAX_INTENT_BYTES {
+                return json_reply(&mut stream, 413, &json!({"error": "scan-dir payload too large"}));
+            }
+            let payload: Value = match serde_json::from_slice(body) {
+                Ok(val) => val,
+                Err(error) => {
+                    return json_reply(&mut stream, 400, &json!({"error": error.to_string()}));
+                }
+            };
+            let Some(dir) = payload.get("dir").and_then(Value::as_str) else {
+                return json_reply(&mut stream, 400, &json!({"error": "missing `dir` field"}));
+            };
+            match d2r_core::projection::host::scan_save_dir(dir) {
+                Ok(files) => json_reply(
+                    &mut stream,
+                    200,
+                    &json!({ "ok": true, "dir": dir, "files": files }),
+                ),
+                Err(error) => json_reply(
+                    &mut stream,
+                    404,
+                    &json!({ "ok": false, "dir": dir, "files": [], "error": error }),
+                ),
+            }
+        }
+        ("POST", "/api/elm/load-path") => {
+            if body.len() > MAX_INTENT_BYTES {
+                return json_reply(&mut stream, 413, &json!({"error": "load-path payload too large"}));
+            }
+            let payload: Value = match serde_json::from_slice(body) {
+                Ok(val) => val,
+                Err(error) => {
+                    return json_reply(&mut stream, 400, &json!({"error": error.to_string()}));
+                }
+            };
+            let Some(raw_path) = payload.get("path").and_then(Value::as_str) else {
+                return json_reply(&mut stream, 400, &json!({"error": "missing `path` field"}));
+            };
+            let path = Path::new(raw_path);
+            let bytes = match fs::read(path) {
+                Ok(data) => data,
+                Err(error) => {
+                    return json_reply(&mut stream, 404, &json!({"error": error.to_string()}));
+                }
+            };
+            let label = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("save.d2s")
+                .to_string();
+            match EditorSession::from_bytes(&bytes, &label) {
+                Ok(session) => {
+                    let envelope = SessionEnvelope {
+                        ok: true,
+                        session: Some(session.project()),
+                        rejection: None,
+                    };
+                    let mut guard = elm_host_store()
+                        .lock()
+                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+                    guard.active_fixture = label;
+                    guard.session = session;
+                    json_reply(&mut stream, 200, &envelope)
+                }
+                Err(error) => json_reply(&mut stream, 422, &json!({"error": error})),
+            }
+        }
+        ("POST", "/api/elm/pick-file") => {
+            let initial_dir = serde_json::from_slice::<Value>(body)
+                .ok()
+                .and_then(|v| v.get("initial_dir").and_then(Value::as_str).map(str::to_string));
+            match d2r_core::projection::host::pick_save_file_dialog(initial_dir.as_deref()) {
+                Ok(path) => json_reply(&mut stream, 200, &json!({ "ok": true, "path": path })),
+                Err(error) => json_reply(&mut stream, 500, &json!({ "ok": false, "error": error })),
+            }
+        }
+        ("POST", "/api/elm/pick-dir") => {
+            let initial_dir = serde_json::from_slice::<Value>(body)
+                .ok()
+                .and_then(|v| v.get("initial_dir").and_then(Value::as_str).map(str::to_string));
+            match d2r_core::projection::host::pick_save_dir_dialog(initial_dir.as_deref()) {
+                Ok(dir) => json_reply(&mut stream, 200, &json!({ "ok": true, "dir": dir })),
+                Err(error) => json_reply(&mut stream, 500, &json!({ "ok": false, "error": error })),
+            }
+        }
+        ("POST", "/api/elm/save-path") => {
+            let payload: Value = match serde_json::from_slice(body) {
+                Ok(val) => val,
+                Err(error) => {
+                    return json_reply(&mut stream, 400, &json!({"ok": false, "error": error.to_string()}));
+                }
+            };
+            let Some(raw_path) = payload.get("path").and_then(Value::as_str) else {
+                return json_reply(&mut stream, 400, &json!({"ok": false, "error": "missing `path` field"}));
+            };
+            let trimmed = raw_path.trim();
+            if trimmed.is_empty() {
+                return json_reply(&mut stream, 400, &json!({"ok": false, "error": "empty path"}));
+            }
+            let guard = elm_host_store()
+                .lock()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            match guard.session.to_save_bytes() {
+                Ok(bytes) => match fs::write(Path::new(trimmed), &bytes) {
+                    Ok(()) => json_reply(
+                        &mut stream,
+                        200,
+                        &json!({ "ok": true, "path": trimmed, "bytes": bytes.len() }),
+                    ),
+                    Err(error) => json_reply(
+                        &mut stream,
+                        500,
+                        &json!({ "ok": false, "error": error.to_string() }),
+                    ),
+                },
+                Err(error) => json_reply(&mut stream, 422, &json!({ "ok": false, "error": error })),
+            }
+        }
+        ("POST", "/api/elm/save-as") => {
+            let payload: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let initial_dir = payload
+                .get("initial_dir")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let default_name = payload
+                .get("default_name")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let chosen = match d2r_core::projection::host::pick_save_as_dialog(
+                initial_dir.as_deref(),
+                default_name.as_deref(),
+            ) {
+                Ok(Some(path)) => path,
+                Ok(None) => return json_reply(&mut stream, 200, &json!({ "ok": true, "path": null })),
+                Err(error) => {
+                    return json_reply(&mut stream, 500, &json!({ "ok": false, "error": error }));
+                }
+            };
+            let guard = elm_host_store()
+                .lock()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            match guard.session.to_save_bytes() {
+                Ok(bytes) => match fs::write(Path::new(&chosen), &bytes) {
+                    Ok(()) => json_reply(
+                        &mut stream,
+                        200,
+                        &json!({ "ok": true, "path": chosen, "bytes": bytes.len() }),
+                    ),
+                    Err(error) => json_reply(
+                        &mut stream,
+                        500,
+                        &json!({ "ok": false, "error": error.to_string() }),
+                    ),
+                },
+                Err(error) => json_reply(&mut stream, 422, &json!({ "ok": false, "error": error })),
             }
         }
         ("POST", "/api/item-images/resolve") => {
@@ -471,6 +634,7 @@ fn reply(
         400 => "Bad Request",
         413 => "Payload Too Large",
         422 => "Unprocessable Content",
+        500 => "Internal Server Error",
         _ => "Not Found",
     };
     write!(
@@ -566,26 +730,26 @@ fn dashboard_payload_with_observation(bytes: &[u8], observe: bool) -> Result<Val
     let stream = PlayerItemStream::read(bytes, &huffman)?;
     let mercenary = mercenary_payload(bytes, &map, &huffman, &stream);
     {
-        let set_piece_counts = equipped_set_piece_counts(
+        let set_members = equipped_set_member_ids(
             stream
                 .items
                 .iter()
-                .filter(|item| stream.placement(item).container == ItemContainer::Equipment),
+                .filter(|item| {
+                    let placement = stream.placement(item);
+                    placement.container == ItemContainer::Equipment
+                        && !(stream.dialect == d2r_core::domain::item::stream::ItemStreamDialect::D2rV3
+                            && matches!(item.location, 11 | 12))
+                }),
         );
 
         for (index, item) in stream.items.iter().enumerate() {
             let placement = stream.placement(item);
-            let active_set_count = if placement.container == ItemContainer::Equipment
-                && item.quality == Some(ItemQuality::Set)
-            {
-                item.unique_id
-                    .and_then(|id| SET_ITEMS.iter().find(|s| s.id == id as u32))
-                    .and_then(|s| set_piece_counts.get(s.set_id).copied())
-                    .unwrap_or(0)
+            let active_members = if placement.container == ItemContainer::Equipment {
+                set_members.as_slice()
             } else {
-                0
+                &[]
             };
-            let mut data = item_json(index, item, level, active_set_count);
+            let mut data = item_json(index, item, level, active_members);
             data["placement"] = json!(placement);
             data["x"] = json!(placement.x);
             data["y"] = json!(placement.y);
@@ -672,7 +836,7 @@ fn mercenary_payload(
             }
             let (slot, slot_source, candidate_kind) = mercenary_item_slot(&item, dialect);
             // Preserve the existing mercenary formatting context; level decoding is separate.
-            let mut data = item_json(index, &item, 1, 0);
+            let mut data = item_json(index, &item, 1, &[]);
             data["slot_en"] = json!(slot);
             data["slot_source"] = json!(slot_source);
             data["candidate_kind"] = json!(candidate_kind);
@@ -692,15 +856,15 @@ fn mercenary_payload(
     })
 }
 
-fn item_json(index: usize, item: &Item, level: u8, active_set_count: usize) -> Value {
-    let ko = format_item(item, "ko", active_set_count, level);
-    let en = format_item(item, "en", active_set_count, level);
+fn item_json(index: usize, item: &Item, level: u8, equipped_members: &[u16]) -> Value {
+    let ko = format_item_with_set_members(item, "ko", equipped_members, level);
+    let en = format_item_with_set_members(item, "en", equipped_members, level);
     let socketed_items = item
         .socketed_items
         .iter()
         .enumerate()
         .map(|(child_index, child)| {
-            let mut child_val = item_json(child_index, child, level, 0);
+            let mut child_val = item_json(child_index, child, level, &[]);
             let projected_props =
                 d2r_core::engine::socket_effects::resolve_socketed_child_properties(child, item);
             if !projected_props.is_empty() {
@@ -919,7 +1083,46 @@ fn quality(quality: Option<d2r_core::domain::item::quality::ItemQuality>) -> &'s
 #[cfg(test)]
 mod tests {
     use super::*;
+    use d2r_core::engine::formatter::format_item;
     use d2r_macros::settled_contract_test;
+
+    #[settled_contract_test]
+    fn set_member_activation_json_uses_source_identity_not_piece_count() {
+        use d2r_core::projection::manufacture::{
+            ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, manufacture_v3_item,
+        };
+        let spec = ManufactureItemSpec {
+            code: String::new(),
+            kind: ManufactureKind::ManufactureSet { set_item_id: 0 },
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: vec![],
+            automagic_row_id: None,
+            graphics: None,
+        };
+        let ward = manufacture_v3_item(&spec, 0xA1370001).unwrap();
+        for (members, expected) in [
+            (&[0u16][..], [false, false]),
+            (&[0, 1][..], [true, false]),
+            (&[0, 2][..], [false, true]),
+            (&[0, 1, 2][..], [true, true]),
+        ] {
+            let value = item_json(0, &ward, 85, members);
+            for language in ["en", "ko"] {
+                let bonuses = value[format!("piece_set_bonuses_{language}")]
+                    .as_array()
+                    .unwrap();
+                assert_eq!(bonuses.len(), 2);
+                for (bonus, active) in bonuses.iter().zip(expected) {
+                    assert_eq!(bonus["active"], active);
+                    assert_eq!(bonus["required_count"], 2);
+                }
+            }
+        }
+    }
 
     #[settled_contract_test]
     fn optional_observation_keeps_product_payload_and_empty_stream_success() {
@@ -1069,7 +1272,7 @@ mod tests {
             socketed_items: vec![child],
             ..Item::default()
         };
-        let data = item_json(0, &parent, 1, 0);
+        let data = item_json(0, &parent, 1, &[]);
         let child = &data["socketed_items"][0];
         assert_eq!(child["parse_status"], "partial");
         assert_eq!(child["opaque_info"]["is_opaque"], true);
@@ -1374,6 +1577,74 @@ mod elm_host_bridge_tests {
         assert_eq!(switched_env.session.unwrap().char_class, "Amazon");
 
         // Restore default fixture cleanly for any subsequent manual inspection
+        let (status, _, _) = http_request(
+            addr,
+            "POST",
+            "/api/elm/load",
+            Some(br#"{"fixture":"TESTDRUID_Quest3_AnyaRescued.d2s"}"#),
+            "application/json",
+        );
+        assert_eq!(status, 200);
+
+        server.join().expect("server thread finish cleanly");
+    }
+
+    #[test]
+    fn elm_host_save_dir_and_load_path_endpoints_work() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind ephemeral port");
+        let addr = listener.local_addr().expect("local addr");
+        let server = std::thread::spawn(move || {
+            for _ in 0..4 {
+                let (stream, _) = listener.accept().expect("accept request");
+                handle(stream, false).expect("handle request");
+            }
+        });
+
+        let (status, _, default_dir_bytes) =
+            http_request(addr, "GET", "/api/elm/default-dir", None, "text/plain");
+        assert_eq!(status, 200);
+        let default_dir_val: Value =
+            serde_json::from_slice(&default_dir_bytes).expect("default-dir json");
+        assert!(default_dir_val.get("dir").is_some());
+
+        let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/original");
+        let scan_payload = serde_json::to_vec(&json!({
+            "dir": fixture_dir.to_string_lossy()
+        }))
+        .expect("scan payload");
+        let (status, _, scan_bytes) = http_request(
+            addr,
+            "POST",
+            "/api/elm/scan-dir",
+            Some(&scan_payload),
+            "application/json",
+        );
+        assert_eq!(status, 200);
+        let scan_val: Value = serde_json::from_slice(&scan_bytes).expect("scan-dir json");
+        assert_eq!(scan_val["ok"], Value::Bool(true));
+        let scanned_path = scan_val["files"]
+            .as_array()
+            .and_then(|arr| arr.iter().find(|f| f["file_name"] == "amazon_10_scrolls.d2s"))
+            .and_then(|f| f["full_path"].as_str())
+            .expect("amazon_10_scrolls.d2s in scanned files")
+            .to_string();
+
+        let load_path_payload = serde_json::to_vec(&json!({ "path": scanned_path }))
+            .expect("load-path payload");
+        let (status, _, load_path_bytes) = http_request(
+            addr,
+            "POST",
+            "/api/elm/load-path",
+            Some(&load_path_payload),
+            "application/json",
+        );
+        assert_eq!(status, 200);
+        let load_path_env: SessionEnvelope =
+            serde_json::from_slice(&load_path_bytes).expect("load-path envelope");
+        assert!(load_path_env.ok);
+        assert_eq!(load_path_env.session.unwrap().char_class, "Amazon");
+
         let (status, _, _) = http_request(
             addr,
             "POST",
