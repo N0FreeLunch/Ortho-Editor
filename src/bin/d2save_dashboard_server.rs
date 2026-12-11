@@ -289,6 +289,15 @@ fn handle(mut stream: TcpStream, observe: bool) -> std::io::Result<()> {
                 Err(error) => json_reply(&mut stream, 500, &json!({ "ok": false, "error": error })),
             }
         }
+        ("POST", "/api/elm/browse") => {
+            let dir = serde_json::from_slice::<Value>(body)
+                .ok()
+                .and_then(|v| v.get("dir").and_then(Value::as_str).map(str::to_string));
+            match d2r_core::projection::host::browse_directory(dir.as_deref()) {
+                Ok(result) => json_reply(&mut stream, 200, &json!({ "ok": true, "result": result })),
+                Err(error) => json_reply(&mut stream, 404, &json!({ "ok": false, "error": error })),
+            }
+        }
         ("POST", "/api/elm/pick-dir") => {
             let initial_dir = serde_json::from_slice::<Value>(body)
                 .ok()
