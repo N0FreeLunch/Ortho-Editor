@@ -88,6 +88,18 @@ pub struct SocketRuneAllDiffSymmetryContract;
 )]
 pub struct ShopMercLifecycleSymmetryContract;
 
+/// Explicit Runeword template manufacturing (`RollRuneword`) and saved-ID witness symmetry surface.
+#[edit_symmetry_contract(
+    metric_version = "edit_symmetry_v1",
+    surface = "runeword_manufacture",
+    dialect = "d2r_v3",
+    symmetry_level = "L4_multi_witness_symmetry",
+    epistemic_status = "provisional",
+    game_confirmation = "unobserved",
+    owner = "runeword_manufacture_symmetry"
+)]
+pub struct RunewordManufactureSymmetryContract;
+
 macro_rules! contract_row {
     ($marker:ty) => {
         EditSymmetryContractRow::new(
@@ -102,11 +114,12 @@ macro_rules! contract_row {
     };
 }
 
-const EDIT_SYMMETRY_CONTRACTS: [EditSymmetryContractRow; 4] = [
+const EDIT_SYMMETRY_CONTRACTS: [EditSymmetryContractRow; 5] = [
     contract_row!(UniqueConversionSymmetryContract),
     contract_row!(CharXpSkillResetSymmetryContract),
     contract_row!(SocketRuneAllDiffSymmetryContract),
     contract_row!(ShopMercLifecycleSymmetryContract),
+    contract_row!(RunewordManufactureSymmetryContract),
 ];
 
 /// Returns the explicit registry of declared edit-symmetry contracts.
