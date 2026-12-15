@@ -137,7 +137,7 @@ fn collect_d2s_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 #[invariant_test]
-fn runeword_explicit_roll_reproduces_native_cure_hustle_treachery_and_authority_whole_save() {
+fn runeword_explicit_roll_reproduces_all_witnessed_runewords_whole_save() {
     let orig_bytes = fixture_bytes(AMAZON_SCROLLS);
     let orig_sections = section_slices(&orig_bytes);
     let orig_items = read_v3_items(&orig_bytes);
@@ -152,7 +152,7 @@ fn runeword_explicit_roll_reproduces_native_cure_hustle_treachery_and_authority_
         ilvl: i32,
         ethereal: bool,
         values: Vec<(u32, i32)>,
-        runes: [&'static str; 3],
+        runes: &'static [&'static str],
         expected_stats: Vec<(u32, i32)>,
         to_stash: bool,
     }
@@ -165,7 +165,7 @@ fn runeword_explicit_roll_reproduces_native_cure_hustle_treachery_and_authority_
             ilvl: 58,
             ethereal: true,
             values: vec![(1, 5), (2, 77), (3, 15), (4, 50), (5, 1)],
-            runes: ["r13", "r16", "r07"],
+            runes: &["r13", "r16", "r07"],
             expected_stats: vec![(16, 77), (45, 15), (76, 5), (110, 50), (151, 1)],
             to_stash: true,
         },
@@ -176,7 +176,7 @@ fn runeword_explicit_roll_reproduces_native_cure_hustle_treachery_and_authority_
             ilvl: 77,
             ethereal: false,
             values: vec![(1, 5), (2, 10), (3, 188), (4, 1)],
-            runes: ["r13", "r18", "r02"],
+            runes: &["r13", "r18", "r02"],
             expected_stats: vec![(17, 188), (18, 188), (93, 10), (151, 1), (198, 5)],
             to_stash: true,
         },
@@ -187,7 +187,7 @@ fn runeword_explicit_roll_reproduces_native_cure_hustle_treachery_and_authority_
             ilvl: 76,
             ethereal: false,
             values: vec![(1, 25), (2, 5), (3, 2), (4, 45)],
-            runes: ["r13", "r10", "r20"],
+            runes: &["r13", "r10", "r20"],
             expected_stats: vec![(83, 2), (93, 45), (198, 25), (201, 5)],
             to_stash: true,
         },
@@ -198,8 +198,38 @@ fn runeword_explicit_roll_reproduces_native_cure_hustle_treachery_and_authority_
             ilvl: 85,
             ethereal: false,
             values: vec![(1, 2), (2, 10), (3, 2), (4, 50)],
-            runes: ["r15", "r13", "r08"],
+            runes: &["r15", "r13", "r08"],
             expected_stats: vec![(201, 2), (198, 10), (83, 2), (17, 50), (18, 50)],
+            to_stash: true,
+        },
+        Case {
+            code: "spr",
+            recipe_id: 79,
+            saved_id: 20586,
+            ilvl: 5,
+            ethereal: false,
+            values: vec![(1, 100), (2, -100), (3, 1), (4, 33), (5, -1), (6, -5)],
+            runes: &["r06", "r01", "r05"],
+            expected_stats: vec![
+                (17, 33),
+                (18, 33),
+                (74, -5),
+                (89, -1),
+                (117, 1),
+                (120, -100),
+                (135, 100),
+            ],
+            to_stash: true,
+        },
+        Case {
+            code: "ces",
+            recipe_id: 137,
+            saved_id: 20644,
+            ilvl: 20,
+            ethereal: false,
+            values: vec![(1, 20), (2, 35), (3, 10), (4, 25)],
+            runes: &["r11", "r03"],
+            expected_stats: vec![(0, 20), (3, 10), (17, 35), (18, 35), (136, 25)],
             to_stash: true,
         },
     ];
@@ -250,11 +280,12 @@ fn runeword_explicit_roll_reproduces_native_cure_hustle_treachery_and_authority_
                     case.code, case.saved_id
                 )
             });
+        let expected_sockets = u8::try_from(case.runes.len()).unwrap();
         assert!(found.header.is_runeword);
         assert!(found.header.is_socketed);
         assert_eq!(found.header.is_ethereal, case.ethereal);
-        assert_eq!(found.sockets, Some(3));
-        assert_eq!(found.num_socketed_items, 3);
+        assert_eq!(found.sockets, Some(expected_sockets));
+        assert_eq!(found.num_socketed_items, expected_sockets);
         let child_codes: Vec<&str> = found.socketed_items.iter().map(|c| c.code.trim()).collect();
         assert_eq!(child_codes, case.runes);
         for &(stat_id, expected_val) in &case.expected_stats {
@@ -376,6 +407,16 @@ fn runeword_explicit_roll_rejections_preserve_redo_and_cli_matches_session() {
         ),
         (
             rw_spec(
+                "spr",
+                79,
+                5,
+                false,
+                vec![(1, 100), (2, -100), (3, 1), (4, 33), (5, -1), (6, -6)],
+            ),
+            "roll_out_of_range",
+        ),
+        (
+            rw_spec(
                 "xrn",
                 176,
                 58,
@@ -432,6 +473,38 @@ fn runeword_explicit_roll_rejections_preserve_redo_and_cli_matches_session() {
     let cli_bytes = fs::read(&cli_out).unwrap();
     assert_eq!(cli_bytes, after_one_bytes);
     maybe_export_proof("02_runeword_cli_cure.d2s", &cli_bytes);
+
+    // Verify Strength (2-socket ces, saved_id 20644) session vs CLI byte-exact parity.
+    let mut strength_session =
+        EditorSession::from_bytes(&orig_bytes, "amazon_10_scrolls.d2s").expect("load fixture");
+    apply(
+        &mut strength_session,
+        UiIntent::ManufactureItem {
+            spec: rw_spec(
+                "ces",
+                137,
+                20,
+                false,
+                vec![(1, 20), (2, 35), (3, 10), (4, 25)],
+            ),
+            target_container: ShopSpawnTarget::SpawnInventory,
+        },
+    );
+    let strength_session_bytes = strength_session.to_save_bytes().unwrap();
+    let strength_cli_out = scratch.0.join("cli-strength.d2s");
+    let strength_recipe_json = serde_json::json!({
+        "code": "ces",
+        "kind": { "ManufactureRuneword": { "runeword_id": 137 } },
+        "roll": { "RollRuneword": { "values": [[1, 20], [2, 35], [3, 10], [4, 25]] } },
+        "item_level": 20,
+        "ethereal": false
+    });
+    let mut strength_cmd = cli(&input, &strength_cli_out);
+    strength_cmd.args(["--manufacture-item", &strength_recipe_json.to_string()]);
+    let _ = cli_response(strength_cmd, true);
+    let strength_cli_bytes = fs::read(&strength_cli_out).unwrap();
+    assert_eq!(strength_cli_bytes, strength_session_bytes);
+    maybe_export_proof("03_runeword_cli_strength.d2s", &strength_cli_bytes);
 }
 
 #[settled_contract_test]
@@ -495,10 +568,10 @@ fn runeword_corpus_saved_id_witness_census_matches_policy() {
     eprintln!(
         "CORPUS_RUNEWORD_CENSUS: v3_saves_scanned={v3_saves_scanned}, known={known_saved_ids:?}, unmapped={unmapped:?}"
     );
-    let pending_unmapped_witnesses: BTreeSet<u16> = BTreeSet::from([20586, 20644]);
-    assert_eq!(
-        unmapped.keys().copied().collect::<BTreeSet<_>>(),
-        pending_unmapped_witnesses,
-        "unmapped V3 corpus Runeword saved IDs drifted from audited baseline: {unmapped:?}"
+    assert_eq!(known_saved_ids.len(), 6);
+    assert_eq!(observed.len(), 6);
+    assert!(
+        unmapped.is_empty(),
+        "unmapped V3 corpus Runeword saved IDs remain after witness registration: {unmapped:?}"
     );
 }

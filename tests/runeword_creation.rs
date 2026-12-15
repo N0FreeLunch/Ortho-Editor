@@ -3,7 +3,7 @@ use d2r_core::domain::item::entity::D2rV3AuxiliaryData;
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::domain::item::{Item, ItemBuilder, ItemHeader, ItemQuality};
 use d2r_core::item::HuffmanTree;
-use d2r_core::save::{Save, rebuild_item_section, recalculate_checksum};
+use d2r_core::save::{rebuild_item_section, recalculate_checksum, Save};
 use d2r_macros::{invariant_test, settled_contract_test};
 
 struct NaturalRuneword {
@@ -20,7 +20,16 @@ struct NaturalRuneword {
     wear: (u16, u32),
     rolls: &'static [i32],
     properties: &'static [(u32, u32, i32)],
-    runes: [&'static str; 3],
+    runes: &'static [&'static str],
+    item_index: usize,
+    flags: u32,
+    mode: u8,
+    location: u8,
+    x: u8,
+    y: u8,
+    page: u8,
+    stored_in: u8,
+    start: u64,
     end: u64,
 }
 
@@ -44,7 +53,16 @@ const CURE: NaturalRuneword = NaturalRuneword {
         (110, 0, 50),
         (151, 109, 1),
     ],
-    runes: ["r13", "r16", "r07"],
+    runes: &["r13", "r16", "r07"],
+    item_index: 0,
+    flags: 8_388_624,
+    mode: 0,
+    location: 0,
+    x: 0,
+    y: 0,
+    page: 4,
+    stored_in: 5,
+    start: 7256,
     end: 7800,
 };
 
@@ -68,7 +86,16 @@ const HUSTLE: NaturalRuneword = NaturalRuneword {
         (151, 122, 1),
         (198, 16513, 5),
     ],
-    runes: ["r13", "r18", "r02"],
+    runes: &["r13", "r18", "r02"],
+    item_index: 0,
+    flags: 8_388_624,
+    mode: 0,
+    location: 0,
+    x: 0,
+    y: 0,
+    page: 4,
+    stored_in: 5,
+    start: 7256,
     end: 7800,
 };
 
@@ -86,25 +113,106 @@ const TREACHERY: NaturalRuneword = NaturalRuneword {
     wear: (12, 24),
     rolls: &[25, 5, 2, 45],
     properties: &[(83, 6, 2), (93, 0, 45), (198, 17807, 25), (201, 17103, 5)],
-    runes: ["r13", "r10", "r20"],
+    runes: &["r13", "r10", "r20"],
+    item_index: 0,
+    flags: 8_388_624,
+    mode: 0,
+    location: 0,
+    x: 0,
+    y: 0,
+    page: 4,
+    stored_in: 5,
+    start: 7256,
     end: 7808,
+};
+
+const MALICE: NaturalRuneword = NaturalRuneword {
+    name: "malice",
+    source: include_bytes!(
+        "fixtures/savegames/gameplay/normal/act3/TESTASSASSIN_Act3_LightningMercLvl25.d2s"
+    ),
+    code: "spr ",
+    recipe: 79,
+    saved_id: 20586,
+    seed: 3_883_298_592,
+    level: 5,
+    ethereal: false,
+    defense_roll: None,
+    defense: None,
+    wear: (30, 30),
+    rolls: &[100, -100, 1, 33, -1, -5],
+    properties: &[
+        (17, 0, 33),
+        (18, 0, 33),
+        (74, 0, -5),
+        (89, 0, -1),
+        (117, 0, 1),
+        (120, 0, -100),
+        (135, 0, 100),
+    ],
+    runes: &["r06", "r01", "r05"],
+    item_index: 14,
+    flags: 8_388_624,
+    mode: 0,
+    location: 0,
+    x: 0,
+    y: 0,
+    page: 4,
+    stored_in: 5,
+    start: 10224,
+    end: 10768,
+};
+
+const STRENGTH: NaturalRuneword = NaturalRuneword {
+    name: "strength",
+    source: include_bytes!(
+        "fixtures/savegames/gameplay/normal/act4/TESTASSASSIN_Act5_DualBarb_Baraya.d2s"
+    ),
+    code: "ces ",
+    recipe: 137,
+    saved_id: 20644,
+    seed: 320_010_625,
+    level: 20,
+    ethereal: false,
+    defense_roll: None,
+    defense: None,
+    wear: (72, 72),
+    rolls: &[20, 35, 10, 25],
+    properties: &[
+        (0, 0, 20),
+        (3, 0, 10),
+        (17, 0, 35),
+        (18, 0, 35),
+        (136, 0, 25),
+    ],
+    runes: &["r11", "r03"],
+    item_index: 46,
+    flags: 8_388_624,
+    mode: 1,
+    location: 4,
+    x: 4,
+    y: 0,
+    page: 0,
+    stored_in: 0,
+    start: 14664,
+    end: 15096,
 };
 
 fn base(case: &NaturalRuneword) -> ItemBuilder {
     ItemBuilder::new()
         .header(ItemHeader {
-            flags: 8_388_624,
+            flags: case.flags,
             is_identified: true,
             ..Default::default()
         })
         .code(case.code)
         .version(101)
-        .placement(0, 0, 0, 0, 4)
+        .placement(case.mode, case.location, case.x, case.y, case.page)
         .quality(ItemQuality::Normal)
         .identity(case.seed, case.level)
         .d2r_v3_auxiliary(D2rV3AuxiliaryData {
             save_version: 105,
-            stored_in: Some(5),
+            stored_in: Some(case.stored_in),
             ..Default::default()
         })
 }
@@ -145,11 +253,15 @@ fn assert_item(case: &NaturalRuneword, item: &Item) {
     assert_eq!(item.current_durability, Some(u32::from(case.wear.0)));
     assert_eq!(item.max_durability, Some(case.wear.1));
     assert_eq!(item.quality, Some(ItemQuality::Normal));
+    let socket_count = u8::try_from(case.runes.len()).unwrap();
     assert!(item.header.is_runeword && item.header.is_socketed && item.properties_complete);
-    assert_eq!((item.sockets, item.num_socketed_items), (Some(3), 3));
+    assert_eq!(
+        (item.sockets, item.num_socketed_items),
+        (Some(socket_count), socket_count)
+    );
     assert_eq!(
         item.body.d2r_v3_auxiliary.as_ref().unwrap().filled_sockets,
-        3
+        socket_count
     );
     assert_eq!(
         item.properties
@@ -176,12 +288,10 @@ fn assert_item(case: &NaturalRuneword, item: &Item) {
 fn verify_natural(case: &NaturalRuneword) {
     let tree = HuffmanTree::new();
     let original = read(case.source, &tree);
-    let [reference] = original.items.as_slice() else {
-        panic!("Expected exactly one original item");
-    };
+    let reference = &original.items[case.item_index];
     assert_eq!(
         (reference.range.start, reference.range.end),
-        (7256, case.end)
+        (case.start, case.end)
     );
     assert_item(case, reference);
 
@@ -199,36 +309,43 @@ fn verify_natural(case: &NaturalRuneword) {
         authored.to_bits_d2r_v3(&tree).unwrap(),
         bits(case.source, reference)
     );
-    for (rune, original) in authored
+    for (rune, original_child) in authored
         .socketed_items
         .iter()
         .zip(&reference.socketed_items)
     {
         assert!(rune.bits.is_empty() && rune.segments.is_empty());
-        assert_eq!(original.range.end - original.range.start, 88);
+        assert_eq!(original_child.range.end - original_child.range.start, 88);
         assert_eq!(
             rune.to_bits_d2r_v3(&tree).unwrap(),
-            bits(case.source, original)
+            bits(case.source, original_child)
         );
     }
 
-    let vacant_save = rebuild_item_section(case.source, &[], &tree, false).unwrap();
-    let player_list = reference.range.start as usize / 8 - 4;
-    assert_eq!(&vacant_save[player_list..player_list + 4], b"JM\0\0");
-    assert!(
-        Item::read_counted_list_d2r_v3(&vacant_save, player_list, &tree, 105)
-            .unwrap()
-            .is_empty()
-    );
-    let output = rebuild_item_section(&vacant_save, &[authored], &tree, false).unwrap();
+    let output = if original.items.len() == 1 {
+        let vacant_save = rebuild_item_section(case.source, &[], &tree, false).unwrap();
+        let player_list = reference.range.start as usize / 8 - 4;
+        assert_eq!(&vacant_save[player_list..player_list + 4], b"JM\0\0");
+        assert!(
+            Item::read_counted_list_d2r_v3(&vacant_save, player_list, &tree, 105)
+                .unwrap()
+                .is_empty()
+        );
+        let output = rebuild_item_section(&vacant_save, &[authored], &tree, false).unwrap();
+        assert_eq!(
+            rebuild_item_section(&output, &[], &tree, false).unwrap(),
+            vacant_save
+        );
+        output
+    } else {
+        let mut replaced_items = original.items.clone();
+        replaced_items[case.item_index] = authored;
+        rebuild_item_section(case.source, &replaced_items, &tree, false).unwrap()
+    };
     assert_eq!(output, case.source);
     let reloaded = read(&output, &tree);
-    assert_eq!(reloaded.items.len(), 1);
-    assert_item(case, &reloaded.items[0]);
-    assert_eq!(
-        rebuild_item_section(&output, &[], &tree, false).unwrap(),
-        vacant_save
-    );
+    assert_eq!(reloaded.items.len(), original.items.len());
+    assert_item(case, &reloaded.items[case.item_index]);
     assert_eq!(
         Save::from_bytes(&output).unwrap().header.checksum,
         recalculate_checksum(&output).unwrap()
@@ -261,6 +378,16 @@ fn natural_weapon_hustle_restores_damage_speed_aura_and_trigger() {
 #[invariant_test]
 fn natural_treachery_restores_speed_class_bonus_and_two_triggers() {
     verify_natural(&TREACHERY);
+}
+
+#[invariant_test]
+fn natural_malice_restores_negative_stats_and_three_runes() {
+    verify_natural(&MALICE);
+}
+
+#[invariant_test]
+fn natural_equipped_strength_restores_two_socket_claw_and_runes() {
+    verify_natural(&STRENGTH);
 }
 
 #[settled_contract_test]
