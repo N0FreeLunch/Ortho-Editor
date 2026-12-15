@@ -112,6 +112,18 @@ pub struct RunewordManufactureSymmetryContract;
 )]
 pub struct CraftedManufactureSymmetryContract;
 
+/// Explicit Superior subtype (`RollSuperior`) defense/durability/damage symmetry surface.
+#[edit_symmetry_contract(
+    metric_version = "edit_symmetry_v1",
+    surface = "superior_manufacture",
+    dialect = "d2r_v3",
+    symmetry_level = "L4_multi_witness_symmetry",
+    epistemic_status = "provisional",
+    game_confirmation = "unobserved",
+    owner = "superior_manufacture_symmetry"
+)]
+pub struct SuperiorManufactureSymmetryContract;
+
 macro_rules! contract_row {
     ($marker:ty) => {
         EditSymmetryContractRow::new(
@@ -126,13 +138,14 @@ macro_rules! contract_row {
     };
 }
 
-const EDIT_SYMMETRY_CONTRACTS: [EditSymmetryContractRow; 6] = [
+const EDIT_SYMMETRY_CONTRACTS: [EditSymmetryContractRow; 7] = [
     contract_row!(UniqueConversionSymmetryContract),
     contract_row!(CharXpSkillResetSymmetryContract),
     contract_row!(SocketRuneAllDiffSymmetryContract),
     contract_row!(ShopMercLifecycleSymmetryContract),
     contract_row!(RunewordManufactureSymmetryContract),
     contract_row!(CraftedManufactureSymmetryContract),
+    contract_row!(SuperiorManufactureSymmetryContract),
 ];
 
 /// Returns the explicit registry of declared edit-symmetry contracts.
