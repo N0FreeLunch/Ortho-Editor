@@ -509,6 +509,13 @@ manufactureRollPolicyDecoder =
                     (Json.Decode.list manufactureSourceRollDecoder)
                 )
             )
+        , Json.Decode.field "RollSuperior"
+            (Json.Decode.map
+                (\values -> RollSuperior { values = values })
+                (Json.Decode.field "values"
+                    (Json.Decode.list manufactureSourceRollDecoder)
+                )
+            )
         , Json.Decode.field "RollCrafted"
             (Json.Decode.map3
                 (\fixed maximum slots -> RollCrafted { fixed = fixed, maximum = maximum, slots = slots })

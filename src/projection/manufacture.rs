@@ -78,6 +78,10 @@ pub enum ManufactureRollPolicy {
         maximum: bool,
         slots: Vec<ManufactureAffixRoll>,
     },
+    /// Complete source modifier slot/value pairs for the Superior subtype (1 or 2 slots).
+    RollSuperior {
+        values: Vec<(u32, i32)>,
+    },
     /// Affix slot followed by complete (source modifier slot, value) pairs.
     RollAffixes {
         maximum: bool,
@@ -90,9 +94,10 @@ impl ManufactureRollPolicy {
         match self {
             Self::RollMinimum => AffixRoll::Minimum,
             Self::RollMaximum => AffixRoll::Maximum,
-            Self::RollUnique { .. } | Self::RollSet { .. } | Self::RollRuneword { .. } => {
-                AffixRoll::Minimum
-            }
+            Self::RollUnique { .. }
+            | Self::RollSet { .. }
+            | Self::RollRuneword { .. }
+            | Self::RollSuperior { .. } => AffixRoll::Minimum,
             Self::RollCrafted { maximum: true, .. } | Self::RollAffixes { maximum: true, .. } => {
                 AffixRoll::Maximum
             }
@@ -116,6 +121,13 @@ impl ManufactureRollPolicy {
     fn selected_crafted_fixed_roll(&self) -> AffixRoll {
         match self {
             Self::RollCrafted { fixed, .. } => AffixRoll::Values(fixed.clone()),
+            _ => self.to_affix_roll(),
+        }
+    }
+
+    fn selected_superior_roll(&self) -> AffixRoll {
+        match self {
+            Self::RollSuperior { values } => AffixRoll::Values(values.clone()),
             _ => self.to_affix_roll(),
         }
     }
@@ -181,6 +193,15 @@ impl ManufactureRollPolicy {
                 "crafted_roll_quality",
                 "Explicit Crafted rolls require Crafted quality.",
                 "manufacture_crafted",
+            ));
+        }
+        if matches!(self, Self::RollSuperior { .. })
+            && !matches!(kind, ManufactureKind::ManufactureSuperior { .. })
+        {
+            return Err(spawn_rejection(
+                "superior_roll_quality",
+                "Explicit Superior rolls require Superior quality.",
+                "manufacture_superior",
             ));
         }
         let slots = match self {
@@ -699,8 +720,9 @@ pub fn manufacture_v3_item(
                 quantity: qty_opt,
                 ..Default::default()
             };
+            let superior_roll = spec.roll.selected_superior_roll();
             builder
-                .generated_superior(sub, &roll, phys)
+                .generated_superior(sub, &superior_roll, phys)
                 .map_err(|e| affix_err_to_rejection(e, target))?
         }
         ManufactureKind::ManufactureLowQuality { subtype } => {
