@@ -100,6 +100,18 @@ pub struct ShopMercLifecycleSymmetryContract;
 )]
 pub struct RunewordManufactureSymmetryContract;
 
+/// Explicit Crafted recipe (`RollCrafted`) fixed-effect and affix symmetry surface.
+#[edit_symmetry_contract(
+    metric_version = "edit_symmetry_v1",
+    surface = "crafted_manufacture",
+    dialect = "d2r_v3",
+    symmetry_level = "L4_multi_witness_symmetry",
+    epistemic_status = "provisional",
+    game_confirmation = "unobserved",
+    owner = "crafted_manufacture_symmetry"
+)]
+pub struct CraftedManufactureSymmetryContract;
+
 macro_rules! contract_row {
     ($marker:ty) => {
         EditSymmetryContractRow::new(
@@ -114,12 +126,13 @@ macro_rules! contract_row {
     };
 }
 
-const EDIT_SYMMETRY_CONTRACTS: [EditSymmetryContractRow; 5] = [
+const EDIT_SYMMETRY_CONTRACTS: [EditSymmetryContractRow; 6] = [
     contract_row!(UniqueConversionSymmetryContract),
     contract_row!(CharXpSkillResetSymmetryContract),
     contract_row!(SocketRuneAllDiffSymmetryContract),
     contract_row!(ShopMercLifecycleSymmetryContract),
     contract_row!(RunewordManufactureSymmetryContract),
+    contract_row!(CraftedManufactureSymmetryContract),
 ];
 
 /// Returns the explicit registry of declared edit-symmetry contracts.
