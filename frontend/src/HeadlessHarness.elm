@@ -509,22 +509,35 @@ manufactureRollPolicyDecoder =
                     (Json.Decode.list manufactureSourceRollDecoder)
                 )
             )
+        , Json.Decode.field "RollCrafted"
+            (Json.Decode.map3
+                (\fixed maximum slots -> RollCrafted { fixed = fixed, maximum = maximum, slots = slots })
+                (Json.Decode.field "fixed"
+                    (Json.Decode.list manufactureSourceRollDecoder)
+                )
+                (Json.Decode.field "maximum" Json.Decode.bool)
+                (Json.Decode.field "slots"
+                    (Json.Decode.list manufactureAffixRollDecoder)
+                )
+            )
         , Json.Decode.field "RollAffixes"
             (Json.Decode.map2
                 (\maximum slots -> RollAffixes { maximum = maximum, slots = slots })
                 (Json.Decode.field "maximum" Json.Decode.bool)
                 (Json.Decode.field "slots"
-                    (Json.Decode.list
-                        (Json.Decode.map2 (\slot values -> { slot = slot, values = values })
-                            (Json.Decode.field "slot" Json.Decode.int)
-                            (Json.Decode.field "values"
-                                (Json.Decode.list manufactureSourceRollDecoder)
-                            )
-                        )
-                    )
+                    (Json.Decode.list manufactureAffixRollDecoder)
                 )
             )
         ]
+
+
+manufactureAffixRollDecoder : Json.Decode.Decoder Protocol.ManufactureAffixRoll
+manufactureAffixRollDecoder =
+    Json.Decode.map2 (\slot values -> { slot = slot, values = values })
+        (Json.Decode.field "slot" Json.Decode.int)
+        (Json.Decode.field "values"
+            (Json.Decode.list manufactureSourceRollDecoder)
+        )
 
 
 legacyManufactureRollPolicyDecoder : Json.Decode.Decoder ManufactureRollPolicy

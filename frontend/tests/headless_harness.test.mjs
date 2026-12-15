@@ -60,7 +60,8 @@ test("ManufactureItem preserves explicit roll input and rejects malformed suppli
     "RollMaximum",
     { RollAffixes: { maximum: false, slots: [{ slot: 0, values: [[1, 27]] }] } },
     { RollSet: { primary: [[1,15],[2,15]], bonuses: [[[1,22]],[[1,25]],[],[],[]] } },
-    { RollRuneword: { values: [[1,5],[2,77],[3,15],[4,50],[5,1]] } }
+    { RollRuneword: { values: [[1,5],[2,77],[3,15],[4,50],[5,1]] } },
+    { RollCrafted: { fixed: [[1,2],[2,15],[3,4]], maximum: false, slots: [{ slot: 0, values: [[1, 27]] }] } }
   ]) {
     command({ ...spec, roll });
     await flush();
@@ -79,6 +80,9 @@ test("ManufactureItem preserves explicit roll input and rejects malformed suppli
     { RollRuneword: {} },
     { RollRuneword: { values: null } },
     { RollRuneword: { values: [[2,"77"]] } },
+    { RollCrafted: { maximum: false, slots: [] } },
+    { RollCrafted: { fixed: [[1,2]], maximum: "false", slots: [] } },
+    { RollCrafted: { fixed: [[1,2]], maximum: false, slots: [{ slot: 0, values: [[1, "27"]] }] } },
     { RollAffixes: { slots: [] } },
     { RollAffixes: { maximum: "false", slots: [] } },
     { RollAffixes: { maximum: false, slots: [{ slot: 0, values: [[1, "27"]] }] } }

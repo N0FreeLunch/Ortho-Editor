@@ -72,6 +72,12 @@ pub enum ManufactureRollPolicy {
     RollRuneword {
         values: Vec<(u32, i32)>,
     },
+    /// Complete Crafted recipe fixed-effect rolls plus optional per-affix rolls.
+    RollCrafted {
+        fixed: Vec<(u32, i32)>,
+        maximum: bool,
+        slots: Vec<ManufactureAffixRoll>,
+    },
     /// Affix slot followed by complete (source modifier slot, value) pairs.
     RollAffixes {
         maximum: bool,
@@ -87,18 +93,31 @@ impl ManufactureRollPolicy {
             Self::RollUnique { .. } | Self::RollSet { .. } | Self::RollRuneword { .. } => {
                 AffixRoll::Minimum
             }
-            Self::RollAffixes { maximum: true, .. } => AffixRoll::Maximum,
-            Self::RollAffixes { maximum: false, .. } => AffixRoll::Minimum,
+            Self::RollCrafted { maximum: true, .. } | Self::RollAffixes { maximum: true, .. } => {
+                AffixRoll::Maximum
+            }
+            Self::RollCrafted { maximum: false, .. } | Self::RollAffixes { maximum: false, .. } => {
+                AffixRoll::Minimum
+            }
         }
     }
 
     fn selected_roll(&self, slot: u32) -> AffixRoll {
-        if let Self::RollAffixes { slots, .. } = self
-            && let Some(selection) = slots.iter().find(|selection| selection.slot == slot)
-        {
+        let slots = match self {
+            Self::RollAffixes { slots, .. } | Self::RollCrafted { slots, .. } => slots,
+            _ => return self.to_affix_roll(),
+        };
+        if let Some(selection) = slots.iter().find(|selection| selection.slot == slot) {
             return AffixRoll::Values(selection.values.clone());
         }
         self.to_affix_roll()
+    }
+
+    fn selected_crafted_fixed_roll(&self) -> AffixRoll {
+        match self {
+            Self::RollCrafted { fixed, .. } => AffixRoll::Values(fixed.clone()),
+            _ => self.to_affix_roll(),
+        }
     }
 
     fn selected_set_roll(&self) -> Result<SetTemplateRoll, ActionRejection> {
@@ -155,8 +174,18 @@ impl ManufactureRollPolicy {
                 "manufacture_runeword",
             ));
         }
-        let Self::RollAffixes { slots, .. } = self else {
-            return Ok(());
+        if matches!(self, Self::RollCrafted { .. })
+            && !matches!(kind, ManufactureKind::ManufactureCrafted { .. })
+        {
+            return Err(spawn_rejection(
+                "crafted_roll_quality",
+                "Explicit Crafted rolls require Crafted quality.",
+                "manufacture_crafted",
+            ));
+        }
+        let slots = match self {
+            Self::RollAffixes { slots, .. } | Self::RollCrafted { slots, .. } => slots,
+            _ => return Ok(()),
         };
         let selected: Vec<u32> = match kind {
             ManufactureKind::ManufactureMagic { prefix_id, suffix_id } => {
@@ -754,8 +783,9 @@ pub fn manufacture_v3_item(
                 )
             })?;
             let choices = affix_slots_from_lists(prefix_ids, suffix_ids, &spec.roll)?;
+            let fixed_roll = spec.roll.selected_crafted_fixed_roll();
             builder
-                .generated_crafted_template(rid, &roll, [168, 61], choices)
+                .generated_crafted_template(rid, &fixed_roll, [168, 61], choices)
                 .map_err(|e| affix_err_to_rejection(e, target))?
         }
         ManufactureKind::ManufactureSet { set_item_id } => {
