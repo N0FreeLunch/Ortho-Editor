@@ -161,6 +161,21 @@ Modifies individual items identified by slot, code, or index.
 - `code`: 3-letter item code (e.g. `"amu"`, `"rin"`, `"wa2"`, `"xrs"`).
 - `index`: 0-based index in player item stream.
 
+### Parameterized property values
+
+Use `keyed_stats` to change a uniquely identified, writable primary property on an identified V3 item. Each entry selects the existing `(stat_id, param)` pair. The values follow the saved field bounds. Repeated operations see the previous operation on the same key and run after the named and ID-only stats.
+
+For example, `--item-index 17 --item-stat-key 107:245:-1` decrements the row for skill `245`. The equivalent item payload is:
+
+```json
+{
+  "target": { "index": 17 },
+  "keyed_stats": [
+    { "stat_id": 107, "param": 245, "op": { "op": "Sub", "value": 1 } }
+  ]
+}
+```
+
 ### Boundary Rules
 - `sockets`: Must not exceed the item type's maximum allowed sockets (`max_sockets`).
 - `is_indestructible`: If true, durability values cannot be modified to contradictory values.
@@ -242,6 +257,36 @@ When a mutation payload violates domain boundaries or invariants, the system rej
   }
 }
 ```
+---
+
+## 9. CLI Item Manufacturing
+
+Pass a source-free `ManufactureItemSpec` as a recipe file or inline JSON. This is the same recipe used by the editor's `ManufactureItem` intent.
+
+```json
+{
+  "code": "amu",
+  "kind": { "ManufactureMagic": { "prefix_id": 570, "suffix_id": 313 } },
+  "roll": "RollMaximum",
+  "item_level": 85
+}
+```
+
+```text
+ortho save.d2s --manufacture-item recipe.json --out crafted.d2s --json
+```
+
+Repeat the flag to apply recipes in order after the regular save mutations. The CLI places items in the persistent player inventory of a D2R V3 save. Use `--dry-run` to evaluate placement and export without writing a file. A failed recipe returns a 422 error under `manufacture_items[index]` and prevents all output writes. Successful JSON reports include `manufactured_items`.
+
+Extended items accept the optional `graphics` integer. For example, `"graphics": 0` stores a present graphic index of zero. Missing or null leaves generation to the existing recipe. The checked V3 writer validates the saved field width. Compact items reject an explicit graphic index.
+
+Unique templates accept `"roll": {"RollUnique": {"values": [[1, 40], [2, 15], [3, 15], [4, 30], [5, 10], [6, 10], [7, 161]]}}`. This example selects every source modifier slot for Coldkill (Unique template 129). Provide each modifier slot exactly once, including fixed values. The template encoder rejects missing, duplicate, out-of-range or inconsistent values before insertion. Other optional generated sources use their minimum rolls with this policy.
+
+For selected Magic, Rare or Crafted affixes, use `"roll": {"RollAffixes": {"maximum": false, "slots": [{"slot": 0, "values": [[1, 27]]}]}}` to choose a source modifier value. Each entry contains an affix slot and all of that affix's source modifier slot/value pairs in values. Magic uses prefix slot 0 and suffix slot 1. Rare and Crafted alternate prefix slots 0/2/4 and suffix slots 1/3/5 in recipe order. Unlisted affixes and template effects use the minimum when `maximum` is false and the maximum when true. Duplicate or unselected slots, incomplete modifier lists and values outside source bounds are rejected before insertion.
+
+Set templates accept `"roll": {"RollSet": {"primary": [[1,15],[2,15]], "bonuses": [[[1,22]],[[1,25]],[],[],[]]}}`. This example creates Set template 0 with independently selected mana 22 and poison resistance 25. Supply exactly five bonus lists in source group order 1 through 5; use an empty list only for an empty source group. Each primary or bonus list contains every source modifier slot/value pair exactly once, including fixed values. Existing template validation rejects missing, duplicate, unknown or out-of-range selections before insertion. This policy requires Set quality. It does not supply missing source operands; ambiguous templates retain their explicit source rejection.
+
+Runeword templates accept `"roll": {"RollRuneword": {"values": [[1, 5], [2, 77], [3, 15], [4, 50], [5, 1]]}}`. This example selects every source modifier slot for Cure (Runeword template 176) with interior rolls 77 and 50. Provide each modifier slot exactly once, including fixed values. Existing Runeword validation rejects missing, duplicate, unknown, out-of-range values, wrong quality, ineligible hosts, and unmapped saved IDs before insertion.
 "#.to_string()
 }
 

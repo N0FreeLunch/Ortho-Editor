@@ -383,11 +383,7 @@ commandDecoder =
                     "ManufactureItem" ->
                         Json.Decode.map2 ManufactureItem
                             (Json.Decode.field "spec" manufactureSpecDecoder)
-                            (Json.Decode.oneOf
-                                [ Json.Decode.field "targetContainer" shopSpawnTargetDecoder
-                                , Json.Decode.succeed SpawnAuto
-                                ]
-                            )
+                            (manufactureField "targetContainer" shopSpawnTargetDecoder SpawnAuto)
 
                     "SetItemIdentified" ->
                         Json.Decode.map3 SetItemIdentified
@@ -473,8 +469,66 @@ shopSpawnTargetDecoder =
             )
 
 
+manufactureSourceRollDecoder : Json.Decode.Decoder ( Int, Int )
+manufactureSourceRollDecoder =
+    Json.Decode.list Json.Decode.int
+        |> Json.Decode.andThen
+            (\values ->
+                case values of
+                    [ slot, value ] ->
+                        Json.Decode.succeed ( slot, value )
+
+                    _ ->
+                        Json.Decode.fail "A source roll requires exactly two integer operands."
+            )
+
+
 manufactureRollPolicyDecoder : Json.Decode.Decoder ManufactureRollPolicy
 manufactureRollPolicyDecoder =
+    Json.Decode.oneOf
+        [ legacyManufactureRollPolicyDecoder
+        , Json.Decode.field "RollUnique"
+            (Json.Decode.map
+                (\values -> RollUnique { values = values })
+                (Json.Decode.field "values"
+                    (Json.Decode.list manufactureSourceRollDecoder)
+                )
+            )
+        , Json.Decode.field "RollSet"
+            (Json.Decode.map2
+                (\primary bonuses -> RollSet { primary = primary, bonuses = bonuses })
+                (Json.Decode.field "primary" (Json.Decode.list manufactureSourceRollDecoder))
+                (Json.Decode.field "bonuses"
+                    (Json.Decode.list (Json.Decode.list manufactureSourceRollDecoder))
+                )
+            )
+        , Json.Decode.field "RollRuneword"
+            (Json.Decode.map
+                (\values -> RollRuneword { values = values })
+                (Json.Decode.field "values"
+                    (Json.Decode.list manufactureSourceRollDecoder)
+                )
+            )
+        , Json.Decode.field "RollAffixes"
+            (Json.Decode.map2
+                (\maximum slots -> RollAffixes { maximum = maximum, slots = slots })
+                (Json.Decode.field "maximum" Json.Decode.bool)
+                (Json.Decode.field "slots"
+                    (Json.Decode.list
+                        (Json.Decode.map2 (\slot values -> { slot = slot, values = values })
+                            (Json.Decode.field "slot" Json.Decode.int)
+                            (Json.Decode.field "values"
+                                (Json.Decode.list manufactureSourceRollDecoder)
+                            )
+                        )
+                    )
+                )
+            )
+        ]
+
+
+legacyManufactureRollPolicyDecoder : Json.Decode.Decoder ManufactureRollPolicy
+legacyManufactureRollPolicyDecoder =
     Json.Decode.string
         |> Json.Decode.andThen
             (\s ->
@@ -523,19 +577,19 @@ manufactureKindDecoder =
             )
         , Json.Decode.field "ManufactureMagic"
             (Json.Decode.map2 (\p s -> ManufactureMagic { prefixId = p, suffixId = s })
-                (Json.Decode.maybe (Json.Decode.field "prefixId" Json.Decode.int))
-                (Json.Decode.maybe (Json.Decode.field "suffixId" Json.Decode.int))
+                (manufactureField "prefixId" (Json.Decode.nullable Json.Decode.int) Nothing)
+                (manufactureField "suffixId" (Json.Decode.nullable Json.Decode.int) Nothing)
             )
         , Json.Decode.field "ManufactureRare"
             (Json.Decode.map2 (\ps ss -> ManufactureRare { prefixIds = ps, suffixIds = ss })
-                (Json.Decode.oneOf [ Json.Decode.field "prefixIds" (Json.Decode.list Json.Decode.int), Json.Decode.succeed [] ])
-                (Json.Decode.oneOf [ Json.Decode.field "suffixIds" (Json.Decode.list Json.Decode.int), Json.Decode.succeed [] ])
+                (manufactureField "prefixIds" (Json.Decode.list Json.Decode.int) [])
+                (manufactureField "suffixIds" (Json.Decode.list Json.Decode.int) [])
             )
         , Json.Decode.field "ManufactureCrafted"
             (Json.Decode.map3 (\rid ps ss -> ManufactureCrafted { recipeId = rid, prefixIds = ps, suffixIds = ss })
                 (Json.Decode.field "recipeId" Json.Decode.int)
-                (Json.Decode.oneOf [ Json.Decode.field "prefixIds" (Json.Decode.list Json.Decode.int), Json.Decode.succeed [] ])
-                (Json.Decode.oneOf [ Json.Decode.field "suffixIds" (Json.Decode.list Json.Decode.int), Json.Decode.succeed [] ])
+                (manufactureField "prefixIds" (Json.Decode.list Json.Decode.int) [])
+                (manufactureField "suffixIds" (Json.Decode.list Json.Decode.int) [])
             )
         , Json.Decode.field "ManufactureSet"
             (Json.Decode.field "setItemId" Json.Decode.int
@@ -552,10 +606,23 @@ manufactureKindDecoder =
         ]
 
 
+manufactureField : String -> Json.Decode.Decoder a -> a -> Json.Decode.Decoder a
+manufactureField name decoder fallback =
+    Json.Decode.keyValuePairs Json.Decode.value
+        |> Json.Decode.andThen
+            (\fields ->
+                if List.any (\( key, _ ) -> key == name) fields then
+                    Json.Decode.field name decoder
+
+                else
+                    Json.Decode.succeed fallback
+            )
+
+
 manufactureSpecDecoder : Json.Decode.Decoder ManufactureItemSpec
 manufactureSpecDecoder =
     Json.Decode.map8
-        (\code kind roll itemLevel quantity ethereal sockets ( staffmods, automagicRowId ) ->
+        (\code kind roll itemLevel quantity ethereal sockets ( staffmods, automagicRowId, graphics ) ->
             { code = code
             , kind = kind
             , roll = roll
@@ -565,18 +632,20 @@ manufactureSpecDecoder =
             , sockets = sockets
             , staffmods = staffmods
             , automagicRowId = automagicRowId
+            , graphics = graphics
             }
         )
-        (Json.Decode.oneOf [ Json.Decode.field "code" Json.Decode.string, Json.Decode.succeed "" ])
+        (manufactureField "code" Json.Decode.string "")
         (Json.Decode.field "kind" manufactureKindDecoder)
-        (Json.Decode.oneOf [ Json.Decode.field "roll" manufactureRollPolicyDecoder, Json.Decode.succeed RollMaximum ])
-        (Json.Decode.maybe (Json.Decode.field "itemLevel" Json.Decode.int))
-        (Json.Decode.maybe (Json.Decode.field "quantity" Json.Decode.int))
-        (Json.Decode.oneOf [ Json.Decode.field "ethereal" Json.Decode.bool, Json.Decode.succeed False ])
-        (Json.Decode.maybe (Json.Decode.field "sockets" Json.Decode.int))
-        (Json.Decode.map2 Tuple.pair
-            (Json.Decode.oneOf [ Json.Decode.field "staffmods" (Json.Decode.list manufactureStaffmodDecoder), Json.Decode.succeed [] ])
-            (Json.Decode.maybe (Json.Decode.field "automagicRowId" Json.Decode.int))
+        (manufactureField "roll" manufactureRollPolicyDecoder RollMaximum)
+        (manufactureField "itemLevel" (Json.Decode.nullable Json.Decode.int) Nothing)
+        (manufactureField "quantity" (Json.Decode.nullable Json.Decode.int) Nothing)
+        (manufactureField "ethereal" Json.Decode.bool False)
+        (manufactureField "sockets" (Json.Decode.nullable Json.Decode.int) Nothing)
+        (Json.Decode.map3 (\staffmods automagicRowId graphics -> ( staffmods, automagicRowId, graphics ))
+            (manufactureField "staffmods" (Json.Decode.list manufactureStaffmodDecoder) [])
+            (manufactureField "automagicRowId" (Json.Decode.nullable Json.Decode.int) Nothing)
+            (manufactureField "graphics" (Json.Decode.nullable Json.Decode.int) Nothing)
         )
 
 

@@ -237,6 +237,8 @@ type ManufactureRollPolicy
     = RollMinimum
     | RollMaximum
     | RollUnique { values : List (( Int, Int )) }
+    | RollSet { primary : List (( Int, Int )), bonuses : List (List (( Int, Int ))) }
+    | RollRuneword { values : List (( Int, Int )) }
     | RollAffixes { maximum : Bool, slots : List (ManufactureAffixRoll) }
 
 
@@ -249,6 +251,10 @@ manufactureRollPolicyEncoder enum =
             Json.Encode.string "RollMaximum"
         RollUnique { values } ->
             Json.Encode.object [ ( "RollUnique", Json.Encode.object [ ( "values", (Json.Encode.list (\( a, b) -> Json.Encode.list identity [ Json.Encode.int a, Json.Encode.int b ])) values ) ] ) ]
+        RollSet { primary, bonuses } ->
+            Json.Encode.object [ ( "RollSet", Json.Encode.object [ ( "primary", (Json.Encode.list (\( a, b) -> Json.Encode.list identity [ Json.Encode.int a, Json.Encode.int b ])) primary ), ( "bonuses", (Json.Encode.list (Json.Encode.list (\( a, b) -> Json.Encode.list identity [ Json.Encode.int a, Json.Encode.int b ]))) bonuses ) ] ) ]
+        RollRuneword { values } ->
+            Json.Encode.object [ ( "RollRuneword", Json.Encode.object [ ( "values", (Json.Encode.list (\( a, b) -> Json.Encode.list identity [ Json.Encode.int a, Json.Encode.int b ])) values ) ] ) ]
         RollAffixes { maximum, slots } ->
             Json.Encode.object [ ( "RollAffixes", Json.Encode.object [ ( "maximum", (Json.Encode.bool) maximum ), ( "slots", (Json.Encode.list (manufactureAffixRollEncoder)) slots ) ] ) ]
 

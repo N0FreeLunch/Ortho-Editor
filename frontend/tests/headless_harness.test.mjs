@@ -49,6 +49,180 @@ function loadRealFixtureEnvelope(filename) {
   };
 }
 
+test("ManufactureItem preserves explicit roll input and rejects malformed supplied rolls", async () => {
+  const { app, sentIntents, snapshots, flush } = bootHeadlessElm();
+  const spec = { code: "cap", kind: { ManufactureMagic: { prefixId: 144, suffixId: null } } };
+  const command = (recipe) => app.ports.receiveHarnessCommand.send({
+    kind: "ManufactureItem", spec: recipe, targetContainer: "SpawnInventory"
+  });
+  for (const roll of [
+    "RollMinimum",
+    "RollMaximum",
+    { RollAffixes: { maximum: false, slots: [{ slot: 0, values: [[1, 27]] }] } },
+    { RollSet: { primary: [[1,15],[2,15]], bonuses: [[[1,22]],[[1,25]],[],[],[]] } },
+    { RollRuneword: { values: [[1,5],[2,77],[3,15],[4,50],[5,1]] } }
+  ]) {
+    command({ ...spec, roll });
+    await flush();
+    assert.deepEqual(sentIntents.at(-1).ManufactureItem.spec.roll, roll);
+  }
+  command(spec);
+  await flush();
+  assert.equal(sentIntents.at(-1).ManufactureItem.spec.roll, "RollMaximum");
+  const emitted = sentIntents.length;
+  for (const roll of [
+    null, "unknown", 1,
+    { RollSet: { primary: [[1,15]], bonuses: null } },
+    { RollSet: { primary: [[1]], bonuses: [] } },
+    { RollSet: { primary: [], bonuses: [[1,22]] } },
+    { RollSet: { primary: [], bonuses: [[[1,"22"]]] } },
+    { RollRuneword: {} },
+    { RollRuneword: { values: null } },
+    { RollRuneword: { values: [[2,"77"]] } },
+    { RollAffixes: { slots: [] } },
+    { RollAffixes: { maximum: "false", slots: [] } },
+    { RollAffixes: { maximum: false, slots: [{ slot: 0, values: [[1, "27"]] }] } }
+  ]) {
+    command({ ...spec, roll });
+    await flush();
+    assert.equal(sentIntents.length, emitted, JSON.stringify(roll));
+    assert.equal(typeof snapshots.at(-1).decodeError, "string");
+  }
+});
+
+test("ManufactureItem validates supplied optional fields before emitting", async () => {
+  const { app, sentIntents, snapshots, flush } = bootHeadlessElm();
+  const spec = { code: "cap", kind: "ManufactureNormal", roll: "RollMinimum" };
+  const command = async (recipe, target = "SpawnInventory") => {
+    app.ports.receiveHarnessCommand.send({ kind: "ManufactureItem", spec: recipe, targetContainer: target });
+    await flush();
+  };
+  for (const [field, saved, value] of [
+    ["itemLevel", "item_level", 4], ["quantity", "quantity", 5],
+    ["ethereal", "ethereal", false], ["sockets", "sockets", 0],
+    ["automagicRowId", "automagic_row_id", 0], ["staffmods", "staffmods", []],
+    ["quantity", "quantity", null], ["itemLevel", "item_level", null],
+    ["sockets", "sockets", null], ["automagicRowId", "automagic_row_id", null]
+  ]) {
+    await command({ ...spec, [field]: value });
+    assert.deepEqual(sentIntents.at(-1).ManufactureItem.spec[saved], value);
+  }
+  await command({ ...spec, staffmods: [{ skillId: 36, bonus: 2 }] });
+  assert.deepEqual(sentIntents.at(-1).ManufactureItem.spec.staffmods, [{ skill_id: 36, bonus: 2 }]);
+  for (const kind of [
+    { ManufactureMagic: {} }, { ManufactureRare: {} }, { ManufactureCrafted: { recipeId: 80 } }
+  ]) {
+    await command({ ...spec, kind });
+    assert.equal(Object.keys(sentIntents.at(-1).ManufactureItem.spec.kind)[0], Object.keys(kind)[0]);
+  }
+  const count = sentIntents.length;
+  app.ports.receiveHarnessCommand.send({ kind: "ManufactureItem", spec: { kind: "ManufactureNormal" } });
+  await flush();
+  assert.deepEqual(sentIntents.at(-1).ManufactureItem, {
+    spec: {
+      code: "", kind: "ManufactureNormal", roll: "RollMaximum", item_level: null,
+      quantity: null, ethereal: false, sockets: null, staffmods: [], automagic_row_id: null, graphics: null
+    },
+    target_container: "SpawnAuto"
+  });
+  const countWithDefaults = count + 1;
+  for (const patch of [
+    { quantity: "5" }, { itemLevel: "4" }, { sockets: false }, { automagicRowId: [] },
+    { ethereal: "false" }, { ethereal: null }, { code: 7 }, { code: null },
+    { staffmods: null }, { staffmods: {} }, { staffmods: [{ skillId: 36, bonus: "2" }] },
+    { kind: { ManufactureMagic: { prefixId: "144" } } },
+    { kind: { ManufactureMagic: { suffixId: [] } } },
+    { kind: { ManufactureRare: { prefixIds: "144" } } },
+    { kind: { ManufactureRare: { suffixIds: [null] } } },
+    { kind: { ManufactureCrafted: { recipeId: 80, prefixIds: null } } },
+    { kind: { ManufactureCrafted: { recipeId: 80, suffixIds: ["378"] } } }
+  ]) {
+    await command({ ...spec, ...patch });
+    assert.equal(sentIntents.length, countWithDefaults, JSON.stringify(patch));
+    assert.equal(typeof snapshots.at(-1).decodeError, "string");
+  }
+  for (const target of [null, "unknown", 1]) {
+    await command(spec, target);
+    assert.equal(sentIntents.length, countWithDefaults);
+    assert.equal(typeof snapshots.at(-1).decodeError, "string");
+  }
+});
+
+test("ManufactureItem forwards explicit Unique template slots and rejects malformed values", async () => {
+  const { app, sentIntents, snapshots, flush } = bootHeadlessElm();
+  const spec = { code: "", kind: { ManufactureUnique: { uniqueId: 129 } }, itemLevel: 52 };
+  const roll = { RollUnique: { values: [[1,40],[2,15],[3,15],[4,30],[5,10],[6,10],[7,161]] } };
+  const command = async (policy) => {
+    app.ports.receiveHarnessCommand.send({ kind: "ManufactureItem", spec: { ...spec, roll: policy }, targetContainer: "SpawnInventory" });
+    await flush();
+  };
+  await command(roll);
+  assert.equal(sentIntents.length, 1);
+  assert.deepEqual(sentIntents[0].ManufactureItem.spec.roll, roll);
+  for (const invalid of [{ RollUnique: {} }, { RollUnique: { values: null } }, { RollUnique: { values: [[7,"161"]] } }]) {
+    await command(invalid);
+    assert.equal(sentIntents.length, 1);
+    assert.equal(typeof snapshots.at(-1).decodeError, "string");
+  }
+});
+
+test("ManufactureItem preserves optional graphic indices including zero", async () => {
+  const { app, sentIntents, snapshots, flush } = bootHeadlessElm();
+  const spec = { code: "rin", kind: { ManufactureMagic: { prefixId: null, suffixId: 740 } } };
+  for (const graphics of [0, 4, null]) {
+    app.ports.receiveHarnessCommand.send({ kind: "ManufactureItem", spec: { ...spec, graphics } });
+    await flush();
+    assert.equal(sentIntents.at(-1).ManufactureItem.spec.graphics, graphics);
+  }
+  for (const graphics of ["0", {}, []]) {
+    app.ports.receiveHarnessCommand.send({ kind: "ManufactureItem", spec: { ...spec, graphics } });
+    await flush();
+    assert.equal(sentIntents.length, 3);
+    assert.equal(typeof snapshots.at(-1).decodeError, "string");
+  }
+});
+
+test("ManufactureItem requires exactly two integer operands in every source roll tuple", async () => {
+  const { app, sentIntents, snapshots, flush } = bootHeadlessElm();
+  const variants = [
+    {
+      code: "", itemLevel: 52, kind: { ManufactureUnique: { uniqueId: 129 } },
+      roll: { RollUnique: { values: [[1,40],[2,15],[3,15],[4,30],[5,10],[6,10],[7,161]] } },
+      values: (roll) => roll.RollUnique.values
+    },
+    {
+      code: "cap", itemLevel: 4, kind: { ManufactureMagic: { prefixId: 144, suffixId: null } },
+      roll: { RollAffixes: { maximum: false, slots: [{ slot: 0, values: [[1,27]] }] } },
+      values: (roll) => roll.RollAffixes.slots[0].values
+    }
+  ];
+  for (const variant of variants) {
+    const command = async (roll) => {
+      app.ports.receiveHarnessCommand.send({
+        kind: "ManufactureItem",
+        spec: { code: variant.code, kind: variant.kind, itemLevel: variant.itemLevel, roll },
+        targetContainer: "SpawnInventory"
+      });
+      await flush();
+    };
+    await command(variant.roll);
+    assert.deepEqual(sentIntents.at(-1).ManufactureItem.spec.roll, variant.roll);
+    const count = sentIntents.length;
+    const original = variant.values(variant.roll).at(-1);
+    for (const pair of [
+      [], original.slice(0,1), [...original,42], [...original,42,0],
+      null, [original[0], String(original[1])]
+    ]) {
+      const roll = JSON.parse(JSON.stringify(variant.roll));
+      const values = variant.values(roll);
+      values[values.length - 1] = pair;
+      await command(roll);
+      assert.equal(sentIntents.length, count, JSON.stringify(roll));
+      assert.equal(typeof snapshots.at(-1).decodeError, "string");
+    }
+  }
+});
+
 test("HeadlessHarness loads TESTDRUID fixture and emits Cycle 1 marquee/merc/temp intents", async () => {
   const { app, sentIntents, snapshots, flush } = bootHeadlessElm();
   const druidEnv = loadRealFixtureEnvelope("testdruid_anya.session.json");

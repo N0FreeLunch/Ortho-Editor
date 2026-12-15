@@ -63,6 +63,15 @@ pub enum ManufactureRollPolicy {
     RollUnique {
         values: Vec<(u32, i32)>,
     },
+    /// Complete primary and five ordered item-owned Set bonus source lists.
+    RollSet {
+        primary: Vec<(u32, i32)>,
+        bonuses: Vec<Vec<(u32, i32)>>,
+    },
+    /// Complete source modifier slot/value pairs for the Runeword template.
+    RollRuneword {
+        values: Vec<(u32, i32)>,
+    },
     /// Affix slot followed by complete (source modifier slot, value) pairs.
     RollAffixes {
         maximum: bool,
@@ -75,7 +84,9 @@ impl ManufactureRollPolicy {
         match self {
             Self::RollMinimum => AffixRoll::Minimum,
             Self::RollMaximum => AffixRoll::Maximum,
-            Self::RollUnique { .. } => AffixRoll::Minimum,
+            Self::RollUnique { .. } | Self::RollSet { .. } | Self::RollRuneword { .. } => {
+                AffixRoll::Minimum
+            }
             Self::RollAffixes { maximum: true, .. } => AffixRoll::Maximum,
             Self::RollAffixes { maximum: false, .. } => AffixRoll::Minimum,
         }
@@ -90,7 +101,42 @@ impl ManufactureRollPolicy {
         self.to_affix_roll()
     }
 
+    fn selected_set_roll(&self) -> Result<SetTemplateRoll, ActionRejection> {
+        if let Self::RollSet { primary, bonuses } = self {
+            let bonuses = bonuses
+                .iter()
+                .cloned()
+                .map(AffixRoll::Values)
+                .collect::<Vec<_>>()
+                .try_into()
+                .map_err(|_| {
+                    spawn_rejection(
+                        "set_roll_list_count",
+                        "Explicit Set rolls require exactly five ordered bonus lists.",
+                        "manufacture_set",
+                    )
+                })?;
+            return Ok(SetTemplateRoll {
+                primary: AffixRoll::Values(primary.clone()),
+                bonuses,
+            });
+        }
+        let roll = self.to_affix_roll();
+        Ok(SetTemplateRoll {
+            primary: roll.clone(),
+            bonuses: std::array::from_fn(|_| roll.clone()),
+        })
+    }
     fn validate_selection(&self, kind: &ManufactureKind) -> Result<(), ActionRejection> {
+        if matches!(self, Self::RollSet { .. })
+            && !matches!(kind, ManufactureKind::ManufactureSet { .. })
+        {
+            return Err(spawn_rejection(
+                "set_roll_quality",
+                "Explicit Set rolls require a Set template.",
+                "manufacture_set",
+            ));
+        }
         if matches!(self, Self::RollUnique { .. })
             && !matches!(kind, ManufactureKind::ManufactureUnique { .. })
         {
@@ -98,6 +144,15 @@ impl ManufactureRollPolicy {
                 "unique_roll_quality",
                 "Explicit Unique rolls require a Unique template.",
                 "manufacture_unique",
+            ));
+        }
+        if matches!(self, Self::RollRuneword { .. })
+            && !matches!(kind, ManufactureKind::ManufactureRuneword { .. })
+        {
+            return Err(spawn_rejection(
+                "runeword_roll_quality",
+                "Explicit Runeword rolls require a Runeword template.",
+                "manufacture_runeword",
             ));
         }
         let Self::RollAffixes { slots, .. } = self else {
@@ -711,16 +766,7 @@ pub fn manufacture_v3_item(
                     target,
                 )
             })?;
-            let set_roll = SetTemplateRoll {
-                primary: roll.clone(),
-                bonuses: [
-                    roll.clone(),
-                    roll.clone(),
-                    roll.clone(),
-                    roll.clone(),
-                    roll.clone(),
-                ],
-            };
+            let set_roll = spec.roll.selected_set_roll()?;
             builder
                 .generated_set_template(sid, &set_roll)
                 .map_err(|e| affix_err_to_rejection(e, target))?
@@ -749,8 +795,14 @@ pub fn manufacture_v3_item(
                     target,
                 )
             })?;
+            let rw_roll = match &spec.roll {
+                ManufactureRollPolicy::RollRuneword { values } => {
+                    AffixRoll::Values(values.clone())
+                }
+                _ => roll.clone(),
+            };
             builder
-                .generated_runeword(rw_id, &roll)
+                .generated_runeword(rw_id, &rw_roll)
                 .map_err(|e| affix_err_to_rejection(e, target))?
         }
     };
@@ -3485,10 +3537,40 @@ fn registered_unique_skill_range(
             stats: source.stats,
             property_functions: source.property_functions,
         };
-        let minimum = match ItemBuilder::selected_registered_skill_bonus_property(
-            &modifier,
-            &AffixRoll::Minimum,
-        ) {
+        if let Some(role) = policy::SELECTED_KEY_SKILL_PROPERTIES
+            .iter()
+            .find(|role| role.code == modifier.code)
+        {
+            if role.stat_id != stat_id {
+                continue;
+            }
+            owns_stat = true;
+            let Ok(key) = i32::try_from(param) else {
+                return Some(None);
+            };
+            let selected = match ItemBuilder::selected_registered_skill_bonus_property(
+                &modifier,
+                &AffixRoll::Values(vec![(modifier.slot, key)]),
+            ) {
+                Ok(Some(property)) if (property.stat_id, property.param) == (stat_id, param) => {
+                    property
+                }
+                _ => return Some(None),
+            };
+            if bounds.is_some() {
+                return Some(None);
+            }
+            bounds = Some((selected.value, selected.value));
+            continue;
+        }
+        let select = |roll: &AffixRoll| {
+            if is_trigger_modifier(&modifier) {
+                ItemBuilder::selected_trigger_property(&modifier, roll)
+            } else {
+                ItemBuilder::selected_registered_skill_bonus_property(&modifier, roll)
+            }
+        };
+        let minimum = match select(&AffixRoll::Minimum) {
             Ok(Some(property)) if property.stat_id == stat_id => property,
             Ok(_) => continue,
             Err(_) => return Some(None),
@@ -3500,10 +3582,7 @@ fn registered_unique_skill_range(
         if bounds.is_some() {
             return Some(None);
         }
-        let maximum = match ItemBuilder::selected_registered_skill_bonus_property(
-            &modifier,
-            &AffixRoll::Maximum,
-        ) {
+        let maximum = match select(&AffixRoll::Maximum) {
             Ok(Some(property))
                 if (property.stat_id, property.param) == (stat_id, param)
                     && property.value >= minimum.value =>
@@ -3587,6 +3666,16 @@ pub(crate) fn resolve_property_affix_info(
             else {
                 return None;
             };
+            if uses_v3_affix_effects(item) {
+                let plan = ItemBuilder::unique_effect_plan(item, None).ok()?;
+                let (minimum, maximum) = plan.property_edit_bounds(stat_id, param)?;
+                let name_en = crate::localization::get_loc(u_entry.index, "en");
+                return Some((
+                    format!("Unique #{} {}", u_entry.id, name_en),
+                    minimum,
+                    maximum,
+                ));
+            }
             if let Some(bounds) = grouped_unique_damage_range(u32::from(uid), stat_id, param)
                 .or_else(|| registered_unique_skill_range(u32::from(uid), stat_id, param))
             {
@@ -4383,6 +4472,104 @@ pub fn resolve_unique_template_version(item: &Item) -> String {
     }
 }
 
+fn build_v3_unique_effects(item: &Item) -> Vec<super::ItemUniqueEffectView> {
+    let Ok(plan) = ItemBuilder::unique_effect_plan(item, None) else {
+        return Vec::new();
+    };
+    let version = resolve_unique_template_version(item);
+    plan.properties
+        .into_iter()
+        .map(|effect| {
+            let property = effect.property;
+            super::ItemUniqueEffectView {
+                stat_id: property.stat_id as i32,
+                param: property.param as i32,
+                name: property.name.clone(),
+                label_ko: super::stat_label_ko(property.stat_id),
+                min_value: property.value,
+                max_value: effect.maximum,
+                active_value: effect.active_value,
+                template_version: version.clone(),
+            }
+        })
+        .collect()
+}
+
+fn restore_v3_unique_effect(
+    item: &mut Item,
+    target_stat_id: Option<i32>,
+    target_param: Option<i32>,
+) -> Result<(), ActionRejection> {
+    let unknown = || {
+        ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "unknown_unique_effect",
+            "The requested saved key has no factory effect.",
+        )
+        .with_target("unique_effects")
+    };
+    let stat_id = target_stat_id
+        .map(u32::try_from)
+        .transpose()
+        .map_err(|_| unknown())?;
+    let param = if stat_id.is_some() {
+        target_param
+            .map(u32::try_from)
+            .transpose()
+            .map_err(|_| unknown())?
+    } else {
+        None
+    };
+    let requested = stat_id.zip(param);
+    let domain_rejection = |error: AffixGenerationError| {
+        ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            error.code,
+            error.detail,
+        )
+        .with_target("unique_effects")
+    };
+    let plan = ItemBuilder::unique_effect_plan(item, requested).map_err(domain_rejection)?;
+    let effects = plan
+        .properties_for_restore(stat_id, param)
+        .map_err(domain_rejection)?;
+    let mut candidate = item.clone();
+    let mut changed = false;
+    for effect in effects {
+        if effect.active_value.is_some() {
+            continue;
+        }
+        for properties in [&mut candidate.properties, &mut candidate.stats.properties] {
+            let key = (effect.property.stat_id, effect.property.param);
+            let index = properties
+                .iter()
+                .position(|property| (property.stat_id, property.param) > key)
+                .unwrap_or(properties.len());
+            properties.insert(index, effect.property.clone());
+        }
+        changed = true;
+    }
+    if !changed {
+        return Ok(());
+    }
+    candidate.bits.clear();
+    if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+        aux.alignment_padding = None;
+    }
+    candidate
+        .to_bits_d2r_v3(&HuffmanTree::new())
+        .map_err(|error| {
+            ActionRejection::new(
+                RejectionCode::RejectionOpaqueBitstreamViolation,
+                "v3_unique_restore_serialize_rejected",
+                format!("Restoring unique effect rejected by V3 serializer: {error}"),
+            )
+            .with_target("unique_effects")
+        })?;
+    *item = candidate;
+    Ok(())
+}
+
 fn normalized_unique_stat_range(
     sr: &crate::data::item_specs::ItemStatRange,
 ) -> Option<(u32, i32, i32)> {
@@ -4406,6 +4593,9 @@ pub fn build_item_unique_effects(item: &Item) -> Vec<super::ItemUniqueEffectView
         || item.header.quality != Some(ItemQuality::Unique)
     {
         return Vec::new();
+    }
+    if uses_v3_affix_effects(item) {
+        return build_v3_unique_effects(item);
     }
     let Some(uid) = item.unique_id else {
         return Vec::new();
@@ -4467,6 +4657,9 @@ pub fn restore_unique_effect(
             format!("Item #{item_index} is not an editable Unique item."),
         )
         .with_target("unique_effects"));
+    }
+    if uses_v3_affix_effects(item) {
+        return restore_v3_unique_effect(item, target_stat_id, target_param);
     }
     let Some(uid) = item.unique_id else {
         return Err(ActionRejection::new(
