@@ -36,6 +36,20 @@ pub(crate) fn try_read_save_class(bytes: &[u8]) -> Option<u8> {
     bytes.get(CHAR_CLASS_OFFSET).copied()
 }
 
+/// Resolves whether a save file uses the Expansion (LOD) progression and waypoint layout.
+///
+/// Alpha v105 (`version == 105`) is structurally Expansion even when byte 271
+/// (`EXPANSION_FLAG_OFFSET`) is `0x00`.
+pub fn is_expansion_save(bytes: &[u8]) -> bool {
+    if try_read_save_version(bytes) == Some(105) {
+        return true;
+    }
+    bytes
+        .get(EXPANSION_FLAG_OFFSET)
+        .map(|byte| (byte & 0x20) != 0)
+        .unwrap_or(true)
+}
+
 pub const FILE_SIZE_OFFSET: usize = 8;
 pub const CHECKSUM_OFFSET: usize = 12;
 pub(crate) const FILE_SIZE_RANGE: Range<usize> =

@@ -6,7 +6,7 @@ use std::io;
 use crate::domain::forensic::v105::V105SectionMarkerAxiom;
 use crate::domain::header::axiom::{
     ACTIVE_ACT_OFFSET, ACTIVE_WEAPON_OFFSET, CHAR_CLASS_OFFSET, CHAR_LEVEL_OFFSET, CHAR_NAME_LEN,
-    CHAR_NAME_OFFSET, CHECKSUM_OFFSET, D2S_MAGIC, EXPANSION_FLAG_OFFSET, FILE_SIZE_OFFSET,
+    CHAR_NAME_OFFSET, CHECKSUM_OFFSET, D2S_MAGIC, FILE_SIZE_OFFSET,
     LAST_PLAYED_OFFSET, MAGIC_OFFSET, MIN_HEADER_LEN, PROGRESS_FLAG_OFFSET, read_header_u32,
     read_save_version,
 };
@@ -63,13 +63,7 @@ impl Save {
         let last_played = read_header_u32(bytes, LAST_PLAYED_OFFSET);
         let char_name = parse_ascii_field(bytes, CHAR_NAME_OFFSET, CHAR_NAME_LEN)?;
 
-        let is_expansion = if version == 105 {
-            true // Alpha v105 is structurally expansion even if offset 271 is 0
-        } else if bytes.len() > EXPANSION_FLAG_OFFSET {
-            (bytes[EXPANSION_FLAG_OFFSET] & 0x20) != 0
-        } else {
-            true
-        };
+        let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
 
         let progression = (version == 105).then(|| {
             let map = map_core_sections(bytes).ok();

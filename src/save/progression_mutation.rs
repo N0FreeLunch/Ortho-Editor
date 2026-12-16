@@ -35,11 +35,7 @@ pub fn try_apply_waypoint_mutation(
     }
 
     let mut working = bytes.to_vec();
-    let version = read_save_version(bytes);
-    let is_expansion = version == 105
-        || bytes
-            .get(crate::domain::header::axiom::EXPANSION_FLAG_OFFSET)
-            .is_some_and(|byte| (byte & 0x20) != 0);
+    let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
 
     let difficulties: Vec<u8> = match contract.target_difficulty {
         Some(diff) => vec![diff.to_u8()],

@@ -20,11 +20,7 @@ impl Progression {
         let mut audit = ForensicAudit::new();
         
         if alpha_mode {
-            let version = crate::domain::header::axiom::try_read_save_version(bytes).unwrap_or(0);
-            let is_expansion = version == 105
-                || bytes
-                    .get(crate::domain::header::axiom::EXPANSION_FLAG_OFFSET)
-                    .is_some_and(|byte| (byte & 0x20) != 0);
+            let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
 
             let difficulty = if bytes.len() > 21 {
                 let diff_axiom = AlphaDifficultyAxiom;

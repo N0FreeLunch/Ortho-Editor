@@ -700,10 +700,7 @@ fn dashboard_payload_with_observation(bytes: &[u8], observe: bool) -> Result<Val
             }
         }
     }
-    let is_expansion = bytes
-        .get(d2r_core::domain::header::axiom::EXPANSION_FLAG_OFFSET)
-        .map(|byte| byte & 0x20 != 0)
-        .unwrap_or(true);
+    let is_expansion = d2r_core::domain::header::axiom::is_expansion_save(bytes);
     let waypoint_bytes = bytes
         .get(d2r_core::domain::progression::axiom::V105_WAYPOINT_OFFSET..)
         .unwrap_or_default();

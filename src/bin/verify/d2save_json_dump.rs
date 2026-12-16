@@ -163,11 +163,7 @@ fn run() -> Result<(), ProducerFailure> {
     }
 
     // Resolve expansion flag for waypoints
-    let is_expansion = if bytes.len() > d2r_core::domain::header::axiom::EXPANSION_FLAG_OFFSET {
-        (bytes[d2r_core::domain::header::axiom::EXPANSION_FLAG_OFFSET] & 0x20) != 0
-    } else {
-        true
-    };
+    let is_expansion = d2r_core::domain::header::axiom::is_expansion_save(&bytes);
 
     // progression waypoints (difficulty: 0=normal, 1=nightmare, 2=hell)
     let wp_anchor = d2r_core::domain::progression::axiom::PROG_START_FILE
