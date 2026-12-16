@@ -100,12 +100,7 @@ impl DomainVerifier for ProgressionVerifier {
                 } else {
                     0
                 };
-                let is_expansion =
-                    if bytes.len() > crate::domain::header::axiom::EXPANSION_FLAG_OFFSET {
-                        (bytes[crate::domain::header::axiom::EXPANSION_FLAG_OFFSET] & 0x20) != 0
-                    } else {
-                        true
-                    };
+                let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
                 let axiom = crate::domain::progression::waypoint::VersionalWaypointAxiom::resolve(
                     is_expansion,
                 );
@@ -153,19 +148,38 @@ impl DomainVerifier for ProgressionVerifier {
                     }
                 }
 
-                // 2. Act Progression Verification (Waypoints in future acts)
-                for wp in prog.waypoints.waypoints() {
-                    if wp.is_active() && wp.act() > active_act + 1 {
-                        // Active act is 0-indexed (Act 1 = 0), so wp.act() (1-indexed) > active_act + 1
+                // 2. Multi-Difficulty Waypoint Invariant Harness (Strict mode)
+                if alpha_mode && bytes.len() > crate::domain::progression::axiom::V105_WAYPOINT_OFFSET {
+                    let wp_bytes = &bytes[crate::domain::progression::axiom::V105_WAYPOINT_OFFSET..];
+                    let waypoints_by_diff = [
+                        crate::domain::progression::WaypointSet::from_bytes(wp_bytes, 0, wp_anchor, is_expansion),
+                        crate::domain::progression::WaypointSet::from_bytes(wp_bytes, 1, wp_anchor, is_expansion),
+                        crate::domain::progression::WaypointSet::from_bytes(wp_bytes, 2, wp_anchor, is_expansion),
+                    ];
+                    let violations = crate::domain::progression::waypoint::verify_waypoint_invariants(
+                        &waypoints_by_diff,
+                        &prog.quests,
+                        prog.difficulty,
+                        active_act,
+                        is_expansion,
+                        crate::domain::progression::waypoint::WaypointHarnessMode::Strict,
+                    );
+                    for v in violations {
+                        let kind = match v.kind {
+                            crate::domain::progression::waypoint::WaypointInvariantKind::DifficultyLocked => {
+                                "WaypointDifficultyLocked"
+                            }
+                            crate::domain::progression::waypoint::WaypointInvariantKind::ActGateMismatch => {
+                                "WaypointActGateMismatch"
+                            }
+                            crate::domain::progression::waypoint::WaypointInvariantKind::MissingTownWaypoint => {
+                                "WaypointMissingTown"
+                            }
+                        };
                         issues.push(ReportIssue {
-                            kind: "WaypointActGateMismatch".into(),
-                            message: format!(
-                                "Integrity Warning: Waypoint '{}' (Act {}) activated but character only reached Act {}.",
-                                wp.name(),
-                                wp.act(),
-                                active_act + 1
-                            ),
-                            bit_offset: None, // We don't have easy bit_offset here without recalculating, but it's okay for now
+                            kind: kind.into(),
+                            message: format!("Integrity Warning: {}", v.message),
+                            bit_offset: None,
                         });
                     }
                 }
