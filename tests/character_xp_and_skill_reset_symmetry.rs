@@ -1,8 +1,8 @@
-use d2r_core::data::char_base_stats::{class_base_rule, STAT_POINTS_PER_LEVEL};
+use d2r_core::data::char_base_stats::{STAT_POINTS_PER_LEVEL, class_base_rule};
 use d2r_core::domain::contracts::skill::SkillMutationContract;
 use d2r_core::domain::header::axiom::CHAR_LEVEL_OFFSET;
-use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::domain::item::HuffmanTree;
+use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::engine::checksum::recalculate_checksum;
 use d2r_core::engine::mercenary_items::collect_mercenary_items;
 use d2r_core::projection::{EditorSession, RejectionCode, SessionEnvelope, UiIntent};
@@ -11,8 +11,7 @@ use std::path::{Path, PathBuf};
 
 const NATIVE_DRUID_NM: &str =
     "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Start_NightmareEntered.d2s";
-const NATIVE_ASSASSIN: &str =
-    "tests/fixtures/savegames/gameplay/normal/act1/TESTASSASSIN_Act1_BloodRavenKilled_PreKashya.d2s";
+const NATIVE_ASSASSIN: &str = "tests/fixtures/savegames/gameplay/normal/act1/TESTASSASSIN_Act1_BloodRavenKilled_PreKashya.d2s";
 
 fn fixture_bytes(rel: &str) -> Vec<u8> {
     std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(rel))
@@ -117,10 +116,30 @@ fn character_experience_high_u32_and_restore_original_symmetry() {
             assert!(!bad_session.apply_intent(UiIntent::Undo).ok);
         }
 
-        // Exercise boundary XP values including u32 > i32::MAX (levels 1, 94, 99).
+        // Exercise boundary XP values while respecting the inventory gold cap (level * 10_000).
+        let (min_xp, min_lvl_expected) = if baseline.stats.gold_inventory > 10_000 {
+            let mut rejected_session = EditorSession::from_bytes(&input, "xp_reject.d2s").unwrap();
+            let reject_res =
+                rejected_session.apply_intent(UiIntent::SetCharacterExperience { experience: 0.0 });
+            assert!(!reject_res.ok);
+            assert_eq!(
+                reject_res.rejection.as_ref().map(|r| r.raw_code.as_str()),
+                Some("invalid_character_mutation")
+            );
+            assert!(!rejected_session.project().dirty);
+            assert_eq!(rejected_session.to_save_bytes().unwrap(), input);
+            let undo_res = rejected_session.apply_intent(UiIntent::Undo);
+            assert!(!undo_res.ok);
+
+            let min_lvl = ((baseline.stats.gold_inventory + 9_999) / 10_000).clamp(1, 99) as u8;
+            let min_xp = f64::from(d2r_core::data::experience::xp_range_for_level(min_lvl).0);
+            (min_xp, i32::from(min_lvl))
+        } else {
+            (0.0_f64, 1)
+        };
         let mut session = EditorSession::from_bytes(&input, "xp_edit.d2s").unwrap();
         for (xp, expected_lvl) in [
-            (0.0_f64, 1),
+            (min_xp, min_lvl_expected),
             (2_286_478_756.0_f64, 94),
             (3_520_485_254.0_f64, 99),
         ] {

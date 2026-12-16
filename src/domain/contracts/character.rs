@@ -460,14 +460,27 @@ impl CharacterBoundaryValidator {
         }
 
         // 5. Character gold validation dynamically bound to resulting level: (level * 10,000)
+        let char_gold_max = (result.level as u64) * 10_000;
         if let Some(char_gold_op) = contract.gold_character {
             let op = match char_gold_op {
                 NumericOp::Set(v) => NumericOp::Set(v as u64),
                 NumericOp::Add(v) => NumericOp::Add(v as u64),
                 NumericOp::Sub(v) => NumericOp::Sub(v as u64),
             };
-            let char_gold_max = (result.level as u64) * 10_000;
-            result.gold_character = Self::evaluate_bound("gold_character", snapshot.gold_character as u64, op, 0, char_gold_max)? as u32;
+            result.gold_character = Self::evaluate_bound(
+                "gold_character",
+                snapshot.gold_character as u64,
+                op,
+                0,
+                char_gold_max,
+            )? as u32;
+        } else if contract.level.is_some() && (result.gold_character as u64) > char_gold_max {
+            return Err(ContractError::Overflow {
+                field: "gold_character",
+                current: snapshot.gold_character as u64,
+                delta_or_target: result.gold_character as u64,
+                max: char_gold_max,
+            });
         }
 
         // 6. Experience validation (0..=u32::MAX)
