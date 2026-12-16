@@ -13,7 +13,7 @@
       <label class="host-label" for="host-fixture-select">Save</label>
       <select class="host-select" id="host-fixture-select"></select>
       <button class="host-btn" id="host-reload-btn" type="button">Load</button>
-      <button class="host-btn" id="host-open-file-btn" type="button">Open .d2s</button>
+      <button class="host-btn" id="host-open-file-btn" type="button">Open Save File</button>
       <input type="file" id="host-file-input" accept=".d2s" hidden />
       <button class="host-btn host-dir-btn" id="host-primary-dir-btn" type="button" title="Select default save folder">📁 Folder</button>
       <span class="host-alt-dir" id="host-alt-dir-wrap" hidden>
@@ -52,6 +52,16 @@
           <button class="host-btn host-btn-sm" id="host-browser-upload" type="button" hidden>Upload File...</button>
           <button class="host-btn host-btn-sm" id="host-browser-cancel" type="button">Cancel</button>
           <button class="host-btn host-btn-sm host-btn-accent" id="host-browser-confirm" type="button" hidden>Select</button>
+        </div>
+      </div>
+      <div class="host-browser-confirm-overlay" id="host-browser-confirm-close" hidden>
+        <div class="host-browser-confirm-card" id="host-browser-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="host-browser-confirm-title">
+          <div class="host-browser-confirm-title" id="host-browser-confirm-title">Close this dialog?</div>
+          <div class="host-browser-confirm-hint">Press Esc again or click Close to dismiss.</div>
+          <div class="host-browser-confirm-actions">
+            <button class="host-btn host-btn-sm" id="host-browser-confirm-stay" type="button">Keep Open</button>
+            <button class="host-btn host-btn-sm host-btn-accent" id="host-browser-confirm-dismiss" type="button">Close</button>
+          </div>
         </div>
       </div>
     </div>
@@ -359,7 +369,7 @@
         const primaryDir = readStorage(STORAGE_KEYS.primaryDir);
         const altDir = readStorage(STORAGE_KEYS.alternateDir);
         if (primaryDirBtn) {
-          primaryDirBtn.textContent = primaryDir ? "📁 " + basenameOf(primaryDir) : "📁 Folder";
+          primaryDirBtn.textContent = primaryDir ? "📁 Folder : " + basenameOf(primaryDir) : "📁 Folder";
           primaryDirBtn.title = primaryDir
             ? "Primary save folder: " + primaryDir + " (click to change)"
             : "Select primary save folder";
@@ -578,6 +588,18 @@
 
       if (app.ports && app.ports.receiveKeyShortcut) {
         window.addEventListener("keydown", (e) => {
+          if (isPathBrowserOpen()) {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              if (isBrowserCloseConfirmOpen()) {
+                closePathBrowser();
+              } else {
+                openBrowserCloseConfirm();
+              }
+            }
+            return;
+          }
           const activeTag = document.activeElement ? document.activeElement.tagName : "";
           const isInput = ["INPUT", "SELECT", "TEXTAREA"].includes(activeTag);
           const lower = (e.key || "").toLowerCase();
@@ -633,6 +655,10 @@
       const browserFilename = document.getElementById("host-browser-filename");
       const browserUpload = document.getElementById("host-browser-upload");
       const browserConfirm = document.getElementById("host-browser-confirm");
+      const browserConfirmClose = document.getElementById("host-browser-confirm-close");
+      const browserConfirmCard = document.getElementById("host-browser-confirm-card");
+      const browserConfirmStay = document.getElementById("host-browser-confirm-stay");
+      const browserConfirmDismiss = document.getElementById("host-browser-confirm-dismiss");
 
       let browserState = {
         mode: "open",
@@ -643,7 +669,24 @@
         onSelectDir: null,
       };
 
+      function isPathBrowserOpen() {
+        return Boolean(browserModal && !browserModal.hidden);
+      }
+
+      function isBrowserCloseConfirmOpen() {
+        return Boolean(browserConfirmClose && !browserConfirmClose.hidden);
+      }
+
+      function openBrowserCloseConfirm() {
+        if (browserConfirmClose) browserConfirmClose.hidden = false;
+      }
+
+      function closeBrowserCloseConfirm() {
+        if (browserConfirmClose) browserConfirmClose.hidden = true;
+      }
+
       function closePathBrowser() {
+        closeBrowserCloseConfirm();
         if (browserModal) browserModal.hidden = true;
       }
 
@@ -722,7 +765,7 @@
               ? "Select Save Folder"
               : browserState.mode === "save-as"
               ? "Save As (.d2s)"
-              : "Open Save (.d2s)";
+              : "Open Save File";
         }
         if (browserFilename) {
           browserFilename.hidden = browserState.mode !== "save-as";
@@ -736,12 +779,26 @@
           browserConfirm.textContent =
             browserState.mode === "dir" ? "Select This Folder" : "Save Here";
         }
+        closeBrowserCloseConfirm();
         if (browserModal) browserModal.hidden = false;
         await navigatePathBrowser(browserState.dir);
       }
 
       if (browserClose) browserClose.addEventListener("click", closePathBrowser);
       if (browserCancel) browserCancel.addEventListener("click", closePathBrowser);
+      if (browserConfirmCard) {
+        browserConfirmCard.addEventListener("click", (e) => {
+          e.stopPropagation();
+        });
+      }
+      if (browserConfirmClose) {
+        browserConfirmClose.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (e.target === browserConfirmClose) closeBrowserCloseConfirm();
+        });
+      }
+      if (browserConfirmStay) browserConfirmStay.addEventListener("click", closeBrowserCloseConfirm);
+      if (browserConfirmDismiss) browserConfirmDismiss.addEventListener("click", closePathBrowser);
       if (browserModal) {
         browserModal.addEventListener("click", (e) => {
           if (e.target === browserModal) closePathBrowser();

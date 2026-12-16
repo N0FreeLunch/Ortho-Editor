@@ -323,7 +323,7 @@ body:has(.ortho-shell.theme-light) .host-btn {
 }
 
 .host-dir-btn {
-  max-width: 180px;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -423,6 +423,7 @@ body:has(.ortho-shell.theme-light) .host-loading-modal {
 }
 
 .host-browser-dialog {
+  position: relative;
   width: min(640px, 95vw);
   max-height: 80vh;
   display: flex;
@@ -539,6 +540,59 @@ body:has(.ortho-shell.theme-light) .host-browser-list {
   text-align: center;
   color: var(--text-muted);
   font-size: var(--font-sm);
+}
+
+.host-browser-confirm-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  background: rgba(8, 10, 16, 0.72);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.host-browser-confirm-overlay[hidden] {
+  display: none;
+}
+
+.host-browser-confirm-card {
+  width: min(320px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #1a1d28;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  color: #e5e7eb;
+}
+
+body:has(.ortho-shell.theme-light) .host-browser-confirm-card {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #0f172a;
+}
+
+.host-browser-confirm-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.host-browser-confirm-hint {
+  font-size: var(--font-sm);
+  color: var(--text-muted);
+}
+
+.host-browser-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
 }
 
 /* Shared Buttons */
