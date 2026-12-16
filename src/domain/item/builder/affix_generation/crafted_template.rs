@@ -58,7 +58,13 @@ impl ItemBuilder {
             &types,
             CreationFamily::Crafted,
         )?;
-        let selected_defense = self.add_selected_affixes(&mut output, &types, &selected, true)?;
+        let selected_defense = self.add_selected_affixes(
+            &mut output,
+            &types,
+            &selected,
+            true,
+            fixed.enhanced_damage_roll,
+        )?;
         self.apply_generated_armor_defense(selected_defense, fixed.armor_defense_applications)?;
         let properties = finish_properties(output)?;
         let affixes = choices.map(|choice| choice.map(|a| a.id));

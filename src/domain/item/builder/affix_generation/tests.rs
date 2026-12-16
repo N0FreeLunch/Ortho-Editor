@@ -575,15 +575,9 @@ fn set_template_rejects_unrelated_bases_activation_modes_and_unknown_effects() {
         base("").generated_set_template(4096, &rolls),
         "template_id_width",
     );
-    for id in [0, 2, 88] {
-        failure(
-            base("").generated_set_template(id, &rolls),
-            "unsupported_set_activation",
-        );
-    }
     failure(
-        base("").generated_set_template(134, &rolls),
-        "unsupported_property_function",
+        base("").generated_set_template(128, &rolls),
+        "missing_source_value",
     );
     let mut item = base("").build();
     item.header.is_identified = false;

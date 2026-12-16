@@ -1,6 +1,6 @@
 use d2r_core::projection::symmetry_fidelity::UniqueConversionSymmetryContract;
 use d2r_core::projection::{
-    compute_edit_symmetry_fidelity, edit_symmetry_contracts, EditSymmetryContractRow,
+    EditSymmetryContractRow, compute_edit_symmetry_fidelity, edit_symmetry_contracts,
 };
 
 #[test]
@@ -29,7 +29,7 @@ fn generated_constants_and_explicit_registry_match_declared_surfaces() {
     );
 
     let contracts = edit_symmetry_contracts();
-    assert_eq!(contracts.len(), 7);
+    assert_eq!(contracts.len(), 8);
     assert_eq!(contracts[0].surface, "unique_conversion");
     assert_eq!(contracts[1].surface, "char_xp_and_skill_reset");
     assert_eq!(contracts[2].surface, "socket_rune_and_all_diff");
@@ -37,21 +37,24 @@ fn generated_constants_and_explicit_registry_match_declared_surfaces() {
     assert_eq!(contracts[4].surface, "runeword_manufacture");
     assert_eq!(contracts[5].surface, "crafted_manufacture");
     assert_eq!(contracts[6].surface, "superior_manufacture");
-    assert!(contracts
-        .iter()
-        .all(|row| row.symmetry_level == "L4_multi_witness_symmetry"));
+    assert_eq!(contracts[7].surface, "item_base_and_effective_durability");
+    assert!(
+        contracts
+            .iter()
+            .all(|row| row.symmetry_level == "L4_multi_witness_symmetry")
+    );
 }
 
 #[test]
 fn fidelity_scoring_enforces_tier_caps_falsified_zero_and_invariant_gate() {
     let contracts = edit_symmetry_contracts();
 
-    // All 7 registered contracts are L4_multi_witness_symmetry (80.0 each) when the gate passes.
+    // All 8 registered contracts are L4_multi_witness_symmetry (80.0 each) when the gate passes.
     let report = compute_edit_symmetry_fidelity(contracts, true);
     assert_eq!(report.metric_version, "edit_symmetry_v1");
     assert_eq!(report.evidence_level, "declaration-only");
     assert!(report.invariant_gate_passed);
-    assert_eq!(report.surface_count, 7);
+    assert_eq!(report.surface_count, 8);
     assert_eq!(report.game_confirmed_count, 0);
     assert_eq!(report.falsified_count, 0);
     assert!((report.effective_fidelity_pct - 80.0).abs() < 1e-9);

@@ -3,7 +3,7 @@
 use super::ItemBuilder;
 use crate::data::affix_construction::{
     AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationDefinition,
-    AffixCreationModifier, AffixParameter,
+    AffixCreationModifier, AffixCreationStat, AffixParameter,
 };
 use crate::data::affix_creation_policy as policy;
 use crate::data::generated::set_construction::{SET_CREATION_REJECTIONS, SET_CREATION_TEMPLATES};
@@ -23,6 +23,7 @@ mod runeword_template;
 mod staffmods;
 mod superior;
 mod template_effects;
+mod unique_effect_plan;
 pub use low_quality::{LowQualityDurability, LowQualityPhysicalFields};
 pub use staffmods::StaffmodChoice;
 pub use superior::SuperiorPhysicalRoll;
@@ -157,11 +158,17 @@ fn modifier_value(
         .stats
         .iter()
         .any(|s| s.min != first.min || s.max != first.max)
-        || first.min > first.max
     {
         return Err(error("unsupported_roll_shape", modifier.code));
     }
-    select_value(modifier, roll, first.min, first.max)
+    let (minimum, maximum) = if first.min <= first.max {
+        (first.min, first.max)
+    } else {
+        ItemBuilder::ordinary_additive_modifier(modifier)
+            .map(|(_, bounds)| bounds)
+            .ok_or_else(|| error("unsupported_roll_shape", modifier.code))?
+    };
+    select_value(modifier, roll, minimum, maximum)
 }
 
 fn select_value(
@@ -288,6 +295,30 @@ impl AffixDamageGroup {
 
     pub(crate) fn for_code(code: &str) -> Option<Self> {
         Self::GROUPS.into_iter().find(|group| group.matches(code))
+    }
+
+    pub(crate) fn for_template_code(code: &str) -> Option<Self> {
+        Self::for_code(code).or_else(|| {
+            [
+                Self {
+                    code: policy::NORMAL_DAMAGE_PROPERTY_CODE,
+                    channels: DamageGroupChannels::Fixed(&policy::NORMAL_DAMAGE_CHANNELS),
+                    overlap_error: "overlapping_normal_damage",
+                },
+                Self {
+                    code: policy::ELEMENTAL_DAMAGE_PROPERTY_CODE,
+                    channels: DamageGroupChannels::Fixed(&policy::ELEMENTAL_DAMAGE_CHANNELS),
+                    overlap_error: "overlapping_elemental_damage",
+                },
+                Self {
+                    code: policy::AUTOMAGIC_MAGIC_DAMAGE.0,
+                    channels: DamageGroupChannels::Fixed(&policy::AUTOMAGIC_MAGIC_DAMAGE.1),
+                    overlap_error: "overlapping_magic_damage",
+                },
+            ]
+            .into_iter()
+            .find(|group| group.matches(code))
+        })
     }
 
     pub(crate) fn matches(self, code: &str) -> bool {
@@ -444,17 +475,17 @@ fn add_effects(
     item_types: &[&str],
     family: CreationFamily<'_>,
 ) -> Result<AppliedEffects, AffixGenerationError> {
-    add_effects_with_minimum_host(output, modifiers, owner, roll, item_types, family, None)
+    add_effects_with_flat_damage_host(output, modifiers, owner, roll, item_types, family, None)
 }
 
-fn add_effects_with_minimum_host(
+fn add_effects_with_flat_damage_host(
     output: &mut BTreeMap<(u32, u32), i32>,
     modifiers: &[AffixCreationModifier],
     owner: &str,
     roll: &AffixRoll,
     item_types: &[&str],
     family: CreationFamily<'_>,
-    minimum_damage_host: Option<&str>,
+    flat_damage_host: Option<&str>,
 ) -> Result<AppliedEffects, AffixGenerationError> {
     if let AffixRoll::Values(values) = roll {
         let slots: HashSet<_> = values.iter().map(|(slot, _)| *slot).collect();
@@ -472,10 +503,31 @@ fn add_effects_with_minimum_host(
         } => (item_level, Some(item_code)),
         _ => (None, None),
     };
-    let has_structural_sockets =
-        family == CreationFamily::Unique || matches!(family, CreationFamily::Affix { .. });
+    let has_structural_sockets = matches!(
+        family,
+        CreationFamily::Unique | CreationFamily::Set | CreationFamily::Affix { .. }
+    );
     let mut applied = AppliedEffects::default();
+    let explicit_damage_slots = if family == CreationFamily::Unique {
+        template_effects::apply_unique_explicit_damage(output, modifiers, roll)?
+    } else {
+        Vec::new()
+    };
     for modifier in modifiers {
+        if explicit_damage_slots.contains(&modifier.slot) {
+            continue;
+        }
+        if let Some(property) = ItemBuilder::selected_indestructible_property(modifier, roll)? {
+            let key = (property.stat_id, property.param);
+            if output
+                .get(&key)
+                .is_some_and(|&value| value != property.value)
+            {
+                return Err(error("conflicting_indestructible_effect", owner));
+            }
+            output.insert(key, property.value);
+            continue;
+        }
         if has_structural_sockets && modifier.code == policy::UNIQUE_SOCKET_PROPERTY.0 {
             if applied.socket_capacity.is_some() {
                 return Err(error("overlapping_socket_effects", owner));
@@ -491,8 +543,10 @@ fn add_effects_with_minimum_host(
         if template_effects::apply_charged_skill(output, modifier, roll, item_level)? {
             continue;
         }
-        if matches!(family, CreationFamily::Affix { .. })
-            && let Some(group) = AffixDamageGroup::for_code(modifier.code)
+        if matches!(
+            family,
+            CreationFamily::Affix { .. } | CreationFamily::Crafted
+        ) && let Some(group) = AffixDamageGroup::for_code(modifier.code)
         {
             if group.code == AffixDamageGroup::ENHANCED.code {
                 let (min, max) = template_effects::enhanced_damage_bounds(modifier, true)?;
@@ -511,6 +565,7 @@ fn add_effects_with_minimum_host(
                 | CreationFamily::Runeword
                 | CreationFamily::Crafted
                 | CreationFamily::AutoMagic
+                | CreationFamily::Set
         );
         if use_template_codec && template_effects::apply(output, modifier, roll)?
         {
@@ -523,13 +578,16 @@ fn add_effects_with_minimum_host(
         }
         if matches!(
             family,
-            CreationFamily::Unique | CreationFamily::Runeword | CreationFamily::Affix { .. }
+            CreationFamily::Unique
+                | CreationFamily::Runeword
+                | CreationFamily::Affix { .. }
+                | CreationFamily::Set
         )
             && template_effects::apply_class_skill(output, modifier, roll)?
         {
             continue;
         }
-        if family == CreationFamily::Runeword
+        if matches!(family, CreationFamily::Unique | CreationFamily::Runeword)
             && template_effects::apply_runeword_aura(output, modifier, roll)?
         {
             continue;
@@ -542,12 +600,8 @@ fn add_effects_with_minimum_host(
             continue;
         }
         let flat_damage = affix_host
-            .and_then(|host| FlatDamageAffix::for_modifier(modifier).map(|kind| (kind, host)))
-            .or_else(|| {
-                minimum_damage_host
-                    .filter(|_| FlatDamageAffix::Minimum.matches(modifier))
-                    .map(|host| (FlatDamageAffix::Minimum, host))
-            });
+            .or(flat_damage_host)
+            .and_then(|host| FlatDamageAffix::for_modifier(modifier).map(|kind| (kind, host)));
         let functions = modifier.property_functions;
         let jewel_minimum = functions.len() == 1
             && functions[0].function == Some(policy::JEWEL_MINIMUM_DAMAGE_FUNCTION)
@@ -566,30 +620,35 @@ fn add_effects_with_minimum_host(
             CreationFamily::Affix { .. } => policy::AFFIX_SPEED_PROPERTIES,
             CreationFamily::AutoMagic => &[][..],
             CreationFamily::Runeword => &[policy::RUNEWORD_ATTACK_SPEED_PROPERTY][..],
-            CreationFamily::Set => &[policy::SET_ATTACK_SPEED_PROPERTY][..],
+            CreationFamily::Set => policy::AFFIX_SPEED_PROPERTIES,
             CreationFamily::Unique => policy::AFFIX_SPEED_PROPERTIES,
             CreationFamily::Crafted => policy::CRAFTED_SPEED_PROPERTIES,
         };
         let speed_extra: &[(&str, u32, u32)] = match family {
-            CreationFamily::Unique => policy::UNIQUE_EXTRA_SPEED_PROPERTIES,
+            CreationFamily::Unique | CreationFamily::Set => policy::UNIQUE_EXTRA_SPEED_PROPERTIES,
             _ => &[],
         };
-        let speed = speed_properties.iter().chain(speed_extra.iter()).any(|&(code, opcode, id)| {
-            if modifier.code != code || !template_effects::single_channel(modifier, opcode, id) {
-                return false;
-            }
-            let stat = &modifier.stats[0];
-            stat.param == 0
-                && (affix_host.is_none()
-                    || (modifier.source_param == AffixParameter::Missing
-                        && modifier.resolved_parameter.is_none()
-                        && stat.min > 0
-                        && modifier.source_min == Some(stat.min)
-                        && modifier.source_max == Some(stat.max)
-                        && stat_cost(id).is_some_and(|cost| {
-                            modifier.property_functions[0].stat_name == Some(cost.name)
-                        })))
-        });
+        let speed_requires_source_proof = affix_host.is_some() || family == CreationFamily::Set;
+        let speed = speed_properties
+            .iter()
+            .chain(speed_extra.iter())
+            .any(|&(code, opcode, id)| {
+                if modifier.code != code || !template_effects::single_channel(modifier, opcode, id)
+                {
+                    return false;
+                }
+                let stat = &modifier.stats[0];
+                stat.param == 0
+                    && (!speed_requires_source_proof
+                        || (modifier.source_param == AffixParameter::Missing
+                            && modifier.resolved_parameter.is_none()
+                            && stat.min > 0
+                            && modifier.source_min == Some(stat.min)
+                            && modifier.source_max == Some(stat.max)
+                            && stat_cost(id).is_some_and(|cost| {
+                                modifier.property_functions[0].stat_name == Some(cost.name)
+                            })))
+            });
         if !ordinary && !jewel_minimum && !speed && flat_damage.is_none() {
             return Err(error(
                 "unsupported_property_function",
@@ -747,7 +806,208 @@ fn selected_named_affixes(choices: &[Option<AffixChoice>; 6]) -> Vec<(&'static s
         .collect::<Vec<_>>()
 }
 
+fn generate_set_list(
+    modifiers: &[AffixCreationModifier],
+    owner: &str,
+    roll: &AffixRoll,
+    types: &[&str],
+    host: &str,
+    primary: bool,
+) -> Result<(Vec<ItemProperty>, Option<u8>), AffixGenerationError> {
+    let mut output = BTreeMap::new();
+    let effects = add_effects_with_flat_damage_host(
+        &mut output,
+        modifiers,
+        owner,
+        roll,
+        types,
+        CreationFamily::Set,
+        Some(host),
+    )?;
+    if !primary && effects.socket_capacity.is_some() {
+        return Err(error("unsupported_set_bonus_socket_effect", owner));
+    }
+    Ok((finish_properties(output)?, effects.socket_capacity))
+}
+
+#[derive(Debug)]
+struct SetTemplateEffects {
+    primary: Vec<ItemProperty>,
+    flags: [bool; 5],
+    bonuses: Vec<Vec<ItemProperty>>,
+    socket_capacity: Option<u8>,
+}
+
+fn generate_set_template_effects(
+    source: &crate::data::generated::set_construction::SetCreationTemplate,
+    rolls: &SetTemplateRoll,
+    types: &[&str],
+    host: &str,
+) -> Result<SetTemplateEffects, AffixGenerationError> {
+    let id = source.id;
+    let conditional = match source.add_func {
+        None | Some(0) => false,
+        Some(function) if function == policy::SET_ITEM_BONUS_ADD_FUNCTION => true,
+        Some(1)
+            if u16::try_from(id)
+                .ok()
+                .and_then(crate::domain::item::specification::lookup_set_item)
+                .filter(|row| row.add_func == 1 && row.code == source.code)
+                .is_some_and(|row| {
+                    let members: Vec<_> = crate::data::sets::get_set_items(row.set_id).collect();
+                    (2..=6).contains(&members.len())
+                        && members.iter().any(|member| member.id == id)
+                        && members.iter().enumerate().all(|(index, member)| {
+                            members[..index].iter().all(|other| other.id != member.id)
+                        })
+                        && source
+                            .bonuses
+                            .iter()
+                            .enumerate()
+                            .all(|(ordinal, list)| list.is_empty() || ordinal < members.len() - 1)
+                }) =>
+        {
+            true
+        }
+        _ => {
+            return Err(error(
+                "unsupported_set_activation",
+                format!("set:{id} add func {:?}", source.add_func),
+            ));
+        }
+    };
+    let (mut primary, mut socket_capacity) = generate_set_list(
+        source.primary,
+        &format!("set:{id} primary"),
+        &rolls.primary,
+        types,
+        host,
+        true,
+    )?;
+    let terminator = property_terminator().stat_id;
+    let mut ordinary: BTreeMap<_, _> = primary
+        .iter()
+        .filter(|property| property.stat_id != terminator)
+        .map(|property| ((property.stat_id, property.param), property.value))
+        .collect();
+    let mut bonuses = Vec::new();
+    for (index, (list, roll)) in source.bonuses.iter().zip(&rolls.bonuses).enumerate() {
+        let owner = format!("set:{id} bonus {}", index + 1);
+        if !list.is_empty() {
+            if conditional {
+                let (properties, _) = generate_set_list(list, &owner, roll, types, host, false)?;
+                bonuses.push(properties);
+            } else {
+                let effects = add_effects_with_flat_damage_host(
+                    &mut ordinary,
+                    list,
+                    &owner,
+                    roll,
+                    types,
+                    CreationFamily::Set,
+                    Some(host),
+                )?;
+                if let Some(capacity) = effects.socket_capacity
+                    && socket_capacity.replace(capacity).is_some()
+                {
+                    return Err(error("overlapping_socket_effects", owner));
+                }
+            }
+        } else if matches!(roll, AffixRoll::Values(values) if !values.is_empty()) {
+            return Err(error("invalid_roll_slots", owner));
+        }
+    }
+    if !conditional {
+        primary = finish_properties(ordinary)?;
+    }
+    Ok(SetTemplateEffects {
+        primary,
+        flags: if conditional {
+            source.bonuses.map(|list| !list.is_empty())
+        } else {
+            [false; 5]
+        },
+        bonuses,
+        socket_capacity,
+    })
+}
+
 impl ItemBuilder {
+    pub(crate) fn selected_indestructible_property(
+        modifier: &AffixCreationModifier,
+        roll: &AffixRoll,
+    ) -> Result<Option<ItemProperty>, AffixGenerationError> {
+        let (code, opcode, id) = policy::INDESTRUCTIBLE_PROPERTY;
+        if modifier.code != code {
+            return Ok(None);
+        }
+        if !template_effects::single_channel(modifier, opcode, id)
+            || modifier.stats[0].param != 0
+            || (modifier.stats[0].min, modifier.stats[0].max) != (1, 1)
+            || modifier.source_param != AffixParameter::Missing
+            || modifier.resolved_parameter.is_some()
+            || !stat_cost(id).is_some_and(|cost| {
+                cost.save_bits == 1 && cost.save_param_bits == 0 && cost.save_add == 0
+            })
+        {
+            return Err(error("unsupported_indestructible_shape", modifier.code));
+        }
+        let value = select_value(modifier, roll, 1, 1)?;
+        encoded_property(id, 0, value).map(Some)
+    }
+
+    pub(crate) fn ordinary_additive_modifier(
+        modifier: &AffixCreationModifier,
+    ) -> Option<(&AffixCreationStat, (i32, i32))> {
+        let ([stat], [function]) = (modifier.stats, modifier.property_functions) else {
+            return None;
+        };
+        let mapped_speed = policy::AFFIX_SPEED_PROPERTIES
+            .iter()
+            .chain(policy::CRAFTED_SPEED_PROPERTIES)
+            .any(|&(code, opcode, id)| {
+                modifier.code == code && function.function == Some(opcode) && stat.stat_id == id
+            })
+            && function.slot == 1
+            && function.value == AffixParameter::Missing
+            && modifier.source_param == AffixParameter::Missing
+            && modifier.resolved_parameter.is_none()
+            && stat.param == 0
+            && stat.min > 0
+            && stat.min <= stat.max
+            && stat_cost(stat.stat_id).is_some_and(|cost| {
+                (1..=32).contains(&cost.save_bits)
+                    && cost.save_param_bits == 0
+                    && function.stat_name == Some(cost.name)
+            });
+        let ordinary = (function
+            .function
+            .is_some_and(|opcode| policy::ADDITIVE_AFFIX_FUNCTIONS.contains(&opcode))
+            || mapped_speed)
+            && function.function == stat.function
+            && function.set_function.is_none_or(|set| set == 0)
+            && stat.set_function.is_none_or(|set| set == 0)
+            && modifier.source_min == Some(stat.min)
+            && modifier.source_max == Some(stat.max);
+        if !ordinary {
+            return None;
+        }
+        // Descending negative scalars differ from packed chance/level operands.
+        if stat.min > stat.max
+            && !(stat.min < 0
+                && stat.max < 0
+                && stat.param == 0
+                && function.slot == 1
+                && function.value == AffixParameter::Missing
+                && modifier.source_param == AffixParameter::Missing
+                && modifier.resolved_parameter.is_none()
+                && stat_cost(stat.stat_id).is_some_and(|cost| cost.signed))
+        {
+            return None;
+        }
+        Some((stat, (stat.min.min(stat.max), stat.min.max(stat.max))))
+    }
+
     fn plain_quality_context(
         &self,
         context_error: &'static str,
@@ -839,6 +1099,7 @@ impl ItemBuilder {
         types: &[&str],
         selected: &[(&str, &AffixChoice)],
         rare: bool,
+        fixed_enhanced_damage: Option<i32>,
     ) -> Result<u32, AffixGenerationError> {
         if selected.is_empty() {
             return Err(error("empty_selection", "Select at least one affix"));
@@ -846,7 +1107,7 @@ impl ItemBuilder {
         let mut groups = HashSet::new();
         let mut socket_roll = None;
         let mut armor_defense_applications = 0;
-        let mut enhanced_damage: Option<i32> = None;
+        let mut enhanced_damage = fixed_enhanced_damage;
         for (kind, choice) in selected {
             let def = definition(kind, choice.id)?;
             if !def.spawnable {
@@ -1004,6 +1265,31 @@ impl ItemBuilder {
         template_effects::class_skill_property(modifier, roll)
     }
 
+    pub(crate) fn selected_registered_skill_bonus_property(
+        modifier: &AffixCreationModifier,
+        roll: &AffixRoll,
+    ) -> Result<Option<ItemProperty>, AffixGenerationError> {
+        template_effects::registered_skill_bonus_property(modifier, roll)
+    }
+
+    pub(crate) fn template_damage_group_properties(
+        modifier: &AffixCreationModifier,
+        roll: &AffixRoll,
+    ) -> Result<Vec<ItemProperty>, AffixGenerationError> {
+        let group = AffixDamageGroup::for_template_code(modifier.code)
+            .ok_or_else(|| error("unsupported_damage_shape", modifier.code))?;
+        let mut output = BTreeMap::new();
+        if group.code == AffixDamageGroup::POISON.code {
+            add_poison_damage(&mut output, modifier, roll)?;
+        } else if !template_effects::apply(&mut output, modifier, roll)? {
+            return Err(error("unsupported_damage_shape", modifier.code));
+        }
+        output
+            .into_iter()
+            .map(|((id, param), value)| encoded_property(id, param, value))
+            .collect()
+    }
+
     pub(crate) fn selected_damage_group_properties(
         modifier: &AffixCreationModifier,
         roll: &AffixRoll,
@@ -1037,7 +1323,8 @@ impl ItemBuilder {
     ) -> Result<Vec<ItemProperty>, AffixGenerationError> {
         let types = self.affix_creation_context()?;
         let mut output = BTreeMap::new();
-        let selected_defense = self.add_selected_affixes(&mut output, &types, selected, rare)?;
+        let selected_defense =
+            self.add_selected_affixes(&mut output, &types, selected, rare, None)?;
         self.apply_generated_armor_defense(selected_defense, 0)?;
         finish_properties(output)
     }
@@ -1141,7 +1428,7 @@ impl ItemBuilder {
             ));
         }
         let mut output = BTreeMap::new();
-        let socket_capacity = add_effects_with_minimum_host(
+        let socket_capacity = add_effects_with_flat_damage_host(
             &mut output,
             source.primary,
             &format!("unique:{id}"),
@@ -1161,8 +1448,16 @@ impl ItemBuilder {
             let limit = item.header.level.and_then(|level| {
                 crate::domain::item::socket_policy::v3_socket_limit(effective_code, types, level)
             });
-            if limit.is_none_or(|limit| capacity > limit)
-                || item.sockets.is_some_and(|existing| existing != capacity)
+            let capacity = match limit {
+                Some(limit) if limit > 0 => capacity.min(limit),
+                _ => {
+                    return Err(error(
+                        "unique_socket_capacity",
+                        format!("unique:{id} capacity={capacity}"),
+                    ));
+                }
+            };
+            if item.sockets.is_some_and(|existing| existing != capacity)
                 || item.header.is_socketed != item.sockets.is_some()
                 || item.num_socketed_items != 0
                 || !item.socketed_items.is_empty()
@@ -1211,37 +1506,31 @@ impl ItemBuilder {
         if !source.spawnable {
             return Err(error("disabled_set_template", id.to_string()));
         }
-        let builder = self.with_template_base(source.code)?;
+        let mut builder = self.with_template_base(source.code)?;
         let types = builder.affix_creation_context()?;
-        let flags = source.bonuses.map(|list| !list.is_empty());
-        if source.add_func != Some(policy::SET_ITEM_BONUS_ADD_FUNCTION)
-            && (flags.contains(&true) || !matches!(source.add_func, None | Some(0)))
-        {
-            return Err(error(
-                "unsupported_set_activation",
-                format!("set:{id} add func {:?}", source.add_func),
-            ));
-        }
-        let generate = |list, roll, owner: String| {
-            let mut output = BTreeMap::new();
-            add_effects(&mut output, list, &owner, roll, &types, CreationFamily::Set)?;
-            finish_properties(output)
-        };
-        let primary = generate(source.primary, &rolls.primary, format!("set:{id} primary"))?;
-        let mut bonuses = Vec::new();
-        for (index, (list, roll)) in source.bonuses.iter().zip(&rolls.bonuses).enumerate() {
-            if !list.is_empty() {
-                bonuses.push(generate(
-                    list,
-                    roll,
-                    format!("set:{id} bonus {}", index + 1),
-                )?);
-            } else if matches!(roll, AffixRoll::Values(values) if !values.is_empty()) {
-                return Err(error(
-                    "invalid_roll_slots",
-                    format!("set:{id} bonus {}", index + 1),
-                ));
+        let SetTemplateEffects {
+            primary,
+            flags,
+            bonuses,
+            socket_capacity,
+        } = generate_set_template_effects(source, rolls, &types, builder.item.body.code.trim())?;
+        if let Some(raw) = socket_capacity {
+            let invalid = || error("set_socket_capacity", format!("set:{id} capacity={raw}"));
+            let limit =
+                Self::socket_affix_host_limit(&builder.item, &types).map_err(|_| invalid())?;
+            if builder.item.num_socketed_items != 0
+                || !builder.item.socketed_items.is_empty()
+                || builder
+                    .item
+                    .body
+                    .d2r_v3_auxiliary
+                    .as_ref()
+                    .is_some_and(|aux| aux.filled_sockets != 0)
+            {
+                return Err(invalid());
             }
+            Self::set_affix_socket_capacity(&mut builder.item, raw.min(limit))
+                .map_err(|_| invalid())?;
         }
         builder
             .quality(ItemQuality::Set)
@@ -1306,3 +1595,1255 @@ impl ItemBuilder {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod set_template_codec_routing_tests {
+    use super::*;
+    use d2r_macros::settled_contract_test;
+    fn source(id: u32) -> &'static crate::data::set_construction::SetCreationTemplate {
+        SET_CREATION_TEMPLATES.iter().find(|t| t.id == id).unwrap()
+    }
+    fn run(
+        output: &mut BTreeMap<(u32, u32), i32>,
+        mods: &[AffixCreationModifier],
+        roll: &AffixRoll,
+    ) -> Result<AppliedEffects, AffixGenerationError> {
+        add_effects(
+            output,
+            mods,
+            "set-route",
+            roll,
+            &type_hierarchy::get_all_item_types("wsp"),
+            CreationFamily::Set,
+        )
+    }
+    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
+        AffixCreationModifier {
+            slot: m.slot,
+            code: m.code,
+            source_min: m.source_min,
+            source_max: m.source_max,
+            source_param: m.source_param,
+            resolved_parameter: m.resolved_parameter,
+            stats: m.stats,
+            property_functions: m.property_functions,
+        }
+    }
+    #[settled_contract_test]
+    fn set_template_codec_routing_keeps_complete_primary_and_conditional_roles() {
+        let mut out = BTreeMap::new();
+        run(&mut out, source(22).primary, &AffixRoll::Minimum).unwrap();
+        assert_eq!(out.get(&(17, 0)), Some(&50));
+        assert_eq!(out.get(&(18, 0)), Some(&50));
+        assert_eq!(out.get(&(83, 3)), Some(&1));
+        let mut bonus = BTreeMap::new();
+        run(&mut bonus, source(46).bonuses[0], &AffixRoll::Maximum).unwrap();
+        assert_eq!(bonus, BTreeMap::from([((17, 0), 50), ((18, 0), 50)]));
+        let mut cold = BTreeMap::new();
+        run(&mut cold, source(49).bonuses[0], &AffixRoll::Minimum).unwrap();
+        assert_eq!(
+            cold,
+            BTreeMap::from([((54, 0), 25), ((55, 0), 75), ((56, 0), 75)])
+        );
+    }
+    #[settled_contract_test]
+    fn set_template_codec_routing_validates_variable_ed_without_claiming_full_template_support() {
+        let m = source(83)
+            .primary
+            .iter()
+            .find(|m| m.code == policy::ENHANCED_DAMAGE_PROPERTY.0)
+            .unwrap();
+        for (roll, value) in [(AffixRoll::Minimum, 200), (AffixRoll::Maximum, 240)] {
+            let mut out = BTreeMap::from([((39, 0), 40)]);
+            run(&mut out, std::slice::from_ref(m), &roll).unwrap();
+            assert_eq!(
+                out,
+                BTreeMap::from([((17, 0), value), ((18, 0), value), ((39, 0), 40)])
+            );
+        }
+        let mut out = BTreeMap::from([((39, 0), 40)]);
+        let before = out.clone();
+        assert!(
+            run(
+                &mut out,
+                std::slice::from_ref(m),
+                &AffixRoll::Values(vec![(m.slot, 241)])
+            )
+            .is_err()
+        );
+        assert_eq!(out, before);
+    }
+    #[settled_contract_test]
+    fn set_template_codec_routing_retains_shape_overlap_and_width_guards() {
+        let original = source(22)
+            .primary
+            .iter()
+            .find(|m| m.code == policy::ENHANCED_DAMAGE_PROPERTY.0)
+            .unwrap();
+        for case in 0..3 {
+            let mut m = copy(original);
+            if case == 0 {
+                m.stats = &m.stats[..1];
+            } else if case == 1 {
+                m.resolved_parameter = Some(1);
+            } else {
+                m.source_min = Some(512);
+                m.source_max = Some(512);
+                m.stats = Box::leak(
+                    m.stats
+                        .iter()
+                        .map(|s| AffixCreationStat {
+                            stat_id: s.stat_id,
+                            min: 512,
+                            max: 512,
+                            param: s.param,
+                            function: s.function,
+                            set_function: s.set_function,
+                        })
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice(),
+                );
+            }
+            let mut out = BTreeMap::from([((39, 0), 40)]);
+            let before = out.clone();
+            assert!(run(&mut out, &[m], &AffixRoll::Minimum).is_err());
+            assert_eq!(out, before);
+        }
+        let mut out = BTreeMap::from([((18, 0), 1)]);
+        let before = out.clone();
+        assert!(
+            run(
+                &mut out,
+                std::slice::from_ref(original),
+                &AffixRoll::Minimum
+            )
+            .is_err()
+        );
+        assert_eq!(out, before);
+    }
+}
+
+#[cfg(test)]
+mod set_speed_source_validation_tests {
+    use super::*;
+    use d2r_macros::settled_contract_test;
+    fn registered(m: &AffixCreationModifier) -> bool {
+        policy::AFFIX_SPEED_PROPERTIES
+            .iter()
+            .chain(policy::UNIQUE_EXTRA_SPEED_PROPERTIES.iter())
+            .any(|&(code, _, _)| m.code == code)
+    }
+    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
+        AffixCreationModifier {
+            slot: m.slot,
+            code: m.code,
+            source_min: m.source_min,
+            source_max: m.source_max,
+            source_param: m.source_param,
+            resolved_parameter: m.resolved_parameter,
+            stats: m.stats,
+            property_functions: m.property_functions,
+        }
+    }
+    fn run(
+        output: &mut BTreeMap<(u32, u32), i32>,
+        m: &AffixCreationModifier,
+    ) -> Result<AppliedEffects, AffixGenerationError> {
+        add_effects(
+            output,
+            std::slice::from_ref(m),
+            "set-speed",
+            &AffixRoll::Minimum,
+            &[],
+            CreationFamily::Set,
+        )
+    }
+    fn source() -> AffixCreationModifier {
+        copy(
+            &SET_CREATION_TEMPLATES
+                .iter()
+                .find(|t| t.id == 137)
+                .unwrap()
+                .bonuses[0][0],
+        )
+    }
+    #[settled_contract_test]
+    fn set_speed_source_validation_routes_every_observed_alias_and_retains_logical_raw_offset() {
+        let mut codes = HashSet::new();
+        for m in SET_CREATION_TEMPLATES
+            .iter()
+            .flat_map(|t| {
+                t.primary
+                    .iter()
+                    .chain(t.bonuses.iter().flat_map(|s| s.iter()))
+            })
+            .filter(|m| registered(m))
+        {
+            codes.insert(m.code);
+            for roll in [AffixRoll::Minimum, AffixRoll::Maximum] {
+                let mut out = BTreeMap::new();
+                add_effects(
+                    &mut out,
+                    std::slice::from_ref(m),
+                    "set-speed",
+                    &roll,
+                    &[],
+                    CreationFamily::Set,
+                )
+                .unwrap();
+                let fields = finish_properties(out).unwrap();
+                let p = fields
+                    .iter()
+                    .find(|p| p.stat_id == m.stats[0].stat_id)
+                    .unwrap();
+                let value = if roll == AffixRoll::Minimum {
+                    m.source_min.unwrap()
+                } else {
+                    m.source_max.unwrap()
+                };
+                assert_eq!((p.param, p.value, p.raw_value), (0, value, value + 20));
+            }
+        }
+        assert_eq!(codes.len(), 14);
+    }
+    #[settled_contract_test]
+    fn set_speed_source_validation_rejects_malformed_operand_name_bounds_and_shape() {
+        for case in 0..8 {
+            let mut m = source();
+            match case {
+                0 => m.source_param = AffixParameter::Integer(1),
+                1 => m.resolved_parameter = Some(1),
+                2 => m.source_min = None,
+                3 => m.source_min = Some(29),
+                4 => {
+                    let s = &m.stats[0];
+                    m.stats = Box::leak(
+                        vec![AffixCreationStat {
+                            stat_id: s.stat_id,
+                            min: s.min,
+                            max: s.max,
+                            param: 1,
+                            function: s.function,
+                            set_function: s.set_function,
+                        }]
+                        .into_boxed_slice(),
+                    );
+                }
+                5 | 6 => {
+                    let f = &m.property_functions[0];
+                    m.property_functions = Box::leak(
+                        vec![crate::data::affix_construction::AffixPropertyFunction {
+                            slot: if case == 5 { 2 } else { f.slot },
+                            function: f.function,
+                            set_function: f.set_function,
+                            stat_name: if case == 6 {
+                                Some("wrong")
+                            } else {
+                                f.stat_name
+                            },
+                            value: f.value,
+                        }]
+                        .into_boxed_slice(),
+                    );
+                }
+                7 => {
+                    m.source_min = Some(0);
+                    let s = &m.stats[0];
+                    m.stats = Box::leak(
+                        vec![AffixCreationStat {
+                            stat_id: s.stat_id,
+                            min: 0,
+                            max: s.max,
+                            param: 0,
+                            function: s.function,
+                            set_function: s.set_function,
+                        }]
+                        .into_boxed_slice(),
+                    );
+                }
+                _ => unreachable!(),
+            };
+            let mut out = BTreeMap::from([((39, 0), 40)]);
+            let before = out.clone();
+            assert!(run(&mut out, &m).is_err(), "case {case}");
+            assert_eq!(out, before);
+        }
+    }
+    #[settled_contract_test]
+    fn set_speed_source_validation_keeps_unknown_alias_and_width_guards() {
+        for unknown in [false, true] {
+            let mut m = source();
+            if unknown {
+                m.code = "unregistered-speed";
+            } else {
+                m.source_min = Some(108);
+                m.source_max = Some(108);
+                let s = &m.stats[0];
+                m.stats = Box::leak(
+                    vec![AffixCreationStat {
+                        stat_id: s.stat_id,
+                        min: 108,
+                        max: 108,
+                        param: 0,
+                        function: s.function,
+                        set_function: s.set_function,
+                    }]
+                    .into_boxed_slice(),
+                );
+            }
+            let mut out = BTreeMap::from([((39, 0), 40)]);
+            let before = out.clone();
+            assert!(run(&mut out, &m).is_err());
+            assert_eq!(out, before);
+        }
+    }
+}
+
+#[cfg(test)]
+mod set_socket_source_tests {
+    use super::*;
+    use d2r_macros::settled_contract_test;
+    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
+        AffixCreationModifier {
+            slot: m.slot,
+            code: m.code,
+            source_min: m.source_min,
+            source_max: m.source_max,
+            source_param: m.source_param,
+            resolved_parameter: m.resolved_parameter,
+            stats: m.stats,
+            property_functions: m.property_functions,
+        }
+    }
+    fn source(id: u32) -> &'static AffixCreationModifier {
+        SET_CREATION_TEMPLATES
+            .iter()
+            .find(|t| t.id == id)
+            .unwrap()
+            .primary
+            .iter()
+            .find(|m| m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
+            .unwrap()
+    }
+    #[settled_contract_test]
+    fn set_socket_source_routes_every_actual_range_and_fixed_parameter_without_stat194() {
+        let mut count = 0;
+        for t in SET_CREATION_TEMPLATES {
+            for m in t
+                .primary
+                .iter()
+                .chain(t.bonuses.iter().flat_map(|s| s.iter()))
+                .filter(|m| m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
+            {
+                count += 1;
+                for roll in [AffixRoll::Minimum, AffixRoll::Maximum] {
+                    let (fields, capacity) = generate_set_list(
+                        std::slice::from_ref(m),
+                        "set-socket",
+                        &roll,
+                        &[],
+                        t.code,
+                        true,
+                    )
+                    .unwrap();
+                    let expected = (if roll == AffixRoll::Minimum {
+                        m.source_min
+                    } else {
+                        m.source_max
+                    })
+                    .unwrap_or(m.resolved_parameter.unwrap_or(0) as i32);
+                    assert_eq!(capacity, Some(expected as u8));
+                    assert!(fields.iter().all(|p| p.stat_id != 194));
+                }
+            }
+        }
+        assert_eq!(count, 9);
+        assert_eq!(
+            template_effects::socket_capacity(
+                source(84),
+                &AffixRoll::Minimum,
+                CreationFamily::Unique
+            )
+            .unwrap(),
+            3
+        );
+    }
+    #[settled_contract_test]
+    fn set_socket_source_rejects_malformed_duplicate_unknown_and_conditional_roles() {
+        for case in 0..7 {
+            let mut m = copy(source(if case == 6 { 84 } else { 66 }));
+            match case {
+                0 => m.source_min = None,
+                1 => {
+                    m.source_param = AffixParameter::Integer(1);
+                    m.resolved_parameter = Some(1);
+                }
+                2 => {
+                    let f = &m.property_functions[0];
+                    m.property_functions = Box::leak(
+                        vec![crate::data::affix_construction::AffixPropertyFunction {
+                            slot: f.slot,
+                            function: f.function,
+                            set_function: f.set_function,
+                            stat_name: Some("wrong"),
+                            value: f.value,
+                        }]
+                        .into_boxed_slice(),
+                    );
+                }
+                3 | 4 | 5 => {
+                    let s = &m.stats[0];
+                    let value = if case == 5 { 16 } else { s.min };
+                    if case == 5 {
+                        m.source_min = Some(16);
+                        m.source_max = Some(16);
+                    }
+                    m.stats = Box::leak(
+                        vec![AffixCreationStat {
+                            stat_id: s.stat_id,
+                            min: value,
+                            max: if case == 5 { 16 } else { s.max },
+                            param: if case == 4 { 1 } else { s.param },
+                            function: if case == 3 { Some(1) } else { s.function },
+                            set_function: s.set_function,
+                        }]
+                        .into_boxed_slice(),
+                    );
+                }
+                6 => m.resolved_parameter = Some(4),
+                _ => unreachable!(),
+            };
+            let mut out = BTreeMap::from([((39, 0), 40)]);
+            let before = out.clone();
+            assert!(
+                add_effects(
+                    &mut out,
+                    std::slice::from_ref(&m),
+                    "set-socket-invalid",
+                    &AffixRoll::Minimum,
+                    &[],
+                    CreationFamily::Set
+                )
+                .is_err(),
+                "case{case}"
+            );
+            assert_eq!(out, before);
+        }
+        let first = copy(source(66));
+        let mut second = copy(&first);
+        second.slot += 100;
+        let mut out = BTreeMap::from([((39, 0), 40)]);
+        let before = out.clone();
+        assert_eq!(
+            add_effects(
+                &mut out,
+                &[copy(&first), second],
+                "duplicate",
+                &AffixRoll::Minimum,
+                &[],
+                CreationFamily::Set
+            )
+            .err()
+            .unwrap()
+            .code,
+            "overlapping_socket_effects"
+        );
+        assert_eq!(out, before);
+        assert_eq!(
+            generate_set_list(
+                std::slice::from_ref(&first),
+                "conditional",
+                &AffixRoll::Minimum,
+                &[],
+                "dr8",
+                false
+            )
+            .unwrap_err()
+            .code,
+            "unsupported_set_bonus_socket_effect"
+        );
+        let mut unknown = copy(&first);
+        unknown.code = "unknown-socket";
+        assert!(
+            add_effects(
+                &mut out,
+                &[unknown],
+                "unknown",
+                &AffixRoll::Minimum,
+                &[],
+                CreationFamily::Set
+            )
+            .is_err()
+        );
+        assert_eq!(out, before);
+    }
+    #[settled_contract_test]
+    fn set_socket_source_requires_coherent_empty_physical_context_and_retains_equal_capacity() {
+        use crate::projection::manufacture::{
+            ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, manufacture_v3_item,
+        };
+        let normal = manufacture_v3_item(
+            &ManufactureItemSpec {
+                code: "9mt".into(),
+                kind: ManufactureKind::ManufactureNormal,
+                roll: ManufactureRollPolicy::RollMinimum,
+                item_level: Some(85),
+                quantity: None,
+                ethereal: false,
+                sockets: None,
+                staffmods: vec![],
+                automagic_row_id: None,
+                graphics: None,
+            },
+            0xA1310001,
+        )
+        .unwrap();
+        let rolls = SetTemplateRoll {
+            primary: AffixRoll::Maximum,
+            bonuses: [const { AffixRoll::Maximum }; 5],
+        };
+        for case in 0..5 {
+            let mut item = normal.clone();
+            match case {
+                0 => item.header.level = None,
+                1 => item.sockets = Some(3),
+                2 => {
+                    item.edit().set_sockets(2).commit();
+                }
+                3 => item.num_socketed_items = 1,
+                4 => item.body.d2r_v3_auxiliary.as_mut().unwrap().filled_sockets = 1,
+                _ => unreachable!(),
+            };
+            assert_eq!(
+                ItemBuilder::with_item(item)
+                    .generated_set_template(68, &rolls)
+                    .unwrap_err()
+                    .code,
+                "set_socket_capacity",
+                "case{case}"
+            );
+        }
+        let mut preallocated = normal.clone();
+        preallocated.edit().set_sockets(3).commit();
+        let item = ItemBuilder::with_item(preallocated)
+            .generated_set_template(68, &rolls)
+            .unwrap()
+            .build();
+        assert_eq!(item.sockets, Some(3));
+        assert!(item.socketed_items.is_empty());
+        assert!(item.properties.iter().all(|p| p.stat_id != 194));
+    }
+}
+
+#[cfg(test)]
+mod set_minimum_host_tests {
+    use super::*;
+    use crate::data::affix_construction::AffixPropertyFunction;
+    use d2r_macros::settled_contract_test;
+    fn source(id: u32) -> &'static AffixCreationModifier {
+        SET_CREATION_TEMPLATES
+            .iter()
+            .find(|t| t.id == id)
+            .unwrap()
+            .primary
+            .iter()
+            .find(|m| m.code == "dmg-min")
+            .unwrap()
+    }
+    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
+        AffixCreationModifier {
+            slot: m.slot,
+            code: m.code,
+            source_min: m.source_min,
+            source_max: m.source_max,
+            source_param: m.source_param,
+            resolved_parameter: m.resolved_parameter,
+            stats: m.stats,
+            property_functions: m.property_functions,
+        }
+    }
+    #[settled_contract_test]
+    fn set_minimum_host_selects_all_actual_source_channels_for_either_list_owner() {
+        let mut count = 0;
+        for t in SET_CREATION_TEMPLATES {
+            for m in t
+                .primary
+                .iter()
+                .chain(t.bonuses.iter().flat_map(|s| s.iter()))
+                .filter(|m| m.code == "dmg-min")
+            {
+                count += 1;
+                for primary in [false, true] {
+                    for roll in [AffixRoll::Minimum, AffixRoll::Maximum] {
+                        let (properties, capacity) = generate_set_list(
+                            std::slice::from_ref(m),
+                            "minimum-source",
+                            &roll,
+                            &[],
+                            t.code,
+                            primary,
+                        )
+                        .unwrap();
+                        assert!(capacity.is_none());
+                        let expected = if t.id == 12 {
+                            vec![21, 23, 159]
+                        } else {
+                            vec![21]
+                        };
+                        assert_eq!(
+                            properties
+                                .iter()
+                                .filter(|p| p.stat_id != 511)
+                                .map(|p| (p.stat_id, p.param, p.value, p.raw_value))
+                                .collect::<Vec<_>>(),
+                            expected
+                                .iter()
+                                .map(|&id| (id, 0, m.source_min.unwrap(), m.source_min.unwrap()))
+                                .collect::<Vec<_>>()
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(count, 3);
+    }
+    #[settled_contract_test]
+    fn set_minimum_host_preserves_source_shape_and_first_field_width_rejections() {
+        for case in 0..14 {
+            let mut m = copy(source(12));
+            let old = &m.stats[0];
+            let mut s = AffixCreationStat {
+                stat_id: old.stat_id,
+                min: old.min,
+                max: old.max,
+                param: old.param,
+                function: old.function,
+                set_function: old.set_function,
+            };
+            let old = &m.property_functions[0];
+            let mut f = AffixPropertyFunction {
+                slot: old.slot,
+                function: old.function,
+                set_function: old.set_function,
+                stat_name: old.stat_name,
+                value: old.value,
+            };
+            match case {
+                0 => m.source_min = None,
+                1 => m.source_max = None,
+                2 => m.source_param = AffixParameter::Integer(1),
+                3 => m.resolved_parameter = Some(1),
+                4 => s.param = 1,
+                5 => s.stat_id = 22,
+                6 => s.function = Some(1),
+                7 => f.slot = 2,
+                8 => f.stat_name = Some("mindamage"),
+                9 => f.value = AffixParameter::Integer(1),
+                10 => s.set_function = Some(1),
+                11 => f.set_function = Some(1),
+                12 => {
+                    m.source_min = Some(64);
+                    m.source_max = Some(64);
+                    s.min = 64;
+                    s.max = 64;
+                }
+                13 => {}
+                _ => unreachable!(),
+            }
+            m.stats = Box::leak(if case == 13 { vec![] } else { vec![s] }.into_boxed_slice());
+            m.property_functions = Box::leak(vec![f].into_boxed_slice());
+            let mut output = BTreeMap::from([((39, 0), 40)]);
+            let before = output.clone();
+            assert!(
+                add_effects_with_flat_damage_host(
+                    &mut output,
+                    std::slice::from_ref(&m),
+                    "invalid-minimum",
+                    &AffixRoll::Minimum,
+                    &[],
+                    CreationFamily::Set,
+                    Some("tbl")
+                )
+                .is_err(),
+                "case{case}"
+            );
+            assert_eq!(output, before, "case{case}");
+        }
+        assert!(
+            generate_set_list(
+                std::slice::from_ref(source(12)),
+                "unknown-host",
+                &AffixRoll::Minimum,
+                &[],
+                "not-a-game-code",
+                true
+            )
+            .is_err()
+        );
+    }
+    #[settled_contract_test]
+    fn set_minimum_host_reuses_registered_host_solver_and_keeps_missing_context_explicit() {
+        let m = source(13);
+        for (host, expected) in [
+            ("dgr", vec![21]),
+            ("gax", vec![23]),
+            ("flb", vec![21, 23]),
+            ("tax", vec![21, 159]),
+            ("rin", vec![21, 23, 159]),
+        ] {
+            let mut set = BTreeMap::new();
+            let mut unique = BTreeMap::new();
+            add_effects_with_flat_damage_host(
+                &mut set,
+                std::slice::from_ref(m),
+                "set-host",
+                &AffixRoll::Minimum,
+                &[],
+                CreationFamily::Set,
+                Some(host),
+            )
+            .unwrap();
+            add_effects_with_flat_damage_host(
+                &mut unique,
+                std::slice::from_ref(m),
+                "unique-host",
+                &AffixRoll::Minimum,
+                &[],
+                CreationFamily::Unique,
+                Some(host),
+            )
+            .unwrap();
+            assert_eq!(set, unique);
+            assert_eq!(
+                set.keys()
+                    .map(|&(id, param)| {
+                        assert_eq!(param, 0);
+                        id
+                    })
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+        let mut output = BTreeMap::from([((39, 0), 40)]);
+        let before = output.clone();
+        assert_eq!(
+            add_effects(
+                &mut output,
+                std::slice::from_ref(m),
+                "missing-host",
+                &AffixRoll::Minimum,
+                &[],
+                CreationFamily::Set
+            )
+            .err()
+            .unwrap()
+            .code,
+            "unsupported_property_function"
+        );
+        assert_eq!(output, before);
+    }
+}
+
+#[cfg(test)]
+mod set_unconditional_source_tests {
+    use super::*;
+    use crate::data::generated::set_construction::SetCreationTemplate;
+    use d2r_macros::settled_contract_test;
+
+    fn source(id: u32) -> &'static SetCreationTemplate {
+        SET_CREATION_TEMPLATES.iter().find(|t| t.id == id).unwrap()
+    }
+    fn mode(t: &SetCreationTemplate, add_func: Option<u32>) -> SetCreationTemplate {
+        SetCreationTemplate {
+            id: t.id,
+            code: t.code,
+            spawnable: t.spawnable,
+            add_func,
+            primary: t.primary,
+            bonuses: t.bonuses,
+        }
+    }
+    fn rows(properties: &[ItemProperty]) -> Vec<(u32, u32, i32, i32)> {
+        properties
+            .iter()
+            .map(|p| (p.stat_id, p.param, p.value, p.raw_value))
+            .collect()
+    }
+
+    #[settled_contract_test]
+    fn all_unconditional_sources_preserve_default_zero_equivalence_and_conditional_controls() {
+        let actual: Vec<_> = SET_CREATION_TEMPLATES
+            .iter()
+            .filter(|t| {
+                matches!(t.add_func, None | Some(0)) && t.bonuses.iter().any(|l| !l.is_empty())
+            })
+            .collect();
+        assert_eq!(actual.iter().map(|t| t.id).collect::<Vec<_>>(), vec![2, 88]);
+        for t in actual {
+            let a =
+                generate_set_template_effects(t, &SetTemplateRoll::default(), &[], t.code).unwrap();
+            let b = generate_set_template_effects(
+                &mode(t, Some(0)),
+                &SetTemplateRoll::default(),
+                &[],
+                t.code,
+            )
+            .unwrap();
+            assert_eq!(rows(&a.primary), rows(&b.primary));
+            assert_eq!(a.flags, [false; 5]);
+            assert_eq!(b.flags, [false; 5]);
+            assert!(a.bonuses.is_empty() && b.bonuses.is_empty());
+            assert_eq!(a.socket_capacity, None);
+            let id = if t.id == 2 { 218 } else { 332 };
+            assert_eq!(a.primary.iter().filter(|p| p.stat_id == id).count(), 1);
+        }
+        for id in [12, 22, 43, 57] {
+            let t = source(id);
+            let a =
+                generate_set_template_effects(t, &SetTemplateRoll::default(), &[], t.code).unwrap();
+            let (primary, capacity) =
+                generate_set_list(t.primary, "control", &AffixRoll::Minimum, &[], t.code, true)
+                    .unwrap();
+            assert_eq!(rows(&a.primary), rows(&primary));
+            assert_eq!(a.socket_capacity, capacity);
+            assert_eq!(a.flags, t.bonuses.map(|l| !l.is_empty()));
+            assert_eq!(a.bonuses.len(), a.flags.into_iter().filter(|v| *v).count());
+        }
+    }
+
+    #[settled_contract_test]
+    fn original_auxiliary_roll_slots_and_unknown_activation_remain_explicit() {
+        for (id, ordinal, value) in [(2, 0, 8), (88, 2, 25)] {
+            let t = source(id);
+            let mut rolls = SetTemplateRoll::default();
+            rolls.bonuses[ordinal] = AffixRoll::Values(vec![(1, value)]);
+            assert!(generate_set_template_effects(t, &rolls, &[], t.code).is_ok());
+            rolls.bonuses[ordinal] = AffixRoll::Values(vec![(1, value + 1)]);
+            assert_eq!(
+                generate_set_template_effects(t, &rolls, &[], t.code)
+                    .unwrap_err()
+                    .code,
+                "roll_out_of_range"
+            );
+            rolls.bonuses[ordinal] = AffixRoll::Values(vec![(2, value)]);
+            assert_eq!(
+                generate_set_template_effects(t, &rolls, &[], t.code)
+                    .unwrap_err()
+                    .code,
+                "invalid_roll_slots"
+            );
+            rolls = SetTemplateRoll::default();
+            rolls.bonuses[4] = AffixRoll::Values(vec![(1, 1)]);
+            assert_eq!(
+                generate_set_template_effects(t, &rolls, &[], t.code)
+                    .unwrap_err()
+                    .code,
+                "invalid_roll_slots"
+            );
+            for function in [1, 3, 42] {
+                assert_eq!(
+                    generate_set_template_effects(
+                        &mode(t, Some(function)),
+                        &SetTemplateRoll::default(),
+                        &[],
+                        t.code
+                    )
+                    .unwrap_err()
+                    .code,
+                    "unsupported_set_activation"
+                );
+            }
+        }
+        let t = source(0);
+        let member = generate_set_template_effects(t, &SetTemplateRoll::default(), &[], t.code)
+            .unwrap();
+        assert_eq!(member.flags, [true, true, false, false, false]);
+        assert_eq!(member.bonuses.len(), 2);
+        assert!(member.primary.iter().all(|p| !matches!(p.stat_id, 9 | 45)));
+    }
+
+    #[settled_contract_test]
+    fn unconditional_structural_capacity_is_escrowed_and_never_silently_discarded() {
+        let t = SET_CREATION_TEMPLATES
+            .iter()
+            .find(|t| {
+                t.primary
+                    .iter()
+                    .any(|m| m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
+            })
+            .unwrap();
+        let socket = t
+            .primary
+            .iter()
+            .find(|m| m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
+            .unwrap();
+        let sockets = std::slice::from_ref(socket);
+        let mut synthetic = SetCreationTemplate {
+            id: t.id,
+            code: t.code,
+            spawnable: true,
+            add_func: None,
+            primary: &[],
+            bonuses: [sockets, &[], &[], &[], &[]],
+        };
+        let a = generate_set_template_effects(&synthetic, &SetTemplateRoll::default(), &[], t.code)
+            .unwrap();
+        let expected =
+            template_effects::socket_capacity(socket, &AffixRoll::Minimum, CreationFamily::Set)
+                .unwrap();
+        assert_eq!(a.socket_capacity, Some(expected));
+        assert_eq!(rows(&a.primary), vec![(511, 0, 0, 0)]);
+        assert_eq!(a.flags, [false; 5]);
+        assert!(a.bonuses.is_empty());
+        synthetic.primary = sockets;
+        assert_eq!(
+            generate_set_template_effects(&synthetic, &SetTemplateRoll::default(), &[], t.code)
+                .unwrap_err()
+                .code,
+            "overlapping_socket_effects"
+        );
+        synthetic.primary = &[];
+        synthetic.add_func = Some(policy::SET_ITEM_BONUS_ADD_FUNCTION);
+        assert_eq!(
+            generate_set_template_effects(&synthetic, &SetTemplateRoll::default(), &[], t.code)
+                .unwrap_err()
+                .code,
+            "unsupported_set_bonus_socket_effect"
+        );
+    }
+}
+
+#[cfg(test)]
+mod set_member_activation_source_tests {
+    use super::*;
+    use crate::data::set_construction::{SET_CREATION_TEMPLATES, SetCreationTemplate};
+    use d2r_macros::settled_contract_test;
+
+    #[settled_contract_test]
+    fn set_member_activation_validates_canonical_owner_and_sparse_list_ordinals() {
+        let source = SET_CREATION_TEMPLATES
+            .iter()
+            .find(|row| row.id == 0)
+            .unwrap();
+        let template = || SetCreationTemplate {
+            id: source.id,
+            code: source.code,
+            spawnable: source.spawnable,
+            add_func: source.add_func,
+            primary: source.primary,
+            bonuses: source.bonuses,
+        };
+        let mut sparse = template();
+        sparse.bonuses[0] = &[];
+        let result =
+            generate_set_template_effects(&sparse, &SetTemplateRoll::default(), &[], sparse.code)
+                .unwrap();
+        assert_eq!(result.flags, [false, true, false, false, false]);
+        assert_eq!(result.bonuses.len(), 1);
+        assert_eq!(result.bonuses[0][0].stat_id, 45);
+        for case in 0..5 {
+            let mut malformed = template();
+            match case {
+                0 => malformed.id = 4000,
+                1 => malformed.code = "cap",
+                2 => {
+                    malformed.id = 1;
+                    malformed.code = "amu";
+                }
+                3 => malformed.bonuses[2] = source.bonuses[0],
+                _ => malformed.add_func = Some(3),
+            }
+            assert_eq!(
+                generate_set_template_effects(
+                    &malformed,
+                    &SetTemplateRoll::default(),
+                    &[],
+                    malformed.code
+                )
+                .unwrap_err()
+                .code,
+                "unsupported_set_activation"
+            );
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod unique_aura_source_tests {
+    use super::*;
+    use crate::data::affix_construction::AffixCreationStat;
+    use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
+    use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
+    use d2r_macros::settled_contract_test;
+
+    fn source() -> &'static AffixCreationModifier {
+        UNIQUE_CREATION_TEMPLATES
+            .iter()
+            .find(|t| t.id == 301)
+            .unwrap()
+            .primary
+            .iter()
+            .find(|m| m.code == "aura")
+            .unwrap()
+    }
+    fn copied(m: &AffixCreationModifier) -> AffixCreationModifier {
+        AffixCreationModifier {
+            slot: m.slot,
+            code: m.code,
+            source_min: m.source_min,
+            source_max: m.source_max,
+            source_param: m.source_param,
+            resolved_parameter: m.resolved_parameter,
+            stats: m.stats,
+            property_functions: m.property_functions,
+        }
+    }
+
+    #[settled_contract_test]
+    fn unique_aura_source_routes_with_native_mapped_rune_shapes_and_retains_family_guards() {
+        let mut sources = vec![(CreationFamily::Unique, source())];
+        for id in [170, 176] {
+            let modifier = RUNEWORD_CREATION_TEMPLATES
+                .iter()
+                .find(|t| t.id == id)
+                .unwrap()
+                .effects
+                .iter()
+                .find(|m| m.code == "aura")
+                .unwrap();
+            sources.push((CreationFamily::Runeword, modifier));
+        }
+        for (family, modifier) in sources {
+            for (roll, value) in [
+                (AffixRoll::Minimum, modifier.source_min.unwrap()),
+                (AffixRoll::Maximum, modifier.source_max.unwrap()),
+            ] {
+                let mut out = BTreeMap::new();
+                add_effects(
+                    &mut out,
+                    std::slice::from_ref(modifier),
+                    "aura-contract",
+                    &roll,
+                    &["weap"],
+                    family,
+                )
+                .unwrap();
+                assert_eq!(
+                    out,
+                    BTreeMap::from([((151, modifier.resolved_parameter.unwrap()), value)])
+                );
+            }
+        }
+        for family in [
+            CreationFamily::Set,
+            CreationFamily::AutoMagic,
+            CreationFamily::Crafted,
+            CreationFamily::Affix {
+                item_level: Some(85),
+                item_code: "7cr",
+            },
+        ] {
+            let mut out = BTreeMap::from([((0, 0), 8)]);
+            let before = out.clone();
+            assert!(
+                add_effects(
+                    &mut out,
+                    std::slice::from_ref(source()),
+                    "aura-excluded",
+                    &AffixRoll::Minimum,
+                    &["weap"],
+                    family
+                )
+                .is_err()
+            );
+            assert_eq!(out, before);
+        }
+    }
+
+    #[settled_contract_test]
+    fn unique_aura_source_rejects_bad_mirrors_widths_and_existing_keys_without_writing() {
+        for scenario in 0..8 {
+            let mut m = copied(source());
+            let s = &m.stats[0];
+            let (mut min, mut max, mut param, mut function) = (s.min, s.max, s.param, s.function);
+            match scenario {
+                0 => {
+                    min = 0;
+                    m.source_min = Some(min);
+                }
+                1 => {
+                    max = 9;
+                    m.source_max = Some(max);
+                }
+                2 => param = 118,
+                3 => {
+                    param = 0;
+                    m.resolved_parameter = Some(param);
+                }
+                4 => {
+                    param = 512;
+                    m.resolved_parameter = Some(param);
+                }
+                5 => {
+                    min = 32;
+                    max = 32;
+                    m.source_min = Some(min);
+                    m.source_max = Some(max);
+                }
+                6 => function = Some(1),
+                _ => m.source_min = None,
+            }
+            m.stats = Box::leak(
+                vec![AffixCreationStat {
+                    stat_id: s.stat_id,
+                    min,
+                    max,
+                    param,
+                    function,
+                    set_function: s.set_function,
+                }]
+                .into_boxed_slice(),
+            );
+            let mut out = BTreeMap::from([((0, 0), 8)]);
+            let before = out.clone();
+            assert!(
+                add_effects(
+                    &mut out,
+                    &[m],
+                    "aura-invalid",
+                    &AffixRoll::Minimum,
+                    &["weap"],
+                    CreationFamily::Unique
+                )
+                .is_err()
+            );
+            assert_eq!(out, before);
+        }
+        for (initial, roll) in [
+            (BTreeMap::from([((151, 119), 7)]), AffixRoll::Minimum),
+            (
+                BTreeMap::from([((0, 0), 8)]),
+                AffixRoll::Values(vec![(3, 14)]),
+            ),
+        ] {
+            let mut out = initial.clone();
+            assert!(
+                add_effects(
+                    &mut out,
+                    std::slice::from_ref(source()),
+                    "aura-collision",
+                    &roll,
+                    &["weap"],
+                    CreationFamily::Unique
+                )
+                .is_err()
+            );
+            assert_eq!(out, initial);
+        }
+    }
+}
+
+#[cfg(test)]
+mod template_damage_range_source_tests {
+    use super::*;
+    use d2r_macros::invariant_test;
+
+    #[invariant_test]
+    fn template_groups_preserve_selected_affix_and_unused_layer_rules() {
+        assert_eq!(AffixDamageGroup::GROUPS.len(), 5);
+        for code in [
+            policy::NORMAL_DAMAGE_PROPERTY_CODE,
+            policy::AUTOMAGIC_MAGIC_DAMAGE.0,
+        ] {
+            assert!(AffixDamageGroup::for_code(code).is_none());
+            assert!(AffixDamageGroup::for_template_code(code).is_some());
+        }
+        let set = SET_CREATION_TEMPLATES.iter().find(|t| t.id == 126).unwrap();
+        let source = set
+            .primary
+            .iter()
+            .find(|s| s.code == policy::ENHANCED_DAMAGE_PROPERTY.0)
+            .unwrap();
+        assert_eq!(source.source_param, AffixParameter::Integer(2));
+        for roll in [AffixRoll::Minimum, AffixRoll::Maximum] {
+            let output = ItemBuilder::template_damage_group_properties(source, &roll).unwrap();
+            assert_eq!(
+                output
+                    .iter()
+                    .map(|p| (p.stat_id, p.param, p.value))
+                    .collect::<Vec<_>>(),
+                [(17, 0, 75), (18, 0, 75)]
+            );
+            assert!(ItemBuilder::selected_damage_group_properties(source, &roll).is_err());
+        }
+    }
+
+    #[invariant_test]
+    fn template_decoder_rejects_incomplete_and_inconsistent_operands() {
+        let unique = UNIQUE_CREATION_TEMPLATES
+            .iter()
+            .find(|t| t.id == 301)
+            .unwrap();
+        let magic = unique
+            .primary
+            .iter()
+            .find(|s| s.code == policy::AUTOMAGIC_MAGIC_DAMAGE.0)
+            .unwrap();
+        for source in [
+            AffixCreationModifier {
+                source_min: None,
+                ..*magic
+            },
+            AffixCreationModifier {
+                source_min: Some(249),
+                ..*magic
+            },
+            AffixCreationModifier {
+                source_max: Some(249),
+                ..*magic
+            },
+            AffixCreationModifier {
+                source_param: AffixParameter::Integer(1),
+                resolved_parameter: Some(1),
+                ..*magic
+            },
+            AffixCreationModifier {
+                code: "str",
+                ..*magic
+            },
+        ] {
+            assert!(
+                ItemBuilder::template_damage_group_properties(&source, &AffixRoll::Minimum)
+                    .is_err()
+            );
+        }
+        let cold = unique
+            .primary
+            .iter()
+            .find(|s| s.code == policy::COLD_DAMAGE_PROPERTY_CODE)
+            .unwrap();
+        let missing = AffixCreationModifier {
+            source_param: AffixParameter::Missing,
+            resolved_parameter: None,
+            ..*cold
+        };
+        assert!(
+            ItemBuilder::template_damage_group_properties(&missing, &AffixRoll::Minimum).is_err()
+        );
+        let set = SET_CREATION_TEMPLATES.iter().find(|t| t.id == 126).unwrap();
+        let ed = set
+            .primary
+            .iter()
+            .find(|s| s.code == policy::ENHANCED_DAMAGE_PROPERTY.0)
+            .unwrap();
+        let inconsistent = AffixCreationModifier {
+            resolved_parameter: Some(0),
+            ..*ed
+        };
+        assert!(
+            ItemBuilder::template_damage_group_properties(&inconsistent, &AffixRoll::Maximum)
+                .is_err()
+        );
+    }
+}

@@ -24,6 +24,7 @@ fn manufacture(prefix: i32, suffix: Option<i32>) -> Result<Item, ActionRejection
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         7928,
     )

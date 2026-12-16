@@ -30,6 +30,7 @@ fn manufacture_ring_kind(kind: ManufactureKind) -> Item {
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         7928,
     )

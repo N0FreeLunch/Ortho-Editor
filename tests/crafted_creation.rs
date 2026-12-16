@@ -178,6 +178,7 @@ fn forge_crafted_defense_matches_the_source_order_item_and_keeps_the_carrier() {
         sockets: None,
         staffmods: Vec::new(),
         automagic_row_id: None,
+        graphics: None,
     };
     let mut generated = manufacture_v3_item(&spec, ID).unwrap();
     generated.set_owner_bucket(4, 0, 0);

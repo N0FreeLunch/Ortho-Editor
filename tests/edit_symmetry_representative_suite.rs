@@ -14,9 +14,7 @@ use std::sync::Mutex;
 
 use serde_json::json;
 
-use d2r_core::data::generated::layout_policy::{
-    D2rV3ItemHeaderFlags, D2rV3ItemHeaderLayout as W, LEGACY_PROPERTY_STREAM_POLICY,
-};
+use d2r_core::data::generated::layout_policy::D2rV3ItemHeaderLayout as W;
 use d2r_core::domain::character::skills::parse_skill_section as parse_raw_skill_section;
 use d2r_core::domain::contracts::{
     BatchItemContract, BatchItemWireDto, CharacterMutationContract, CharacterWireDto, ItemTarget,
@@ -27,18 +25,18 @@ use d2r_core::domain::contracts::{
 use d2r_core::domain::forensic::v105::{MercenaryFooter, MercenaryState};
 use d2r_core::domain::header::axiom::{CHAR_LEVEL_OFFSET, CHAR_NAME_OFFSET, PROGRESS_FLAG_OFFSET};
 use d2r_core::domain::inventory::{InventoryGrid, get_item_size};
-use d2r_core::domain::item::builder::{AffixChoice, AffixRoll};
 use d2r_core::domain::item::editor::ItemEditor;
-use d2r_core::domain::item::entity::D2rV3AuxiliaryData;
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
-use d2r_core::domain::item::{
-    Item, ItemBitRange, ItemBuilder, ItemEditorExt, ItemHeader, ItemQuality,
-};
+use d2r_core::domain::item::{Item, ItemBitRange, ItemBuilder, ItemEditorExt, ItemQuality};
 use d2r_core::domain::progression::{Progression, WaypointSet};
-use d2r_core::domain::stats::{AttributeSection, ItemProperty};
+use d2r_core::domain::stats::AttributeSection;
 use d2r_core::domain::vo::{CubePlacement, InventoryCoordinate, InventoryPlacement, ItemSize};
 use d2r_core::engine::mercenary_items::collect_mercenary_items;
 use d2r_core::item::HuffmanTree;
+use d2r_core::projection::manufacture::{
+    ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
+};
+use d2r_core::projection::{EditorSession, ShopSpawnTarget, UiIntent};
 use d2r_core::save::{
     Save, map_core_sections, rebuild_item_section, rebuild_mercenary_section, recalculate_checksum,
     try_apply_batch_item_mutation, try_apply_character_mutation, try_apply_skill_mutation,
@@ -130,18 +128,6 @@ fn build_char_dto_from_attrs(
         gold_character: val(14).map(NumericOp::Set),
         gold_stash: val(15).map(NumericOp::Set),
     }
-}
-
-fn term() -> ItemProperty {
-    let width = LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits;
-    ItemProperty::new(
-        (1u32 << width) - 1,
-        "terminator".to_string(),
-        0,
-        0,
-        0,
-        Default::default(),
-    )
 }
 
 fn sha256_hex(data: &[u8]) -> String {
@@ -419,276 +405,168 @@ fn refresh_bundle_manifest_if_complete(dir: &Path) {
 }
 
 fn recipe_rare_cap() -> Item {
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 8388624,
-            version: 101,
-            is_compact: false,
-            is_identified: true,
-            is_socketed: false,
-            ..Default::default()
-        })
-        .code("cap ")
-        .placement(1, 1, 1, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(0),
-            advanced_stash_quantity: None,
-            ..Default::default()
-        })
-        .quality(ItemQuality::Rare)
-        .generated_rare_affixes(
-            [168, 61],
-            [
-                Some(AffixChoice::new(144, AffixRoll::Values(vec![(1, 27)]))),
-                Some(AffixChoice::new(740, AffixRoll::Minimum)),
-                Some(AffixChoice::new(304, AffixRoll::Minimum)),
-                Some(AffixChoice::new(402, AffixRoll::Minimum)),
-                None,
-                None,
-            ],
+    recipe_rare_cap_with_bonus(27)
+}
+
+fn recipe_rare_cap_with_bonus(bonus: i32) -> Item {
+    let recipe: ManufactureItemSpec = serde_json::from_value(json!({
+        "code": "cap",
+        "kind": { "ManufactureRare": { "prefix_ids": [144, 304], "suffix_ids": [740, 402] } },
+        "roll": { "RollAffixes": { "maximum": false, "slots": [{ "slot": 0, "values": [[1, bonus]] }] } },
+        "item_level": 4
+    }))
+    .unwrap();
+    let mut item = d2r_core::projection::manufacture::manufacture_v3_item(&recipe, 3988250242)
+        .expect("native rare cap manufactured through the product recipe");
+    let (width, height) = get_item_size(&item.code);
+    item.set_placement(
+        InventoryPlacement::new(
+            InventoryCoordinate::new(1, 0).unwrap(),
+            ItemSize::new(width, height).unwrap(),
         )
-        .expect("source-defined rare affixes")
-        .build();
-    item.set_id(Some(3988250242));
-    item.set_level(Some(4));
-    ItemEditor::new(&mut item).set_identified(true);
-    ItemEditor::new(&mut item).set_defense(6);
-    ItemEditor::new(&mut item).set_durability(12, 12);
+        .unwrap(),
+    );
+    item.set_owner_bucket(0, 1, 1);
     item
 }
 
 fn recipe_normal_cap() -> Item {
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 8398864,
-            version: 101,
-            is_compact: false,
-            is_identified: true,
-            is_socketed: true,
-            ..Default::default()
-        })
-        .code("cap ")
-        .placement(0, 0, 0, 0, 4)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(5),
-            advanced_stash_quantity: None,
-            ..Default::default()
-        })
-        .quality(ItemQuality::Normal)
-        .properties(vec![term()])
-        .properties_complete(true)
-        .build();
-    item.set_id(Some(751292568));
-    item.set_level(Some(6));
-    ItemEditor::new(&mut item).set_identified(true);
+    let recipe: ManufactureItemSpec = serde_json::from_value(json!({
+        "code": "cap", "kind": "ManufactureNormal", "roll": "RollMinimum",
+        "item_level": 6, "sockets": 2
+    }))
+    .unwrap();
+    let mut item = d2r_core::projection::manufacture::manufacture_v3_item(&recipe, 751292568)
+        .expect("native Normal cap manufactured through the product recipe");
+    item.set_owner_bucket(4, 0, 0);
     ItemEditor::new(&mut item).set_defense(5);
     ItemEditor::new(&mut item).set_durability(11, 12);
-    ItemEditor::new(&mut item).set_sockets(2);
-    item
+    let mut header = item.header.clone();
+    header.flags = 8398864;
+    ItemBuilder::with_item(item).header(header).build()
 }
 
 fn recipe_magic_ring() -> Item {
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 8388624,
-            version: 101,
-            is_compact: false,
-            is_identified: true,
-            is_socketed: false,
-            ..Default::default()
-        })
-        .code("rin ")
-        .placement(1, 7, 7, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(0),
-            advanced_stash_quantity: None,
-            ..Default::default()
-        })
-        .quality(ItemQuality::Magic)
-        .graphics(Some(0))
-        .generated_magic_affixes(None, Some(AffixChoice::new(740, AffixRoll::Minimum)))
-        .expect("source-defined energy suffix")
-        .build();
-    item.set_id(Some(454902033));
-    item.set_level(Some(1));
-    ItemEditor::new(&mut item).set_identified(true);
+    recipe_magic_ring_with_graphics(0)
+}
+
+fn recipe_magic_ring_with_graphics(graphics: i32) -> Item {
+    let recipe: ManufactureItemSpec = serde_json::from_value(json!({
+        "code": "rin", "kind": { "ManufactureMagic": { "prefix_id": null, "suffix_id": 740 } },
+        "roll": "RollMinimum", "item_level": 1, "graphics": graphics
+    }))
+    .unwrap();
+    let mut item = d2r_core::projection::manufacture::manufacture_v3_item(&recipe, 454902033)
+        .expect("native Magic ring manufactured through the product recipe");
+    item.set_placement(
+        InventoryPlacement::new(
+            InventoryCoordinate::new(7, 0).unwrap(),
+            ItemSize::new(1, 1).unwrap(),
+        )
+        .unwrap(),
+    );
+    item.set_owner_bucket(0, 7, 1);
     item
 }
 
 fn recipe_jewel_cap() -> Item {
-    let mut child0 = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 8388624,
-            version: 101,
-            is_compact: false,
-            is_identified: true,
-            is_socketed: false,
-            ..Default::default()
-        })
-        .code("jew ")
-        .placement(6, 0, 0, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(0),
-            ..Default::default()
-        })
-        .quality(ItemQuality::Magic)
-        .graphics(Some(0))
-        .generated_magic_affixes(
-            Some(AffixChoice::new(415, AffixRoll::Values(vec![(1, 13)]))),
-            Some(AffixChoice::new(232, AffixRoll::Values(vec![(1, 3)]))),
+    let child0_recipe: ManufactureItemSpec = serde_json::from_value(json!({
+        "code": "jew", "kind": { "ManufactureMagic": { "prefix_id": 415, "suffix_id": 232 } },
+        "roll": { "RollAffixes": { "maximum": false, "slots": [
+            { "slot": 0, "values": [[1,13]] }, { "slot": 1, "values": [[1,3]] }
+        ] } }, "item_level": 5, "graphics": 0
+    }))
+    .unwrap();
+    let child1_recipe: ManufactureItemSpec = serde_json::from_value(json!({
+        "code": "jew", "kind": { "ManufactureMagic": { "prefix_id": null, "suffix_id": 239 } },
+        "roll": "RollMinimum", "item_level": 1, "graphics": 4
+    }))
+    .unwrap();
+    let host_recipe: ManufactureItemSpec = serde_json::from_value(json!({
+        "code": "cap", "kind": "ManufactureNormal", "roll": "RollMinimum",
+        "item_level": 6, "sockets": 2
+    }))
+    .unwrap();
+    let mut child0 =
+        d2r_core::projection::manufacture::manufacture_v3_item(&child0_recipe, 1951013352)
+            .expect("first native jewel manufactured through the product recipe");
+    child0.set_owner_bucket(0, 0, 6);
+    let mut child1 =
+        d2r_core::projection::manufacture::manufacture_v3_item(&child1_recipe, 2419603280)
+            .expect("second native jewel manufactured through the product recipe");
+    child1.set_placement(
+        InventoryPlacement::new(
+            InventoryCoordinate::new(1, 0).unwrap(),
+            ItemSize::new(1, 1).unwrap(),
         )
-        .expect("jewel0 affixes")
-        .build();
-    child0.set_id(Some(1951013352));
-    child0.set_level(Some(5));
-    ItemEditor::new(&mut child0).set_identified(true);
-
-    let mut child1 = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 8388624,
-            version: 101,
-            is_compact: false,
-            is_identified: true,
-            is_socketed: false,
-            ..Default::default()
-        })
-        .code("jew ")
-        .placement(6, 0, 1, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(0),
-            ..Default::default()
-        })
-        .quality(ItemQuality::Magic)
-        .graphics(Some(4))
-        .generated_magic_affixes(None, Some(AffixChoice::new(239, AffixRoll::Minimum)))
-        .expect("jewel1 affixes")
-        .build();
-    child1.set_id(Some(2419603280));
-    child1.set_level(Some(1));
-    ItemEditor::new(&mut child1).set_identified(true);
-
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 8390672,
-            version: 101,
-            is_compact: false,
-            is_identified: true,
-            is_socketed: true,
-            ..Default::default()
-        })
-        .code("cap ")
-        .placement(1, 1, 1, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(0),
-            ..Default::default()
-        })
-        .quality(ItemQuality::Normal)
-        .properties(vec![term()])
-        .properties_complete(true)
-        .build();
-    item.set_id(Some(751292568));
-    item.set_level(Some(6));
-    ItemEditor::new(&mut item).set_identified(true);
+        .unwrap(),
+    );
+    child1.set_owner_bucket(0, 0, 6);
+    let mut item = d2r_core::projection::manufacture::manufacture_v3_item(&host_recipe, 751292568)
+        .expect("native socket host manufactured through the product recipe");
+    item.set_placement(
+        InventoryPlacement::new(
+            InventoryCoordinate::new(1, 0).unwrap(),
+            ItemSize::new(2, 2).unwrap(),
+        )
+        .unwrap(),
+    );
+    item.set_owner_bucket(0, 1, 1);
     ItemEditor::new(&mut item).set_defense(5);
     ItemEditor::new(&mut item).set_durability(12, 12);
-    ItemEditor::new(&mut item).set_sockets(2);
     ItemEditor::new(&mut item).add_socketed_item(child0);
     ItemEditor::new(&mut item).add_socketed_item(child1);
     item
 }
 
 fn recipe_unique_coldkill() -> Item {
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 8388624,
-            version: 101,
-            is_identified: true,
-            ..Default::default()
-        })
-        .code("")
-        .placement(0, 0, 0, 0, 4)
-        .quality(ItemQuality::Unique)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(5),
-            ..Default::default()
-        })
-        .generated_unique_template(
-            129,
-            &AffixRoll::Values(vec![
-                (1, 40),
-                (2, 15),
-                (3, 15),
-                (4, 30),
-                (5, 10),
-                (6, 10),
-                (7, 161),
-            ]),
-        )
-        .expect("Unique Coldkill template")
-        .build();
-    item.set_id(Some(3505484520));
-    item.set_level(Some(52));
+    recipe_unique_coldkill_with_bonus(161)
+}
+
+fn recipe_unique_coldkill_with_bonus(bonus: i32) -> Item {
+    let recipe: ManufactureItemSpec = serde_json::from_value(json!({
+        "code": "", "kind": { "ManufactureUnique": { "unique_id": 129 } },
+        "roll": { "RollUnique": { "values": [[1,40],[2,15],[3,15],[4,30],[5,10],[6,10],[7,bonus]] } },
+        "item_level": 52
+    })).unwrap();
+    let mut item = d2r_core::projection::manufacture::manufacture_v3_item(&recipe, 3505484520)
+        .expect("native Coldkill manufactured through the product recipe");
+    item.set_owner_bucket(4, 0, 0);
     item.edit().set_durability(26, 28).commit();
     item
 }
 
 fn recipe_set_arctic_mitts() -> Item {
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 8388624,
-            version: 101,
-            is_identified: true,
-            ..Default::default()
-        })
-        .code("")
-        .placement(0, 0, 0, 0, 4)
-        .quality(ItemQuality::Set)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(5),
-            ..Default::default()
-        })
-        .generated_set_template(57, &Default::default())
-        .expect("Set Arctic Mitts template")
-        .build();
-    item.set_id(Some(456936841));
-    item.set_level(Some(40));
+    let recipe: ManufactureItemSpec = serde_json::from_value(json!({
+        "code": "",
+        "kind": { "ManufactureSet": { "set_item_id": 57 } },
+        "roll": "RollMinimum",
+        "item_level": 40
+    }))
+    .unwrap();
+    let mut item = d2r_core::projection::manufacture::manufacture_v3_item(&recipe, 456936841)
+        .expect("native Arctic Mitts manufactured through the product recipe");
+    item.set_owner_bucket(4, 0, 0);
     item.edit().set_defense(10).set_durability(13, 18).commit();
     item
 }
 
 fn recipe_runeword_authority() -> Item {
-    let mut item = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: 75499536 & !D2rV3ItemHeaderFlags::RUNEWORD,
-            version: 101,
-            is_compact: false,
-            is_identified: true,
-            is_socketed: true,
-            ..Default::default()
-        })
-        .code("xrs ")
-        .placement(0, 0, 2, 0, 4)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: 105,
-            stored_in: Some(5),
-            ..Default::default()
-        })
-        .quality(ItemQuality::Normal)
-        .properties(vec![term()])
-        .properties_complete(true)
-        .identity(2770279653, 49)
-        .generated_runeword_template(2, 20509, &AffixRoll::Maximum)
-        .expect("Authority Runeword template")
-        .build();
-    ItemEditor::new(&mut item).set_identified(true);
+    let recipe: ManufactureItemSpec = serde_json::from_value(json!({
+        "code": "xrs", "kind": { "ManufactureRuneword": { "runeword_id": 2 } },
+        "roll": "RollMaximum", "item_level": 49
+    }))
+    .unwrap();
+    let mut item = d2r_core::projection::manufacture::manufacture_v3_item(&recipe, 2770279653)
+        .expect("native Authority manufactured through the product recipe");
+    item.set_placement(
+        InventoryPlacement::new(
+            InventoryCoordinate::new(2, 0).unwrap(),
+            ItemSize::new(2, 3).unwrap(),
+        )
+        .unwrap(),
+    );
+    item.set_owner_bucket(4, 0, 0);
     ItemEditor::new(&mut item).set_defense(202);
     ItemEditor::new(&mut item).set_durability(50, 50);
     item
@@ -1258,6 +1136,116 @@ fn rep_axis7_mercenary_section_edit_and_anchored_discovery_symmetry() {
     }
 }
 
+fn assert_crafted_product_symmetry(carrier: &[u8], huffman: &HuffmanTree) {
+    let original = PlayerItemStream::read(carrier, huffman).unwrap();
+    assert_eq!(original.dialect, ItemStreamDialect::D2rV3);
+    assert!(original.diagnostics.is_empty());
+    let item_index = original.items.len();
+    let original_tail = original.items.last().unwrap().range.end as usize / 8;
+    let count_offset = original.items[0].range.start as usize / 8 - 2;
+    let spec = ManufactureItemSpec {
+        code: "rin".into(),
+        kind: ManufactureKind::ManufactureCrafted {
+            recipe_id: 80,
+            prefix_ids: vec![214],
+            suffix_ids: vec![378],
+        },
+        roll: ManufactureRollPolicy::RollMaximum,
+        item_level: Some(20),
+        quantity: None,
+        ethereal: false,
+        sockets: None,
+        staffmods: Vec::new(),
+        automagic_row_id: None,
+        graphics: None,
+    };
+    let manufacture = |spec| UiIntent::ManufactureItem {
+        spec,
+        target_container: ShopSpawnTarget::SpawnInventory,
+    };
+    let mut session = EditorSession::from_bytes(carrier, "crafted-carrier.d2s").unwrap();
+    let wrong_base = ManufactureItemSpec {
+        code: "amu".into(),
+        ..spec.clone()
+    };
+    let rejected = session.apply_intent(manufacture(wrong_base));
+    assert!(!rejected.ok);
+    assert_eq!(
+        rejected.rejection.unwrap().raw_code,
+        "ineligible_crafted_base"
+    );
+    assert_eq!(session.to_save_bytes().unwrap(), carrier);
+
+    let result = session.apply_intent(manufacture(spec));
+    assert!(result.ok, "{:?}", result.rejection);
+    let manufactured = session.to_save_bytes().unwrap();
+    let assert_ring = |bytes: &[u8], suffix, strength, width| {
+        assert_save_integrity(bytes);
+        let parsed = PlayerItemStream::read(bytes, huffman).unwrap();
+        assert_eq!(parsed.dialect, ItemStreamDialect::D2rV3);
+        assert!(parsed.diagnostics.is_empty());
+        assert_eq!(parsed.items.len(), item_index + 1);
+        let ring = &parsed.items[item_index];
+        assert_eq!(ring.code.trim(), "rin");
+        assert_eq!(ring.header.quality, Some(ItemQuality::Crafted));
+        assert_eq!(
+            ring.rare_affixes,
+            [Some(214), suffix, None, None, None, None]
+        );
+        assert_eq!(ring.range.start as usize / 8, original_tail);
+        assert_eq!(ring.range.end - ring.range.start, width);
+
+        // Recipe 80 contributes strength, life and life steal. Affixes 214 and 378 add stamina and strength.
+        let rows: Vec<_> = ring
+            .properties
+            .iter()
+            .filter(|row| row.stat_id != 511)
+            .map(|row| (row.stat_id, row.param, row.value, row.raw_value))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (0, 0, strength, 32 + strength),
+                (7, 0, 20, 52),
+                (11, 0, 20, 52),
+                (60, 0, 3, 3)
+            ]
+        );
+        let ring_end = ring.range.end as usize / 8;
+        assert_eq!(&bytes[..8], &carrier[..8]);
+        assert_eq!(&bytes[16..count_offset], &carrier[16..count_offset]);
+        assert_eq!(
+            &bytes[count_offset + 2..original_tail],
+            &carrier[count_offset + 2..original_tail]
+        );
+        assert_eq!(&bytes[ring_end..], &carrier[original_tail..]);
+        ring.header.id.expect("Crafted ring has a saved ID")
+    };
+    let id = assert_ring(&manufactured, Some(378), 7, 248);
+
+    let affix_edit = |affix_id| UiIntent::SetItemAffixSlot {
+        item_index: item_index as i32,
+        slot_index: 1,
+        affix_id,
+        apply_effects: true,
+    };
+    let mut reopened = EditorSession::from_bytes(&manufactured, "manufactured.d2s").unwrap();
+    let removed = reopened.apply_intent(affix_edit(None));
+    assert!(removed.ok, "{:?}", removed.rejection);
+    let without_suffix = reopened.to_save_bytes().unwrap();
+    assert_eq!(assert_ring(&without_suffix, None, 5, 240), id);
+
+    let mut reopened = EditorSession::from_bytes(&without_suffix, "cleared.d2s").unwrap();
+    let reapplied = reopened.apply_intent(affix_edit(Some(378)));
+    assert!(reapplied.ok, "{:?}", reapplied.rejection);
+    assert_eq!(reopened.to_save_bytes().unwrap(), manufactured);
+    let deleted = reopened.apply_intent(UiIntent::DeleteItem {
+        item_index: item_index as i32,
+    });
+    assert!(deleted.ok, "{:?}", deleted.rejection);
+    assert_eq!(reopened.to_save_bytes().unwrap(), carrier);
+}
+
 #[test]
 fn rep_axis8_source_free_manufacturing_all_families_symmetry() {
     let h = HuffmanTree::new();
@@ -1299,6 +1287,50 @@ fn rep_axis8_source_free_manufacturing_all_families_symmetry() {
         let built = build_fn();
         assert!(built.bits.is_empty());
         assert_eq!(built.to_bits_d2r_v3(&h).unwrap(), expected_bits);
+        assert_eq!(
+            built.socketed_items.len(),
+            stream.items[idx].socketed_items.len()
+        );
+        for (child, original_child) in built
+            .socketed_items
+            .iter()
+            .zip(&stream.items[idx].socketed_items)
+        {
+            assert_eq!(
+                child.to_bits_d2r_v3(&h).unwrap(),
+                range_bits(&orig, original_child.range)
+            );
+        }
+
+        if rel == FIXTURE_BLOOD_RAVEN && idx == 14 {
+            let wrong = recipe_magic_ring_with_graphics(4)
+                .to_bits_d2r_v3(&h)
+                .unwrap();
+            assert_eq!(wrong.len(), expected_bits.len());
+            assert_eq!(
+                wrong
+                    .iter()
+                    .zip(&expected_bits)
+                    .filter(|(a, b)| a != b)
+                    .count(),
+                1
+            );
+        }
+
+        if rel == FIXTURE_BLOOD_RAVEN && idx == 10 {
+            let wrong_roll = recipe_rare_cap_with_bonus(26);
+            let wrong_bits = wrong_roll.to_bits_d2r_v3(&h).unwrap();
+            assert_eq!(wrong_bits.len(), expected_bits.len());
+            assert_eq!(
+                wrong_bits
+                    .iter()
+                    .zip(&expected_bits)
+                    .filter(|(a, b)| a != b)
+                    .count(),
+                1,
+                "a one-bit wrong roll must fail the native full-span oracle"
+            );
+        }
 
         let mut remaining = stream.items.clone();
         remaining.remove(idx);
@@ -1326,6 +1358,33 @@ fn rep_axis8_source_free_manufacturing_all_families_symmetry() {
         let built = build_fn();
         assert!(built.bits.is_empty());
         assert_eq!(built.to_bits_d2r_v3(&h).unwrap(), expected_bits);
+
+        if rel == FIXTURE_UNIQUE_COLDKILL {
+            let wrong = recipe_unique_coldkill_with_bonus(160)
+                .to_bits_d2r_v3(&h)
+                .unwrap();
+            assert_eq!(wrong.len(), expected_bits.len());
+            assert_eq!(
+                wrong
+                    .iter()
+                    .zip(&expected_bits)
+                    .filter(|(a, b)| a != b)
+                    .count(),
+                2
+            );
+        }
+        {
+            let mut remaining = stream.items.clone();
+            remaining.remove(0);
+            let removed = rebuild_item_section(&orig, &remaining, &h, false).unwrap();
+            let mut reinserted = PlayerItemStream::read(&removed, &h).unwrap().items;
+            reinserted.insert(0, built);
+            assert_eq!(
+                rebuild_item_section(&removed, &reinserted, &h, false).unwrap(),
+                orig,
+                "product-manufactured template must restore the complete native save"
+            );
+        }
     }
 
     // 3. Runeword Authority (560-bit + 3 ordered rune children on amazon_v105_slice2_equipment)
@@ -1342,6 +1401,20 @@ fn rep_axis8_source_free_manufacturing_all_families_symmetry() {
     let auth_expected_bits = range_bits(&auth_orig, auth_stream.items[13].range);
     let auth_built = recipe_runeword_authority();
     assert_eq!(auth_built.to_bits_d2r_v3(&h).unwrap(), auth_expected_bits);
+    assert_eq!(
+        auth_built.socketed_items.len(),
+        auth_stream.items[13].socketed_items.len()
+    );
+    for (child, original_child) in auth_built
+        .socketed_items
+        .iter()
+        .zip(&auth_stream.items[13].socketed_items)
+    {
+        assert_eq!(
+            child.to_bits_d2r_v3(&h).unwrap(),
+            range_bits(&auth_orig, original_child.range)
+        );
+    }
     let mut auth_rem = auth_stream.items.clone();
     auth_rem.remove(13);
     let auth_removed = rebuild_item_section(&auth_orig, &auth_rem, &h, false).unwrap();
@@ -1356,6 +1429,7 @@ fn rep_axis8_source_free_manufacturing_all_families_symmetry() {
 
     // 4. Emit bundle 08: FreshStart carrying manufactured Set Arctic Mitts, Unique Coldkill, and Rare Cap in Stash
     let fresh = read_fixture(FIXTURE_FRESH_START);
+    assert_crafted_product_symmetry(&fresh, &h);
     let mut fresh_items = PlayerItemStream::read(&fresh, &h).unwrap().items;
     let mut set_it = recipe_set_arctic_mitts();
     set_it.set_placement(

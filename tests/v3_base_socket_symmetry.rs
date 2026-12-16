@@ -188,6 +188,7 @@ fn hand_axe_manufacture_and_runeword_use_the_same_base_cap() {
         sockets: Some(3),
         staffmods: Vec::new(),
         automagic_row_id: None,
+        graphics: None,
     };
     let invalid = manufacture_v3_item(&spec, 50)
         .err()

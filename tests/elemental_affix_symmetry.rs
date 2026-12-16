@@ -35,6 +35,7 @@ fn make_at_level(rare: bool, suffix: Option<i32>, level: i32) -> Vec<u8> {
         sockets: None,
         staffmods: Vec::new(),
         automagic_row_id: None,
+        graphics: None,
     };
     let item = manufacture_v3_item(&spec, 7928).unwrap();
     rebuild_item_section(CARRIER, &[item], &HuffmanTree::new(), false).unwrap()

@@ -40,6 +40,7 @@ fn spawn_cap(session: &mut EditorSession, target_container: ShopSpawnTarget) -> 
             sockets: None,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         target_container,
     });

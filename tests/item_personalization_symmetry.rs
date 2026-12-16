@@ -162,6 +162,7 @@ fn source_free_weapon_accepts_a_full_width_name_and_clears_without_drift() {
         sockets: None,
         staffmods: Vec::new(),
         automagic_row_id: None,
+        graphics: None,
     };
     let mut fresh = manufacture_v3_item(&spec, 2728).unwrap();
     let plain = rebuild_item_section(&carrier, std::slice::from_ref(&fresh), &tree, false).unwrap();

@@ -250,6 +250,7 @@ fn forge_manufacture_keeps_source_capacity_and_rejects_manual_conflicts() {
         sockets: None,
         staffmods: Vec::new(),
         automagic_row_id: None,
+        graphics: None,
     };
     let tree = HuffmanTree::new();
     let item = manufacture_v3_item(&spec, 1234).unwrap();
@@ -286,6 +287,7 @@ fn forge_hand_axe(sockets: Option<i32>) -> (EditorSession, i32) {
             sockets,
             staffmods: Vec::new(),
             automagic_row_id: None,
+            graphics: None,
         },
         target_container: ShopSpawnTarget::SpawnAuto,
     });

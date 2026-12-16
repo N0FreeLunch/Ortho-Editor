@@ -24,6 +24,7 @@ fn manufacture(kind: ManufactureKind, code: &str) -> (i32, Vec<u8>) {
             sockets: None,
             staffmods: vec![],
             automagic_row_id: None,
+            graphics: None,
         },
         target_container: ShopSpawnTarget::SpawnInventory,
     });

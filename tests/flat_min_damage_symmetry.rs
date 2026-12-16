@@ -104,6 +104,7 @@ fn carrier_item(code: &str, prefix_id: i32, suffix_id: Option<i32>) -> (i32, Vec
             sockets: None,
             staffmods: vec![],
             automagic_row_id: None,
+            graphics: None,
         },
         target_container: ShopSpawnTarget::SpawnInventory,
     });

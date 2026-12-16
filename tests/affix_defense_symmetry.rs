@@ -166,6 +166,7 @@ fn forge_manufacture_separates_defense_prefix_from_other_affixes() {
         sockets: None,
         staffmods: Vec::new(),
         automagic_row_id: None,
+        graphics: None,
     };
     let made = manufacture_v3_item(&spec, 11).unwrap();
     let save = rebuild_item_section(BOOTS, &[made], &tree, false).unwrap();

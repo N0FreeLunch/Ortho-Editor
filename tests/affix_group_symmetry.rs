@@ -20,6 +20,7 @@ fn manufacture(code: &str, kind: ManufactureKind) -> Result<Vec<u8>, ActionRejec
         sockets: None,
         staffmods: Vec::new(),
         automagic_row_id: None,
+        graphics: None,
     };
     manufacture_v3_item(&spec, 7928)
         .map(|item| rebuild_item_section(CARRIER, &[item], &HuffmanTree::new(), false).unwrap())
