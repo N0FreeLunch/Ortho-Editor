@@ -20,7 +20,7 @@
 
 use d2r_core::item::{HuffmanTree, Item};
 use d2r_core::verify::alpha_inventory_routing::{
-    AlphaInventoryRoute, alpha_inventory_candidate_route, is_belt_consumable,
+    alpha_inventory_candidate_route, is_belt_consumable, AlphaInventoryRoute,
 };
 
 // Alpha belt claims are checked before routing isolation, regardless of identification
@@ -70,6 +70,7 @@ mod cli {
         pub dialect: super::Dialect,
         pub corpus_dir: Option<String>,
         pub fixture: Option<String>,
+        pub full_corpus: bool,
         pub json: bool,
         pub token_efficient: bool,
         pub verbose: bool,
@@ -83,6 +84,8 @@ mod cli {
         let mut json = false;
         let mut token_efficient = false;
         let mut verbose = false;
+        let mut full_corpus = false;
+        let json_requested = args.iter().any(|arg| arg == "--json");
 
         let mut i = 1;
         while i < args.len() {
@@ -107,6 +110,7 @@ mod cli {
                         i += 1;
                     }
                 }
+                "--full-corpus" | "--yes" | "-y" => full_corpus = true,
                 "--json" => json = true,
                 "--token-efficient" => token_efficient = true,
                 "--verbose" | "-v" => verbose = true,
@@ -114,7 +118,14 @@ mod cli {
                     print_help();
                     std::process::exit(0);
                 }
-                _ => {}
+                other => {
+                    d2r_core::verify::scope_guard::reject_unknown_arg(
+                        "d2save_equipped_invariant",
+                        other,
+                        "--fixture",
+                        json_requested,
+                    );
+                }
             }
             i += 1;
         }
@@ -123,6 +134,7 @@ mod cli {
             dialect,
             corpus_dir,
             fixture,
+            full_corpus,
             json,
             token_efficient,
             verbose,
@@ -144,6 +156,9 @@ mod cli {
         println!("    --fixture <PATH>        Verify a single .d2s save file (fast diagnosis)");
         println!(
             "    --corpus-dir <PATH>     Directory of saves to scan (default: tests/fixtures/savegames)"
+        );
+        println!(
+            "    --full-corpus, --yes    Allow scanning the full default corpus without interactive prompt"
         );
         println!("    --json                  Output structured JSON report");
         println!("    --token-efficient       Output compact summary for token conservation");
@@ -685,6 +700,15 @@ fn main() {
                 "."
             }
         });
+        d2r_core::verify::scope_guard::enforce_corpus_scope_or_exit(
+            "d2save_equipped_invariant",
+            args.fixture.as_deref(),
+            "--fixture",
+            args.corpus_dir.as_deref(),
+            search_dir,
+            args.full_corpus,
+            args.json,
+        );
         collect_d2s_files(Path::new(search_dir), &mut save_paths);
         save_paths.sort();
     }

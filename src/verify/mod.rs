@@ -9,6 +9,7 @@ pub mod mutation;
 pub mod player_stream_observer;
 pub mod save_integrity;
 pub mod sba;
+pub mod scope_guard;
 pub mod symmetry;
 pub mod symmetry_analyzer;
 pub mod v2;

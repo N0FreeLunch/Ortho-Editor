@@ -11,6 +11,7 @@ mod clap_stub {
         pub corpus_dir: Option<String>,
         pub items_dir: Option<String>,
         pub fixture_name: Option<String>,
+        pub full_corpus: bool,
         pub output_file: Option<String>,
         pub token_efficient: bool,
         pub sequential: bool,
@@ -26,6 +27,7 @@ mod clap_stub {
         let mut corpus_dir = None;
         let mut items_dir = None;
         let mut fixture_name = None;
+        let mut full_corpus = false;
         let mut output_file = None;
         let mut token_efficient = false;
         let mut sequential = false;
@@ -95,7 +97,15 @@ mod clap_stub {
                         i += 1;
                     }
                 }
-                _ => {}
+                "--full-corpus" | "--yes" | "-y" => full_corpus = true,
+                other => {
+                    d2r_core::verify::scope_guard::reject_unknown_arg(
+                        "d2stat_fidelity_radar",
+                        other,
+                        "--fixture-name",
+                        true,
+                    );
+                }
             }
             i += 1;
         }
@@ -104,6 +114,7 @@ mod clap_stub {
             corpus_dir,
             items_dir,
             fixture_name,
+            full_corpus,
             output_file,
             token_efficient,
             sequential,
@@ -263,7 +274,11 @@ fn is_alpha_v105(bytes: &[u8]) -> bool {
 }
 
 fn item_inspect_hint(path: &Path, item_index: usize, section_context: bool) -> String {
-    let context = if section_context { " --section-context" } else { "" };
+    let context = if section_context {
+        " --section-context"
+    } else {
+        ""
+    };
     format!(
         "d2item_inspect.exe {} --section-item {}{} --json",
         path.display(),
@@ -302,8 +317,16 @@ fn record_item_metrics(
         report.forensic_items_count += 1;
 
         // Taxonomy breakdown
-        let code_key = if trimmed.is_empty() { "(empty)".to_string() } else { trimmed.to_string() };
-        *report.forensic_taxonomy.by_code.entry(code_key).or_insert(0) += 1;
+        let code_key = if trimmed.is_empty() {
+            "(empty)".to_string()
+        } else {
+            trimmed.to_string()
+        };
+        *report
+            .forensic_taxonomy
+            .by_code
+            .entry(code_key)
+            .or_insert(0) += 1;
 
         let slot_key = if item.header.location == 1 {
             match item.header.y {
@@ -320,26 +343,38 @@ fn record_item_metrics(
                 11 => "Equipped:AlternateRight",
                 12 => "Equipped:AlternateLeft",
                 _ => "Equipped:Other",
-            }.to_string()
+            }
+            .to_string()
         } else {
             match item.header.location {
                 0 => "Stored:Inventory/Stash/Cube",
                 2 => "BeltStorage",
                 4 => "Socketed",
                 _ => "OtherLocation",
-            }.to_string()
+            }
+            .to_string()
         };
-        *report.forensic_taxonomy.by_slot.entry(slot_key).or_insert(0) += 1;
+        *report
+            .forensic_taxonomy
+            .by_slot
+            .entry(slot_key)
+            .or_insert(0) += 1;
 
         let quality_key = match item.header.quality {
             Some(q) => format!("{:?}", q),
-            None => if let Some(raw_q) = item.header.alpha_quality_raw {
-                format!("AlphaRawQuality({})", raw_q)
-            } else {
-                "UnknownQuality".to_string()
-            },
+            None => {
+                if let Some(raw_q) = item.header.alpha_quality_raw {
+                    format!("AlphaRawQuality({})", raw_q)
+                } else {
+                    "UnknownQuality".to_string()
+                }
+            }
         };
-        *report.forensic_taxonomy.by_quality.entry(quality_key).or_insert(0) += 1;
+        *report
+            .forensic_taxonomy
+            .by_quality
+            .entry(quality_key)
+            .or_insert(0) += 1;
 
         let reason_key = if trimmed.is_empty() {
             "EmptyCode".to_string()
@@ -348,20 +383,28 @@ fn record_item_metrics(
         } else if item.body.v105_7mgw_payload.is_some() {
             "V105_7mgwPayload".to_string()
         } else if item.is_semi_opaque() {
-            let reason = item.modules.iter().find_map(|m| {
-                if let d2r_core::domain::item::ItemModule::SemiOpaque { reason, .. } = m {
-                    Some(reason.clone())
-                } else {
-                    None
-                }
-            }).unwrap_or_else(|| "SemiOpaqueWithoutReason".to_string());
+            let reason = item
+                .modules
+                .iter()
+                .find_map(|m| {
+                    if let d2r_core::domain::item::ItemModule::SemiOpaque { reason, .. } = m {
+                        Some(reason.clone())
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_else(|| "SemiOpaqueWithoutReason".to_string());
             format!("SemiOpaque({})", reason)
         } else if item.is_opaque() {
             "OpaqueBitstream".to_string()
         } else {
             "OtherModuleForensic".to_string()
         };
-        *report.forensic_taxonomy.by_reason.entry(reason_key).or_insert(0) += 1;
+        *report
+            .forensic_taxonomy
+            .by_reason
+            .entry(reason_key)
+            .or_insert(0) += 1;
     } else {
         report.standard_items_count += 1;
     }
@@ -488,6 +531,20 @@ fn main() {
     };
     let mut save_files = Vec::new();
 
+    if args.fixture_name.is_none() && args.corpus_dir.is_none() && args.items_dir.is_none() {
+        let default_corpus_dir = "tests/fixtures/savegames/gameplay/normal";
+        d2r_core::verify::scope_guard::enforce_corpus_scope_or_exit(
+            "d2stat_fidelity_radar",
+            args.fixture_name.as_deref(),
+            "--fixture-name",
+            args.corpus_dir.as_deref(),
+            default_corpus_dir,
+            args.full_corpus,
+            true,
+        );
+        save_files.extend(scan_directory(Path::new(default_corpus_dir), "d2s"));
+    }
+
     if let Some(fixture_name) = &args.fixture_name {
         save_files.extend(scan_directory(Path::new(fixture_name), "d2s"));
     }
@@ -501,7 +558,10 @@ fn main() {
 
     if !save_files.is_empty() {
         let partial_reports: Vec<_> = if args.sequential {
-            save_files.iter().map(|path| analyze_save(path, args.strict_rebuild)).collect()
+            save_files
+                .iter()
+                .map(|path| analyze_save(path, args.strict_rebuild))
+                .collect()
         } else {
             save_files
                 .par_iter()
@@ -525,12 +585,14 @@ fn main() {
             (report.strict_rebuild_lossless as f64 / report.strict_rebuild_examined as f64) * 100.0;
     }
     if report.standard_strict_rebuild_examined > 0 {
-        report.standard_strict_rebuild_rate =
-            (report.standard_strict_rebuild_lossless as f64 / report.standard_strict_rebuild_examined as f64) * 100.0;
+        report.standard_strict_rebuild_rate = (report.standard_strict_rebuild_lossless as f64
+            / report.standard_strict_rebuild_examined as f64)
+            * 100.0;
     }
     if report.forensic_strict_rebuild_examined > 0 {
-        report.forensic_strict_rebuild_rate =
-            (report.forensic_strict_rebuild_lossless as f64 / report.forensic_strict_rebuild_examined as f64) * 100.0;
+        report.forensic_strict_rebuild_rate = (report.forensic_strict_rebuild_lossless as f64
+            / report.forensic_strict_rebuild_examined as f64)
+            * 100.0;
     }
 
     if let Some(items_dir) = args.items_dir {
@@ -577,6 +639,7 @@ mod tests {
             corpus_dir: None,
             items_dir: None,
             fixture_name: None,
+            full_corpus: false,
             output_file: None,
             token_efficient: false,
             sequential: false,
@@ -590,6 +653,7 @@ mod tests {
             corpus_dir: None,
             items_dir: None,
             fixture_name: None,
+            full_corpus: false,
             output_file: None,
             token_efficient: false,
             sequential: false,
