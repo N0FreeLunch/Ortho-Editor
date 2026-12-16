@@ -606,6 +606,8 @@ impl ItemBoundaryValidator {
                             .map_or(0, |a| a.filled_sockets),
                     )
             });
+            let is_runeword =
+                current_item.is_some_and(|item| item.is_runeword || item.header.is_runeword);
             if is_compact_item
                 || (sockets > 0
                     && source_max_sockets.is_none()
@@ -617,6 +619,17 @@ impl ItemBoundaryValidator {
                         "invalid_attribute",
                         format!("Item '{}' cannot have sockets.", item_code),
                         "Sockets can only be configured on extended weapons and armor.",
+                    )
+                    .with_rejected_value(sockets),
+                );
+                None
+            } else if is_runeword {
+                let item_code = current_item.map(|i| i.code.trim()).unwrap_or("item");
+                errors.entry("item.sockets".to_string()).or_default().push(
+                    FieldViolation::new(
+                        "runeword_sockets_immutable",
+                        format!("Runeword '{}' socket count cannot be modified.", item_code),
+                        "Runeword sockets are fixed by the completed runeword sequence.",
                     )
                     .with_rejected_value(sockets),
                 );

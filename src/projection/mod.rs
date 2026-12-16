@@ -3952,6 +3952,14 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}")));
             }
             Self::guard_identified_v3_property_edit(item, item_index)?;
+            if item.header.is_runeword || item.is_runeword {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "runeword_sockets_immutable",
+                    "Runeword socket count cannot be changed directly.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
             let max_sockets = compute_item_max_sockets(item);
             if max_sockets == 0 {
                 return Err(ActionRejection::new(
@@ -4019,6 +4027,14 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}")));
             }
             Self::guard_identified_v3_property_edit(item, item_index)?;
+            if item.header.is_runeword || item.is_runeword {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "runeword_sockets_immutable",
+                    "Cannot insert socketed runes into a completed runeword.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
             let total = item.sockets.unwrap_or(0) as usize;
             let filled = item.socketed_items.len();
             if total == 0 || filled >= total {

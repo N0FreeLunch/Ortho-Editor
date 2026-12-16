@@ -82,6 +82,7 @@ pub fn try_apply_batch_item_mutation(
         // Socket All
         if let Some(target_sockets) = contract.socket_all
             && editor.item().sockets.unwrap_or(0) == 0
+            && !(editor.item().is_runeword || editor.item().header.is_runeword)
         {
             let item = editor.item();
             let is_compact = item.is_compact || item.header.is_compact;

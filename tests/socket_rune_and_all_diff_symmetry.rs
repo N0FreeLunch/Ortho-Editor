@@ -1,5 +1,9 @@
-use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
+use d2r_core::domain::contracts::{
+    ItemBoundaryValidator, ItemContractError, ItemTarget, ItemWireDto, SaveMutationDto,
+    SaveMutationValidator,
+};
 use d2r_core::domain::item::HuffmanTree;
+use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::engine::checksum::recalculate_checksum;
 use d2r_core::projection::manufacture::{
     ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
@@ -19,6 +23,17 @@ const NATIVE_DRUID_NM: &str =
 fn fixture_bytes(rel: &str) -> Vec<u8> {
     std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(rel))
         .unwrap_or_else(|e| panic!("read fixture {rel}: {e}"))
+}
+
+fn maybe_export_cycle163_witness(filename: &str, bytes: &[u8]) {
+    let Ok(dir) = std::env::var("D2R_CYCLE163_WITNESS_DIR") else {
+        return;
+    };
+    let path = PathBuf::from(dir).join(filename);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("create cycle 163 witness dir");
+    }
+    std::fs::write(&path, bytes).expect("write cycle 163 witness save");
 }
 
 fn apply(session: &mut EditorSession, intent: UiIntent) -> SessionEnvelope {
@@ -371,6 +386,27 @@ fn socket_rune_insert_and_clear_reject_full_invalid_unidentified_and_runeword() 
             },
             "runeword_sockets_immutable",
         ),
+        (
+            UiIntent::SetItemSockets {
+                item_index: runeword_idx,
+                sockets: 3,
+            },
+            "runeword_sockets_immutable",
+        ),
+        (
+            UiIntent::SetItemSockets {
+                item_index: runeword_idx,
+                sockets: 2,
+            },
+            "runeword_sockets_immutable",
+        ),
+        (
+            UiIntent::InsertSocketedRune {
+                item_index: runeword_idx,
+                rune_code: "r08".into(),
+            },
+            "runeword_sockets_immutable",
+        ),
     ] {
         let mut session = EditorSession::from_bytes(&guard_bytes, "guard.d2s").unwrap();
         let res = session.apply_intent(intent);
@@ -383,6 +419,82 @@ fn socket_rune_insert_and_clear_reject_full_invalid_unidentified_and_runeword() 
         assert_eq!(session.to_save_bytes().unwrap(), guard_bytes);
         assert!(!session.apply_intent(UiIntent::Undo).ok);
     }
+
+    // Forge Draft must enforce the same Runeword socket immutability guard.
+    let mut draft_session = EditorSession::from_bytes(&guard_bytes, "guard_draft.d2s").unwrap();
+    apply(
+        &mut draft_session,
+        UiIntent::OpenItemForgeDraft {
+            item_index: runeword_idx,
+        },
+    );
+    let draft_set = draft_session.apply_intent(UiIntent::SetItemSockets {
+        item_index: runeword_idx,
+        sockets: 3,
+    });
+    assert!(!draft_set.ok);
+    assert_eq!(
+        draft_set.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("runeword_sockets_immutable")
+    );
+    let draft_insert = draft_session.apply_intent(UiIntent::InsertSocketedRune {
+        item_index: runeword_idx,
+        rune_code: "r08".into(),
+    });
+    assert!(!draft_insert.ok);
+    assert_eq!(
+        draft_insert.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("runeword_sockets_immutable")
+    );
+    apply(&mut draft_session, UiIntent::DiscardItemForgeDraft);
+    assert_eq!(draft_session.to_save_bytes().unwrap(), guard_bytes);
+
+    // Boundary validator & SaveMutationValidator must also reject socket edits on completed Runewords.
+    let h = HuffmanTree::new();
+    let guard_items = read_items(&guard_bytes);
+    let runeword_item = &guard_items[runeword_idx as usize];
+    assert!(runeword_item.is_runeword || runeword_item.header.is_runeword);
+    for requested_sockets in [2u8, 3u8] {
+        let dto = ItemWireDto {
+            target: ItemTarget::by_index(runeword_idx as usize),
+            sockets: Some(requested_sockets),
+            ..Default::default()
+        };
+        match ItemBoundaryValidator::validate(&dto, Some(runeword_item)) {
+            Err(ItemContractError::FieldViolations(map)) => {
+                let violations = map.get("item.sockets").expect("item.sockets violation");
+                assert!(
+                    violations
+                        .iter()
+                        .any(|v| v.code == "runeword_sockets_immutable"),
+                    "expected runeword_sockets_immutable, got: {violations:?}"
+                );
+            }
+            other => panic!(
+                "expected FieldViolations on runeword sockets={requested_sockets}, got: {other:?}"
+            ),
+        }
+
+        let save_req = SaveMutationDto {
+            items: vec![dto],
+            ..Default::default()
+        };
+        match SaveMutationValidator::validate(&save_req, &guard_bytes, &h) {
+            Err(err) => {
+                assert!(
+                    err.errors
+                        .values()
+                        .flatten()
+                        .any(|v| v.code == "runeword_sockets_immutable"),
+                    "expected runeword_sockets_immutable in SaveMutationValidator, got: {err:?}"
+                );
+            }
+            other => {
+                panic!("expected SaveMutationValidator ValidationErrorResponse, got: {other:?}")
+            }
+        }
+    }
+    maybe_export_cycle163_witness("01_runeword_socket_guard_witness.d2s", &guard_bytes);
 }
 
 #[test]
@@ -406,21 +518,27 @@ fn set_all_diff_quests_symmetry_and_section_isolation() {
         .unwrap();
     let total_q = mem_true.progression.total_quests_per_difficulty as usize;
     assert_eq!(mem_true.progression.normal_quest_states.len(), total_q);
-    assert!(mem_true
-        .progression
-        .normal_quest_states
-        .iter()
-        .all(|q| q.status == QuestSemanticStatusView::QuestCompleted));
-    assert!(mem_true
-        .progression
-        .nightmare_quest_states
-        .iter()
-        .all(|q| q.status == QuestSemanticStatusView::QuestCompleted));
-    assert!(mem_true
-        .progression
-        .hell_quest_states
-        .iter()
-        .all(|q| q.status == QuestSemanticStatusView::QuestCompleted));
+    assert!(
+        mem_true
+            .progression
+            .normal_quest_states
+            .iter()
+            .all(|q| q.status == QuestSemanticStatusView::QuestCompleted)
+    );
+    assert!(
+        mem_true
+            .progression
+            .nightmare_quest_states
+            .iter()
+            .all(|q| q.status == QuestSemanticStatusView::QuestCompleted)
+    );
+    assert!(
+        mem_true
+            .progression
+            .hell_quest_states
+            .iter()
+            .all(|q| q.status == QuestSemanticStatusView::QuestCompleted)
+    );
     assert_eq!(
         mem_true.progression.nightmare_quests_completed.len(),
         total_q
@@ -466,11 +584,13 @@ fn set_all_diff_quests_symmetry_and_section_isolation() {
     )
     .session
     .unwrap();
-    assert!(mem_false
-        .progression
-        .normal_quest_states
-        .iter()
-        .all(|q| q.status == QuestSemanticStatusView::QuestUnstarted));
+    assert!(
+        mem_false
+            .progression
+            .normal_quest_states
+            .iter()
+            .all(|q| q.status == QuestSemanticStatusView::QuestUnstarted)
+    );
     assert!(mem_false.progression.nightmare_quests_completed.is_empty());
     assert!(mem_false.progression.hell_quests_completed.is_empty());
 
@@ -487,10 +607,12 @@ fn set_all_diff_quests_symmetry_and_section_isolation() {
         reload_false.progression.normal_quest_states,
         mem_false.progression.normal_quest_states
     );
-    assert!(reload_false
-        .progression
-        .nightmare_quests_completed
-        .is_empty());
+    assert!(
+        reload_false
+            .progression
+            .nightmare_quests_completed
+            .is_empty()
+    );
     assert!(reload_false.progression.hell_quests_completed.is_empty());
 
     apply(&mut session, UiIntent::Undo);
@@ -568,10 +690,12 @@ fn set_all_diff_waypoints_symmetry_and_section_isolation() {
         .unwrap()
         .project();
     assert!(reload_false.progression.normal_waypoints_active.is_empty());
-    assert!(reload_false
-        .progression
-        .nightmare_waypoints_active
-        .is_empty());
+    assert!(
+        reload_false
+            .progression
+            .nightmare_waypoints_active
+            .is_empty()
+    );
     assert!(reload_false.progression.hell_waypoints_active.is_empty());
 
     // Combined SetAllDiffQuests(true) + SetAllDiffWaypoints(true) proof export.
