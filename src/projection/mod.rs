@@ -4495,6 +4495,18 @@ impl EditorSession {
             }
         }
 
+        let cur_bits = crate::domain::stats::stat_save_bits(72).unwrap_or(8).min(31);
+        let cur_bit_limit = ((1i64 << cur_bits) - 1) as i32;
+        let effective_dur_bound = |target: &crate::item::Item, base_max: i32| -> i32 {
+            if !is_alpha_dialect && base_max > 0 && crate::engine::is_explicit_v105(target) {
+                crate::engine::durability::effective_maximum_at_base(target, base_max as u32, 0)
+                    .map(|v| (v as i32).min(cur_bit_limit))
+                    .unwrap_or_else(|_| base_max.min(cur_bit_limit))
+            } else {
+                base_max.min(cur_bit_limit)
+            }
+        };
+
         if let Some(cur_dur) = current_durability {
             if item.current_durability.is_none() {
                 return Err(ActionRejection::new(
@@ -4504,12 +4516,13 @@ impl EditorSession {
                 )
                 .with_target("item_durability"));
             }
-            let cur_bits = crate::domain::stats::stat_save_bits(72).unwrap_or(8).min(31);
-            let cur_bit_limit = ((1i64 << cur_bits) - 1) as i32;
             let max_bound = if transition.is_some() {
                 cur_bit_limit
             } else {
-                max_durability.or(item.max_durability.map(|n| n as i32)).unwrap_or(cur_bit_limit).min(cur_bit_limit)
+                max_durability
+                    .or(item.max_durability.map(|n| n as i32))
+                    .map(|base| effective_dur_bound(item, base))
+                    .unwrap_or(cur_bit_limit)
             };
             if cur_dur < 0 || cur_dur > max_bound {
                 return Err(ActionRejection::new(
@@ -4553,11 +4566,13 @@ impl EditorSession {
             }
             if current_durability.is_some() || max_durability.is_some() {
                 let maximum = max_durability.map(|n| n as u32).or(editor.item().max_durability);
+                let cur_limit = maximum
+                    .map(|base| effective_dur_bound(editor.item(), base as i32) as u32);
                 let current = current_durability.map(|n| n as u32).or_else(|| {
                     editor
                         .item()
                         .current_durability
-                        .map(|value| maximum.map_or(value, |limit| value.min(limit)))
+                        .map(|value| cur_limit.map_or(value, |limit| value.min(limit)))
                 });
                 if let (Some(cur), Some(max)) = (current, maximum) {
                     editor.set_durability(cur, max);

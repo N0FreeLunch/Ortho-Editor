@@ -124,6 +124,18 @@ pub struct CraftedManufactureSymmetryContract;
 )]
 pub struct SuperiorManufactureSymmetryContract;
 
+/// Base vs effective max durability (`MutateItemBase`, `ItemBoundaryValidator`, `repair_all`) symmetry surface.
+#[edit_symmetry_contract(
+    metric_version = "edit_symmetry_v1",
+    surface = "item_base_and_effective_durability",
+    dialect = "d2r_v3",
+    symmetry_level = "L4_multi_witness_symmetry",
+    epistemic_status = "provisional",
+    game_confirmation = "unobserved",
+    owner = "item_base_durability_symmetry"
+)]
+pub struct ItemBaseDurabilitySymmetryContract;
+
 macro_rules! contract_row {
     ($marker:ty) => {
         EditSymmetryContractRow::new(
@@ -138,7 +150,7 @@ macro_rules! contract_row {
     };
 }
 
-const EDIT_SYMMETRY_CONTRACTS: [EditSymmetryContractRow; 7] = [
+const EDIT_SYMMETRY_CONTRACTS: [EditSymmetryContractRow; 8] = [
     contract_row!(UniqueConversionSymmetryContract),
     contract_row!(CharXpSkillResetSymmetryContract),
     contract_row!(SocketRuneAllDiffSymmetryContract),
@@ -146,6 +158,7 @@ const EDIT_SYMMETRY_CONTRACTS: [EditSymmetryContractRow; 7] = [
     contract_row!(RunewordManufactureSymmetryContract),
     contract_row!(CraftedManufactureSymmetryContract),
     contract_row!(SuperiorManufactureSymmetryContract),
+    contract_row!(ItemBaseDurabilitySymmetryContract),
 ];
 
 /// Returns the explicit registry of declared edit-symmetry contracts.

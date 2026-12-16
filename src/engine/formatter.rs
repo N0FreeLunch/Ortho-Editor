@@ -76,6 +76,63 @@ pub fn format_item_with_mode(
     char_level: u8,
     mode: StatDisplayMode,
 ) -> FormattedItem {
+    format_item_with_context(item, language, active_set_count, char_level, mode, None)
+}
+
+/// Collects identified Set source IDs from caller-qualified equipment items.
+pub fn equipped_set_member_ids<'a>(items: impl IntoIterator<Item = &'a Item>) -> Vec<u16> {
+    items
+        .into_iter()
+        .filter(|item| item.is_identified && item.quality == Some(crate::item::ItemQuality::Set))
+        .filter_map(|item| item.unique_id)
+        .filter(|&id| crate::domain::item::specification::lookup_set_item(id).is_some())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// Formats activation using distinct source IDs from authoritative player equipment.
+pub fn format_item_with_set_members(
+    item: &Item,
+    language: &str,
+    equipped_members: &[u16],
+    char_level: u8,
+) -> FormattedItem {
+    let mut members = std::collections::BTreeSet::new();
+    if item.is_identified
+        && item.quality == Some(crate::item::ItemQuality::Set)
+        && let Some(owner) = item
+            .unique_id
+            .and_then(crate::domain::item::specification::lookup_set_item)
+        && equipped_members.iter().any(|&id| u32::from(id) == owner.id)
+    {
+        for &id in equipped_members {
+            if crate::domain::item::specification::lookup_set_item(id)
+                .is_some_and(|row| row.set_id == owner.set_id)
+            {
+                members.insert(id);
+            }
+        }
+    }
+    let members: Vec<_> = members.into_iter().collect();
+    format_item_with_context(
+        item,
+        language,
+        members.len(),
+        char_level,
+        StatDisplayMode::Fused,
+        Some(&members),
+    )
+}
+
+fn format_item_with_context(
+    item: &Item,
+    language: &str,
+    active_set_count: usize,
+    char_level: u8,
+    mode: StatDisplayMode,
+    equipped_members: Option<&[u16]>,
+) -> FormattedItem {
     let mut base_attributes = Vec::new();
     let mut defense_advisory = None;
     let mut durability_advisory = None;
@@ -365,8 +422,10 @@ pub fn format_item_with_mode(
     let mut piece_set_bonuses = Vec::new();
     let mut set_name = None;
     let mut set_pieces = Vec::new();
+    let mut member_context_unavailable = false;
 
-    if let Some(set) = displayed_set_bonuses(item, active_set_count) {
+    if let Some(set) = displayed_set_bonuses(item, active_set_count, equipped_members) {
+        member_context_unavailable = set.member_context_unavailable;
         set_name = Some(get_loc(set.name_key, language).to_string());
         set_pieces = set
             .member_keys
@@ -378,15 +437,22 @@ pub fn format_item_with_mode(
                 PieceBonusMode::Requested => mode,
                 PieceBonusMode::Fused => StatDisplayMode::Fused,
             };
+            let mut lines = format_properties_list_with_mode(
+                piece.properties,
+                char_level,
+                language,
+                piece_mode,
+            );
+            if let Some(key) = piece.required_member_key {
+                let member = get_loc(key, language);
+                for line in &mut lines {
+                    *line = format!("{line} ({member})");
+                }
+            }
             piece_set_bonuses.push(FormattedSetBonus {
                 active: piece.active,
                 required_count: piece.required_count,
-                lines: format_properties_list_with_mode(
-                    piece.properties,
-                    char_level,
-                    language,
-                    piece_mode,
-                ),
+                lines,
             });
         }
         for group in set.groups {
@@ -403,8 +469,22 @@ pub fn format_item_with_mode(
     }
 
     let validation = validate_item(item);
-    let mut warnings = validation.as_ref().map(|res| res.warnings.clone()).unwrap_or_default();
-    let mut detailed_warnings = validation.map(|res| res.detailed_warnings).unwrap_or_default();
+    let mut warnings = validation
+        .as_ref()
+        .map(|res| res.warnings.clone())
+        .unwrap_or_default();
+    let mut detailed_warnings = validation
+        .map(|res| res.detailed_warnings)
+        .unwrap_or_default();
+    if member_context_unavailable {
+        let warning = crate::engine::validation::ValidationWarning::new(
+            "Specific Set bonus activation requires the equipped member identities.",
+            crate::engine::validation::WarningConfidenceTier::Advisory,
+            "set_activation_context",
+        );
+        append_warning(warning, &mut warnings, &mut detailed_warnings);
+    }
+
     if quantity_advisory {
         let warning = crate::engine::validation::ValidationWarning::new(
             "The maximum stack size cannot be determined from the available item data.",
