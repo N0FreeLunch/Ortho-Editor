@@ -5,13 +5,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
+use serde::de::DeserializeOwned;
 use serde::Serialize;
 use d2r_core::domain::contracts::{
-    BatchItemWireDto, CharacterWireDto, ItemStatOpWireDto, ItemWireDto, NumericOp,
-    SaveMutationDto, SaveMutationPipeline, SaveMutationValidator, SkillOpWireDto, SkillWireDto,
-    WaypointWireDto,
+    BatchItemWireDto, CharacterWireDto, FieldViolation, ItemStatOpWireDto, ItemWireDto,
+    KeyedItemStatOpWireDto, NumericOp, SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
+    SkillOpWireDto, SkillWireDto, ValidationErrorResponse, WaypointWireDto,
 };
 use d2r_core::item::HuffmanTree;
+use d2r_core::projection::manufacture::ManufactureItemSpec;
+use d2r_core::projection::{EditorSession, ShopSpawnTarget, UiIntent};
 use d2r_core::save::Save;
 
 #[derive(Debug, Serialize)]
@@ -32,6 +35,8 @@ struct MutationCliReport {
     skills_mutated: Option<bool>,
     respec_applied: Option<bool>,
     item_mutated: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    manufactured_items: Option<usize>,
     batch_operations: Option<Vec<String>>,
     new_checksum: Option<String>,
     error: Option<String>,
@@ -91,6 +96,10 @@ Single Item Options:
     --item-rep-quant <op>  Set or shift replenish quantity rate (e.g. 1)
     --item-indestructible  Set indestructible flag (true/false)
     --item-stat <id:op>    Set/shift stat property (e.g. 9:+20, 127:=2, 31:-5)
+    --item-stat-key <id:param:op>  Edit an existing V3 primary property (e.g. 107:245:-1)
+
+Item Manufacturing:
+    --manufacture-item <path|json>  Insert a new D2R V3 item into permanent inventory (repeatable)
 
 General Options:
     --out <path>           Output path (default: <input>.mutated.d2s to protect original)
@@ -125,6 +134,64 @@ where
     }
 }
 
+fn read_json_argument<T: DeserializeOwned>(
+    argument: &str,
+    label: &str,
+    schema: &str,
+) -> Result<T, String> {
+    let content = if Path::new(argument).is_file() {
+        fs::read_to_string(argument)
+            .map_err(|err| format!("Failed to read {label} file '{argument}': {err}"))?
+    } else {
+        argument.to_owned()
+    };
+    serde_json::from_str(&content)
+        .map_err(|err| format!("Failed to parse {label} as {schema} JSON: {err}"))
+}
+
+fn apply_manufacture_recipes(
+    bytes: &[u8],
+    input_path: &Path,
+    recipes: &[&str],
+) -> Result<Vec<u8>, ValidationErrorResponse> {
+    let mut session = EditorSession::from_bytes(bytes, input_path.to_string_lossy()).map_err(|err| {
+        ValidationErrorResponse::single(
+            "save",
+            FieldViolation::new("manufacture_load_failed", err, "Use a readable D2R V3 save."),
+        )
+    })?;
+    for (index, recipe) in recipes.iter().enumerate() {
+        let field = format!("manufacture_items[{index}]");
+        let spec = read_json_argument::<ManufactureItemSpec>(recipe, "recipe", "ManufactureItemSpec")
+            .map_err(|err| {
+                ValidationErrorResponse::single(
+                    &field,
+                    FieldViolation::new("invalid_manufacture_recipe", err, "Provide a recipe file or JSON object."),
+                )
+            })?;
+        let result = session.apply_intent(UiIntent::ManufactureItem {
+            spec,
+            target_container: ShopSpawnTarget::SpawnInventory,
+        });
+        if !result.ok {
+            let (code, message) = result.rejection.map(|rejection| (rejection.raw_code, rejection.message))
+                .unwrap_or_else(|| ("manufacture_rejected".into(), "The editor rejected the recipe.".into()));
+            let hint = if code == "no_free_slot" {
+                "Free enough inventory space for this recipe."
+            } else {
+                "Check the recipe against the base item and its supported effects."
+            };
+            return Err(ValidationErrorResponse::single(field, FieldViolation::new(code, message, hint)));
+        }
+    }
+    session.to_save_bytes().map_err(|err| {
+        ValidationErrorResponse::single(
+            "save",
+            FieldViolation::new("manufacture_export_failed", err, "Use a save with an exportable item stream."),
+        )
+    })
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 || args.contains(&"-h".to_string()) || args.contains(&"--help".to_string()) {
@@ -135,6 +202,7 @@ fn main() {
     let mut input_file: Option<PathBuf> = None;
     let mut out_file: Option<PathBuf> = None;
     let mut payload_arg: Option<String> = None;
+    let mut manufacture_recipes = Vec::new();
     let mut dry_run = false;
     let mut json_mode = false;
     let mut force_overwrite = false;
@@ -162,6 +230,9 @@ fn main() {
             "--force-overwrite" => force_overwrite = true,
             "--payload" => {
                 payload_arg = Some(take_flag_value(&args, &mut i, "--payload").to_string());
+            }
+            "--manufacture-item" => {
+                manufacture_recipes.push(take_flag_value(&args, &mut i, "--manufacture-item"));
             }
             // Waypoints
             "--unlock-all-wps" => {
@@ -289,6 +360,12 @@ fn main() {
                     }
                 }
             }
+            "--item-stat-key" => {
+                item_dto.keyed_stats.push(parse_flag_value::<KeyedItemStatOpWireDto>(
+                    &args, &mut i, "--item-stat-key",
+                ));
+                mutate_item = true;
+            }
             "--out" => {
                 out_file = Some(PathBuf::from(take_flag_value(&args, &mut i, "--out")));
             }
@@ -373,17 +450,8 @@ fn main() {
 
     // 1. Build root SaveMutationDto from payload and/or CLI flags
     let mut root_dto = if let Some(ref payload) = payload_arg {
-        let content = if Path::new(payload).is_file() {
-            fs::read_to_string(payload).unwrap_or_else(|e| {
-                eprintln!("Failed to read payload file '{}': {}", payload, e);
-                exit(1);
-            })
-        } else {
-            payload.clone()
-        };
-
-        serde_json::from_str::<SaveMutationDto>(&content).unwrap_or_else(|e| {
-            eprintln!("Failed to parse payload as SaveMutationDto JSON: {}", e);
+        read_json_argument::<SaveMutationDto>(payload, "payload", "SaveMutationDto").unwrap_or_else(|e| {
+            eprintln!("{e}");
             exit(1);
         })
     } else {
@@ -507,6 +575,26 @@ fn main() {
         }
     };
 
+    let mutated_bytes = if manufacture_recipes.is_empty() {
+        mutated_bytes
+    } else {
+        match apply_manufacture_recipes(&mutated_bytes, &input_path, &manufacture_recipes) {
+            Ok(bytes) => bytes,
+            Err(response) => {
+                if json_mode {
+                    println!("{}", serde_json::to_string_pretty(&response).unwrap());
+                } else {
+                    for (field, violations) in response.errors {
+                        for violation in violations {
+                            eprintln!("Manufacture error [{field}]: {} ({})", violation.message, violation.hint);
+                        }
+                    }
+                }
+                exit(1);
+            }
+        }
+    };
+
     // 5. Parse modified save for reporting and verification
     let modified_save = match Save::from_bytes(&mutated_bytes) {
         Ok(s) => s,
@@ -554,7 +642,8 @@ fn main() {
             waypoints_unlocked: if mutate_waypoints || root_dto.waypoints.is_some() { Some(true) } else { None },
             skills_mutated: if mutate_skills || root_dto.skills.is_some() { Some(true) } else { None },
             respec_applied: root_dto.skills.as_ref().map(|s| s.respec.unwrap_or(false)),
-            item_mutated: if mutate_item || !root_dto.items.is_empty() { Some(true) } else { None },
+            item_mutated: if mutate_item || !root_dto.items.is_empty() || !manufacture_recipes.is_empty() { Some(true) } else { None },
+            manufactured_items: (!manufacture_recipes.is_empty()).then_some(manufacture_recipes.len()),
             batch_operations: root_dto.batch_items.as_ref().map(|b| {
                 let mut ops = Vec::new();
                 if b.repair_all.unwrap_or(false) { ops.push("repair_all".to_string()); }

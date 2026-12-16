@@ -30,6 +30,128 @@ fn test_item_stat_op_parsing() {
 }
 
 #[test]
+fn test_keyed_stat_op_parsing_keeps_parameter_zero_and_distinct_operations() {
+    use d2r_core::domain::contracts::KeyedItemStatOpWireDto;
+
+    for (text, param, op) in [
+        ("83:0:=2", 0, NumericOp::Set(2)),
+        ("83:4:+2", 4, NumericOp::Add(2)),
+        ("83:4:-1", 4, NumericOp::Sub(1)),
+    ] {
+        let parsed = text.parse::<KeyedItemStatOpWireDto>().unwrap();
+        assert_eq!((parsed.stat_id, parsed.param, parsed.op), (83, param, op));
+    }
+    for text in ["83:+2", "83::+2", "83:-1:+2", "83:0:+2:3"] {
+        assert!(text.parse::<KeyedItemStatOpWireDto>().is_err(), "{text}");
+    }
+}
+
+#[test]
+fn test_keyed_stat_order_and_revalidation_on_native_pelt() {
+    use d2r_core::domain::contracts::{
+        KeyedItemStatOpWireDto, SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
+    };
+    use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
+    use d2r_core::projection::{EditorSession, ItemPropertyEdit, UiIntent};
+
+    let original = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest5_ArreatSummitComplete.d2s"
+    ));
+    let tree = HuffmanTree::new();
+    let rows = |bytes: &[u8]| {
+        let stream = PlayerItemStream::read(bytes, &tree).unwrap();
+        assert_eq!(stream.dialect, ItemStreamDialect::D2rV3);
+        assert!(stream.diagnostics.is_empty());
+        let item = &stream.items[17];
+        assert_eq!(item.header.id, Some(208_559_513));
+        item.properties
+            .iter()
+            .filter(|p| p.stat_id == 107)
+            .map(|p| (p.param, p.value))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(rows(original), [(231, 2), (245, 2)]);
+    let request = |ops: &[&str]| SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(17),
+            keyed_stats: ops
+                .iter()
+                .map(|text| text.parse::<KeyedItemStatOpWireDto>().unwrap())
+                .collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let ordered = request(&["107:245:+3", "107:231:+1", "107:245:-1"]);
+    let contract = SaveMutationValidator::validate(&ordered, original, &tree).unwrap();
+    let edited = SaveMutationPipeline::execute(original, &contract, &tree).unwrap();
+    assert_eq!(rows(&edited), [(231, 3), (245, 4)]);
+    let inverse = request(&["107:231:-1", "107:245:-2"]);
+    let inverse = SaveMutationValidator::validate(&inverse, &edited, &tree).unwrap();
+    assert_eq!(
+        SaveMutationPipeline::execute(&edited, &inverse, &tree).unwrap(),
+        original
+    );
+
+    for (ops, code) in [
+        (&["107:245:+6", "107:245:-6"][..], "overflow"),
+        (&["107:244:=2"][..], "item_property_key_unresolved"),
+        (&["107:65536:=2"][..], "item_property_key_unresolved"),
+        (&["0:0:=2"][..], "item_property_key_unresolved"),
+    ] {
+        let error = SaveMutationValidator::validate(&request(ops), original, &tree).unwrap_err();
+        assert!(
+            error
+                .errors
+                .values()
+                .flatten()
+                .any(|violation| violation.code == code)
+        );
+    }
+
+    let mut session = EditorSession::from_bytes(original, "druid-pelt.d2s").unwrap();
+    assert!(
+        session
+            .apply_intent(UiIntent::EditItemProperty {
+                item_index: 17,
+                stat_id: 107,
+                param: 245,
+                edit: ItemPropertyEdit::ChangePropertyParam { new_param: 244 },
+            })
+            .ok
+    );
+    let other_key = session.to_save_bytes().unwrap();
+    let error = SaveMutationPipeline::execute(&other_key, &contract, &tree).unwrap_err();
+    assert!(
+        error
+            .errors
+            .values()
+            .flatten()
+            .any(|violation| violation.code == "item_property_key_unresolved")
+    );
+    assert_eq!(rows(&other_key), [(231, 2), (244, 2)]);
+
+    let mut invalid = contract;
+    invalid.items[0].keyed_stats[0].value = 8;
+    assert!(SaveMutationPipeline::execute(original, &invalid, &tree).is_err());
+
+    assert!(
+        session.apply_intent(UiIntent::EditItemProperty {
+            item_index: 17,
+            stat_id: 107,
+            param: 231,
+            edit: ItemPropertyEdit::RemoveProperty,
+        }).ok
+    );
+    let single = session.to_save_bytes().unwrap();
+    let mut combined = request(&["107:244:+2"]);
+    combined.items[0].stats.push(ItemStatOpWireDto::new(107, NumericOp::Add(1)));
+    let combined = SaveMutationValidator::validate(&combined, &single, &tree).unwrap();
+    assert_eq!(rows(&SaveMutationPipeline::execute(&single, &combined, &tree).unwrap()), [(244, 5)]);
+}
+
+#[test]
 fn test_item_boundary_validation_success() {
     let dto = ItemWireDto {
         target: ItemTarget::by_index(0),

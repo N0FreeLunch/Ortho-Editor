@@ -77,6 +77,17 @@
         "null"
       ]
     },
+    "personalization": {
+      "description": "Set or clear the name on identified V3 equipment.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemPersonalization"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "enhanced_damage": {
       "description": "Enhanced damage modifier (%) (stat 17).",
       "anyOf": [
@@ -140,10 +151,17 @@
       ]
     },
     "stats": {
-      "description": "Property and stat modifications.",
+      "description": "Ordered property modifications, applied after the named stat fields.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/ItemStatOpWireDto"
+      }
+    },
+    "keyed_stats": {
+      "description": "Ordered operations on existing primary properties, applied after ID-only stats.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyedItemStatOpWireDto"
       }
     }
   },
@@ -239,6 +257,39 @@
         }
       ]
     },
+    "ItemPersonalization": {
+      "description": "An explicit edit to the personalized name on V3 equipment.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "Set"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "Clear"
+            }
+          },
+          "required": [
+            "op"
+          ]
+        }
+      ]
+    },
     "NumericOp2": {
       "description": "Mutation operator supporting absolute assignment and relative delta operations.",
       "oneOf": [
@@ -315,6 +366,30 @@
       },
       "required": [
         "stat_id",
+        "op"
+      ]
+    },
+    "KeyedItemStatOpWireDto": {
+      "description": "Value operation on one existing parameterized V3 primary item property.",
+      "type": "object",
+      "properties": {
+        "stat_id": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "param": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "op": {
+          "$ref": "#/$defs/NumericOp2"
+        }
+      },
+      "required": [
+        "stat_id",
+        "param",
         "op"
       ]
     }

@@ -523,9 +523,17 @@ impl ItemBoundaryValidator {
         };
 
         // 3. Durability Validation
-        let effective_max_durability = evaluated_max_durability
-            .or_else(|| current_item.and_then(|i| i.max_durability))
-            .unwrap_or(Self::MAX_DURABILITY);
+        let base_max_durability = evaluated_max_durability
+            .or_else(|| current_item.and_then(|i| i.max_durability));
+        let effective_max_durability = match (current_item, base_max_durability) {
+            (Some(item), Some(base)) if base > 0 && crate::engine::is_explicit_v105(item) => {
+                crate::engine::durability::effective_maximum_at_base(item, base, 0)
+                    .unwrap_or(base)
+                    .min(Self::MAX_DURABILITY)
+            }
+            (_, Some(base)) => base.min(Self::MAX_DURABILITY),
+            (_, None) => Self::MAX_DURABILITY,
+        };
 
         let evaluated_durability = if let Some(ref op) = dto.durability {
             if lacks_durability_field {

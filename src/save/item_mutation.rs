@@ -55,8 +55,18 @@ pub fn try_apply_batch_item_mutation(
         // Repair All
         if contract.repair_all {
             if let (Some(cur), Some(max)) = (editor.item().current_durability, editor.item().max_durability) {
-                if cur < max {
-                    editor.set_durability(max, max);
+                let target_max = if max > 0 && crate::engine::is_explicit_v105(editor.item()) {
+                    let cur_bits = crate::domain::stats::stat_save_bits(72).unwrap_or(8).min(31);
+                    let cur_bit_limit = ((1u64 << cur_bits) - 1) as u32;
+                    crate::engine::durability::effective_maximum_at_base(editor.item(), max, 0)
+                        .unwrap_or(max)
+                        .min(cur_bit_limit)
+                } else {
+                    max
+                };
+                if cur < target_max {
+                    // Restore current_durability up to effective max while preserving stored base max_durability.
+                    editor.set_durability(target_max, max);
                 }
             }
         }

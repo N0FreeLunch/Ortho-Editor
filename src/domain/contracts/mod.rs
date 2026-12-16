@@ -17,7 +17,7 @@ pub use character::{
 
 pub use item::{
     ItemBoundaryValidator, ItemContractError, ItemMutationContract, ItemPersonalization,
-    ItemStatOpWireDto, ItemTarget, ItemWireDto,
+    ItemStatOpWireDto, ItemTarget, ItemWireDto, KeyedItemStatOpWireDto, KeyedItemStatValue,
 };
 
 pub use progression::{
