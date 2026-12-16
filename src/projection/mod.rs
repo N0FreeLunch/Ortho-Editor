@@ -2847,6 +2847,38 @@ impl EditorSession {
                         wp.set_active(active);
                     }
                 }
+                if !active {
+                    let harness_mode = match self.waypoint_mode {
+                        EditMode::Legit => {
+                            crate::domain::progression::waypoint::WaypointHarnessMode::Strict
+                        }
+                        EditMode::Free => {
+                            crate::domain::progression::waypoint::WaypointHarnessMode::Free
+                        }
+                    };
+                    let missing_towns =
+                        crate::domain::progression::waypoint::verify_waypoint_invariants(
+                            &candidate,
+                            &self.progression.quests,
+                            self.progression.difficulty,
+                            self.active_act,
+                            self.is_expansion,
+                            harness_mode,
+                        );
+                    for violation in missing_towns {
+                        if violation.kind
+                            == crate::domain::progression::waypoint::WaypointInvariantKind::MissingTownWaypoint
+                        {
+                            if let Some(set) = candidate.get_mut(violation.difficulty as usize) {
+                                for wp in set.waypoints_mut().iter_mut() {
+                                    if wp.act() == violation.act && wp.index() == 0 {
+                                        wp.set_active(true);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 self.validate_waypoint_candidate(&candidate)?;
                 self.waypoints_by_diff = candidate;
                 self.dirty = true;

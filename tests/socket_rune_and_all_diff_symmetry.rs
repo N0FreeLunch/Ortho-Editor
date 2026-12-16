@@ -9,7 +9,7 @@ use d2r_core::projection::manufacture::{
     ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
 };
 use d2r_core::projection::{
-    EditorSession, QuestSemanticStatusView, SessionEnvelope, ShopSpawnTarget, UiIntent,
+    EditMode, EditorSession, QuestSemanticStatusView, SessionEnvelope, ShopSpawnTarget, UiIntent,
 };
 use d2r_core::save::map_core_sections;
 use std::path::{Path, PathBuf};
@@ -26,14 +26,20 @@ fn fixture_bytes(rel: &str) -> Vec<u8> {
 }
 
 fn maybe_export_cycle163_witness(filename: &str, bytes: &[u8]) {
-    let Ok(dir) = std::env::var("D2R_CYCLE163_WITNESS_DIR") else {
-        return;
-    };
-    let path = PathBuf::from(dir).join(filename);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).expect("create cycle 163 witness dir");
+    if let Ok(dir) = std::env::var("D2R_CYCLE163_WITNESS_DIR") {
+        let path = PathBuf::from(dir).join(filename);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("create cycle 163 witness dir");
+        }
+        std::fs::write(&path, bytes).expect("write cycle 163 witness save");
     }
-    std::fs::write(&path, bytes).expect("write cycle 163 witness save");
+    if let Ok(dir) = std::env::var("D2R_CYCLE164_WITNESS_DIR") {
+        let path = PathBuf::from(dir).join(filename);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("create cycle 164 witness dir");
+        }
+        std::fs::write(&path, bytes).expect("write cycle 164 witness save");
+    }
 }
 
 fn apply(session: &mut EditorSession, intent: UiIntent) -> SessionEnvelope {
@@ -633,6 +639,77 @@ fn set_all_diff_waypoints_symmetry_and_section_isolation() {
     let w4 = b_map.w4_pos.unwrap();
 
     let mut session = EditorSession::from_bytes(&input, "all_wp.d2s").unwrap();
+    assert_eq!(session.project().progression.waypoint_mode, EditMode::Legit);
+
+    // 1. Legit mode: SetAllDiffWaypoints(true) beyond reached NM Act 1 is rejected cleanly.
+    let legit_true_rej = session.apply_intent(UiIntent::SetAllDiffWaypoints { active: true });
+    assert!(
+        !legit_true_rej.ok,
+        "Legit SetAllDiffWaypoints(true) must reject locked acts/diffs"
+    );
+    assert_eq!(
+        legit_true_rej
+            .rejection
+            .as_ref()
+            .map(|r| r.raw_code.as_str()),
+        Some("waypoint_invariant_violation")
+    );
+    assert!(!session.project().dirty);
+    assert_eq!(session.to_save_bytes().unwrap(), input);
+    assert!(!session.apply_intent(UiIntent::Undo).ok);
+
+    // 2. Legit mode: SetAllDiffWaypoints(false) preserves mandatory unlocked Town waypoints.
+    let legit_false = apply(
+        &mut session,
+        UiIntent::SetAllDiffWaypoints { active: false },
+    )
+    .session
+    .unwrap();
+    assert_eq!(
+        legit_false.progression.normal_waypoints_active,
+        vec![0, 9, 18, 27, 30]
+    );
+    assert_eq!(legit_false.progression.nightmare_waypoints_active, vec![0]);
+    assert!(legit_false.progression.hell_waypoints_active.is_empty());
+
+    let legit_false_bytes = session.to_save_bytes().unwrap();
+    assert_eq!(legit_false_bytes.len(), input.len());
+    assert_eq!(
+        u32::from_le_bytes(legit_false_bytes[12..16].try_into().unwrap()),
+        recalculate_checksum(&legit_false_bytes).unwrap()
+    );
+    assert_eq!(input[..12], legit_false_bytes[..12]);
+    assert_eq!(input[16..ws], legit_false_bytes[16..ws]);
+    assert_eq!(input[w4..], legit_false_bytes[w4..]);
+
+    let reload_legit_false = EditorSession::from_bytes(&legit_false_bytes, "legit_wp_false.d2s")
+        .unwrap()
+        .project();
+    assert_eq!(
+        reload_legit_false.progression.normal_waypoints_active,
+        vec![0, 9, 18, 27, 30]
+    );
+    assert_eq!(
+        reload_legit_false.progression.nightmare_waypoints_active,
+        vec![0]
+    );
+    assert!(
+        reload_legit_false
+            .progression
+            .hell_waypoints_active
+            .is_empty()
+    );
+
+    apply(&mut session, UiIntent::Undo);
+    assert_eq!(session.to_save_bytes().unwrap(), input);
+
+    // 3. Free mode: SetAllDiffWaypoints(true) and (false) symmetry + Undo/Redo.
+    apply(
+        &mut session,
+        UiIntent::SelectWaypointMode {
+            mode: EditMode::Free,
+        },
+    );
     let mem_true = apply(&mut session, UiIntent::SetAllDiffWaypoints { active: true })
         .session
         .unwrap();
@@ -676,12 +753,16 @@ fn set_all_diff_waypoints_symmetry_and_section_isolation() {
     )
     .session
     .unwrap();
-    assert!(mem_false.progression.normal_waypoints_active.is_empty());
+    assert_eq!(mem_false.progression.normal_waypoints_active, vec![30]);
     assert!(mem_false.progression.nightmare_waypoints_active.is_empty());
     assert!(mem_false.progression.hell_waypoints_active.is_empty());
 
     let false_bytes = session.to_save_bytes().unwrap();
     assert_eq!(false_bytes.len(), input.len());
+    assert_eq!(
+        u32::from_le_bytes(false_bytes[12..16].try_into().unwrap()),
+        recalculate_checksum(&false_bytes).unwrap()
+    );
     assert_eq!(input[..12], false_bytes[..12]);
     assert_eq!(input[16..ws], false_bytes[16..ws]);
     assert_eq!(input[w4..], false_bytes[w4..]);
@@ -689,7 +770,7 @@ fn set_all_diff_waypoints_symmetry_and_section_isolation() {
     let reload_false = EditorSession::from_bytes(&false_bytes, "all_wp_false.d2s")
         .unwrap()
         .project();
-    assert!(reload_false.progression.normal_waypoints_active.is_empty());
+    assert_eq!(reload_false.progression.normal_waypoints_active, vec![30]);
     assert!(
         reload_false
             .progression
@@ -698,13 +779,20 @@ fn set_all_diff_waypoints_symmetry_and_section_isolation() {
     );
     assert!(reload_false.progression.hell_waypoints_active.is_empty());
 
-    // Combined SetAllDiffQuests(true) + SetAllDiffWaypoints(true) proof export.
+    // Combined SetAllDiffQuests(true) + Free-mode SetAllDiffWaypoints(true) proof export.
     let mut combo = EditorSession::from_bytes(&input, "all_prog_combo.d2s").unwrap();
+    apply(
+        &mut combo,
+        UiIntent::SelectWaypointMode {
+            mode: EditMode::Free,
+        },
+    );
     apply(&mut combo, UiIntent::SetAllDiffQuests { completed: true });
     apply(&mut combo, UiIntent::SetAllDiffWaypoints { active: true });
     let combo_bytes = combo.to_save_bytes().unwrap();
     assert_eq!(input[w4..], combo_bytes[w4..]);
     maybe_export_proof("03_all_diff_quests_and_waypoints.d2s", &combo_bytes);
+    maybe_export_cycle163_witness("01_all_diff_quests_and_waypoints_free.d2s", &combo_bytes);
 
     apply(&mut session, UiIntent::Undo);
     assert_eq!(session.to_save_bytes().unwrap(), true_bytes);
