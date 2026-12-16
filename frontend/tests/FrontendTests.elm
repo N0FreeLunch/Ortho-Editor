@@ -149,6 +149,7 @@ sampleSessionJson =
         },
         "progression": {
           "is_expansion": true,
+          "waypoint_mode": "Legit",
           "total_quests_per_difficulty": 27,
           "total_waypoints_per_difficulty": 39,
           "quest_catalog": [

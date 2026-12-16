@@ -59,6 +59,7 @@ type Msg
     | SelectResDifficulty DifficultyMode
     | SelectSkillMode EditMode
     | SelectStatMode EditMode
+    | SelectWaypointMode EditMode
     | AdjustMercLevel Int
     | SetMercLevelExact Int
     | SelectMercAct Int
@@ -287,6 +288,9 @@ update msg model =
 
         SelectStatMode mode ->
             ( model, EmitIntent (Protocol.SelectStatMode { mode = mode }) )
+
+        SelectWaypointMode mode ->
+            ( model, EmitIntent (Protocol.SelectWaypointMode { mode = mode }) )
 
         AdjustMercLevel delta ->
             let

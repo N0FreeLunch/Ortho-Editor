@@ -4,6 +4,7 @@ import Domain.I18n as I18n exposing (DisplayLanguageMode, UiKey(..))
 import Generated.Protocol
     exposing
         ( DifficultyMode(..)
+        , EditMode(..)
         , ProgressionSummaryView
         , QuestCatalogEntryView
         , QuestSemanticStatusView(..)
@@ -554,6 +555,20 @@ viewWaypointsPanel langMode progression prog =
                             ++ "/"
                             ++ String.fromInt (List.length prog.waypointCatalog)
                         )
+                    ]
+                , div [ class "mode-toggle-group" ]
+                    [ button
+                        [ classList [ ( "seg-btn", True ), ( "active", prog.waypointMode == Legit ) ]
+                        , attribute "data-testid" "wp-mode-legit"
+                        , onClick (SelectWaypointMode Legit)
+                        ]
+                        [ text "Legit" ]
+                    , button
+                        [ classList [ ( "seg-btn", True ), ( "active", prog.waypointMode == Free ) ]
+                        , attribute "data-testid" "wp-mode-free"
+                        , onClick (SelectWaypointMode Free)
+                        ]
+                        [ text "Free" ]
                     ]
                 , button
                     [ class "seg-btn"

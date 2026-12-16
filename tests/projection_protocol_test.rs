@@ -1768,9 +1768,9 @@ fn waypoint_catalog_projects_localized_names_from_d2r_data() {
     let session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
         .expect("open TESTDRUID_Quest3_AnyaRescued");
     let view = session.project();
-    assert!(!view.progression.is_expansion);
+    assert!(view.progression.is_expansion);
     let wps = &view.progression.waypoint_catalog;
-    assert_eq!(wps.len(), 30);
+    assert_eq!(wps.len(), 39);
 
     let wp0 = wps.iter().find(|w| w.bit == 0).expect("bit 0");
     assert_eq!(wp0.name, "Rogue Encampment");
@@ -1807,6 +1807,57 @@ fn waypoint_catalog_projects_localized_names_from_d2r_data() {
     assert_eq!(
         d2r_core::localization::get_loc(wp31.loc_key, "ko"),
         "프리지드 하이랜드"
+    );
+}
+
+#[test]
+fn waypoint_mode_legit_and_free_enforce_harness_invariants() {
+    let bytes = fixture_bytes(
+        "tests/fixtures/savegames/gameplay/normal/act1/TESTASSASSIN_Act1_FreshStart.d2s",
+    );
+    let mut session = EditorSession::from_bytes(&bytes, "TESTASSASSIN_Act1_FreshStart.d2s")
+        .expect("open TESTASSASSIN_Act1_FreshStart");
+
+    // Default mode is Legit: Nightmare non-baseline waypoint must be rejected
+    assert_eq!(session.project().progression.waypoint_mode, EditMode::Legit);
+    assert!(
+        session
+            .apply_intent(UiIntent::ToggleWaypoint {
+                difficulty: DifficultyMode::Nightmare,
+                bit: 1,
+            })
+            .rejection
+            .is_some()
+    );
+
+    // Switch to Free: Nightmare non-baseline waypoint succeeds (NM Act 1 Town is active)
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectWaypointMode {
+                mode: EditMode::Free,
+            })
+            .rejection
+            .is_none()
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::ToggleWaypoint {
+                difficulty: DifficultyMode::Nightmare,
+                bit: 1,
+            })
+            .rejection
+            .is_none()
+    );
+
+    // Even in Free mode, activating Act 2 field waypoint (bit 10) without Act 2 Town (bit 9) is rejected
+    assert!(
+        session
+            .apply_intent(UiIntent::ToggleWaypoint {
+                difficulty: DifficultyMode::Normal,
+                bit: 10,
+            })
+            .rejection
+            .is_some()
     );
 }
 

@@ -365,6 +365,7 @@ type UiIntent
     = SelectResDifficulty { difficulty : DifficultyMode }
     | SelectSkillMode { mode : EditMode }
     | SelectStatMode { mode : EditMode }
+    | SelectWaypointMode { mode : EditMode }
     | SetAffixRangeStrict { itemIndex : Int, statId : Int, param : Int, strict : Bool }
     | ResetStats
     | SyncStatPointsToRules
@@ -433,6 +434,8 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "SelectSkillMode", Json.Encode.object [ ( "mode", (editModeEncoder) mode ) ] ) ]
         SelectStatMode { mode } ->
             Json.Encode.object [ ( "SelectStatMode", Json.Encode.object [ ( "mode", (editModeEncoder) mode ) ] ) ]
+        SelectWaypointMode { mode } ->
+            Json.Encode.object [ ( "SelectWaypointMode", Json.Encode.object [ ( "mode", (editModeEncoder) mode ) ] ) ]
         SetAffixRangeStrict { itemIndex, statId, param, strict } ->
             Json.Encode.object [ ( "SetAffixRangeStrict", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "stat_id", (Json.Encode.int) statId ), ( "param", (Json.Encode.int) param ), ( "strict", (Json.Encode.bool) strict ) ] ) ]
         ResetStats ->
@@ -1286,6 +1289,7 @@ waypointCatalogEntryViewDecoder =
 
 type alias ProgressionSummaryView =
     { isExpansion : Bool
+    , waypointMode : EditMode
     , totalQuestsPerDifficulty : Int
     , totalWaypointsPerDifficulty : Int
     , questCatalog : List (QuestCatalogEntryView)
@@ -1306,6 +1310,7 @@ progressionSummaryViewDecoder : Json.Decode.Decoder ProgressionSummaryView
 progressionSummaryViewDecoder =
     Json.Decode.succeed ProgressionSummaryView
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_expansion" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "waypoint_mode" (editModeDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "total_quests_per_difficulty" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "total_waypoints_per_difficulty" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "quest_catalog" (Json.Decode.list (questCatalogEntryViewDecoder))))

@@ -685,9 +685,16 @@ test("Closed-loop scenario 2: amazon_10_scrolls waypoint & difficulty toggle loo
     assert.equal(loadRes.snap.charName, "TESTAMAZON");
     const prog = loadRes.resp.envelope.session.progression;
     const expectedWpCount = prog.waypoint_catalog.length;
-    assert.equal(prog.is_expansion, false);
-    assert.equal(expectedWpCount, 30);
+    assert.equal(prog.is_expansion, true);
+    assert.equal(expectedWpCount, 39);
 
+    // Legit mode rejects unlocking all difficulties on a Normal Act 1 character
+    const rejectedLegit = await driver.stepCommand({ kind: "ToggleAllDiffWaypoints" });
+    assert.equal(rejectedLegit.resp.ok, false);
+    assert.equal(rejectedLegit.snap.dirty, false);
+
+    // Switch to Free mode to allow cross-difficulty/act waypoint unlocking
+    await driver.stepCommand({ kind: "SelectWaypointMode", mode: "free" });
     const toggledAllWps = await driver.stepCommand({ kind: "ToggleAllDiffWaypoints" });
     assert.equal(toggledAllWps.snap.dirty, true);
     assert.equal(toggledAllWps.snap.hellWaypointCount, expectedWpCount);

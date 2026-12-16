@@ -231,6 +231,7 @@
   },
   "progression": {
     "is_expansion": false,
+    "waypoint_mode": "Legit",
     "total_quests_per_difficulty": 21,
     "total_waypoints_per_difficulty": 30,
     "quest_catalog": [

@@ -370,6 +370,20 @@ commandDecoder =
                             )
                             |> Json.Decode.map SelectStatMode
 
+                    "SelectWaypointMode" ->
+                        Json.Decode.field "mode"
+                            (Json.Decode.string
+                                |> Json.Decode.map
+                                    (\s ->
+                                        if String.toLower s == "free" then
+                                            Protocol.Free
+
+                                        else
+                                            Protocol.Legit
+                                    )
+                            )
+                            |> Json.Decode.map SelectWaypointMode
+
                     "ResetStats" ->
                         Json.Decode.succeed ClickResetStats
 

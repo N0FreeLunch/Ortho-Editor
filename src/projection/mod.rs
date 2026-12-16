@@ -35,7 +35,6 @@ use crate::domain::contracts::character::{
 };
 use crate::domain::contracts::skill::SkillMutationContract;
 use crate::domain::forensic::v105::mercenary::MercenaryState;
-use crate::domain::header::axiom::EXPANSION_FLAG_OFFSET;
 use crate::domain::item::ItemEditorExt;
 use crate::domain::item::builder::ItemBuilder;
 use crate::domain::item::entity::ItemBitRange;
@@ -423,6 +422,8 @@ pub struct WaypointCatalogEntryView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub struct ProgressionSummaryView {
     pub is_expansion: bool,
+    #[serde(default)]
+    pub waypoint_mode: EditMode,
     pub total_quests_per_difficulty: i32,
     pub total_waypoints_per_difficulty: i32,
     pub quest_catalog: Vec<QuestCatalogEntryView>,
@@ -1024,6 +1025,9 @@ pub enum UiIntent {
     SelectStatMode {
         mode: EditMode,
     },
+    SelectWaypointMode {
+        mode: EditMode,
+    },
     SetAffixRangeStrict {
         item_index: i32,
         stat_id: i32,
@@ -1342,6 +1346,8 @@ pub struct EditorSession {
     res_difficulty: DifficultyMode,
     skill_mode: EditMode,
     stat_mode: EditMode,
+    waypoint_mode: EditMode,
+    active_act: u8,
     free_affix_range_stats: BTreeMap<usize, BTreeSet<(u32, u32)>>,
     attributes: AttributeSection,
     progression: Progression,
@@ -1429,6 +1435,7 @@ struct SessionSnapshot {
     res_difficulty: DifficultyMode,
     skill_mode: EditMode,
     stat_mode: EditMode,
+    waypoint_mode: EditMode,
     free_affix_range_stats: BTreeMap<usize, BTreeSet<(u32, u32)>>,
     attributes: AttributeSection,
     progression: Progression,
@@ -1476,10 +1483,7 @@ impl EditorSession {
                 .count() as i32;
         }
 
-        let is_expansion = bytes
-            .get(EXPANSION_FLAG_OFFSET)
-            .map(|byte| byte & 0x20 != 0)
-            .unwrap_or(true);
+        let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
 
         let progression = Progression::from_bytes(bytes, alpha)
             .value
@@ -1610,6 +1614,8 @@ impl EditorSession {
             res_difficulty: DifficultyMode::Normal,
             skill_mode: EditMode::Legit,
             stat_mode: EditMode::Legit,
+            waypoint_mode: EditMode::Legit,
+            active_act: save.header.active_act & 0x07,
             free_affix_range_stats: BTreeMap::new(),
             attributes,
             progression,
@@ -1860,6 +1866,7 @@ impl EditorSession {
 
         let progression = ProgressionSummaryView {
             is_expansion: self.is_expansion,
+            waypoint_mode: self.waypoint_mode,
             total_quests_per_difficulty: if self.is_expansion { 27 } else { 21 },
             total_waypoints_per_difficulty: if self.is_expansion { 39 } else { 30 },
             quest_catalog: build_quest_catalog(self.is_expansion),
@@ -2110,6 +2117,7 @@ impl EditorSession {
             res_difficulty: self.res_difficulty,
             skill_mode: self.skill_mode,
             stat_mode: self.stat_mode,
+            waypoint_mode: self.waypoint_mode,
             free_affix_range_stats: self.free_affix_range_stats.clone(),
             attributes: self.attributes.clone(),
             progression: self.progression.clone(),
@@ -2139,6 +2147,7 @@ impl EditorSession {
         self.res_difficulty = snap.res_difficulty;
         self.skill_mode = snap.skill_mode;
         self.stat_mode = snap.stat_mode;
+        self.waypoint_mode = snap.waypoint_mode;
         self.free_affix_range_stats = snap.free_affix_range_stats;
         self.attributes = snap.attributes;
         self.progression = snap.progression;
@@ -2161,6 +2170,40 @@ impl EditorSession {
         self.has_item_edits = snap.has_item_edits;
         self.selected_move_item_index = snap.selected_move_item_index;
         self.active_item_draft = None;
+    }
+
+    fn validate_waypoint_candidate(&self, candidate: &[WaypointSet; 3]) -> Result<(), ActionRejection> {
+        let harness_mode = match self.waypoint_mode {
+            EditMode::Legit => crate::domain::progression::waypoint::WaypointHarnessMode::Strict,
+            EditMode::Free => crate::domain::progression::waypoint::WaypointHarnessMode::Free,
+        };
+        let violations = crate::domain::progression::waypoint::verify_waypoint_invariants(
+            candidate,
+            &self.progression.quests,
+            self.progression.difficulty,
+            self.active_act,
+            self.is_expansion,
+            harness_mode,
+        );
+        if let Some(first) = violations.first() {
+            let hint = if self.waypoint_mode == EditMode::Legit
+                && !matches!(
+                    first.kind,
+                    crate::domain::progression::waypoint::WaypointInvariantKind::MissingTownWaypoint
+                ) {
+                " Switch to Free mode to override difficulty or act gates."
+            } else {
+                ""
+            };
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "waypoint_invariant_violation",
+                format!("{}{}", first.message, hint),
+            )
+            .with_target(format!("wp_{}_{}", first.difficulty, first.act))
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+        }
+        Ok(())
     }
 
     fn active_merc_act(&self) -> i32 {
@@ -2333,6 +2376,10 @@ impl EditorSession {
             }
             UiIntent::SelectStatMode { mode } => {
                 self.stat_mode = mode;
+                Ok(())
+            }
+            UiIntent::SelectWaypointMode { mode } => {
+                self.waypoint_mode = mode;
                 Ok(())
             }
             UiIntent::SetAffixRangeStrict {
@@ -2751,9 +2798,12 @@ impl EditorSession {
                     .with_target(format!("wp_{diff}_{bit}"))
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 }
-                let wp = &mut self.waypoints_by_diff[diff].waypoints_mut()[bit as usize];
+                let mut candidate = self.waypoints_by_diff.clone();
+                let wp = &mut candidate[diff].waypoints_mut()[bit as usize];
                 let next = !wp.is_active();
                 wp.set_active(next);
+                self.validate_waypoint_candidate(&candidate)?;
+                self.waypoints_by_diff = candidate;
                 self.dirty = true;
                 Ok(())
             }
@@ -2763,35 +2813,42 @@ impl EditorSession {
                 active,
             } => {
                 let diff = difficulty.as_index() as usize;
-                let wps = self.waypoints_by_diff[diff].waypoints_mut();
+                let max_bits = self.waypoints_by_diff[diff].waypoints().len();
                 let touched = !bits.is_empty();
                 if let Some(bit) = bits
                     .iter()
                     .copied()
-                    .find(|&bit| bit < 0 || (bit as usize) >= wps.len())
+                    .find(|&bit| bit < 0 || (bit as usize) >= max_bits)
                 {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionStatOutOfRange,
                         "waypoint_bit_out_of_range",
-                        format!("Waypoint bit {bit} is outside 0..{}", wps.len()),
+                        format!("Waypoint bit {bit} is outside 0..{max_bits}"),
                     )
                     .with_target(format!("wp_{diff}_{bit}"))
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 }
+                let mut candidate = self.waypoints_by_diff.clone();
+                let wps = candidate[diff].waypoints_mut();
                 for bit in bits {
                     wps[bit as usize].set_active(active);
                 }
                 if touched {
+                    self.validate_waypoint_candidate(&candidate)?;
+                    self.waypoints_by_diff = candidate;
                     self.dirty = true;
                 }
                 Ok(())
             }
             UiIntent::SetAllDiffWaypoints { active } => {
-                for set in &mut self.waypoints_by_diff {
+                let mut candidate = self.waypoints_by_diff.clone();
+                for set in &mut candidate {
                     for wp in set.waypoints_mut().iter_mut() {
                         wp.set_active(active);
                     }
                 }
+                self.validate_waypoint_candidate(&candidate)?;
+                self.waypoints_by_diff = candidate;
                 self.dirty = true;
                 Ok(())
             }
@@ -7794,6 +7851,55 @@ mod tests {
             .unwrap_or_else(|e| panic!("Failed to read fixture {}: {e}", path.display()));
         EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
             .expect("fixture should parse into EditorSession")
+    }
+
+    #[test]
+    fn export_staging_guards_keep_surface_precedence() {
+        let mut session = load_test_session();
+        let saved = session.to_save_bytes().expect("export initial fixture");
+        let priorities = [
+            (
+                2,
+                ContainerKind::Cursor,
+                "Cannot export .d2s while a swapped item is held on the cursor. Place it in a slot or click Undo.",
+            ),
+            (
+                1,
+                ContainerKind::TempInventory,
+                "Cannot export .d2s while items remain in Temp Inventory (9x4). Move them to a permanent container or clear Temp Inventory.",
+            ),
+            (
+                0,
+                ContainerKind::MercReplaced,
+                "Cannot export .d2s while items remain in Replaced Mercenary Staging. Reclaim, restore, or clear them first.",
+            ),
+        ];
+        let original_containers = priorities.map(|(index, _, _)| session.item_cards[index].container);
+        for (index, container, _) in priorities {
+            session.item_cards[index].container = container;
+        }
+
+        let version = session.save_version;
+        session.save_version += 1;
+        let unsupported = format!(
+            "Binary .d2s export supports v105 saves only (loaded v{}).",
+            session.save_version
+        );
+        let view = session.project_after_intent();
+        assert!(!view.export_supported);
+        assert_eq!(view.export_unsupported_reason.as_deref(), Some(unsupported.as_str()));
+        assert_eq!(session.to_save_bytes().unwrap_err(), priorities[0].2);
+        session.save_version = version;
+
+        for ((index, _, reason), original) in priorities.into_iter().zip(original_containers) {
+            let view = session.project_after_intent();
+            assert!(!view.export_supported);
+            assert_eq!(view.export_unsupported_reason.as_deref(), Some(reason));
+            assert_eq!(session.to_save_bytes().unwrap_err(), reason);
+            session.item_cards[index].container = original;
+        }
+        assert!(session.project_after_intent().export_supported);
+        assert_eq!(session.to_save_bytes().unwrap(), saved);
     }
 
     #[test]
