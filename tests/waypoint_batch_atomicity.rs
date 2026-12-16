@@ -10,7 +10,7 @@ use d2r_core::data::waypoints::WAYPOINTS;
 use d2r_core::domain::progression::waypoint::{
     V105_WAYPOINT_PAYLOAD_START, VersionalWaypointAxiom,
 };
-use d2r_core::projection::{DifficultyMode, EditorSession, SessionView, UiIntent};
+use d2r_core::projection::{DifficultyMode, EditMode, EditorSession, SessionView, UiIntent};
 use d2r_core::save::{map_core_sections, recalculate_checksum};
 
 const FIXTURES: [&str; 2] = [
@@ -181,10 +181,16 @@ fn rejected_batch_preserves_an_existing_redo_and_empty_request_policy() {
         let bytes = input(name);
         for (diff, difficulty) in DIFFICULTIES.into_iter().enumerate() {
             let mut session = load_session(&bytes);
+            apply(
+                &mut session,
+                UiIntent::SelectWaypointMode {
+                    mode: EditMode::Free,
+                },
+            );
             let initial = session.project();
             apply(
                 &mut session,
-                batch(difficulty, vec![0], !active(&initial, diff).contains(&0)),
+                batch(difficulty, vec![1], !active(&initial, diff).contains(&1)),
             );
             let changed = session.to_save_bytes().unwrap();
             assert_ne!(changed, bytes);
@@ -204,6 +210,19 @@ fn rejected_batch_preserves_an_existing_redo_and_empty_request_policy() {
             );
             assert_model_same(&before, &session.project());
             assert_eq!(session.to_save_bytes().unwrap(), bytes);
+
+            if diff == 0 {
+                let inv_result =
+                    session.apply_intent(batch(DifficultyMode::Normal, vec![0], false));
+                assert!(!inv_result.ok);
+                assert_eq!(
+                    inv_result.rejection.unwrap().raw_code,
+                    "waypoint_invariant_violation"
+                );
+                assert_model_same(&before, &session.project());
+                assert_eq!(session.to_save_bytes().unwrap(), bytes);
+            }
+
             apply(&mut session, UiIntent::Redo);
             assert_eq!(session.to_save_bytes().unwrap(), changed);
 
@@ -223,12 +242,18 @@ fn rejected_batch_preserves_an_existing_redo_and_empty_request_policy() {
 
 #[test]
 fn valid_duplicate_batches_change_only_selected_bits_and_restore_exactly() {
-    let indices = vec![0, 1, 9, 0];
+    let indices = vec![1, 2, 3, 1];
     for (fixture_index, name) in FIXTURES.iter().enumerate() {
         let bytes = input(name);
         for (diff, difficulty) in DIFFICULTIES.into_iter().enumerate() {
             for desired in [false, true] {
                 let mut session = load_session(&bytes);
+                apply(
+                    &mut session,
+                    UiIntent::SelectWaypointMode {
+                        mode: EditMode::Free,
+                    },
+                );
                 let before = session.project();
                 apply(&mut session, batch(difficulty, indices.clone(), desired));
                 let changed = session.to_save_bytes().unwrap();
@@ -239,7 +264,7 @@ fn valid_duplicate_batches_change_only_selected_bits_and_restore_exactly() {
                 apply(&mut session, UiIntent::Redo);
                 assert_eq!(session.to_save_bytes().unwrap(), changed);
                 for restored in [false, true] {
-                    let bits = [0, 1, 9]
+                    let bits = [1, 2, 3]
                         .into_iter()
                         .filter(|index| active(&before, diff).contains(index) == restored)
                         .collect::<Vec<_>>();
@@ -252,7 +277,7 @@ fn valid_duplicate_batches_change_only_selected_bits_and_restore_exactly() {
                     bytes,
                     "grouped public inverse must restore every source byte"
                 );
-                if diff == 0 && desired != active(&before, diff).contains(&0) {
+                if diff == 0 && desired != active(&before, diff).contains(&1) {
                     if let Some(dir) = std::env::var_os("ORTHO_WAYPOINT_PROOF_DIR") {
                         use std::io::Write;
                         fs::create_dir_all(&dir).unwrap();
