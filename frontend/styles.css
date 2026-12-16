@@ -15,15 +15,16 @@
   --title-color: #ffffff;
 
   /* Diablo Quality Palette */
-  --q-low: hsl(240, 4%, 60%);
+  --q-low: hsl(28, 22%, 52%);
   --q-normal: hsl(240, 5%, 85%);
-  --q-superior: hsl(210, 14%, 92%);
+  --q-superior: hsl(190, 75%, 72%);
   --q-magic: hsl(217, 91%, 60%);
   --q-rare: hsl(53, 93%, 52%);
   --q-crafted: hsl(25, 95%, 55%);
   --q-unique: hsl(35, 92%, 50%);
   --q-set: hsl(142, 72%, 40%);
   --q-runeword: hsl(0, 84%, 60%);
+  --q-unknown: hsl(270, 25%, 65%);
 
   /* Status & Accent Colors */
   --c-danger: hsl(0, 84%, 60%);
@@ -113,12 +114,16 @@
   --title-color: #111218;
   --char-icon-bg: rgba(20, 22, 35, 0.05);
 
+  --q-low: #786557;
   --q-normal: #5b5f6b;
+  --q-superior: #0e7490;
   --q-magic: #1d5cc2;
   --q-rare: #8c6300;
+  --q-crafted: #c2410c;
   --q-unique: #7a4505;
   --q-set: #0d6e38;
   --q-runeword: #a61b29;
+  --q-unknown: #6b5b7b;
 
   --c-danger: #b91c1c;
   --c-success: #15803d;
@@ -1095,22 +1100,29 @@ button:disabled {
 }
 
 /* Quality Palette */
-.q-normal,
-.q-unknown {
+.q-normal {
   border-color: var(--q-normal);
   background: rgba(215, 215, 220, 0.10);
   color: var(--q-normal);
 }
 
+.q-unknown {
+  border-color: var(--q-unknown, var(--q-normal));
+  background: rgba(167, 139, 250, 0.12);
+  color: var(--q-unknown, var(--q-normal));
+}
+
 .q-low {
   border-color: var(--q-low);
-  background: rgba(156, 163, 175, 0.10);
+  background: rgba(158, 130, 107, 0.14);
+  box-shadow: inset 0 0 6px rgba(158, 130, 107, 0.20);
   color: var(--q-low);
 }
 
 .q-superior {
   border-color: var(--q-superior);
-  background: rgba(226, 232, 240, 0.14);
+  background: rgba(56, 189, 248, 0.14);
+  box-shadow: inset 0 0 8px rgba(56, 189, 248, 0.24);
   color: var(--q-superior);
 }
 
@@ -2946,6 +2958,21 @@ body.is-drag-painting * {
   object-fit: contain;
   pointer-events: none;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72));
+}
+
+/* Ethereal items render semi-transparently like in-game */
+.is-ethereal .item-tile-img,
+.item-editor-preview-img-box.is-ethereal img {
+  opacity: 0.52;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.72)) saturate(0.85);
+}
+
+.is-ethereal .item-tile-name,
+.is-ethereal .item-tile-type,
+.is-ethereal .doll-item-name,
+.is-ethereal .doll-item-basestat,
+.is-ethereal .doll-item-summary {
+  opacity: 0.62;
 }
 
 .equip-item-box {

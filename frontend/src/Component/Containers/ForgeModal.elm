@@ -146,7 +146,12 @@ viewItemEditorModal ui session =
                                     [ text "✕" ]
                                 ]
                             , div [ class "item-editor-preview-bar" ]
-                                [ div [ class "item-editor-preview-img-box" ]
+                                [ div
+                                    [ classList
+                                        [ ( "item-editor-preview-img-box", True )
+                                        , ( "is-ethereal", item.isEthereal )
+                                        ]
+                                    ]
                                     [ case item.imageUrl of
                                         Just url ->
                                             img [ src url, alt item.nameEn ] []

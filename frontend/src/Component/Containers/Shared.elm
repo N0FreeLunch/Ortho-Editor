@@ -277,6 +277,7 @@ viewHeldItemGhost langMode viewMode maybeItem maybePos =
                 [ classList
                     [ ( "held-item-ghost", True )
                     , ( qualityClass item.quality, True )
+                    , ( "is-ethereal", item.isEthereal )
                     ]
                 , attribute "data-testid" "held-item-ghost"
                 , style "left" (String.fromInt pos.x ++ "px")

@@ -6799,4 +6799,60 @@ suite =
                                 ]
                     ]
                     ()
+        , test "Ethereal items receive is-ethereal class and Superior/Low quality items receive distinct quality classes" <|
+            \_ ->
+                let
+                    styledModel =
+                        case loadedModel.session of
+                            Just s ->
+                                case List.head s.items of
+                                    Just baseItem ->
+                                        let
+                                            ethEquipItem =
+                                                { baseItem | isEthereal = True }
+
+                                            supEthInvItem =
+                                                { baseItem
+                                                    | index = 101
+                                                    , container = Protocol.Inventory
+                                                    , slotLabel = Nothing
+                                                    , x = 0
+                                                    , y = 0
+                                                    , isEthereal = True
+                                                    , quality = Protocol.QualitySuperior
+                                                }
+
+                                            lowInvItem =
+                                                { baseItem
+                                                    | index = 102
+                                                    , container = Protocol.Inventory
+                                                    , slotLabel = Nothing
+                                                    , x = 2
+                                                    , y = 0
+                                                    , isEthereal = False
+                                                    , quality = Protocol.QualityLow
+                                                }
+                                        in
+                                        { loadedModel | session = Just { s | items = [ ethEquipItem, supEthInvItem, lowInvItem ] } }
+                                            |> Update.update (SwitchView ViewA)
+                                            |> Tuple.first
+
+                                    Nothing ->
+                                        loadedModel
+
+                            Nothing ->
+                                loadedModel
+                in
+                Workspace.view styledModel
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.find [ testId "grid-item-101" ]
+                            >> Query.has [ Selector.class "is-ethereal", Selector.class "q-superior" ]
+                        , Query.find [ testId "grid-item-102" ]
+                            >> Query.has [ Selector.class "q-low" ]
+                        , Query.find [ testId "grid-item-102" ]
+                            >> Query.hasNot [ Selector.class "is-ethereal" ]
+                        , Query.find [ testId "equip-slot-6" ]
+                            >> Query.has [ Selector.class "is-ethereal" ]
+                        ]
         ]

@@ -466,6 +466,7 @@ paperdollSlot ui session items slotSize bodyLoc colSpec rowSpec emptyLabel accep
                     , ( "footprint-valid", isHoveredEquipSlot && isValidEquipTarget )
                     , ( "footprint-invalid", moveActive && isHoveredEquipSlot && not isValidEquipTarget )
                     , ( qualityClass item.quality, True )
+                    , ( "is-ethereal", item.isEthereal )
                     ]
                  , attribute "data-testid" ("equip-slot-" ++ String.fromInt bodyLoc)
                  , style "grid-column" colSpec
@@ -800,6 +801,7 @@ viewMercGridProportional ui session isReplaced items =
                             , ( "filled", True )
                             , ( "pure-svg", (SpatialState.globalViewMode ui.spatial) == ItemViewVectors )
                             , ( qualityClass item.quality, True )
+                            , ( "is-ethereal", item.isEthereal )
                             , ( "is-held-source", isSelected )
                             , ( "footprint-valid", isHolding && not isSelected && isAllowedTarget )
                             , ( "footprint-invalid", isHolding && not isSelected && not isAllowedTarget && isHovered )
@@ -862,8 +864,9 @@ viewTempSpatialGrid langMode viewMode selectedIdx items =
                     [ ( "placed-item", True )
                     , ( "is-selected", isSelected )
                     , ( qualityClass item.quality, True )
+                    , ( "is-ethereal", item.isEthereal )
                     ]
-                , style "left" (String.fromInt (gx * 40 + 2) ++ "px")
+                 , style "left" (String.fromInt (gx * 40 + 2) ++ "px")
                 , style "top" (String.fromInt (gy * 40 + 2) ++ "px")
                 , style "width" (String.fromInt (wCells * 40 - 4) ++ "px")
                 , style "height" (String.fromInt (hCells * 40 - 4) ++ "px")
@@ -1108,6 +1111,7 @@ viewSpatialGrid containerTag cols rows gridClass ui session items =
                     , ( "is-selected", isSelected )
                     , ( "is-held-source", isHeldSource )
                     , ( qualityClass item.quality, True )
+                    , ( "is-ethereal", item.isEthereal )
                     ]
                  , style "left" (String.fromInt (gx * 40 + 2) ++ "px")
                  , style "top" (String.fromInt (visualY * 40 + 2) ++ "px")
