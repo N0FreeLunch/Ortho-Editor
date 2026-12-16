@@ -56,9 +56,14 @@ fn write_ascii_nul_padded(
         ));
     }
 
-    bytes[offset..end].fill(0);
-    bytes[offset..offset + bytes_value.len()].copy_from_slice(bytes_value);
+    write_nul_padded_field(&mut bytes[offset..end], bytes_value);
     Ok(())
+}
+
+/// Writes a payload that has already been bounded to leave a NUL terminator.
+pub(super) fn write_nul_padded_field(field: &mut [u8], payload: &[u8]) {
+    field.fill(0);
+    field[..payload.len()].copy_from_slice(payload);
 }
 
 impl Header {

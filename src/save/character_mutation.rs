@@ -7,6 +7,7 @@ use crate::domain::header::axiom::{CHAR_LEVEL_OFFSET, CHAR_NAME_LEN, CHAR_NAME_O
 use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
 use crate::item::HuffmanTree;
 
+use super::header_writer::write_nul_padded_field;
 use super::status_assembler::rebuild_status_and_player_items_with_item_mode;
 use super::{finalize_save_bytes, map_core_sections, read_mutation_player_items};
 
@@ -135,11 +136,10 @@ pub fn try_apply_character_mutation(
 
     // Synchronize header name
     if let Some(ref new_name) = contract.name {
-        if working.len() >= CHAR_NAME_OFFSET + CHAR_NAME_LEN {
+        if let Some(field) = working.get_mut(CHAR_NAME_OFFSET..CHAR_NAME_OFFSET + CHAR_NAME_LEN) {
             let name_bytes = new_name.as_bytes();
             let copy_len = name_bytes.len().min(CHAR_NAME_LEN - 1);
-            working[CHAR_NAME_OFFSET..CHAR_NAME_OFFSET + CHAR_NAME_LEN].fill(0);
-            working[CHAR_NAME_OFFSET..CHAR_NAME_OFFSET + copy_len].copy_from_slice(&name_bytes[..copy_len]);
+            write_nul_padded_field(field, &name_bytes[..copy_len]);
         }
     }
 
