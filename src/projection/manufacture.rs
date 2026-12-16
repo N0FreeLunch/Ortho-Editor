@@ -356,32 +356,16 @@ pub(crate) fn v3_rune_socket_child(
     host_version: u8,
 ) -> Result<Item, ActionRejection> {
     let trimmed = rune_code.trim();
-    if !type_hierarchy::get_all_item_types(trimmed).contains(&policy::RUNE_ITEM_TYPE) {
-        return Err(ActionRejection::new(
-            RejectionCode::RejectionInvalidPlacement,
-            "invalid_socket_rune",
-            format!("Item code '{trimmed}' is not a valid socketable rune."),
-        )
-        .with_target("socket_rune")
-        .with_recovery(SuggestedRecovery::SuggestAdjustValue));
-    }
-    let mut child = ItemBuilder::new()
-        .header(ItemHeader {
-            flags: policy::V3_RUNE_SOCKET_CHILD_FLAGS,
-            version: host_version,
-            is_compact: true,
-            is_identified: true,
-            ..Default::default()
-        })
-        .code(format!("{trimmed:<4}"))
-        .placement(policy::V3_RUNE_SOCKET_CHILD_MODE, 0, slot_index, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: policy::AFFIX_CREATION_SAVE_VERSION,
-            stored_in: Some(0),
-            advanced_stash_quantity: Some(0),
-            ..Default::default()
-        })
-        .build();
+    let mut child = ItemBuilder::v3_rune_socket_child(trimmed, slot_index, host_version)
+        .ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "invalid_socket_rune",
+                format!("Item code '{trimmed}' is not a valid socketable rune."),
+            )
+            .with_target("socket_rune")
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue)
+        })?;
     sync_item_legacy_mirrors(&mut child);
     Ok(child)
 }

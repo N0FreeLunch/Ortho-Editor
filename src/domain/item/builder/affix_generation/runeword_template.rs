@@ -102,7 +102,10 @@ impl ItemBuilder {
             .runes
             .iter()
             .zip(0..count)
-            .map(|(&code, index)| rune_child(code, index, item.header.version))
+            .map(|(&code, index)| {
+                Self::v3_rune_socket_child(code, index, item.header.version)
+                    .ok_or_else(|| error("invalid_runeword_ingredient", code))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let mut output = BTreeMap::new();
         add_effects(
@@ -124,27 +127,30 @@ impl ItemBuilder {
         builder.item.sync_socket_payload();
         Ok(builder.d2r_v3_runeword_data(saved_id, None, finish_properties(output)?))
     }
-}
 
-fn rune_child(code: &str, index: u8, version: u8) -> Result<Item, AffixGenerationError> {
-    if !type_hierarchy::get_all_item_types(code).contains(&policy::RUNE_ITEM_TYPE) {
-        return Err(error("invalid_runeword_ingredient", code));
+    /// Builds the compact V3 child record for an admitted rune item code.
+    pub(crate) fn v3_rune_socket_child(code: &str, index: u8, version: u8) -> Option<Item> {
+        if !type_hierarchy::get_all_item_types(code).contains(&policy::RUNE_ITEM_TYPE) {
+            return None;
+        }
+        Some(
+            Self::new()
+                .header(ItemHeader {
+                    flags: policy::V3_RUNE_SOCKET_CHILD_FLAGS,
+                    version,
+                    is_compact: true,
+                    is_identified: true,
+                    ..Default::default()
+                })
+                .code(format!("{code: <4}"))
+                .placement(policy::V3_RUNE_SOCKET_CHILD_MODE, 0, index, 0, 0)
+                .d2r_v3_auxiliary(D2rV3AuxiliaryData {
+                    save_version: policy::AFFIX_CREATION_SAVE_VERSION,
+                    stored_in: Some(0),
+                    advanced_stash_quantity: Some(0),
+                    ..Default::default()
+                })
+                .build(),
+        )
     }
-    Ok(ItemBuilder::new()
-        .header(ItemHeader {
-            flags: policy::V3_RUNE_SOCKET_CHILD_FLAGS,
-            version,
-            is_compact: true,
-            is_identified: true,
-            ..Default::default()
-        })
-        .code(format!("{code: <4}"))
-        .placement(policy::V3_RUNE_SOCKET_CHILD_MODE, 0, index, 0, 0)
-        .d2r_v3_auxiliary(D2rV3AuxiliaryData {
-            save_version: policy::AFFIX_CREATION_SAVE_VERSION,
-            stored_in: Some(0),
-            advanced_stash_quantity: Some(0),
-            ..Default::default()
-        })
-        .build())
 }

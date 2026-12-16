@@ -46,6 +46,7 @@ navigation-map.json
 # Agent Artifacts (Large tool outputs, traces, logs)
 agent_artifacts/
 !agent_artifacts/.gitkeep
+*.bak
 
 # Forensic dataset outputs must live under d2r-spec/research/forensics.
 audit_results_v105_rupture.json
