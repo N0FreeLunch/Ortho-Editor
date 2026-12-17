@@ -119,10 +119,12 @@ pub fn try_apply_skill_mutation(
             skills_section.0[idx] = 0;
         }
 
-        // Refund points to stat 5 (newskills)
+        // Refund points to stat 5 (newskills), clamped to the 8-bit wire cap (255).
         let current_unspent = attrs.actual_value(5, is_alpha).unwrap_or(0).max(0) as u32;
+        let refunded_unspent = (current_unspent + total_spent)
+            .min(u32::from(crate::domain::contracts::SkillBoundaryValidator::MAX_SKILL_POINTS));
         let save_add = char_stat_save_add(5, is_alpha);
-        attrs.set_value(5, (current_unspent + total_spent) as i32, save_add);
+        attrs.set_value(5, refunded_unspent as i32, save_add);
     }
 
     // Apply explicit skill level assignments

@@ -163,8 +163,13 @@ impl SkillBoundaryValidator {
 
         let max_class_skill_id = base_id + (SKILL_SECTION_LEN as u32) - 1;
         let class_code = class_id_to_code(class_id);
+        let respec = dto.respec.unwrap_or(false);
+        let total_spent: u32 = current_skills
+            .map(|s| s.iter_skills(base_id).map(|sl| sl.level as u32).sum())
+            .unwrap_or(0);
 
         let mut evaluated_skills = Vec::new();
+        let mut running_levels: HashMap<u32, u8> = HashMap::new();
 
         for (idx, op_dto) in dto.skills.iter().enumerate() {
             let field_name = format!("skills.skills[{}].level", idx);
@@ -189,10 +194,17 @@ impl SkillBoundaryValidator {
                 continue;
             }
 
-            // 2. Evaluate skill level operation
-            let current_lvl = current_skills
-                .map(|s| s.get_level(base_id, op_dto.skill_id))
-                .unwrap_or(0);
+            // 2. Evaluate skill level operation (respec zeroes skills before applying ops,
+            //    and sequential ops on the same skill_id build on the prior evaluated level).
+            let current_lvl = running_levels.get(&op_dto.skill_id).copied().unwrap_or_else(|| {
+                if respec {
+                    0
+                } else {
+                    current_skills
+                        .map(|s| s.get_level(base_id, op_dto.skill_id))
+                        .unwrap_or(0)
+                }
+            });
 
             let evaluated_level = match op_dto.op {
                 NumericOp::Set(target) => {
@@ -213,8 +225,8 @@ impl SkillBoundaryValidator {
                     }
                 }
                 NumericOp::Add(delta) => {
-                    let resulting = current_lvl.saturating_add(delta);
-                    if resulting > Self::MAX_SKILL_LEVEL {
+                    let resulting = u16::from(current_lvl) + u16::from(delta);
+                    if resulting > u16::from(Self::MAX_SKILL_LEVEL) {
                         Err(FieldViolation::new(
                             "overflow",
                             format!(
@@ -224,7 +236,7 @@ impl SkillBoundaryValidator {
                             format!("Max allowable increment is {}.", Self::MAX_SKILL_LEVEL.saturating_sub(current_lvl)),
                         ).with_rejected_value(delta))
                     } else {
-                        Ok(resulting)
+                        Ok(resulting as u8)
                     }
                 }
                 NumericOp::Sub(delta) => {
@@ -243,37 +255,72 @@ impl SkillBoundaryValidator {
                 }
             };
             match evaluated_level {
-                Ok(level) => evaluated_skills.push((op_dto.skill_id, level)),
+                Ok(level) => {
+                    running_levels.insert(op_dto.skill_id, level);
+                    evaluated_skills.push((op_dto.skill_id, level));
+                }
                 Err(violation) => errors.entry(field_name).or_default().push(
                     violation.with_constraint(Self::MIN_SKILL_LEVEL as u64, Self::MAX_SKILL_LEVEL as u64),
                 ),
             }
         }
 
-        // 3. Unspent skill points evaluation
+        // 3. Unspent skill points evaluation against post-respec pool (8-bit wire cap = 255)
+        let effective_skill_points: u8 = if respec {
+            (u32::from(current_skill_points) + total_spent)
+                .min(u32::from(Self::MAX_SKILL_POINTS)) as u8
+        } else {
+            current_skill_points
+        };
         let evaluated_skill_points = if let Some(ref op) = dto.skill_points {
             match op {
                 NumericOp::Set(target) => Some(*target),
                 NumericOp::Add(delta) => {
-                    let resulting = current_skill_points.saturating_add(*delta);
-                    Some(resulting)
+                    let resulting = u16::from(effective_skill_points) + u16::from(*delta);
+                    if resulting > u16::from(Self::MAX_SKILL_POINTS) {
+                        errors.entry("skills.skill_points".to_string()).or_default().push(
+                            FieldViolation::new(
+                                "overflow",
+                                format!(
+                                    "Skill points {} (effective {} + delta {}) exceeds maximum allowable of {}.",
+                                    resulting, effective_skill_points, delta, Self::MAX_SKILL_POINTS
+                                ),
+                                format!(
+                                    "Max allowable increment is {}.",
+                                    Self::MAX_SKILL_POINTS.saturating_sub(effective_skill_points)
+                                ),
+                            )
+                            .with_rejected_value(*delta)
+                            .with_constraint(
+                                Self::MIN_SKILL_POINTS as u64,
+                                Self::MAX_SKILL_POINTS as u64,
+                            ),
+                        );
+                        None
+                    } else {
+                        Some(resulting as u8)
+                    }
                 }
                 NumericOp::Sub(delta) => {
-                    if *delta > current_skill_points {
+                    if *delta > effective_skill_points {
                         errors.entry("skills.skill_points".to_string()).or_default().push(
                             FieldViolation::new(
                                 "underflow",
                                 format!(
                                     "Skill points decrement {} exceeds current unspent points {}.",
-                                    delta, current_skill_points
+                                    delta, effective_skill_points
                                 ),
-                                format!("Max allowable decrement is {}.", current_skill_points),
+                                format!("Max allowable decrement is {}.", effective_skill_points),
                             )
-                            .with_rejected_value(*delta),
+                            .with_rejected_value(*delta)
+                            .with_constraint(
+                                Self::MIN_SKILL_POINTS as u64,
+                                Self::MAX_SKILL_POINTS as u64,
+                            ),
                         );
                         None
                     } else {
-                        Some(current_skill_points - delta)
+                        Some(effective_skill_points - delta)
                     }
                 }
             }
@@ -288,7 +335,104 @@ impl SkillBoundaryValidator {
         Ok(SkillMutationContract {
             skills: evaluated_skills,
             skill_points: evaluated_skill_points,
-            respec: dto.respec.unwrap_or(false),
+            respec,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skill_points_add_and_sub_enforce_wire_bounds() {
+        let overflow_dto = SkillWireDto {
+            skill_points: Some(NumericOp::Add(50)),
+            ..Default::default()
+        };
+        let err = SkillBoundaryValidator::validate(&overflow_dto, 5, None, 220).unwrap_err();
+        match err {
+            SkillContractError::FieldViolations(map) => {
+                let v = &map["skills.skill_points"][0];
+                assert_eq!(v.code, "overflow");
+            }
+            other => panic!("expected field violations, got {other:?}"),
+        }
+
+        let boundary_dto = SkillWireDto {
+            skill_points: Some(NumericOp::Add(35)),
+            ..Default::default()
+        };
+        let ok = SkillBoundaryValidator::validate(&boundary_dto, 5, None, 220).unwrap();
+        assert_eq!(ok.skill_points, Some(255));
+
+        let underflow_dto = SkillWireDto {
+            skill_points: Some(NumericOp::Sub(11)),
+            ..Default::default()
+        };
+        let err = SkillBoundaryValidator::validate(&underflow_dto, 5, None, 10).unwrap_err();
+        match err {
+            SkillContractError::FieldViolations(map) => {
+                assert_eq!(map["skills.skill_points"][0].code, "underflow");
+            }
+            other => panic!("expected field violations, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn sequential_ops_on_same_skill_track_running_level() {
+        let base = class_base_skill_id(5).unwrap();
+        let overflow_dto = SkillWireDto {
+            skills: vec![
+                SkillOpWireDto::new(base, NumericOp::Add(10)),
+                SkillOpWireDto::new(base, NumericOp::Add(15)),
+            ],
+            ..Default::default()
+        };
+        let err = SkillBoundaryValidator::validate(&overflow_dto, 5, None, 0).unwrap_err();
+        match err {
+            SkillContractError::FieldViolations(map) => {
+                assert_eq!(map["skills.skills[1].level"][0].code, "overflow");
+            }
+            other => panic!("expected field violations, got {other:?}"),
+        }
+
+        let valid_dto = SkillWireDto {
+            skills: vec![
+                SkillOpWireDto::new(base, NumericOp::Add(10)),
+                SkillOpWireDto::new(base, NumericOp::Sub(3)),
+            ],
+            ..Default::default()
+        };
+        let ok = SkillBoundaryValidator::validate(&valid_dto, 5, None, 0).unwrap();
+        assert_eq!(ok.skills, vec![(base, 10), (base, 7)]);
+    }
+
+    #[test]
+    fn respec_evaluates_combined_skills_and_refunded_pool_symmetrically() {
+        let base = class_base_skill_id(5).unwrap();
+        let mut sec = SkillSection([0u8; SKILL_SECTION_LEN]);
+        sec.set_level(base, base, 18);
+        sec.set_level(base, base + 1, 10);
+
+        // Even though skill 0 starts at 18 and current unspent is 2, respec zeroes skills to 0
+        // and refunds 28 points into the unspent pool (total 30), so Add(5) and Sub(5) are valid.
+        let combined_dto = SkillWireDto {
+            skills: vec![SkillOpWireDto::new(base, NumericOp::Add(5))],
+            skill_points: Some(NumericOp::Sub(5)),
+            respec: Some(true),
+        };
+        let contract = SkillBoundaryValidator::validate(&combined_dto, 5, Some(&sec), 2).unwrap();
+        assert!(contract.respec);
+        assert_eq!(contract.skills, vec![(base, 5)]);
+        assert_eq!(contract.skill_points, Some(25));
+
+        // Capped pool (250 + 28 -> 255) rejects Add(1) after respec instead of saturating silently.
+        let cap_add_dto = SkillWireDto {
+            skill_points: Some(NumericOp::Add(1)),
+            respec: Some(true),
+            ..Default::default()
+        };
+        assert!(SkillBoundaryValidator::validate(&cap_add_dto, 5, Some(&sec), 250).is_err());
     }
 }
