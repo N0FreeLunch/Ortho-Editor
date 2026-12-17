@@ -8,6 +8,7 @@ use crate::domain::header::axiom::{read_save_version, try_read_save_class};
 use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
 use crate::item::HuffmanTree;
 
+use super::item_mutation::resolve_item_alpha_mode;
 use super::status_assembler::rebuild_status_and_player_items_with_item_mode;
 use super::{finalize_save_bytes, map_core_sections, read_mutation_player_items};
 
@@ -141,7 +142,7 @@ pub fn try_apply_skill_mutation(
     let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
         crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to read player items: {}", e))
     })?;
-    let item_alpha_mode = super::character_mutation::resolve_item_alpha_mode(dialect, is_alpha);
+    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
 
     rebuild_status_and_player_items_with_item_mode(
         bytes,

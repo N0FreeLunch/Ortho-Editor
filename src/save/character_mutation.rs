@@ -8,16 +8,9 @@ use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
 use crate::item::HuffmanTree;
 
 use super::header_writer::write_nul_padded_field;
+use super::item_mutation::resolve_item_alpha_mode;
 use super::status_assembler::rebuild_status_and_player_items_with_item_mode;
 use super::{finalize_save_bytes, map_core_sections, read_mutation_player_items};
-
-pub(super) fn resolve_item_alpha_mode(
-    dialect: Option<crate::domain::item::stream::ItemStreamDialect>,
-    is_alpha: bool,
-) -> bool {
-    matches!(dialect, Some(crate::domain::item::stream::ItemStreamDialect::Alpha))
-        || (dialect.is_none() && is_alpha)
-}
 
 pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Result<Vec<u8>> {
     let map = map_core_sections(bytes)?;

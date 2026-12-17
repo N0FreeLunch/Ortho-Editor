@@ -10,7 +10,7 @@ use crate::item::{HuffmanTree, Item};
 
 use super::rebuild_item_section;
 
-fn resolve_item_alpha_mode(
+pub(super) fn resolve_item_alpha_mode(
     dialect: Option<crate::domain::item::stream::ItemStreamDialect>,
     is_alpha: bool,
 ) -> bool {
@@ -18,6 +18,27 @@ fn resolve_item_alpha_mode(
         dialect,
         Some(crate::domain::item::stream::ItemStreamDialect::Alpha)
     ) || (dialect.is_none() && is_alpha)
+}
+
+#[cfg(test)]
+#[d2r_macros::settled_contract_test]
+fn detected_item_dialect_takes_precedence_over_save_version() {
+    use crate::domain::item::stream::ItemStreamDialect::{Alpha, D2rV3, Legacy};
+
+    for version_is_alpha in [false, true] {
+        for (dialect, expected) in [
+            (None, version_is_alpha),
+            (Some(Alpha), true),
+            (Some(D2rV3), false),
+            (Some(Legacy), false),
+        ] {
+            assert_eq!(
+                resolve_item_alpha_mode(dialect, version_is_alpha),
+                expected,
+                "dialect={dialect:?}, version_is_alpha={version_is_alpha}"
+            );
+        }
+    }
 }
 
 pub(crate) fn read_mutation_player_items(
