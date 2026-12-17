@@ -12,6 +12,15 @@ use crate::item::{HuffmanTree, Item};
 
 use super::{ExpansionSection, map_core_sections, rebuild_item_section};
 
+#[derive(Default)]
+pub(super) struct StatusEdits<'a> {
+    pub(super) attributes: Option<&'a AttributeSection>,
+    pub(super) skills: Option<&'a SkillSection>,
+    pub(super) quests: Option<&'a QuestSection>,
+    pub(super) waypoints: Option<&'a WaypointSection>,
+    pub(super) expansion: Option<&'a ExpansionSection>,
+}
+
 pub fn rebuild_status_and_player_items(
     bytes: &[u8],
     attributes: Option<&AttributeSection>,
@@ -25,28 +34,33 @@ pub fn rebuild_status_and_player_items(
     let item_alpha_mode = read_save_version(bytes) == 105;
     rebuild_status_and_player_items_with_item_mode(
         bytes,
-        attributes,
-        skills,
-        quests,
-        waypoints,
-        expansion,
+        StatusEdits {
+            attributes,
+            skills,
+            quests,
+            waypoints,
+            expansion,
+        },
         items,
         huffman,
         item_alpha_mode,
     )
 }
 
-pub(crate) fn rebuild_status_and_player_items_with_item_mode(
+pub(super) fn rebuild_status_and_player_items_with_item_mode(
     bytes: &[u8],
-    attributes: Option<&AttributeSection>,
-    skills: Option<&SkillSection>,
-    quests: Option<&QuestSection>,
-    waypoints: Option<&WaypointSection>,
-    expansion: Option<&ExpansionSection>,
+    edits: StatusEdits<'_>,
     items: &[Item],
     huffman: &HuffmanTree,
     item_alpha_mode: bool,
 ) -> io::Result<Vec<u8>> {
+    let StatusEdits {
+        attributes,
+        skills,
+        quests,
+        waypoints,
+        expansion,
+    } = edits;
     let map = map_core_sections(bytes)?;
     let mut result = Vec::with_capacity(bytes.len() + 64);
 

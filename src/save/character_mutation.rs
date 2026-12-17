@@ -9,7 +9,7 @@ use crate::item::HuffmanTree;
 
 use super::header_writer::write_nul_padded_field;
 use super::item_mutation::resolve_item_alpha_mode;
-use super::status_assembler::rebuild_status_and_player_items_with_item_mode;
+use super::status_assembler::{StatusEdits, rebuild_status_and_player_items_with_item_mode};
 use super::{finalize_save_bytes, map_core_sections, read_mutation_player_items};
 
 pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Result<Vec<u8>> {
@@ -26,11 +26,10 @@ pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Re
     let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
     let mut working = rebuild_status_and_player_items_with_item_mode(
         bytes,
-        Some(&attrs),
-        None,
-        None,
-        None,
-        None,
+        StatusEdits {
+            attributes: Some(&attrs),
+            ..Default::default()
+        },
         &items,
         huffman,
         item_alpha_mode,
@@ -109,11 +108,10 @@ pub fn try_apply_character_mutation(
 
     let mut working = rebuild_status_and_player_items_with_item_mode(
         bytes,
-        Some(&attrs),
-        None,
-        None,
-        None,
-        None,
+        StatusEdits {
+            attributes: Some(&attrs),
+            ..Default::default()
+        },
         &player_items,
         huffman,
         item_alpha_mode,

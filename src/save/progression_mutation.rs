@@ -9,7 +9,7 @@ use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
 use crate::item::HuffmanTree;
 
 use super::item_mutation::resolve_item_alpha_mode;
-use super::status_assembler::rebuild_status_and_player_items_with_item_mode;
+use super::status_assembler::{StatusEdits, rebuild_status_and_player_items_with_item_mode};
 use super::{finalize_save_bytes, map_core_sections, read_mutation_player_items};
 
 /// Result of attempting to apply a waypoint mutation.
@@ -146,11 +146,11 @@ pub fn try_apply_skill_mutation(
 
     rebuild_status_and_player_items_with_item_mode(
         bytes,
-        Some(&attrs),
-        Some(&skills_section),
-        None,
-        None,
-        None,
+        StatusEdits {
+            attributes: Some(&attrs),
+            skills: Some(&skills_section),
+            ..Default::default()
+        },
         &items,
         huffman,
         item_alpha_mode,
