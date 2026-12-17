@@ -288,3 +288,119 @@ fn level_reduction_enforces_inventory_gold_cap_symmetrically_across_validator_an
     assert!(session.apply_intent(UiIntent::Undo).ok);
     assert_eq!(session.to_save_bytes().unwrap(), mid_bytes);
 }
+
+#[test]
+fn high_u32_experience_relative_ops_and_roundtrip_symmetry() {
+    use d2r_core::domain::contracts::{
+        SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
+    };
+    use d2r_core::domain::stats::AttributeSection;
+    use d2r_core::item::HuffmanTree;
+    use d2r_core::save::map_core_sections;
+
+    let fixture_path = std::path::Path::new(
+        "tests/fixtures/savegames/gameplay/normal/act1/TESTASSASSIN_Act1_BloodRavenKilled_PreKashya.d2s",
+    );
+    if !fixture_path.exists() {
+        eprintln!("Fixture not found, skipping: {:?}", fixture_path);
+        return;
+    }
+
+    let orig = fs::read(fixture_path).expect("read BloodRaven v3 fixture");
+    let huffman = HuffmanTree::new();
+
+    // 1. Set experience to Level 99 threshold (> i32::MAX) and verify raw_value roundtrip.
+    let set_high_dto = SaveMutationDto {
+        character: Some(CharacterWireDto {
+            experience: Some(NumericOp::Set(3_520_485_254)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let contract_high = SaveMutationValidator::validate(&set_high_dto, &orig, &huffman)
+        .expect("set high xp validate");
+    let high_xp_bytes = SaveMutationPipeline::execute(&orig, &contract_high, &huffman)
+        .expect("set high xp execute");
+    let m_high = map_core_sections(&high_xp_bytes).expect("map high xp");
+    let attrs_high = AttributeSection::parse(&high_xp_bytes, m_high.gf_pos, m_high.if_pos)
+        .expect("parse high xp attrs");
+    assert_eq!(attrs_high.raw_value(13), Some(3_520_485_254));
+
+    // 2. Add(0) from experience > i32::MAX must preserve exact whole-save 0-diff (no truncation to 0).
+    let noop_dto = SaveMutationDto {
+        character: Some(CharacterWireDto {
+            experience: Some(NumericOp::Add(0)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let contract_noop = SaveMutationValidator::validate(&noop_dto, &high_xp_bytes, &huffman)
+        .expect("noop validate");
+    let noop_bytes = SaveMutationPipeline::execute(&high_xp_bytes, &contract_noop, &huffman)
+        .expect("noop execute");
+    assert_eq!(
+        noop_bytes, high_xp_bytes,
+        "Add(0) on experience > i32::MAX must be 0-diff"
+    );
+
+    // 3. Sub(1_000) keeps collateral sections byte-exact and emits witness save.
+    let sub_dto = SaveMutationDto {
+        character: Some(CharacterWireDto {
+            experience: Some(NumericOp::Sub(1_000)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let contract_sub =
+        SaveMutationValidator::validate(&sub_dto, &high_xp_bytes, &huffman).expect("sub validate");
+    let sub_bytes = SaveMutationPipeline::execute(&high_xp_bytes, &contract_sub, &huffman)
+        .expect("sub execute");
+    let m_sub = map_core_sections(&sub_bytes).expect("map sub xp");
+    let attrs_sub = AttributeSection::parse(&sub_bytes, m_sub.gf_pos, m_sub.if_pos)
+        .expect("parse sub xp attrs");
+    assert_eq!(attrs_sub.raw_value(13), Some(3_520_484_254));
+    assert_eq!(
+        high_xp_bytes[16..m_high.gf_pos],
+        sub_bytes[16..m_sub.gf_pos]
+    );
+    assert_eq!(
+        high_xp_bytes[m_high.jm_positions[0]..],
+        sub_bytes[m_sub.jm_positions[0]..]
+    );
+
+    if let Ok(dir) = std::env::var("D2R_CYCLE171_WITNESS_DIR") {
+        let dir = PathBuf::from(dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("01_high_u32_experience_symmetry.d2s"), &sub_bytes).unwrap();
+    }
+
+    // 4. Inverse Add(1_000) restores exact whole-save bytes 0-diff.
+    let add_dto = SaveMutationDto {
+        character: Some(CharacterWireDto {
+            experience: Some(NumericOp::Add(1_000)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let contract_add = SaveMutationValidator::validate(&add_dto, &sub_bytes, &huffman)
+        .expect("inverse add validate");
+    let restored_high = SaveMutationPipeline::execute(&sub_bytes, &contract_add, &huffman)
+        .expect("inverse add execute");
+    assert_eq!(
+        restored_high, high_xp_bytes,
+        "inverse Add(1_000) must restore high u32 experience 0-diff"
+    );
+
+    // 5. Overflow Add(1_000_000_000) from 3_520_485_254 rejects with 422 overflow on experience.
+    let overflow_dto = SaveMutationDto {
+        character: Some(CharacterWireDto {
+            experience: Some(NumericOp::Add(1_000_000_000)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let err = SaveMutationValidator::validate(&overflow_dto, &high_xp_bytes, &huffman)
+        .expect_err("Add beyond u32::MAX must reject");
+    assert_eq!(err.code, 422);
+    assert_eq!(err.errors["experience"][0].code, "overflow");
+}

@@ -314,7 +314,7 @@ impl CharacterSnapshot {
         let value = |stat_id| attrs.and_then(|attrs| attrs.actual_value(stat_id, is_alpha));
         Self {
             level: value(12).unwrap_or(1).clamp(1, 99) as u8,
-            experience: value(13).unwrap_or(0).max(0) as u32,
+            experience: attrs.and_then(|attrs| attrs.raw_value(13)).unwrap_or(0),
             strength: value(0).unwrap_or(1).max(0) as u32,
             energy: value(1).unwrap_or(1).max(0) as u32,
             dexterity: value(2).unwrap_or(1).max(0) as u32,
@@ -672,6 +672,66 @@ mod tests {
                 current: 2_400_000,
                 delta_or_target: 200_000,
                 max: 2_500_000,
+            }
+        );
+    }
+
+    #[test]
+    fn test_high_u32_experience_snapshot_and_relative_ops() {
+        let mut attrs = crate::domain::stats::AttributeSection {
+            entries: Vec::new(),
+            raw_bytes: Vec::new(),
+        };
+        attrs.set_raw(12, 99);
+        attrs.set_raw(13, 3_520_485_254);
+
+        let snapshot = CharacterSnapshot::from_attributes(Some(&attrs), true);
+        assert_eq!(snapshot.level, 99);
+        assert_eq!(snapshot.experience, 3_520_485_254);
+
+        let noop_contract = CharacterMutationContract::try_from(CharacterWireDto {
+            experience: Some(NumericOp::Add(0)),
+            ..Default::default()
+        })
+        .unwrap();
+        let noop_eval = CharacterBoundaryValidator::validate_mutation(&snapshot, &noop_contract).unwrap();
+        assert_eq!(noop_eval.experience, 3_520_485_254);
+
+        let sub_contract = CharacterMutationContract::try_from(CharacterWireDto {
+            experience: Some(NumericOp::Sub(1_000)),
+            ..Default::default()
+        })
+        .unwrap();
+        let sub_eval = CharacterBoundaryValidator::validate_mutation(&snapshot, &sub_contract).unwrap();
+        assert_eq!(sub_eval.experience, 3_520_484_254);
+
+        let lower_snapshot = CharacterSnapshot {
+            experience: sub_eval.experience,
+            ..snapshot
+        };
+        let add_contract = CharacterMutationContract::try_from(CharacterWireDto {
+            experience: Some(NumericOp::Add(1_000)),
+            ..Default::default()
+        })
+        .unwrap();
+        let add_eval =
+            CharacterBoundaryValidator::validate_mutation(&lower_snapshot, &add_contract).unwrap();
+        assert_eq!(add_eval.experience, 3_520_485_254);
+
+        let overflow_contract = CharacterMutationContract::try_from(CharacterWireDto {
+            experience: Some(NumericOp::Add(1_000_000_000)),
+            ..Default::default()
+        })
+        .unwrap();
+        let err =
+            CharacterBoundaryValidator::validate_mutation(&snapshot, &overflow_contract).unwrap_err();
+        assert_eq!(
+            err,
+            ContractError::Overflow {
+                field: "experience",
+                current: 3_520_485_254,
+                delta_or_target: 1_000_000_000,
+                max: u32::MAX as u64,
             }
         );
     }

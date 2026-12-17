@@ -91,8 +91,7 @@ pub fn try_apply_character_mutation(
         attrs.set_value(4, evaluated.stat_points as i32, save_add);
     }
     if contract.experience.is_some() {
-        let save_add = char_stat_save_add(13, is_alpha);
-        attrs.set_value(13, evaluated.experience as i32, save_add);
+        attrs.set_raw(13, evaluated.experience);
     }
     if contract.gold_character.is_some() {
         let save_add = char_stat_save_add(14, is_alpha);
