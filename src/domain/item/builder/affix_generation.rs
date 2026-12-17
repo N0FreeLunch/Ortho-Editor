@@ -1586,6 +1586,11 @@ impl ItemBuilder {
 }
 
 #[cfg(test)]
+fn copy_modifier(source: &AffixCreationModifier) -> AffixCreationModifier {
+    AffixCreationModifier { ..*source }
+}
+
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
@@ -1608,18 +1613,6 @@ mod set_template_codec_routing_tests {
             &type_hierarchy::get_all_item_types("wsp"),
             CreationFamily::Set,
         )
-    }
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
     }
     #[settled_contract_test]
     fn set_template_codec_routing_keeps_complete_primary_and_conditional_roles() {
@@ -1673,7 +1666,7 @@ mod set_template_codec_routing_tests {
             .find(|m| m.code == policy::ENHANCED_DAMAGE_PROPERTY.0)
             .unwrap();
         for case in 0..3 {
-            let mut m = copy(original);
+            let mut m = copy_modifier(original);
             if case == 0 {
                 m.stats = &m.stats[..1];
             } else if case == 1 {
@@ -1725,18 +1718,6 @@ mod set_speed_source_validation_tests {
             .chain(policy::UNIQUE_EXTRA_SPEED_PROPERTIES.iter())
             .any(|&(code, _, _)| m.code == code)
     }
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
-    }
     fn run(
         output: &mut BTreeMap<(u32, u32), i32>,
         m: &AffixCreationModifier,
@@ -1751,7 +1732,7 @@ mod set_speed_source_validation_tests {
         )
     }
     fn source() -> AffixCreationModifier {
-        copy(
+        copy_modifier(
             &SET_CREATION_TEMPLATES
                 .iter()
                 .find(|t| t.id == 137)
@@ -1895,18 +1876,6 @@ mod set_speed_source_validation_tests {
 mod set_socket_source_tests {
     use super::*;
     use d2r_macros::settled_contract_test;
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
-    }
     fn source(id: u32) -> &'static AffixCreationModifier {
         SET_CREATION_TEMPLATES
             .iter()
@@ -1963,7 +1932,7 @@ mod set_socket_source_tests {
     #[settled_contract_test]
     fn set_socket_source_rejects_malformed_duplicate_unknown_and_conditional_roles() {
         for case in 0..7 {
-            let mut m = copy(source(if case == 6 { 84 } else { 66 }));
+            let mut m = copy_modifier(source(if case == 6 { 84 } else { 66 }));
             match case {
                 0 => m.source_min = None,
                 1 => {
@@ -2021,15 +1990,15 @@ mod set_socket_source_tests {
             );
             assert_eq!(out, before);
         }
-        let first = copy(source(66));
-        let mut second = copy(&first);
+        let first = copy_modifier(source(66));
+        let mut second = copy_modifier(&first);
         second.slot += 100;
         let mut out = BTreeMap::from([((39, 0), 40)]);
         let before = out.clone();
         assert_eq!(
             add_effects(
                 &mut out,
-                &[copy(&first), second],
+                &[copy_modifier(&first), second],
                 "duplicate",
                 &AffixRoll::Minimum,
                 &[],
@@ -2054,7 +2023,7 @@ mod set_socket_source_tests {
             .code,
             "unsupported_set_bonus_socket_effect"
         );
-        let mut unknown = copy(&first);
+        let mut unknown = copy_modifier(&first);
         unknown.code = "unknown-socket";
         assert!(
             add_effects(
@@ -2142,18 +2111,6 @@ mod set_minimum_host_tests {
             .find(|m| m.code == "dmg-min")
             .unwrap()
     }
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
-    }
     #[settled_contract_test]
     fn set_minimum_host_selects_all_actual_source_channels_for_either_list_owner() {
         let mut count = 0;
@@ -2202,7 +2159,7 @@ mod set_minimum_host_tests {
     #[settled_contract_test]
     fn set_minimum_host_preserves_source_shape_and_first_field_width_rejections() {
         for case in 0..14 {
-            let mut m = copy(source(12));
+            let mut m = copy_modifier(source(12));
             let old = &m.stats[0];
             let mut s = AffixCreationStat {
                 stat_id: old.stat_id,
@@ -2579,18 +2536,6 @@ mod unique_aura_source_tests {
             .find(|m| m.code == "aura")
             .unwrap()
     }
-    fn copied(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
-    }
 
     #[settled_contract_test]
     fn unique_aura_source_routes_with_native_mapped_rune_shapes_and_retains_family_guards() {
@@ -2656,7 +2601,7 @@ mod unique_aura_source_tests {
     #[settled_contract_test]
     fn unique_aura_source_rejects_bad_mirrors_widths_and_existing_keys_without_writing() {
         for scenario in 0..8 {
-            let mut m = copied(source());
+            let mut m = copy_modifier(source());
             let s = &m.stats[0];
             let (mut min, mut max, mut param, mut function) = (s.min, s.max, s.param, s.function);
             match scenario {

@@ -1048,6 +1048,9 @@ pub(super) fn trigger_property(
 }
 
 #[cfg(test)]
+use super::copy_modifier;
+
+#[cfg(test)]
 mod unique_explicit_damage_tests {
     use super::*;
     use crate::data::affix_construction::{AffixCreationStat, AffixPropertyFunction};
@@ -1516,18 +1519,6 @@ mod unique_explicit_poison_tests {
     use crate::data::affix_construction::{AffixCreationStat, AffixPropertyFunction};
     use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
     use d2r_macros::settled_contract_test;
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
-    }
     fn source() -> Vec<AffixCreationModifier> {
         UNIQUE_CREATION_TEMPLATES
             .iter()
@@ -1536,7 +1527,7 @@ mod unique_explicit_poison_tests {
             .primary
             .iter()
             .take(3)
-            .map(copy)
+            .map(copy_modifier)
             .collect()
     }
     fn bounds(m: &mut AffixCreationModifier, min: i32, max: i32) {
@@ -1569,7 +1560,7 @@ mod unique_explicit_poison_tests {
                     s.pop();
                 }
                 1 => {
-                    s[1] = copy(&source()[0]);
+                    s[1] = copy_modifier(&source()[0]);
                 }
                 2 => s[1].slot = s[0].slot,
                 3 => s[0].source_param = AffixParameter::Integer(0),
@@ -1621,7 +1612,7 @@ mod unique_explicit_poison_tests {
                 .primary
                 .iter()
                 .filter(|m| m.code == "fire-min" || m.code == "fire-max");
-            let mut combined: Vec<_> = fire.map(copy).collect();
+            let mut combined: Vec<_> = fire.map(copy_modifier).collect();
             assert_eq!(combined.len(), 2);
             for (n, m) in combined.iter_mut().enumerate() {
                 m.slot = 100 + n as u32;
@@ -1666,18 +1657,6 @@ mod set_single_skill_source_tests {
     use crate::data::affix_construction::{AffixCreationStat, AffixPropertyFunction};
     use crate::data::set_construction::SET_CREATION_TEMPLATES;
     use d2r_macros::settled_contract_test;
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
-    }
     fn stat(s: &AffixCreationStat) -> AffixCreationStat {
         AffixCreationStat {
             stat_id: s.stat_id,
@@ -1709,7 +1688,7 @@ mod set_single_skill_source_tests {
         assert_eq!(all.len(), 3);
         for m in all {
             for integer in [false, true] {
-                let mut m = copy(m);
+                let mut m = copy_modifier(m);
                 if integer {
                     m.source_param =
                         AffixParameter::Integer(i64::from(m.resolved_parameter.unwrap()));
@@ -1743,7 +1722,7 @@ mod set_single_skill_source_tests {
     #[settled_contract_test]
     fn set_single_skill_source_rejects_malformed_shapes_and_width_without_partial_output() {
         for case in 0..24 {
-            let mut m = copy(sources().next().unwrap());
+            let mut m = copy_modifier(sources().next().unwrap());
             let mut s = stat(&m.stats[0]);
             let mut f = function(&m.property_functions[0]);
             match case {
@@ -1864,7 +1843,7 @@ mod set_single_skill_source_tests {
             assert!(!apply_parameterized_skill(&mut out, m, &AffixRoll::Minimum, family).unwrap());
             assert_eq!(out, before);
         }
-        let mut integer = copy(m);
+        let mut integer = copy_modifier(m);
         integer.source_param =
             AffixParameter::Integer(i64::from(integer.resolved_parameter.unwrap()));
         let mut unique = BTreeMap::new();
@@ -1919,18 +1898,6 @@ mod set_ed_parameter_source_tests {
             .find(|t| t.id == 126)
             .unwrap()
             .primary[0]
-    }
-    fn copied(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
     }
     fn stats(
         m: &AffixCreationModifier,
@@ -2015,7 +1982,7 @@ mod set_ed_parameter_source_tests {
     fn malformed_source_layers_shapes_widths_and_overlaps_preserve_output() {
         let original = source();
         for case in 0..15 {
-            let mut m = copied(original);
+            let mut m = copy_modifier(original);
             match case {
                 0 => m.resolved_parameter = Some(3),
                 1 => m.source_param = AffixParameter::Missing,
@@ -2128,7 +2095,7 @@ mod set_ed_parameter_source_tests {
 
     #[settled_contract_test]
     fn unused_template_layers_do_not_relax_selected_affixes_or_consumed_duration() {
-        let mut m = copied(source());
+        let mut m = copy_modifier(source());
         m.source_param = AffixParameter::Integer(7);
         m.resolved_parameter = Some(7);
         m.stats = stats(source(), 7, None);
@@ -2156,7 +2123,7 @@ mod set_ed_parameter_source_tests {
             out,
             BTreeMap::from([((54, 0), 25), ((55, 0), 75), ((56, 0), 50)])
         );
-        let mut bad = copied(cold);
+        let mut bad = copy_modifier(cold);
         bad.source_param = AffixParameter::Integer(51);
         bad.resolved_parameter = Some(51);
         let mut out = BTreeMap::from([((39, 0), 40)]);
@@ -2173,18 +2140,6 @@ mod unique_explicit_cold_tests {
     use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
     use d2r_macros::settled_contract_test;
 
-    fn copied(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
-    }
     fn source(id: u32, channels: &[u32]) -> Vec<AffixCreationModifier> {
         UNIQUE_CREATION_TEMPLATES
             .iter()
@@ -2193,7 +2148,7 @@ mod unique_explicit_cold_tests {
             .primary
             .iter()
             .filter(|m| m.stats.iter().any(|s| channels.contains(&s.stat_id)))
-            .map(copied)
+            .map(copy_modifier)
             .collect()
     }
     fn bounds(m: &mut AffixCreationModifier, min: i32, max: i32) {
@@ -2256,7 +2211,7 @@ mod unique_explicit_cold_tests {
                 0 => {
                     mods.pop();
                 }
-                1 => mods[1] = copied(&mods[0]),
+                1 => mods[1] = copy_modifier(&mods[0]),
                 2 => mods[1].slot = mods[0].slot,
                 3 => mods[0].source_param = AffixParameter::Integer(0),
                 4 => mods[0].resolved_parameter = Some(0),
@@ -2329,9 +2284,6 @@ mod unique_single_skill_source_tests {
             .find(|s| s.code == policy::SINGLE_SKILL_PROPERTY.0)
             .unwrap()
     }
-    fn copy(source: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier { ..*source }
-    }
     fn check_rejected(source: &AffixCreationModifier) {
         let mut out = BTreeMap::from([((39, 0), 45)]);
         let before = out.clone();
@@ -2373,7 +2325,7 @@ mod unique_single_skill_source_tests {
                         .unwrap()
                 );
                 assert_eq!(out, BTreeMap::from([((39, 0), 45), (key, value)]));
-                let mut integer = copy(source);
+                let mut integer = copy_modifier(source);
                 integer.source_param = AffixParameter::Integer(i64::from(key.1));
                 let mut counterpart = BTreeMap::from([((39, 0), 45)]);
                 assert!(
@@ -2395,27 +2347,27 @@ mod unique_single_skill_source_tests {
         for source in [
             AffixCreationModifier {
                 source_param: AffixParameter::Missing,
-                ..copy(original)
+                ..copy_modifier(original)
             },
             AffixCreationModifier {
                 source_param: AffixParameter::Text(" \t"),
-                ..copy(original)
+                ..copy_modifier(original)
             },
             AffixCreationModifier {
                 resolved_parameter: None,
-                ..copy(original)
+                ..copy_modifier(original)
             },
             AffixCreationModifier {
                 source_min: Some(0),
-                ..copy(original)
+                ..copy_modifier(original)
             },
             AffixCreationModifier {
                 source_min: Some(3),
-                ..copy(original)
+                ..copy_modifier(original)
             },
             AffixCreationModifier {
                 source_param: AffixParameter::Integer(233),
-                ..copy(original)
+                ..copy_modifier(original)
             },
         ] {
             check_rejected(&source);
@@ -2437,7 +2389,7 @@ mod unique_single_skill_source_tests {
             let stats = Box::leak(Box::new([stat]));
             check_rejected(&AffixCreationModifier {
                 stats,
-                ..copy(original)
+                ..copy_modifier(original)
             });
         }
         for function in [
@@ -2457,7 +2409,7 @@ mod unique_single_skill_source_tests {
             let property_functions = Box::leak(Box::new([function]));
             check_rejected(&AffixCreationModifier {
                 property_functions,
-                ..copy(original)
+                ..copy_modifier(original)
             });
         }
         let too_wide = Box::leak(Box::new([AffixCreationStat {
@@ -2467,7 +2419,7 @@ mod unique_single_skill_source_tests {
         check_rejected(&AffixCreationModifier {
             source_max: Some(8),
             stats: too_wide,
-            ..copy(original)
+            ..copy_modifier(original)
         });
         for skill in [0, 512] {
             let stats = Box::leak(Box::new([AffixCreationStat {
@@ -2478,7 +2430,7 @@ mod unique_single_skill_source_tests {
                 source_param: AffixParameter::Integer(i64::from(skill)),
                 resolved_parameter: Some(skill),
                 stats,
-                ..copy(original)
+                ..copy_modifier(original)
             });
         }
     }
@@ -2533,7 +2485,7 @@ mod unique_single_skill_source_tests {
             .unwrap();
         let text = AffixCreationModifier {
             source_param: AffixParameter::Text("tab-text-control"),
-            ..copy(tab)
+            ..copy_modifier(tab)
         };
         for family in [CreationFamily::Unique, CreationFamily::Set] {
             let mut out = before.clone();
@@ -2557,18 +2509,6 @@ mod unique_socket_source_tests {
             .iter()
             .find(|m| m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
             .unwrap()
-    }
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
     }
     fn stat(
         m: &AffixCreationModifier,
@@ -2624,7 +2564,7 @@ mod unique_socket_source_tests {
     #[settled_contract_test]
     fn unique_socket_malformed_mirrors_width_and_named_function_are_rejected() {
         for case in 0..8 {
-            let mut m = copy(source(157));
+            let mut m = copy_modifier(source(157));
             match case {
                 0 => m.source_min = Some(0),
                 1 => m.source_param = AffixParameter::Integer(2),
@@ -2730,18 +2670,6 @@ mod reanimate_source_tests {
         );
         sources
     }
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
-    }
     fn stat(m: &AffixCreationModifier, param: u32, value: i32) -> &'static [AffixCreationStat] {
         let s = &m.stats[0];
         Box::leak(
@@ -2784,7 +2712,7 @@ mod reanimate_source_tests {
             .find(|id| !crate::data::monsters::MONSTERS.iter().any(|m| m.id == *id))
             .unwrap();
         for case in 0..12 {
-            let mut m = copy(m);
+            let mut m = copy_modifier(m);
             match case {
                 0 => m.source_min = None,
                 1 => m.source_param = AffixParameter::Integer(2),
@@ -2870,7 +2798,7 @@ mod reanimate_source_tests {
     fn zero_and_high_monster_keys_are_not_skill_ids_and_unrelated_codes_are_not_consumed() {
         for key in [0, 529] {
             assert!(crate::data::monsters::MONSTERS.iter().any(|m| m.id == key));
-            let mut m = copy(sources()[0]);
+            let mut m = copy_modifier(sources()[0]);
             m.source_param = AffixParameter::Integer(i64::from(key));
             m.resolved_parameter = Some(key);
             m.stats = stat(&m, key, 10);
@@ -2878,7 +2806,7 @@ mod reanimate_source_tests {
             assert!(apply_reanimate(&mut output, &m, &AffixRoll::Minimum).unwrap());
             assert_eq!(output, BTreeMap::from([((155, key), 10)]));
         }
-        let mut m = copy(sources()[0]);
+        let mut m = copy_modifier(sources()[0]);
         m.code = "unregistered-reanimate";
         let mut output = BTreeMap::from([((39, 0), 30)]);
         let before = output.clone();
@@ -2912,18 +2840,6 @@ mod elemental_damage_source_tests {
             .iter()
             .find(|m| m.code == policy::ELEMENTAL_DAMAGE_PROPERTY_CODE)
             .unwrap()
-    }
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
     }
     fn stats(
         m: &AffixCreationModifier,
@@ -3039,7 +2955,7 @@ mod elemental_damage_source_tests {
     fn malformed_composite_operands_and_channel_mirrors_fail_atomically() {
         let original = unique();
         for case in 0..15 {
-            let mut m = copy(original);
+            let mut m = copy_modifier(original);
             match case {
                 0 => m.source_min = None,
                 1 => m.source_max = Some(0),
@@ -3108,7 +3024,7 @@ mod elemental_damage_source_tests {
             }
             rejected(&m, &AffixRoll::Minimum, "unsupported_damage_shape");
         }
-        let mut missing = copy(runeword());
+        let mut missing = copy_modifier(runeword());
         missing.resolved_parameter = Some(55);
         rejected(&missing, &AffixRoll::Maximum, "unsupported_damage_shape");
     }
@@ -3126,7 +3042,7 @@ mod elemental_damage_source_tests {
             );
             assert_eq!(output, before);
         }
-        let mut bad = copy(source);
+        let mut bad = copy_modifier(source);
         bad.source_min = Some(64);
         bad.stats = stats(source, |_, s| {
             if s.function == Some(15) {
@@ -3135,7 +3051,7 @@ mod elemental_damage_source_tests {
             }
         });
         rejected(&bad, &AffixRoll::Minimum, "encoding_range");
-        let mut late = copy(source);
+        let mut late = copy_modifier(source);
         late.source_param = AffixParameter::Integer(256);
         late.resolved_parameter = Some(256);
         late.stats = stats(source, |_, s| {
@@ -3156,7 +3072,7 @@ mod elemental_damage_source_tests {
             "roll_out_of_range",
         );
         rejected(source, &AffixRoll::Values(vec![]), "missing_roll");
-        let mut unrelated = copy(source);
+        let mut unrelated = copy_modifier(source);
         unrelated.code = "not-a-property";
         let mut output = BTreeMap::from([((9, 0), 7)]);
         let before = output.clone();
@@ -3223,14 +3139,14 @@ mod elemental_damage_source_tests {
         #[settled_contract_test]
         fn malformed_missing_cold_and_late_overlap_leave_output_exact() {
             for source in sources() {
-                let mut mismatch = copy(source);
+                let mut mismatch = copy_modifier(source);
                 mismatch.source_max = Some(source.source_max.unwrap() + 1);
                 rejected(&mismatch, &AffixRoll::Minimum, "unsupported_damage_shape");
-                let mut alias = copy(source);
+                let mut alias = copy_modifier(source);
                 alias.source_param = AffixParameter::Integer(0);
                 alias.resolved_parameter = Some(0);
                 rejected(&alias, &AffixRoll::Minimum, "unsupported_damage_shape");
-                let mut name = copy(source);
+                let mut name = copy_modifier(source);
                 name.property_functions = functions(source, |index, f| {
                     if index == 2 {
                         f.stat_name = Some("unrelated");
@@ -3267,18 +3183,6 @@ mod selected_key_skill_source_tests {
                     .any(|p| p.code == m.code)
             })
             .collect()
-    }
-    fn copy(m: &AffixCreationModifier) -> AffixCreationModifier {
-        AffixCreationModifier {
-            slot: m.slot,
-            code: m.code,
-            source_min: m.source_min,
-            source_max: m.source_max,
-            source_param: m.source_param,
-            resolved_parameter: m.resolved_parameter,
-            stats: m.stats,
-            property_functions: m.property_functions,
-        }
     }
     fn stats(
         m: &AffixCreationModifier,
@@ -3361,17 +3265,17 @@ mod selected_key_skill_source_tests {
     #[settled_contract_test]
     fn invalid_sources_encoding_and_late_key_overlap_are_atomic() {
         for source in sources() {
-            let mut mismatch = copy(source);
+            let mut mismatch = copy_modifier(source);
             mismatch.stats = stats(source, |s| s.param += 1);
             rejected(
                 &mismatch,
                 &AffixRoll::Minimum,
                 "invalid_selected_key_operands",
             );
-            let mut name = copy(source);
+            let mut name = copy_modifier(source);
             name.property_functions = functions(source, |f| f.stat_name = Some("unrelated"));
             rejected(&name, &AffixRoll::Minimum, "invalid_selected_key_operands");
-            let mut opcode = copy(source);
+            let mut opcode = copy_modifier(source);
             opcode.property_functions = functions(source, |f| f.function = Some(0));
             rejected(
                 &opcode,
@@ -3382,7 +3286,7 @@ mod selected_key_skill_source_tests {
                 .iter()
                 .find(|p| p.code == source.code)
                 .unwrap();
-            let mut wide = copy(source);
+            let mut wide = copy_modifier(source);
             match role.bonus_source {
                 policy::SelectedKeyBonusSource::ModifierParameter => {
                     wide.source_param = AffixParameter::Integer(8);
