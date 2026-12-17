@@ -8,8 +8,10 @@ mod export;
 pub mod host;
 pub mod manufacture;
 pub mod merc;
+pub mod shop_grid;
 pub mod symmetry_fidelity;
 
+pub use shop_grid::{PlacedShopTile, ShopGridSpecView, ShopTileFootprint};
 pub use symmetry_fidelity::{
     EditSymmetryContractRow, EditSymmetryFidelityReport, compute_edit_symmetry_fidelity,
     edit_symmetry_contracts,
@@ -978,6 +980,8 @@ pub struct SessionView {
     pub active_weapon_set: i32,
     #[serde(default)]
     pub skills: Vec<SkillNodeView>,
+    #[serde(default)]
+    pub shop_grid: ShopGridSpecView,
     #[serde(default)]
     pub shop_catalog: Vec<ShopCatalogItemView>,
     #[serde(default)]
@@ -2021,6 +2025,7 @@ impl EditorSession {
             can_redo: !self.redo_stack.is_empty(),
             active_weapon_set: self.active_weapon_set,
             skills,
+            shop_grid: ShopGridSpecView::DEFAULT,
             shop_catalog: if include_catalog {
                 cached_shop_catalog().to_vec()
             } else {
@@ -7188,15 +7193,21 @@ fn export_unsupported_reason(save_version: i32) -> Option<String> {
 
 fn shop_category_for_code(code: &str) -> &'static str {
     let trimmed = code.trim();
-    if is_belt_consumable(trimmed) {
-        "consumables"
-    } else if (trimmed.starts_with('r') && trimmed.len() == 3 && trimmed[1..].chars().all(|c| c.is_ascii_digit()))
-        || matches!(trimmed, "gpv" | "gpw" | "gpr" | "gpb" | "gpg" | "gpy" | "skz")
-    {
+    let types = crate::domain::item::type_hierarchy::get_all_item_types(trimmed);
+    if types.iter().any(|t| matches!(*t, "rune" | "gem")) {
         "runes_gems"
-    } else if matches!(trimmed, "rin" | "amu" | "cm1" | "cm2" | "cm3" | "jew") {
+    } else if is_belt_consumable(trimmed)
+        || types
+            .iter()
+            .any(|t| matches!(*t, "poti" | "scro" | "herb" | "book" | "key" | "bowq" | "xboq" | "tpot"))
+    {
+        "consumables"
+    } else if types
+        .iter()
+        .any(|t| matches!(*t, "ring" | "amul" | "char" | "jewl"))
+    {
         "jewelry_charms"
-    } else if crate::engine::validation::get_all_item_types(trimmed).contains(&"weap") {
+    } else if types.contains(&"weap") {
         "weapons"
     } else {
         "armor"
@@ -7205,9 +7216,15 @@ fn shop_category_for_code(code: &str) -> &'static str {
 
 fn shop_is_compact_code(code: &str) -> bool {
     let trimmed = code.trim();
-    is_belt_consumable(trimmed)
-        || (trimmed.starts_with('r') && trimmed.len() == 3 && trimmed[1..].chars().all(|c| c.is_ascii_digit()))
-        || matches!(trimmed, "gpv" | "gpw" | "gpr" | "gpb" | "gpg" | "gpy" | "skz")
+    if crate::data::DataRepository::get_item_template(trimmed).is_some_and(|t| t.is_stackable) {
+        return false;
+    }
+    if is_belt_consumable(trimmed) {
+        return true;
+    }
+    crate::domain::item::type_hierarchy::get_all_item_types(trimmed)
+        .iter()
+        .any(|t| matches!(*t, "rune" | "gem" | "poti" | "scro" | "herb"))
 }
 
 fn shop_make_property(stat_id: u32, raw_val: i32, param: u32) -> Option<ItemProperty> {
@@ -7742,6 +7759,7 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             SkillDamageView,
             SkillNodeView,
             ShopCatalogItemView,
+            ShopGridSpecView,
             ShopRolledOfferView,
             StatParamKind,
             ParamOptionView,

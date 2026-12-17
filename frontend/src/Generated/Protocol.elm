@@ -1792,6 +1792,21 @@ shopCatalogItemViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "properties_ko" (Json.Decode.list (Json.Decode.string))))
 
 
+type alias ShopGridSpecView =
+    { width : Int
+    , height : Int
+    , cellPx : Int
+    }
+
+
+shopGridSpecViewDecoder : Json.Decode.Decoder ShopGridSpecView
+shopGridSpecViewDecoder =
+    Json.Decode.succeed ShopGridSpecView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "width" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "height" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "cell_px" (Json.Decode.int)))
+
+
 type alias ShopRolledOfferView =
     { offerId : String
     , code : String
@@ -2035,6 +2050,7 @@ type alias SessionView =
     , canRedo : Bool
     , activeWeaponSet : Int
     , skills : List (SkillNodeView)
+    , shopGrid : ShopGridSpecView
     , shopCatalog : List (ShopCatalogItemView)
     , statCatalog : List (StatCatalogEntryView)
     , paramCatalog : ParamCatalogView
@@ -2086,6 +2102,7 @@ sessionViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "can_redo" (Json.Decode.bool)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "active_weapon_set" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skills" (Json.Decode.list (skillNodeViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_grid" (shopGridSpecViewDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_catalog" (Json.Decode.list (shopCatalogItemViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "stat_catalog" (Json.Decode.list (statCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "param_catalog" (paramCatalogViewDecoder)))

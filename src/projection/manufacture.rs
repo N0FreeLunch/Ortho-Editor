@@ -1364,7 +1364,19 @@ fn try_push_shop_entry(
         None => (en.name, ko.name),
     };
     let (w, h) = get_item_size(&trimmed_code);
-    let quality = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
+    let width = i32::from(w.max(1));
+    let height = i32::from(h.max(1));
+    if crate::projection::ShopGridSpecView::DEFAULT
+        .validate_footprint(width, height)
+        .is_err()
+    {
+        return false;
+    }
+    let quality = if item.is_compact && item.header.quality.is_none() && !item.header.is_runeword {
+        ItemQualityKind::QualityNormal
+    } else {
+        ItemQualityKind::from_item(item.header.quality, item.header.is_runeword)
+    };
     let category = shop_category_for_code(&trimmed_code).to_string();
     let image_url = resolve_item_image_url(&item);
     out.push(ShopCatalogItemView {
@@ -1374,8 +1386,8 @@ fn try_push_shop_entry(
         name_ko,
         quality,
         category,
-        width: i32::from(w.max(1)),
-        height: i32::from(h.max(1)),
+        width,
+        height,
         image_url,
         summary,
         properties: en.properties,
@@ -1418,6 +1430,15 @@ pub fn build_verified_shop_catalog() -> Vec<ShopCatalogItemView> {
         }
         let is_equip = types.iter().any(|t| *t == "weap" || *t == "armo");
         if !is_equip {
+            if shop_is_compact_code(code) {
+                try_push_shop_entry(
+                    &mut out,
+                    &mut seen_catalog_ids,
+                    format!("base:{code}"),
+                    None,
+                    format!("Normal · {code}"),
+                );
+            }
             continue;
         }
         try_push_shop_entry(
@@ -1854,7 +1875,19 @@ pub fn roll_shop_offers_for_quality(
         let en = format_item(&item, "en", 0, ilvl as u8);
         let ko = format_item(&item, "ko", 0, ilvl as u8);
         let (w, h) = get_item_size(&trimmed_code);
-        let quality = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
+        let width = i32::from(w.max(1));
+        let height = i32::from(h.max(1));
+        if crate::projection::ShopGridSpecView::DEFAULT
+            .validate_footprint(width, height)
+            .is_err()
+        {
+            return false;
+        }
+        let quality = if item.is_compact && item.header.quality.is_none() && !item.header.is_runeword {
+        ItemQualityKind::QualityNormal
+    } else {
+        ItemQualityKind::from_item(item.header.quality, item.header.is_runeword)
+    };
         let category = shop_category_for_code(&trimmed_code).to_string();
         let image_url = resolve_item_image_url(&item);
 
@@ -1876,8 +1909,8 @@ pub fn roll_shop_offers_for_quality(
             quality,
             category,
             item_level: ilvl,
-            width: i32::from(w.max(1)),
-            height: i32::from(h.max(1)),
+            width,
+            height,
             image_url,
             summary,
             properties: en.properties,

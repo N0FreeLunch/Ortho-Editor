@@ -5,8 +5,8 @@ use std::path::Path;
 
 use d2r_core::projection::{
     CharacterField, ContainerKind, DifficultyMode, EditMode, EditorSession, ItemCardView,
-    ItemQualityKind, RejectionCode, SessionEnvelope, ShopSpawnTarget, SuggestedRecovery, UiIntent,
-    generate_elm_protocol_module,
+    ItemQualityKind, RejectionCode, SessionEnvelope, ShopGridSpecView, ShopSpawnTarget,
+    ShopTileFootprint, SuggestedRecovery, UiIntent, generate_elm_protocol_module,
 };
 
 fn fixture_bytes(rel: &str) -> Vec<u8> {
@@ -809,6 +809,138 @@ fn cycle_14_shop_catalog_spawn_and_roundtrip_d2s() {
         .expect("reload exported save with spawned shop items");
     let reloaded_view = reloaded.project();
     assert_eq!(reloaded_view.items.len(), initial_count + 2);
+}
+
+#[test]
+fn shop_catalog_includes_all_runes_gems_and_consumables() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let bytes = fs::read(&path).expect("read TESTDRUID fixture");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("parse fixture");
+    let initial = session.project();
+    let initial_count = initial.items.len();
+
+    assert_eq!(initial.shop_grid, ShopGridSpecView::DEFAULT);
+    for entry in &initial.shop_catalog {
+        initial
+            .shop_grid
+            .validate_footprint(entry.width, entry.height)
+            .unwrap_or_else(|e| panic!("catalog entry {} invalid footprint: {e}", entry.catalog_id));
+    }
+
+    let runes_gems_footprints: Vec<ShopTileFootprint> = initial
+        .shop_catalog
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.quality == ItemQualityKind::QualityNormal && c.category == "runes_gems")
+        .map(|(index, c)| ShopTileFootprint {
+            index,
+            width: c.width,
+            height: c.height,
+        })
+        .collect();
+    let runes_gems_pages = initial
+        .shop_grid
+        .pack_pages(&runes_gems_footprints)
+        .expect("pack runes_gems pages");
+    assert_eq!(runes_gems_pages.len(), 2);
+    assert_eq!(runes_gems_pages[0].len(), 60);
+    assert_eq!(runes_gems_pages[1].len(), 8);
+    initial
+        .shop_grid
+        .validate_placed_pages(&runes_gems_pages)
+        .expect("runes_gems pages must stay inside 10x6 grid without overlaps");
+
+    let consumables_footprints: Vec<ShopTileFootprint> = initial
+        .shop_catalog
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.quality == ItemQualityKind::QualityNormal && c.category == "consumables")
+        .map(|(index, c)| ShopTileFootprint {
+            index,
+            width: c.width,
+            height: c.height,
+        })
+        .collect();
+    assert!(!consumables_footprints.is_empty());
+    let consumables_pages = initial
+        .shop_grid
+        .pack_pages(&consumables_footprints)
+        .expect("pack consumables pages");
+    initial
+        .shop_grid
+        .validate_placed_pages(&consumables_pages)
+        .expect("consumables pages must stay inside 10x6 grid without overlaps");
+
+    // 1. All 33 runes (r01..=r33) must appear under runes_gems
+    for idx in 1..=33 {
+        let code = format!("r{idx:02}");
+        let cid = format!("base:{code}");
+        let entry = initial
+            .shop_catalog
+            .iter()
+            .find(|c| c.catalog_id == cid)
+            .unwrap_or_else(|| panic!("missing rune catalog entry {cid}"));
+        assert_eq!(entry.quality, ItemQualityKind::QualityNormal);
+        assert_eq!(entry.category, "runes_gems", "rune {code} must be in runes_gems");
+    }
+
+    // 2. All gem tiers, skulls, and runes from d2r-data::GEMS must appear under runes_gems
+    assert!(!d2r_core::data::gems::GEMS.is_empty());
+    for gem in d2r_core::data::gems::GEMS {
+        let code = gem.code.trim();
+        let cid = format!("base:{code}");
+        let entry = initial
+            .shop_catalog
+            .iter()
+            .find(|c| c.catalog_id == cid)
+            .unwrap_or_else(|| panic!("missing gem/skull catalog entry {cid}"));
+        assert_eq!(entry.quality, ItemQualityKind::QualityNormal);
+        assert_eq!(entry.category, "runes_gems", "gem/skull {code} must be in runes_gems");
+    }
+
+    // 3. Compact consumables across healing/mana/rejuv/utility potions and scrolls
+    for code in [
+        "hp1", "hp2", "hp3", "hp4", "hp5", "mp1", "mp2", "mp3", "mp4", "mp5", "rvs", "rvl",
+        "vps", "yps", "wms", "tsc", "isc",
+    ] {
+        let cid = format!("base:{code}");
+        let entry = initial
+            .shop_catalog
+            .iter()
+            .find(|c| c.catalog_id == cid)
+            .unwrap_or_else(|| panic!("missing consumable catalog entry {cid}"));
+        assert_eq!(entry.quality, ItemQualityKind::QualityNormal);
+        assert_eq!(entry.category, "consumables", "consumable {code} must be in consumables");
+    }
+
+    // 4. Spawn representative items and verify .d2s roundtrip
+    let spawn_ids = [
+        "base:r01",
+        "base:gcv",
+        "base:skc",
+        "base:hp1",
+        "base:yps",
+        "base:tsc",
+    ];
+    for cid in spawn_ids {
+        let res = session.apply_intent(UiIntent::SpawnShopItem {
+            catalog_id: cid.to_string(),
+            target_container: ShopSpawnTarget::SpawnInventory,
+        });
+        assert!(
+            res.ok,
+            "failed to spawn {cid}: {}",
+            res.rejection.map(|r| r.message).unwrap_or_default()
+        );
+    }
+
+    let exported = session.to_save_bytes().expect("export save with spawned runes/gems/consumables");
+    let reloaded = EditorSession::from_bytes(&exported, "shop_runes_gems_consumables.d2s")
+        .expect("reload exported save");
+    let reloaded_view = reloaded.project();
+    assert_eq!(reloaded_view.items.len(), initial_count + spawn_ids.len());
 }
 
 #[test]
