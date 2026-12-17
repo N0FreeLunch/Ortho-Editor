@@ -745,49 +745,7 @@ impl ItemBoundaryValidator {
             }
         }
 
-        // 8. Indestructible Invariant Validation
-        let is_indestructible_active = dto.is_indestructible.unwrap_or_else(|| {
-            current_item.map_or(false, |it| {
-                it.stats.properties.iter().any(|p| p.stat_id == 152 && p.raw_value > 0)
-                    || it.properties.iter().any(|p| p.stat_id == 152 && p.value > 0)
-            })
-        });
-
-        if is_indestructible_active {
-            let check_existing_durability = !ethereal_transition
-                && (dto.is_indestructible == Some(true) || evaluated_max_durability.is_some());
-            let resulting_durability = evaluated_durability.or_else(|| {
-                if check_existing_durability && base_max_durability.is_some() {
-                    current_item.and_then(|i| i.current_durability)
-                } else {
-                    None
-                }
-            });
-            if resulting_durability == Some(0) {
-                errors.entry("item.durability".to_string()).or_default().push(
-                    FieldViolation::new(
-                        "invalid_state",
-                        "Indestructible items cannot have 0 durability.",
-                        "Indestructible items never lose durability; durability must equal maximum durability.",
-                    )
-                    .with_rejected_value(0),
-                );
-            } else if let Some(cur) = resulting_durability {
-                if !ethereal_transition && cur < effective_max_durability {
-                    errors.entry("item.durability".to_string()).or_default().push(
-                        FieldViolation::new(
-                            "invalid_state",
-                            format!("Indestructible item durability ({}) cannot be less than max durability ({}).", cur, effective_max_durability),
-                            "Indestructible items maintain full durability at all times.",
-                        )
-                        .with_rejected_value(cur)
-                        .with_constraint(effective_max_durability as u64, effective_max_durability as u64),
-                    );
-                }
-            }
-        }
-
-        // 9. Stats & High-Level Damage / Replenishment Evaluation
+        // 8. Stats & High-Level Damage / Replenishment Evaluation
         let has_property_edit = dto.enhanced_damage.is_some()
             || dto.min_damage.is_some()
             || dto.max_damage.is_some()
@@ -949,6 +907,118 @@ impl ItemBoundaryValidator {
                 Ok(val) => upsert_stat(&mut evaluated_stats, stat_id, val),
                 Err(violation) => {
                     errors.entry(field_name).or_default().push(violation);
+                }
+            }
+        }
+
+        // Recompute effective max durability when stat 73 or 75 changes on V3 items,
+        // and evaluate indestructible invariants uniformly against final evaluated stats.
+        let edited_durability_bonus_stat = evaluated_stats
+            .iter()
+            .any(|&(id, _)| matches!(id, 73 | 75));
+        let final_effective_max_durability = if edited_durability_bonus_stat
+            && !ethereal_transition
+            && let Some(item) = current_item
+            && let Some(base) = base_max_durability.filter(|&base| base > 0)
+            && crate::engine::is_explicit_v105(item)
+        {
+            let mut preview = item.clone();
+            let mut editor = ItemEditor::new(&mut preview);
+            for &(id, value) in &evaluated_stats {
+                if !matches!(id, 73 | 75) {
+                    continue;
+                }
+                let already_present = item
+                    .properties
+                    .iter()
+                    .chain(item.stats.properties.iter())
+                    .chain(item.set_attributes.iter().flatten())
+                    .chain(item.runeword_attributes.iter())
+                    .any(|property| property.stat_id == id);
+                if already_present {
+                    editor.set_stat(id, value);
+                } else {
+                    editor.add_property(id, value);
+                }
+            }
+            editor.commit();
+            crate::engine::durability::effective_maximum_at_base(&preview, base, 0)
+                .unwrap_or(base)
+                .min(Self::MAX_DURABILITY)
+        } else {
+            effective_max_durability
+        };
+        if edited_durability_bonus_stat
+            && !ethereal_transition
+            && let Some(item) = current_item
+            && let Some(cur) = evaluated_durability.or(item.current_durability)
+            && cur > final_effective_max_durability
+            && !errors.contains_key("item.durability")
+        {
+            Self::record_numeric_violation::<()>(
+                &mut errors,
+                "item.durability",
+                FieldViolation::new(
+                    "invalid_state",
+                    format!(
+                        "Current durability ({cur}) exceeds resulting max durability ({final_effective_max_durability})."
+                    ),
+                    "Lower current durability alongside max_durability so durability does not exceed max durability.",
+                )
+                .with_rejected_value(cur)
+                .with_constraint(Self::MIN_DURABILITY as u64, final_effective_max_durability as u64),
+            );
+        }
+
+        let evaluated_indestructible_stat = evaluated_stats
+            .iter()
+            .find_map(|&(id, value)| (id == 152).then_some(value));
+        let is_indestructible_active = match evaluated_indestructible_stat {
+            Some(value) => value > 0,
+            None => current_item.map_or(false, |it| {
+                it.stats.properties.iter().any(|p| p.stat_id == 152 && p.raw_value > 0)
+                    || it.properties.iter().any(|p| p.stat_id == 152 && p.value > 0)
+            }),
+        };
+        let explicit_indestructible_enable = evaluated_indestructible_stat.is_some_and(|v| v > 0);
+        if is_indestructible_active {
+            let check_existing_durability = !ethereal_transition
+                && (explicit_indestructible_enable
+                    || evaluated_max_durability.is_some()
+                    || edited_durability_bonus_stat);
+            let resulting_durability = evaluated_durability.or_else(|| {
+                if check_existing_durability && base_max_durability.is_some() {
+                    current_item.and_then(|i| i.current_durability)
+                } else {
+                    None
+                }
+            });
+            if resulting_durability == Some(0) {
+                errors.entry("item.durability".to_string()).or_default().push(
+                    FieldViolation::new(
+                        "invalid_state",
+                        "Indestructible items cannot have 0 durability.",
+                        "Indestructible items never lose durability; durability must equal maximum durability.",
+                    )
+                    .with_rejected_value(0),
+                );
+            } else if let Some(cur) = resulting_durability {
+                if !ethereal_transition && cur < final_effective_max_durability {
+                    errors.entry("item.durability".to_string()).or_default().push(
+                        FieldViolation::new(
+                            "invalid_state",
+                            format!(
+                                "Indestructible item durability ({}) cannot be less than max durability ({}).",
+                                cur, final_effective_max_durability
+                            ),
+                            "Indestructible items maintain full durability at all times.",
+                        )
+                        .with_rejected_value(cur)
+                        .with_constraint(
+                            final_effective_max_durability as u64,
+                            final_effective_max_durability as u64,
+                        ),
+                    );
                 }
             }
         }

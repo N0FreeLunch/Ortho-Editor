@@ -677,3 +677,201 @@ fn test_item_durability_cross_field_symmetry_on_real_v3_save() {
         "inverse durability+max_durability must restore 0-diff"
     );
 }
+
+#[test]
+fn test_item_indestructible_channel_symmetry_named_vs_raw_stat152() {
+    let damaged_cap = Item {
+        code: "cap".to_string(),
+        max_durability: Some(12),
+        current_durability: Some(11),
+        ..Default::default()
+    };
+
+    // 1. Raw stat 152 = 1 without restoring degraded current_durability (11 < 12) must reject.
+    let raw_enable_only = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        stats: vec![ItemStatOpWireDto::new(152, NumericOp::Set(1))],
+        ..Default::default()
+    };
+    let err_raw =
+        ItemBoundaryValidator::validate(&raw_enable_only, Some(&damaged_cap)).unwrap_err();
+    let resp_raw = ValidationErrorResponse::from(err_raw);
+    assert_eq!(resp_raw.code, 422);
+    assert_eq!(resp_raw.errors["item.durability"][0].code, "invalid_state");
+
+    // 2. Raw stat 152 = 1 with explicit durability = 0 must reject identically to is_indestructible = true.
+    let full_cap = Item {
+        code: "cap".to_string(),
+        max_durability: Some(12),
+        current_durability: Some(12),
+        ..Default::default()
+    };
+    let raw_zero = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        durability: Some(NumericOp::Set(0)),
+        stats: vec![ItemStatOpWireDto::new(152, NumericOp::Set(1))],
+        ..Default::default()
+    };
+    let err_zero = ItemBoundaryValidator::validate(&raw_zero, Some(&full_cap)).unwrap_err();
+    let resp_zero = ValidationErrorResponse::from(err_zero);
+    assert_eq!(resp_zero.code, 422);
+    assert_eq!(resp_zero.errors["item.durability"][0].code, "invalid_state");
+
+    // 3. Clearing indestructible via either named or raw channel lets durability drop in one request.
+    let mut indest_cap = full_cap;
+    indest_cap
+        .properties
+        .push(d2r_core::domain::stats::ItemProperty::new(
+            152,
+            "item_indestructible".to_string(),
+            0,
+            1,
+            1,
+            d2r_core::domain::item::entity::ItemBitRange { start: 0, end: 0 },
+        ));
+
+    let named_clear = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        durability: Some(NumericOp::Set(5)),
+        is_indestructible: Some(false),
+        ..Default::default()
+    };
+    let c_named = ItemBoundaryValidator::validate(&named_clear, Some(&indest_cap))
+        .expect("named clear with lower durability must succeed");
+    assert_eq!(c_named.durability, Some(5));
+
+    let raw_clear = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        durability: Some(NumericOp::Set(5)),
+        stats: vec![ItemStatOpWireDto::new(152, NumericOp::Set(0))],
+        ..Default::default()
+    };
+    let c_raw = ItemBoundaryValidator::validate(&raw_clear, Some(&indest_cap))
+        .expect("raw stat 152 clear with lower durability must match named channel");
+    assert_eq!(c_raw.durability, Some(5));
+
+    // 4. Raw stat 152 = 0 in dto.stats overrides is_indestructible = Some(true) in evaluated_stats.
+    let raw_overrides_named = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        durability: Some(NumericOp::Set(5)),
+        is_indestructible: Some(true),
+        stats: vec![ItemStatOpWireDto::new(152, NumericOp::Set(0))],
+        ..Default::default()
+    };
+    let c_override = ItemBoundaryValidator::validate(&raw_overrides_named, Some(&indest_cap))
+        .expect("raw stat 152 = 0 override must allow degraded durability");
+    assert_eq!(c_override.durability, Some(5));
+}
+
+#[test]
+fn test_item_raw_stat152_channel_symmetry_on_real_v3_save() {
+    use d2r_core::domain::contracts::{
+        SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
+    };
+    use d2r_core::domain::item::stream::PlayerItemStream;
+    use d2r_core::save::map_core_sections;
+
+    let fixture_path = Path::new(
+        "tests/fixtures/savegames/gameplay/normal/act1/TESTASSASSIN_Act1_BloodRavenKilled_PreKashya.d2s",
+    );
+    if !fixture_path.exists() {
+        eprintln!("Fixture not found, skipping: {:?}", fixture_path);
+        return;
+    }
+
+    let orig = fs::read(fixture_path).expect("read BloodRaven v3 fixture");
+    let huffman = HuffmanTree::new();
+    let stream_orig = PlayerItemStream::read(&orig, &huffman).expect("read orig items");
+    let cap_orig = &stream_orig.items[11];
+    assert_eq!(cap_orig.code.trim(), "cap");
+    assert_eq!(cap_orig.current_durability, Some(11));
+    assert_eq!(cap_orig.max_durability, Some(12));
+
+    // 1. Raw stat 152 = 1 without restoring degraded durability (11 < 12) must reject.
+    let reject_raw_dto = SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(11),
+            stats: vec![ItemStatOpWireDto::new(152, NumericOp::Set(1))],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let err_raw = SaveMutationValidator::validate(&reject_raw_dto, &orig, &huffman)
+        .expect_err("raw stat 152 enable without full durability must reject");
+    assert!(
+        err_raw
+            .errors
+            .iter()
+            .any(|(k, vs)| k.contains("durability") && vs.iter().any(|v| v.code == "invalid_state")),
+        "expected invalid_state durability violation, got {:?}",
+        err_raw.errors
+    );
+
+    // 2. Apply paired raw stat 152 = 1 + durability = 12.
+    let enable_dto = SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(11),
+            durability: Some(NumericOp::Set(12)),
+            stats: vec![ItemStatOpWireDto::new(152, NumericOp::Set(1))],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let contract_mid = SaveMutationValidator::validate(&enable_dto, &orig, &huffman)
+        .expect("paired raw stat 152 enable validate");
+    let mid_bytes = SaveMutationPipeline::execute(&orig, &contract_mid, &huffman)
+        .expect("paired raw stat 152 enable execute");
+
+    let stream_mid = PlayerItemStream::read(&mid_bytes, &huffman).expect("read mid items");
+    assert_eq!(stream_mid.items[11].current_durability, Some(12));
+    let mid_152 = stream_mid.items[11]
+        .properties
+        .iter()
+        .chain(&stream_mid.items[11].stats.properties)
+        .find(|p| p.stat_id == 152)
+        .map(|p| p.value);
+    assert_eq!(mid_152, Some(1));
+
+    if let Ok(witness_dir) = std::env::var("D2R_CYCLE169_WITNESS_DIR") {
+        let dir = Path::new(&witness_dir);
+        fs::create_dir_all(dir).expect("create witness dir");
+        fs::write(
+            dir.join("01_item_raw_stat152_channel_symmetry.d2s"),
+            &mid_bytes,
+        )
+        .expect("write Cycle 169 witness save");
+    }
+
+    // 3. Single-request inverse clear: raw stat 152 = 0 + durability = 11 must validate and preserve prefix.
+    let clear_dto = SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(11),
+            durability: Some(NumericOp::Set(11)),
+            stats: vec![ItemStatOpWireDto::new(152, NumericOp::Set(0))],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let contract_clr = SaveMutationValidator::validate(&clear_dto, &mid_bytes, &huffman)
+        .expect("paired raw stat 152 clear validate");
+    let clr_bytes = SaveMutationPipeline::execute(&mid_bytes, &contract_clr, &huffman)
+        .expect("paired raw stat 152 clear execute");
+
+    let stream_clr = PlayerItemStream::read(&clr_bytes, &huffman).expect("read clear items");
+    assert_eq!(stream_clr.items[11].current_durability, Some(11));
+    let clr_152 = stream_clr.items[11]
+        .properties
+        .iter()
+        .chain(&stream_clr.items[11].stats.properties)
+        .find(|p| p.stat_id == 152)
+        .map(|p| p.value);
+    assert_eq!(clr_152, Some(0));
+
+    let m_orig = map_core_sections(&orig).expect("map orig");
+    let m_clr = map_core_sections(&clr_bytes).expect("map clear");
+    assert_eq!(
+        orig[16..m_orig.jm_positions[0]],
+        clr_bytes[16..m_clr.jm_positions[0]],
+        "non-item prefix must stay byte-exact"
+    );
+}
