@@ -63,6 +63,33 @@ pub fn try_apply_batch_item_mutation(
     contract: &crate::domain::contracts::BatchItemContract,
     huffman: &HuffmanTree,
 ) -> Result<Vec<u8>, crate::domain::contracts::ItemContractError> {
+    if let Some(count) = contract.socket_all
+        && count > crate::domain::contracts::BatchItemContract::MAX_SOCKETS
+    {
+        return Err(ItemContractError::FieldViolations(std::collections::HashMap::from([(
+            "batch_items.socket_all".into(),
+            vec![
+                crate::domain::contracts::validation::FieldViolation::new(
+                    "invalid_range",
+                    format!(
+                        "Batch socket count {} exceeds maximum allowable of {}.",
+                        count,
+                        crate::domain::contracts::BatchItemContract::MAX_SOCKETS
+                    ),
+                    format!(
+                        "Batch socket count must be an integer between 0 and {}.",
+                        crate::domain::contracts::BatchItemContract::MAX_SOCKETS
+                    ),
+                )
+                .with_rejected_value(count)
+                .with_constraint(
+                    0,
+                    crate::domain::contracts::BatchItemContract::MAX_SOCKETS as u64,
+                ),
+            ],
+        )])));
+    }
+
     let version = read_save_version(bytes);
     let is_alpha = version == 105;
 
@@ -101,7 +128,7 @@ pub fn try_apply_batch_item_mutation(
         }
 
         // Socket All
-        if let Some(target_sockets) = contract.socket_all
+        if let Some(target_sockets) = contract.socket_all.filter(|&count| count > 0)
             && editor.item().sockets.unwrap_or(0) == 0
             && !(editor.item().is_runeword || editor.item().header.is_runeword)
         {

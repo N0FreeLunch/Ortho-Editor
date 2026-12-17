@@ -39,3 +39,56 @@ impl From<BatchItemWireDto> for BatchItemContract {
         }
     }
 }
+
+impl BatchItemContract {
+    pub const MAX_SOCKETS: u8 = super::item::ItemBoundaryValidator::MAX_SOCKETS;
+
+    /// Validates an inbound batch item wire DTO against socket bounds (0..=6).
+    pub fn validate(dto: &BatchItemWireDto) -> Result<Self, super::validation::FieldViolation> {
+        if let Some(count) = dto.socket_all
+            && count > Self::MAX_SOCKETS
+        {
+            return Err(super::validation::FieldViolation::new(
+                "invalid_range",
+                format!(
+                    "Batch socket count {} exceeds maximum allowable of {}.",
+                    count,
+                    Self::MAX_SOCKETS
+                ),
+                format!(
+                    "Batch socket count must be an integer between 0 and {}.",
+                    Self::MAX_SOCKETS
+                ),
+            )
+            .with_rejected_value(count)
+            .with_constraint(0, Self::MAX_SOCKETS as u64));
+        }
+        Ok(Self::from(dto.clone()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batch_item_socket_all_bounds_match_max_sockets() {
+        for valid in [None, Some(0), Some(BatchItemContract::MAX_SOCKETS)] {
+            let dto = BatchItemWireDto {
+                socket_all: valid,
+                ..Default::default()
+            };
+            let contract = BatchItemContract::validate(&dto).expect("valid socket_all bound");
+            assert_eq!(contract.socket_all, valid);
+        }
+
+        for invalid in [BatchItemContract::MAX_SOCKETS + 1, u8::MAX] {
+            let dto = BatchItemWireDto {
+                socket_all: Some(invalid),
+                ..Default::default()
+            };
+            let err = BatchItemContract::validate(&dto).expect_err("out-of-range socket_all must fail");
+            assert_eq!(err.code, "invalid_range");
+        }
+    }
+}

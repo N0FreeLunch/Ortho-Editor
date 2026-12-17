@@ -213,3 +213,92 @@ fn hand_axe_manufacture_and_runeword_use_the_same_base_cap() {
             .any(|warning| warning.contains("exceeds max 2"))
     );
 }
+
+#[invariant_test]
+fn batch_socket_all_bounds_zero_noop_and_idempotent_witness() {
+    use d2r_core::domain::contracts::{
+        BatchItemWireDto, SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
+    };
+
+    let tree = HuffmanTree::new();
+
+    // 1. Both SaveMutationValidator and direct executor reject socket_all > 6.
+    let invalid_dto = SaveMutationDto {
+        batch_items: Some(BatchItemWireDto {
+            socket_all: Some(7),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let err = SaveMutationValidator::validate(&invalid_dto, SAVE, &tree)
+        .expect_err("socket_all=7 must fail validation");
+    assert_eq!(err.code, 422);
+    assert_eq!(
+        err.errors["batch_items.socket_all"][0].code,
+        "invalid_range"
+    );
+
+    let direct_err = try_apply_batch_item_mutation(
+        SAVE,
+        &BatchItemContract {
+            socket_all: Some(7),
+            ..Default::default()
+        },
+        &tree,
+    )
+    .expect_err("direct executor must also reject socket_all=7");
+    assert!(matches!(direct_err, ItemContractError::FieldViolations(_)));
+
+    // 2. socket_all=0 is a whole-save 0-diff no-op.
+    let zero_dto = SaveMutationDto {
+        batch_items: Some(BatchItemWireDto {
+            socket_all: Some(0),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let zero_contract = SaveMutationValidator::validate(&zero_dto, SAVE, &tree)
+        .expect("socket_all=0 must validate");
+    let zero_out = SaveMutationPipeline::execute(SAVE, &zero_contract, &tree)
+        .expect("socket_all=0 must apply");
+    assert_eq!(
+        zero_out, SAVE,
+        "socket_all=0 must preserve whole-save bytes 0-diff"
+    );
+
+    // 3. socket_all=6 preserves non-item prefix, stays idempotent on replay, and emits witness.
+    let six_dto = SaveMutationDto {
+        batch_items: Some(BatchItemWireDto {
+            socket_all: Some(6),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let contract_first =
+        SaveMutationValidator::validate(&six_dto, SAVE, &tree).expect("socket_all=6 must validate");
+    let first =
+        SaveMutationPipeline::execute(SAVE, &contract_first, &tree).expect("socket_all=6 execute");
+    let m_orig = d2r_core::save::map_core_sections(SAVE).expect("map orig sections");
+    let m_first = d2r_core::save::map_core_sections(&first).expect("map first sections");
+    assert_eq!(
+        SAVE[16..m_orig.jm_positions[0]],
+        first[16..m_first.jm_positions[0]],
+        "non-item prefix must stay byte-exact after socket_all=6"
+    );
+
+    let contract_second = SaveMutationValidator::validate(&six_dto, &first, &tree)
+        .expect("replaying socket_all=6 must validate");
+    let second = SaveMutationPipeline::execute(&first, &contract_second, &tree)
+        .expect("replaying socket_all=6 execute");
+    assert_eq!(
+        second, first,
+        "repeating socket_all=6 must be idempotent 0-diff"
+    );
+
+    if let Ok(witness_dir) = std::env::var("D2R_CYCLE170_WITNESS_DIR") {
+        let dir = std::path::Path::new(&witness_dir);
+        std::fs::create_dir_all(dir).expect("create witness dir");
+        std::fs::write(dir.join("01_batch_socket_all_symmetry.d2s"), &first)
+            .expect("write Cycle 170 witness save");
+    }
+}

@@ -205,7 +205,20 @@ impl SaveMutationValidator {
         };
 
         // Batch edits precede individual edits in the execution pipeline.
-        let validated_batch_items = dto.batch_items.clone().map(BatchItemContract::from);
+        let validated_batch_items = if let Some(ref batch_dto) = dto.batch_items {
+            match BatchItemContract::validate(batch_dto) {
+                Ok(contract) => Some(contract),
+                Err(violation) => {
+                    errors
+                        .entry("batch_items.socket_all".to_string())
+                        .or_default()
+                        .push(violation);
+                    None
+                }
+            }
+        } else {
+            None
+        };
         let mut preview = Cow::Borrowed(save_bytes);
         if !dto.items.is_empty()
             && let Some(batch) = &validated_batch_items
