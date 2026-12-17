@@ -396,6 +396,24 @@ pub fn default_d2r_save_dir() -> Option<String> {
     }
 }
 
+fn is_save_file(path: &Path) -> bool {
+    path.is_file()
+        && path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("d2s"))
+}
+
+fn modified_ms(entry: &fs::DirEntry) -> u64 {
+    entry
+        .metadata()
+        .ok()
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|dur| dur.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 /// Scans `dir` for `.d2s` save files, sorted by most-recently modified first.
 pub fn scan_save_dir(dir: &str) -> Result<Vec<SaveFileEntry>, String> {
     let trimmed = dir.trim();
@@ -411,14 +429,7 @@ pub fn scan_save_dir(dir: &str) -> Result<Vec<SaveFileEntry>, String> {
     let mut entries = Vec::new();
     for entry in read_dir.flatten() {
         let entry_path = entry.path();
-        if !entry_path.is_file() {
-            continue;
-        }
-        let is_d2s = entry_path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("d2s"));
-        if !is_d2s {
+        if !is_save_file(&entry_path) {
             continue;
         }
         let Some(file_name) = entry_path
@@ -428,13 +439,7 @@ pub fn scan_save_dir(dir: &str) -> Result<Vec<SaveFileEntry>, String> {
         else {
             continue;
         };
-        let modified_ms = entry
-            .metadata()
-            .ok()
-            .and_then(|meta| meta.modified().ok())
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|dur| dur.as_millis() as u64)
-            .unwrap_or(0);
+        let modified_ms = modified_ms(&entry);
         entries.push(SaveFileEntry {
             file_name,
             full_path: entry_path.to_string_lossy().into_owned(),
@@ -506,19 +511,8 @@ pub fn browse_directory(dir: Option<&str>) -> Result<BrowseDirectoryResult, Stri
                 is_dir: true,
                 modified_ms: 0,
             });
-        } else if entry_path.is_file()
-            && entry_path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("d2s"))
-        {
-            let modified_ms = entry
-                .metadata()
-                .ok()
-                .and_then(|meta| meta.modified().ok())
-                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|dur| dur.as_millis() as u64)
-                .unwrap_or(0);
+        } else if is_save_file(&entry_path) {
+            let modified_ms = modified_ms(&entry);
             files.push(DirBrowseEntry {
                 name,
                 full_path: entry_path.to_string_lossy().into_owned(),
