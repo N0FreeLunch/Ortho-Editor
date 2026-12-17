@@ -4,6 +4,7 @@
 //! accepts typed `UiIntent` commands, validates invariants in Rust, and exports the
 //! single-source-of-truth Elm `Generated.Protocol` module via `elm_rs`.
 
+mod export;
 pub mod host;
 pub mod manufacture;
 pub mod merc;
@@ -33,7 +34,6 @@ use crate::domain::contracts::NumericOp;
 use crate::domain::contracts::character::{
     CharacterMutationContract, CharacterWireDto, LevelValue, StashGoldValue, StatPointValue,
 };
-use crate::domain::contracts::skill::SkillMutationContract;
 use crate::domain::forensic::v105::mercenary::MercenaryState;
 use crate::domain::item::ItemEditorExt;
 use crate::domain::item::builder::ItemBuilder;
@@ -55,10 +55,7 @@ use crate::localization::get_loc;
 use crate::engine::mercenary_items::{collect_mercenary_items, mercenary_item_slot};
 use crate::inventory::get_item_size;
 use crate::item::{HuffmanTree, Item, ItemQuality};
-use crate::save::{
-    AttributeSection, Save, class_name, class_skill_base_id, map_core_sections,
-    try_apply_character_mutation, try_apply_skill_mutation,
-};
+use crate::save::{AttributeSection, Save, class_name, class_skill_base_id, map_core_sections};
 
 /// Compute `(min_logical, max_logical, save_add)` for a stat ID from `STAT_COSTS`.
 /// Returns `None` for unknown stats, `save_bits == 0`, or the `511` terminator.
@@ -6491,110 +6488,6 @@ impl EditorSession {
                 .any(|card| card.container == container)
                 .then_some(reason)
         })
-    }
-
-    /// Serializes save-persisted edits back into a checksum-valid `.d2s` byte vector.
-    pub fn to_save_bytes(&self) -> Result<Vec<u8>, String> {
-        if let Some(reason) = self.staged_item_export_reason() {
-            return Err(reason.to_owned());
-        }
-        if let Some(reason) = export_unsupported_reason(self.save_version) {
-            return Err(reason);
-        }
-        if self.source_bytes.len() <= V105_WAYPOINT_OFFSET {
-            return Err("Source save buffer is too small for progression writeback".to_string());
-        }
-        let mut working = if self.has_char_edits {
-            let huffman = HuffmanTree::new();
-            try_apply_character_mutation(&self.source_bytes, &self.char_edits, &huffman)
-                .map_err(|e| format!("Failed to write character mutations: {e}"))?
-        } else {
-            self.source_bytes.clone()
-        };
-        if self.has_skill_edits {
-            if let Some(base_id) = class_skill_base_id(self.char_class_id) {
-                let huffman = HuffmanTree::new();
-                let alpha = self.save_version == 105;
-                let unspent = self
-                    .attributes
-                    .actual_value(5, alpha)
-                    .unwrap_or(0)
-                    .clamp(0, 255) as u8;
-                let skills: Vec<(u32, u8)> = self
-                    .skill_section
-                    .iter_skills(base_id)
-                    .map(|s| (s.skill_id, s.level))
-                    .collect();
-                let contract = SkillMutationContract {
-                    skills,
-                    skill_points: Some(unspent),
-                    respec: false,
-                };
-                working = try_apply_skill_mutation(&working, &contract, &huffman)
-                    .map_err(|e| format!("Failed to write skill mutations: {e}"))?;
-            }
-        }
-        // Sync quests first; `Progression::sync_to_bytes` also writes `self.progression.waypoints`,
-        // so per-difficulty `waypoints_by_diff` are written immediately afterward.
-        self.progression.sync_to_bytes(&mut working, true);
-        if let Ok(map) = map_core_sections(&working)
-            && let (Some(ws), Some(w4)) = (map.ws_pos, map.w4_pos)
-            && ws < w4
-            && w4 <= working.len()
-        {
-            for wp_set in &self.waypoints_by_diff {
-                wp_set.sync_to_section_bytes(&mut working[ws..w4]);
-            }
-        } else {
-            let wp_anchor = PROG_START_FILE + V105WaypointAxiom::start_offset();
-            for wp_set in &self.waypoints_by_diff {
-                wp_set.sync_to_bytes(&mut working[V105_WAYPOINT_OFFSET..], wp_anchor);
-            }
-        }
-        if self.has_item_edits {
-            let huffman = HuffmanTree::new();
-            let items: Vec<Item> = self
-                .player_items_with_container
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| {
-                    !matches!(
-                        self.item_cards[*i].container,
-                        ContainerKind::MercEquipment
-                            | ContainerKind::MercReplaced
-                            | ContainerKind::TempInventory
-                            | ContainerKind::Cursor
-                    )
-                })
-                .map(|(_, (item, _))| item.clone())
-                .collect();
-            let alpha = self.item_dialect == "alpha";
-            working = crate::save::rebuild_item_section(&working, &items, &huffman, alpha)
-                .map_err(|e| format!("Failed to write item mutations: {e}"))?;
-        }
-        if self.has_merc_edits || self.has_item_edits {
-            let huffman = HuffmanTree::new();
-            let merc_items: Vec<Item> = self
-                .player_items_with_container
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| self.item_cards[*i].container == ContainerKind::MercEquipment)
-                .map(|(_, (item, _))| item.clone())
-                .collect();
-            let alpha = self.item_dialect == "alpha";
-            working = crate::save::rebuild_mercenary_section(
-                &working,
-                &self.merc_state,
-                &merc_items,
-                self.merc_hired,
-                &huffman,
-                alpha,
-            )
-            .map_err(|e| format!("Failed to write mercenary mutations: {e}"))?;
-        }
-        crate::save::finalize_save_bytes(&mut working, false)
-            .map_err(|e| format!("Failed to finalize exported save checksum: {e}"))?;
-        Ok(working)
     }
 }
 

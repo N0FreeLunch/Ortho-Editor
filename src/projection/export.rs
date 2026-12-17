@@ -1,0 +1,128 @@
+//! Ordered writeback of an editor session to a checksummed save.
+
+use super::{ContainerKind, EditorSession, export_unsupported_reason};
+use crate::domain::contracts::skill::SkillMutationContract;
+use crate::domain::progression::axiom::{PROG_START_FILE, V105_WAYPOINT_OFFSET, V105WaypointAxiom};
+use crate::item::{HuffmanTree, Item};
+use crate::save::{
+    class_skill_base_id, map_core_sections, try_apply_character_mutation, try_apply_skill_mutation,
+};
+
+impl EditorSession {
+    /// Serializes save-persisted edits back into a checksum-valid `.d2s` byte vector.
+    pub fn to_save_bytes(&self) -> Result<Vec<u8>, String> {
+        if let Some(reason) = self.staged_item_export_reason() {
+            return Err(reason.to_owned());
+        }
+        if let Some(reason) = export_unsupported_reason(self.save_version) {
+            return Err(reason);
+        }
+        if self.source_bytes.len() <= V105_WAYPOINT_OFFSET {
+            return Err("Source save buffer is too small for progression writeback".to_string());
+        }
+
+        let mut working = self.export_character_and_skills()?;
+        self.write_progression(&mut working);
+        working = self.write_item_sections(working)?;
+        crate::save::finalize_save_bytes(&mut working, false)
+            .map_err(|e| format!("Failed to finalize exported save checksum: {e}"))?;
+        Ok(working)
+    }
+
+    fn export_character_and_skills(&self) -> Result<Vec<u8>, String> {
+        let mut working = if self.has_char_edits {
+            let huffman = HuffmanTree::new();
+            try_apply_character_mutation(&self.source_bytes, &self.char_edits, &huffman)
+                .map_err(|e| format!("Failed to write character mutations: {e}"))?
+        } else {
+            self.source_bytes.clone()
+        };
+        if self.has_skill_edits {
+            if let Some(base_id) = class_skill_base_id(self.char_class_id) {
+                let huffman = HuffmanTree::new();
+                let alpha = self.save_version == 105;
+                let unspent = self
+                    .attributes
+                    .actual_value(5, alpha)
+                    .unwrap_or(0)
+                    .clamp(0, 255) as u8;
+                let skills: Vec<(u32, u8)> = self
+                    .skill_section
+                    .iter_skills(base_id)
+                    .map(|s| (s.skill_id, s.level))
+                    .collect();
+                let contract = SkillMutationContract {
+                    skills,
+                    skill_points: Some(unspent),
+                    respec: false,
+                };
+                working = try_apply_skill_mutation(&working, &contract, &huffman)
+                    .map_err(|e| format!("Failed to write skill mutations: {e}"))?;
+            }
+        }
+        Ok(working)
+    }
+
+    fn write_progression(&self, working: &mut [u8]) {
+        // Sync quests first; `Progression::sync_to_bytes` also writes `self.progression.waypoints`,
+        // so per-difficulty `waypoints_by_diff` are written immediately afterward.
+        self.progression.sync_to_bytes(working, true);
+        if let Ok(map) = map_core_sections(working)
+            && let (Some(ws), Some(w4)) = (map.ws_pos, map.w4_pos)
+            && ws < w4
+            && w4 <= working.len()
+        {
+            for wp_set in &self.waypoints_by_diff {
+                wp_set.sync_to_section_bytes(&mut working[ws..w4]);
+            }
+        } else {
+            let wp_anchor = PROG_START_FILE + V105WaypointAxiom::start_offset();
+            for wp_set in &self.waypoints_by_diff {
+                wp_set.sync_to_bytes(&mut working[V105_WAYPOINT_OFFSET..], wp_anchor);
+            }
+        }
+    }
+
+    fn export_items(&self, include: impl Fn(ContainerKind) -> bool) -> Vec<Item> {
+        self.player_items_with_container
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| include(self.item_cards[*i].container))
+            .map(|(_, (item, _))| item.clone())
+            .collect()
+    }
+
+    fn write_item_sections(&self, mut working: Vec<u8>) -> Result<Vec<u8>, String> {
+        if self.has_item_edits {
+            let huffman = HuffmanTree::new();
+            let items = self.export_items(|container| {
+                !matches!(
+                    container,
+                    ContainerKind::MercEquipment
+                        | ContainerKind::MercReplaced
+                        | ContainerKind::TempInventory
+                        | ContainerKind::Cursor
+                )
+            });
+            let alpha = self.item_dialect == "alpha";
+            working = crate::save::rebuild_item_section(&working, &items, &huffman, alpha)
+                .map_err(|e| format!("Failed to write item mutations: {e}"))?;
+        }
+        if self.has_merc_edits || self.has_item_edits {
+            let huffman = HuffmanTree::new();
+            let merc_items =
+                self.export_items(|container| container == ContainerKind::MercEquipment);
+            let alpha = self.item_dialect == "alpha";
+            working = crate::save::rebuild_mercenary_section(
+                &working,
+                &self.merc_state,
+                &merc_items,
+                self.merc_hired,
+                &huffman,
+                alpha,
+            )
+            .map_err(|e| format!("Failed to write mercenary mutations: {e}"))?;
+        }
+        Ok(working)
+    }
+}
