@@ -1907,19 +1907,14 @@ impl EditorSession {
                 .collect(),
         };
 
-        let export_unsupported_reason = export_unsupported_reason(self.save_version).or_else(|| {
-            if self.item_cards.iter().any(|c| c.container == ContainerKind::Cursor) {
-                Some("Cannot export .d2s while a swapped item is held on the cursor. Place it in a slot or click Undo.".to_string())
-            } else if self.item_cards.iter().any(|c| c.container == ContainerKind::TempInventory) {
-                Some("Cannot export .d2s while items remain in Temp Inventory (9x4). Move them to a permanent container or clear Temp Inventory.".to_string())
-            } else if self.item_cards.iter().any(|c| c.container == ContainerKind::MercReplaced) {
-                Some("Cannot export .d2s while items remain in Replaced Mercenary Staging. Reclaim, restore, or clear them first.".to_string())
-            } else if self.active_item_draft.as_ref().is_some_and(|d| d.dirty) {
-                Some("Cannot export .d2s while Item Forge Studio has unsaved draft changes. Save or Discard the draft first.".to_string())
-            } else {
-                None
-            }
-        });
+        let export_unsupported_reason = export_unsupported_reason(self.save_version)
+            .or_else(|| self.staged_item_export_reason().map(str::to_owned))
+            .or_else(|| {
+                self.active_item_draft
+                    .as_ref()
+                    .is_some_and(|draft| draft.dirty)
+                    .then(|| "Cannot export .d2s while Item Forge Studio has unsaved draft changes. Save or Discard the draft first.".to_owned())
+            });
         let export_supported = export_unsupported_reason.is_none();
 
         let (allowed_move_targets, belt_move_restricted_reason) =
@@ -6474,16 +6469,34 @@ impl EditorSession {
         Ok(())
     }
 
+    fn staged_item_export_reason(&self) -> Option<&'static str> {
+        [
+            (
+                ContainerKind::Cursor,
+                "Cannot export .d2s while a swapped item is held on the cursor. Place it in a slot or click Undo.",
+            ),
+            (
+                ContainerKind::TempInventory,
+                "Cannot export .d2s while items remain in Temp Inventory (9x4). Move them to a permanent container or clear Temp Inventory.",
+            ),
+            (
+                ContainerKind::MercReplaced,
+                "Cannot export .d2s while items remain in Replaced Mercenary Staging. Reclaim, restore, or clear them first.",
+            ),
+        ]
+        .into_iter()
+        .find_map(|(container, reason)| {
+            self.item_cards
+                .iter()
+                .any(|card| card.container == container)
+                .then_some(reason)
+        })
+    }
+
     /// Serializes save-persisted edits back into a checksum-valid `.d2s` byte vector.
     pub fn to_save_bytes(&self) -> Result<Vec<u8>, String> {
-        if self.item_cards.iter().any(|c| c.container == ContainerKind::Cursor) {
-            return Err("Cannot export .d2s while a swapped item is held on the cursor. Place it in a slot or click Undo.".to_string());
-        }
-        if self.item_cards.iter().any(|c| c.container == ContainerKind::TempInventory) {
-            return Err("Cannot export .d2s while items remain in Temp Inventory (9x4). Move them to a permanent container or clear Temp Inventory.".to_string());
-        }
-        if self.item_cards.iter().any(|c| c.container == ContainerKind::MercReplaced) {
-            return Err("Cannot export .d2s while items remain in Replaced Mercenary Staging. Reclaim, restore, or clear them first.".to_string());
+        if let Some(reason) = self.staged_item_export_reason() {
+            return Err(reason.to_owned());
         }
         if let Some(reason) = export_unsupported_reason(self.save_version) {
             return Err(reason);
