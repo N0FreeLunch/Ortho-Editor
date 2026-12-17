@@ -19,6 +19,7 @@ use crate::data::automagic_construction::AUTOMAGIC_CREATION_EFFECTS;
 use crate::data::crafted_construction::CRAFTED_CREATION_TEMPLATES;
 use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
 use crate::data::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
+use crate::data::item_codes::ItemTemplate;
 use crate::data::item_specs::get_base_item_spec;
 use crate::data::rare_names::{RARE_PREFIXES, RARE_SUFFIXES};
 use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
@@ -404,6 +405,24 @@ fn v3_plain_base(code: &str, seed: u32, level: u8) -> ItemBuilder {
         })
 }
 
+fn with_plain_physical_fields(
+    builder: ItemBuilder,
+    template: &ItemTemplate,
+    ethereal: bool,
+    quantity: Option<u32>,
+    target: &str,
+) -> Result<ItemBuilder, ActionRejection> {
+    if !template.is_armor && !template.is_weapon && !ethereal && quantity.is_none() {
+        return Ok(builder);
+    }
+    let result = if ethereal {
+        builder.generated_ethereal_base_physical(None, None, quantity)
+    } else {
+        builder.generated_base_physical_with_quantity(None, None, quantity)
+    };
+    result.map_err(|msg| spawn_rejection("base_physical_rejected", msg, target))
+}
+
 fn v3_compact_base(code: &str) -> Item {
     let mut item = ItemBuilder::new()
         .header(ItemHeader {
@@ -645,18 +664,8 @@ pub fn manufacture_v3_item(
         })
         .transpose()?;
 
-    if needs_plain_physical
-        && (template.is_armor || template.is_weapon || is_eth || qty_opt.is_some())
-    {
-        if is_eth {
-            builder = builder
-                .generated_ethereal_base_physical(None, None, qty_opt)
-                .map_err(|msg| spawn_rejection("base_physical_rejected", msg, target))?;
-        } else {
-            builder = builder
-                .generated_base_physical_with_quantity(None, None, qty_opt)
-                .map_err(|msg| spawn_rejection("base_physical_rejected", msg, target))?;
-        }
+    if needs_plain_physical {
+        builder = with_plain_physical_fields(builder, template, is_eth, qty_opt, target)?;
     }
 
     builder = match &spec.kind {
@@ -5100,21 +5109,14 @@ pub fn convert_item_to_unique(
             "quality",
         )
     })?;
-    let qty_opt = item.quantity;
-    let make_base_builder = || -> Result<ItemBuilder, ActionRejection> {
-        let mut b = v3_plain_base(base, saved_id, item_level);
-        if template.is_armor || template.is_weapon || item.is_ethereal || qty_opt.is_some() {
-            if item.is_ethereal {
-                b = b
-                    .generated_ethereal_base_physical(None, None, qty_opt)
-                    .map_err(|msg| spawn_rejection("base_physical_rejected", msg, "quality"))?;
-            } else {
-                b = b
-                    .generated_base_physical_with_quantity(None, None, qty_opt)
-                    .map_err(|msg| spawn_rejection("base_physical_rejected", msg, "quality"))?;
-            }
-        }
-        Ok(b)
+    let make_base_builder = || {
+        with_plain_physical_fields(
+            v3_plain_base(base, saved_id, item_level),
+            template,
+            item.is_ethereal,
+            item.quantity,
+            "quality",
+        )
     };
     let mut converted = match make_base_builder()?
         .generated_unique_template_with_base_policy(uid, &roll, allow_any_base)
