@@ -9,7 +9,7 @@ use d2r_core::domain::contracts::{
     NumericOp, ValidationErrorResponse,
 };
 use d2r_core::item::{HuffmanTree, Item};
-use d2r_core::save::{try_apply_item_mutation, Save};
+use d2r_core::save::{Save, try_apply_item_mutation};
 
 #[test]
 fn test_item_stat_op_parsing() {
@@ -137,18 +137,25 @@ fn test_keyed_stat_order_and_revalidation_on_native_pelt() {
     assert!(SaveMutationPipeline::execute(original, &invalid, &tree).is_err());
 
     assert!(
-        session.apply_intent(UiIntent::EditItemProperty {
-            item_index: 17,
-            stat_id: 107,
-            param: 231,
-            edit: ItemPropertyEdit::RemoveProperty,
-        }).ok
+        session
+            .apply_intent(UiIntent::EditItemProperty {
+                item_index: 17,
+                stat_id: 107,
+                param: 231,
+                edit: ItemPropertyEdit::RemoveProperty,
+            })
+            .ok
     );
     let single = session.to_save_bytes().unwrap();
     let mut combined = request(&["107:244:+2"]);
-    combined.items[0].stats.push(ItemStatOpWireDto::new(107, NumericOp::Add(1)));
+    combined.items[0]
+        .stats
+        .push(ItemStatOpWireDto::new(107, NumericOp::Add(1)));
     let combined = SaveMutationValidator::validate(&combined, &single, &tree).unwrap();
-    assert_eq!(rows(&SaveMutationPipeline::execute(&single, &combined, &tree).unwrap()), [(244, 5)]);
+    assert_eq!(
+        rows(&SaveMutationPipeline::execute(&single, &combined, &tree).unwrap()),
+        [(244, 5)]
+    );
 }
 
 #[test]
@@ -207,18 +214,30 @@ fn test_item_boundary_validation_422_field_violations() {
     assert_eq!(resp.status, "validation_error");
 
     // Verify field-level violation arrays and actionable hints
-    let defense_errs = resp.errors.get("item.defense").expect("item.defense violation missing");
+    let defense_errs = resp
+        .errors
+        .get("item.defense")
+        .expect("item.defense violation missing");
     assert_eq!(defense_errs[0].code, "invalid_range");
     assert!(defense_errs[0].hint.contains("between 0 and 10000"));
 
-    let sockets_errs = resp.errors.get("item.sockets").expect("item.sockets violation missing");
+    let sockets_errs = resp
+        .errors
+        .get("item.sockets")
+        .expect("item.sockets violation missing");
     assert_eq!(sockets_errs[0].code, "invalid_range");
     assert!(sockets_errs[0].hint.contains("between 0 and 6"));
 
-    let max_dur_errs = resp.errors.get("item.max_durability").expect("item.max_durability violation missing");
+    let max_dur_errs = resp
+        .errors
+        .get("item.max_durability")
+        .expect("item.max_durability violation missing");
     assert_eq!(max_dur_errs[0].code, "invalid_range");
 
-    let dur_errs = resp.errors.get("item.durability").expect("item.durability violation missing");
+    let dur_errs = resp
+        .errors
+        .get("item.durability")
+        .expect("item.durability violation missing");
     assert_eq!(dur_errs[0].code, "underflow");
 }
 
@@ -226,7 +245,10 @@ fn test_item_boundary_validation_422_field_violations() {
 fn test_item_mutation_save_roundtrip() {
     let fixture_path = Path::new("tests/fixtures/savegames/retail/amazon_initial.d2s");
     if !fixture_path.exists() {
-        eprintln!("Fixture not found, skipping roundtrip test: {:?}", fixture_path);
+        eprintln!(
+            "Fixture not found, skipping roundtrip test: {:?}",
+            fixture_path
+        );
         return;
     }
 
@@ -283,7 +305,10 @@ fn test_item_boundary_validation_dynamic_sockets() {
     let resp = ValidationErrorResponse::from(result.unwrap_err());
     assert_eq!(resp.code, 422);
 
-    let socket_errs = resp.errors.get("item.sockets").expect("item.sockets violation missing");
+    let socket_errs = resp
+        .errors
+        .get("item.sockets")
+        .expect("item.sockets violation missing");
     assert_eq!(socket_errs[0].code, "invalid_range");
     assert!(socket_errs[0].hint.contains("cannot have sockets"));
 
@@ -304,8 +329,15 @@ fn test_item_boundary_validation_dynamic_sockets() {
     assert!(result_sword.is_err());
     let resp_sword = ValidationErrorResponse::from(result_sword.unwrap_err());
     assert_eq!(resp_sword.code, 422);
-    let sword_errs = resp_sword.errors.get("item.sockets").expect("sword sockets violation missing");
-    assert!(sword_errs[0].message.contains("exceeds maximum allowable of 3"));
+    let sword_errs = resp_sword
+        .errors
+        .get("item.sockets")
+        .expect("sword sockets violation missing");
+    assert!(
+        sword_errs[0]
+            .message
+            .contains("exceeds maximum allowable of 3")
+    );
 }
 
 #[test]
@@ -329,7 +361,10 @@ fn test_item_boundary_validation_indestructible_durability_invariant() {
     assert!(result_zero.is_err());
     let resp_zero = ValidationErrorResponse::from(result_zero.unwrap_err());
     assert_eq!(resp_zero.code, 422);
-    let errs_zero = resp_zero.errors.get("item.durability").expect("durability error missing");
+    let errs_zero = resp_zero
+        .errors
+        .get("item.durability")
+        .expect("durability error missing");
     assert_eq!(errs_zero[0].code, "invalid_state");
     assert!(errs_zero[0].message.contains("cannot have 0 durability"));
 
@@ -345,9 +380,16 @@ fn test_item_boundary_validation_indestructible_durability_invariant() {
     assert!(result_degraded.is_err());
     let resp_degraded = ValidationErrorResponse::from(result_degraded.unwrap_err());
     assert_eq!(resp_degraded.code, 422);
-    let errs_degraded = resp_degraded.errors.get("item.durability").expect("durability error missing");
+    let errs_degraded = resp_degraded
+        .errors
+        .get("item.durability")
+        .expect("durability error missing");
     assert_eq!(errs_degraded[0].code, "invalid_state");
-    assert!(errs_degraded[0].message.contains("cannot be less than max durability"));
+    assert!(
+        errs_degraded[0]
+            .message
+            .contains("cannot be less than max durability")
+    );
 }
 
 #[test]
@@ -367,7 +409,10 @@ fn test_item_boundary_validation_ethereal_jewelry_rejected() {
     assert!(result.is_err());
     let resp = ValidationErrorResponse::from(result.unwrap_err());
     assert_eq!(resp.code, 422);
-    let eth_errs = resp.errors.get("item.is_ethereal").expect("ethereal error missing");
+    let eth_errs = resp
+        .errors
+        .get("item.is_ethereal")
+        .expect("ethereal error missing");
     assert_eq!(eth_errs[0].code, "invalid_attribute");
 }
 
@@ -403,9 +448,232 @@ fn test_item_boundary_validation_high_level_damage_and_replenish() {
     // Verify stats map contains corresponding stat IDs
     let stats_map: std::collections::HashMap<u32, i32> = contract.stats.into_iter().collect();
     assert_eq!(stats_map.get(&17), Some(&150)); // ED%
-    assert_eq!(stats_map.get(&21), Some(&15));  // Min damage
-    assert_eq!(stats_map.get(&22), Some(&30));  // Max damage
-    assert_eq!(stats_map.get(&252), Some(&3));  // Replenish durability
-    assert_eq!(stats_map.get(&253), Some(&1));  // Replenish quantity
-    assert_eq!(stats_map.get(&152), Some(&1));  // Indestructible
+    assert_eq!(stats_map.get(&21), Some(&15)); // Min damage
+    assert_eq!(stats_map.get(&22), Some(&30)); // Max damage
+    assert_eq!(stats_map.get(&252), Some(&3)); // Replenish durability
+    assert_eq!(stats_map.get(&253), Some(&1)); // Replenish quantity
+    assert_eq!(stats_map.get(&152), Some(&1)); // Indestructible
+}
+
+#[test]
+fn test_item_boundary_validation_durability_cross_field_order_symmetry() {
+    let cap = Item {
+        code: "cap".to_string(),
+        max_durability: Some(12),
+        current_durability: Some(11),
+        ..Default::default()
+    };
+
+    // 1. Lowering max_durability below existing current_durability without lowering durability must reject.
+    let lower_max_only = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        max_durability: Some(NumericOp::Set(8)),
+        ..Default::default()
+    };
+    let err_lower = ItemBoundaryValidator::validate(&lower_max_only, Some(&cap)).unwrap_err();
+    let resp_lower = ValidationErrorResponse::from(err_lower);
+    assert_eq!(resp_lower.code, 422);
+    assert_eq!(
+        resp_lower.errors["item.durability"][0].code,
+        "invalid_state"
+    );
+
+    // 2. Lowering max_durability to 0 without explicit durability must also reject.
+    let zero_max_only = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        max_durability: Some(NumericOp::Set(0)),
+        ..Default::default()
+    };
+    let err_zero = ItemBoundaryValidator::validate(&zero_max_only, Some(&cap)).unwrap_err();
+    let resp_zero = ValidationErrorResponse::from(err_zero);
+    assert_eq!(resp_zero.code, 422);
+    assert_eq!(resp_zero.errors["item.durability"][0].code, "invalid_state");
+
+    // 3. Setting is_indestructible without restoring degraded current_durability (11 < 12) must reject.
+    let indest_only = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        is_indestructible: Some(true),
+        ..Default::default()
+    };
+    let err_indest = ItemBoundaryValidator::validate(&indest_only, Some(&cap)).unwrap_err();
+    let resp_indest = ValidationErrorResponse::from(err_indest);
+    assert_eq!(resp_indest.code, 422);
+    assert_eq!(
+        resp_indest.errors["item.durability"][0].code,
+        "invalid_state"
+    );
+
+    // 4. Raising max_durability alone on an already-indestructible 12/12 item must reject.
+    let mut indest_cap = Item {
+        code: "cap".to_string(),
+        max_durability: Some(12),
+        current_durability: Some(12),
+        ..Default::default()
+    };
+    indest_cap
+        .properties
+        .push(d2r_core::domain::stats::ItemProperty::new(
+            152,
+            "item_indestructible".to_string(),
+            0,
+            1,
+            1,
+            d2r_core::domain::item::entity::ItemBitRange { start: 0, end: 0 },
+        ));
+    let raise_max_only = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        max_durability: Some(NumericOp::Set(15)),
+        ..Default::default()
+    };
+    let err_raise =
+        ItemBoundaryValidator::validate(&raise_max_only, Some(&indest_cap)).unwrap_err();
+    let resp_raise = ValidationErrorResponse::from(err_raise);
+    assert_eq!(resp_raise.code, 422);
+    assert_eq!(
+        resp_raise.errors["item.durability"][0].code,
+        "invalid_state"
+    );
+
+    // 5. Paired edits respecting current <= max and indestructible full-durability invariants succeed.
+    let paired_lower = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        durability: Some(NumericOp::Set(8)),
+        max_durability: Some(NumericOp::Set(8)),
+        ..Default::default()
+    };
+    let c_lower =
+        ItemBoundaryValidator::validate(&paired_lower, Some(&cap)).expect("paired lower ok");
+    assert_eq!(c_lower.durability, Some(8));
+    assert_eq!(c_lower.max_durability, Some(8));
+
+    let paired_indest = ItemWireDto {
+        target: ItemTarget::by_code("cap"),
+        durability: Some(NumericOp::Set(12)),
+        is_indestructible: Some(true),
+        ..Default::default()
+    };
+    let c_indest = ItemBoundaryValidator::validate(&paired_indest, Some(&cap))
+        .expect("paired indestructible ok");
+    assert_eq!(c_indest.durability, Some(12));
+    assert_eq!(c_indest.is_indestructible, Some(true));
+}
+
+#[test]
+fn test_item_durability_cross_field_symmetry_on_real_v3_save() {
+    use d2r_core::domain::contracts::{
+        SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
+    };
+    use d2r_core::domain::item::stream::PlayerItemStream;
+    use d2r_core::save::map_core_sections;
+
+    let fixture_path = Path::new(
+        "tests/fixtures/savegames/gameplay/normal/act1/TESTASSASSIN_Act1_BloodRavenKilled_PreKashya.d2s",
+    );
+    if !fixture_path.exists() {
+        eprintln!("Fixture not found, skipping: {:?}", fixture_path);
+        return;
+    }
+
+    let orig = fs::read(fixture_path).expect("read BloodRaven v3 fixture");
+    let huffman = HuffmanTree::new();
+    let stream_orig = PlayerItemStream::read(&orig, &huffman).expect("read orig items");
+    let cap_orig = &stream_orig.items[11];
+    assert_eq!(cap_orig.code.trim(), "cap");
+    assert_eq!(cap_orig.current_durability, Some(11));
+    assert_eq!(cap_orig.max_durability, Some(12));
+
+    // Reject lowering max_durability=8 without durability edit
+    let reject_lower_dto = SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(11),
+            max_durability: Some(NumericOp::Set(8)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let err_lower = SaveMutationValidator::validate(&reject_lower_dto, &orig, &huffman)
+        .expect_err("lowering max_durability alone must reject");
+    assert!(
+        err_lower
+            .errors
+            .iter()
+            .any(|(k, vs)| k.contains("durability") && vs.iter().any(|v| v.code == "invalid_state")),
+        "expected invalid_state durability violation, got {:?}",
+        err_lower.errors
+    );
+
+    // Reject setting is_indestructible=true without restoring durability (11 < 12)
+    let reject_indest_dto = SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(11),
+            is_indestructible: Some(true),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let err_indest = SaveMutationValidator::validate(&reject_indest_dto, &orig, &huffman)
+        .expect_err("indestructible without full durability must reject");
+    assert!(
+        err_indest
+            .errors
+            .iter()
+            .any(|(k, vs)| k.contains("durability") && vs.iter().any(|v| v.code == "invalid_state")),
+        "expected invalid_state durability violation, got {:?}",
+        err_indest.errors
+    );
+
+    // Apply paired edit (durability=8, max_durability=8)
+    let paired_dto = SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(11),
+            durability: Some(NumericOp::Set(8)),
+            max_durability: Some(NumericOp::Set(8)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let contract_mid = SaveMutationValidator::validate(&paired_dto, &orig, &huffman)
+        .expect("paired durability+max_durability validate");
+    let mid_bytes = SaveMutationPipeline::execute(&orig, &contract_mid, &huffman)
+        .expect("paired durability+max_durability execute");
+
+    let stream_mid = PlayerItemStream::read(&mid_bytes, &huffman).expect("read mid items");
+    assert_eq!(stream_mid.items[11].current_durability, Some(8));
+    assert_eq!(stream_mid.items[11].max_durability, Some(8));
+    let m_orig = map_core_sections(&orig).expect("map orig");
+    let m_mid = map_core_sections(&mid_bytes).expect("map mid");
+    assert_eq!(
+        orig[16..m_orig.jm_positions[0]],
+        mid_bytes[16..m_mid.jm_positions[0]],
+        "non-item prefix must stay byte-exact"
+    );
+
+    if let Ok(witness_dir) = std::env::var("D2R_CYCLE168_WITNESS_DIR") {
+        let dir = Path::new(&witness_dir);
+        fs::create_dir_all(dir).expect("create witness dir");
+        fs::write(
+            dir.join("01_item_durability_cross_field_symmetry.d2s"),
+            &mid_bytes,
+        )
+        .expect("write Cycle 168 witness save");
+    }
+
+    // Apply inverse paired edit (durability=11, max_durability=12) -> whole-save 0-diff
+    let inv_dto = SaveMutationDto {
+        items: vec![ItemWireDto {
+            target: ItemTarget::by_index(11),
+            durability: Some(NumericOp::Set(11)),
+            max_durability: Some(NumericOp::Set(12)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let contract_inv =
+        SaveMutationValidator::validate(&inv_dto, &mid_bytes, &huffman).expect("inverse validate");
+    let restored = SaveMutationPipeline::execute(&mid_bytes, &contract_inv, &huffman)
+        .expect("inverse execute");
+    assert_eq!(
+        restored, orig,
+        "inverse durability+max_durability must restore 0-diff"
+    );
 }

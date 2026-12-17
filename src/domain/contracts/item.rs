@@ -575,6 +575,24 @@ impl ItemBoundaryValidator {
                     }
                 }
             }
+        } else if evaluated_max_durability.is_some()
+            && !ethereal_transition
+            && let Some(cur) = current_item.and_then(|i| i.current_durability)
+            && cur > effective_max_durability
+        {
+            Self::record_numeric_violation(
+                &mut errors,
+                "item.durability",
+                FieldViolation::new(
+                    "invalid_state",
+                    format!(
+                        "Current durability ({cur}) exceeds resulting max durability ({effective_max_durability})."
+                    ),
+                    "Lower current durability alongside max_durability so durability does not exceed max durability.",
+                )
+                .with_rejected_value(cur)
+                .with_constraint(Self::MIN_DURABILITY as u64, effective_max_durability as u64),
+            )
         } else {
             None
         };
@@ -736,7 +754,16 @@ impl ItemBoundaryValidator {
         });
 
         if is_indestructible_active {
-            if evaluated_durability == Some(0) {
+            let check_existing_durability = !ethereal_transition
+                && (dto.is_indestructible == Some(true) || evaluated_max_durability.is_some());
+            let resulting_durability = evaluated_durability.or_else(|| {
+                if check_existing_durability && base_max_durability.is_some() {
+                    current_item.and_then(|i| i.current_durability)
+                } else {
+                    None
+                }
+            });
+            if resulting_durability == Some(0) {
                 errors.entry("item.durability".to_string()).or_default().push(
                     FieldViolation::new(
                         "invalid_state",
@@ -745,7 +772,7 @@ impl ItemBoundaryValidator {
                     )
                     .with_rejected_value(0),
                 );
-            } else if let Some(cur) = evaluated_durability {
+            } else if let Some(cur) = resulting_durability {
                 if !ethereal_transition && cur < effective_max_durability {
                     errors.entry("item.durability".to_string()).or_default().push(
                         FieldViolation::new(
