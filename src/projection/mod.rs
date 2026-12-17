@@ -3960,6 +3960,26 @@ impl EditorSession {
         })
     }
 
+    fn forge_edit_candidate(item: &Item) -> Item {
+        let mut candidate = item.clone();
+        if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
+            aux.alignment_padding = None;
+        }
+        candidate
+    }
+
+    fn sync_and_validate_forge_candidate(
+        candidate: &mut Item,
+        is_v3_session: bool,
+    ) -> std::io::Result<()> {
+        sync_item_legacy_mirrors(candidate);
+        if is_v3_session {
+            let huffman = HuffmanTree::new();
+            candidate.to_bits_d2r_v3(&huffman)?;
+        }
+        Ok(())
+    }
+
     fn apply_set_item_sockets(
         &mut self,
         item_index: i32,
@@ -4012,23 +4032,16 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}"))
                 .with_recovery(SuggestedRecovery::SuggestClearSlot));
             }
-            let mut candidate = item.clone();
-            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
-                aux.alignment_padding = None;
-            }
+            let mut candidate = Self::forge_edit_candidate(item);
             candidate.edit().set_sockets(sockets as u8).commit();
-            sync_item_legacy_mirrors(&mut candidate);
-            if is_v3_session {
-                let huffman = HuffmanTree::new();
-                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionOpaqueBitstreamViolation,
-                        "v3_socket_serialize_rejected",
-                        format!("Socket count {sockets} rejected by V3 serializer: {e}"),
-                    )
-                    .with_target(format!("item_{item_index}"))
-                })?;
-            }
+            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
+                ActionRejection::new(
+                    RejectionCode::RejectionOpaqueBitstreamViolation,
+                    "v3_socket_serialize_rejected",
+                    format!("Socket count {sockets} rejected by V3 serializer: {e}"),
+                )
+                .with_target(format!("item_{item_index}"))
+            })?;
             *item = candidate;
             Ok(())
         })
@@ -4075,23 +4088,16 @@ impl EditorSession {
                 filled as u8,
                 item.header.version,
             )?;
-            let mut candidate = item.clone();
-            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
-                aux.alignment_padding = None;
-            }
+            let mut candidate = Self::forge_edit_candidate(item);
             candidate.edit().add_socketed_item(rune).commit();
-            sync_item_legacy_mirrors(&mut candidate);
-            if is_v3_session {
-                let huffman = HuffmanTree::new();
-                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionOpaqueBitstreamViolation,
-                        "v3_socket_insert_rejected",
-                        format!("Socket insertion rejected by V3 serializer: {e}"),
-                    )
-                    .with_target(format!("item_{item_index}"))
-                })?;
-            }
+            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
+                ActionRejection::new(
+                    RejectionCode::RejectionOpaqueBitstreamViolation,
+                    "v3_socket_insert_rejected",
+                    format!("Socket insertion rejected by V3 serializer: {e}"),
+                )
+                .with_target(format!("item_{item_index}"))
+            })?;
             *item = candidate;
             Ok(())
         })
@@ -4125,27 +4131,20 @@ impl EditorSession {
                 )
                 .with_target(format!("item_{item_index}")));
             }
-            let mut candidate = item.clone();
-            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
-                aux.alignment_padding = None;
-            }
+            let mut candidate = Self::forge_edit_candidate(item);
             {
                 let mut editor = candidate.edit();
                 let _removed = editor.remove_socketed_items();
                 editor.commit();
             }
-            sync_item_legacy_mirrors(&mut candidate);
-            if is_v3_session {
-                let huffman = HuffmanTree::new();
-                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionOpaqueBitstreamViolation,
-                        "v3_socket_clear_rejected",
-                        format!("Clearing sockets rejected by V3 serializer: {e}"),
-                    )
-                    .with_target(format!("item_{item_index}"))
-                })?;
-            }
+            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
+                ActionRejection::new(
+                    RejectionCode::RejectionOpaqueBitstreamViolation,
+                    "v3_socket_clear_rejected",
+                    format!("Clearing sockets rejected by V3 serializer: {e}"),
+                )
+                .with_target(format!("item_{item_index}"))
+            })?;
             *item = candidate;
             Ok(())
         })
@@ -4178,10 +4177,7 @@ impl EditorSession {
         })?;
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            let mut candidate = item.clone();
-            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
-                aux.alignment_padding = None;
-            }
+            let mut candidate = Self::forge_edit_candidate(item);
             candidate
                 .edit()
                 .set_primary_single_skill_bonus(skill, bonus_u8)
@@ -4195,18 +4191,14 @@ impl EditorSession {
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue)
                 })?
                 .commit();
-            sync_item_legacy_mirrors(&mut candidate);
-            if is_v3_session {
-                let huffman = HuffmanTree::new();
-                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionOpaqueBitstreamViolation,
-                        "v3_single_skill_serialize_rejected",
-                        format!("Single-skill bonus edit rejected by V3 serializer: {e}"),
-                    )
-                    .with_target(format!("single_skill_{skill_id}"))
-                })?;
-            }
+            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
+                ActionRejection::new(
+                    RejectionCode::RejectionOpaqueBitstreamViolation,
+                    "v3_single_skill_serialize_rejected",
+                    format!("Single-skill bonus edit rejected by V3 serializer: {e}"),
+                )
+                .with_target(format!("single_skill_{skill_id}"))
+            })?;
             *item = candidate;
             Ok(())
         })
@@ -4249,10 +4241,7 @@ impl EditorSession {
         })?;
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            let mut candidate = item.clone();
-            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
-                aux.alignment_padding = None;
-            }
+            let mut candidate = Self::forge_edit_candidate(item);
             candidate
                 .edit()
                 .set_primary_skill_charges(skill, lvl, cur)
@@ -4266,18 +4255,14 @@ impl EditorSession {
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue)
                 })?
                 .commit();
-            sync_item_legacy_mirrors(&mut candidate);
-            if is_v3_session {
-                let huffman = HuffmanTree::new();
-                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionOpaqueBitstreamViolation,
-                        "v3_skill_charges_serialize_rejected",
-                        format!("Skill charges edit rejected by V3 serializer: {e}"),
-                    )
-                    .with_target(format!("skill_charges_{skill_id}"))
-                })?;
-            }
+            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
+                ActionRejection::new(
+                    RejectionCode::RejectionOpaqueBitstreamViolation,
+                    "v3_skill_charges_serialize_rejected",
+                    format!("Skill charges edit rejected by V3 serializer: {e}"),
+                )
+                .with_target(format!("skill_charges_{skill_id}"))
+            })?;
             *item = candidate;
             Ok(())
         })
@@ -4295,10 +4280,7 @@ impl EditorSession {
         let mut auto_free_keys: Vec<(u32, u32)> = Vec::new();
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            let mut candidate = item.clone();
-            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
-                aux.alignment_padding = None;
-            }
+            let mut candidate = Self::forge_edit_candidate(item);
             manufacture::apply_affix_slot_to_item(
                 &mut candidate,
                 slot_index,
@@ -4309,18 +4291,14 @@ impl EditorSession {
             if is_v3_session && apply_effects {
                 manufacture::reconcile_affix_overlaps(item, &mut candidate, slot_index)?;
             }
-            sync_item_legacy_mirrors(&mut candidate);
-            if is_v3_session {
-                let huffman = HuffmanTree::new();
-                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionOpaqueBitstreamViolation,
-                        "v3_affix_serialize_rejected",
-                        format!("Affix slot edit rejected by V3 serializer: {e}"),
-                    )
-                    .with_target(format!("affix_slot_{slot_index}"))
-                })?;
-            }
+            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
+                ActionRejection::new(
+                    RejectionCode::RejectionOpaqueBitstreamViolation,
+                    "v3_affix_serialize_rejected",
+                    format!("Affix slot edit rejected by V3 serializer: {e}"),
+                )
+                .with_target(format!("affix_slot_{slot_index}"))
+            })?;
             if !apply_effects && affix_id.is_some() {
                 for prop in &candidate.stats.properties {
                     if prop.stat_id == 511 {
@@ -4358,28 +4336,21 @@ impl EditorSession {
         let is_v3_session = self.item_dialect == "d2r-v3";
         self.mutate_forge_item(item_index, |item| {
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            let mut candidate = item.clone();
-            if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
-                aux.alignment_padding = None;
-            }
+            let mut candidate = Self::forge_edit_candidate(item);
             manufacture::apply_rare_name_to_item(
                 &mut candidate,
                 rare_name_1,
                 rare_name_2,
                 item_index,
             )?;
-            sync_item_legacy_mirrors(&mut candidate);
-            if is_v3_session {
-                let huffman = HuffmanTree::new();
-                candidate.to_bits_d2r_v3(&huffman).map_err(|e| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionOpaqueBitstreamViolation,
-                        "v3_rare_name_serialize_rejected",
-                        format!("Rare name edit rejected by V3 serializer: {e}"),
-                    )
-                    .with_target("rare_name")
-                })?;
-            }
+            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
+                ActionRejection::new(
+                    RejectionCode::RejectionOpaqueBitstreamViolation,
+                    "v3_rare_name_serialize_rejected",
+                    format!("Rare name edit rejected by V3 serializer: {e}"),
+                )
+                .with_target("rare_name")
+            })?;
             *item = candidate;
             Ok(())
         })
