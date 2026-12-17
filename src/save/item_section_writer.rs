@@ -13,6 +13,27 @@ fn append_jm_header(bytes: &mut Vec<u8>, count: u16) {
     bytes.extend_from_slice(&count.to_le_bytes());
 }
 
+fn section_item_count(items: &[Item]) -> u16 {
+    items.iter().filter(|item| !item.is_residue()).count() as u16
+}
+
+fn player_item_count(bytes: &[u8], jm: usize, items: &[Item], alpha_mode: bool) -> u16 {
+    let count = section_item_count(items);
+    // Some Alpha composite runewords include a shadow header in the saved count.
+    if alpha_mode
+        && items.iter().any(|item| {
+            item.is_runeword && (item.code.trim() == "xrs" || !item.socketed_items.is_empty())
+        })
+        && jm + 3 < bytes.len()
+    {
+        let original = u16::from_le_bytes([bytes[jm + 2], bytes[jm + 3]]);
+        if original == count + 1 {
+            return original;
+        }
+    }
+    count
+}
+
 pub fn rebuild_item_section(
     bytes: &[u8],
     items: &[Item],
@@ -29,17 +50,7 @@ pub fn rebuild_item_section(
     }
 
     let jm1 = jm_positions[0];
-    let mut count_u16 = items.iter().filter(|it| !it.is_residue()).count() as u16;
-    // In Alpha v105, composite runewords (e.g. Authority cuirass `xrs`) contain a shadow header
-    // segment or socket children embedded in their bitstream, which the original save format counted as an additional item.
-    if alpha_mode && items.iter().any(|it| it.is_runeword && (it.code.trim() == "xrs" || !it.socketed_items.is_empty())) {
-        if jm1 + 3 < bytes.len() {
-            let orig_count = u16::from_le_bytes([bytes[jm1 + 2], bytes[jm1 + 3]]);
-            if orig_count == count_u16 + 1 {
-                count_u16 = orig_count;
-            }
-        }
-    }
+    let count_u16 = player_item_count(bytes, jm1, items, alpha_mode);
 
     // Find the end of the item section based on the next marker to preserve boundary integrity
     let section_end = jm_positions[1];
@@ -104,11 +115,31 @@ pub fn rebuild_mercenary_section(
     rebuilt.extend_from_slice(&working[..jf + 2]);
     if hired || !merc_items.is_empty() {
         let serialized = Item::serialize_section(merc_items, huffman, alpha_mode)?;
-        let count = merc_items.iter().filter(|it| !it.is_residue()).count() as u16;
+        let count = section_item_count(merc_items);
         append_jm_header(&mut rebuilt, count);
         rebuilt.extend_from_slice(&serialized);
     }
     rebuilt.extend_from_slice(&working[kf..]);
     finalize_save_bytes(&mut rebuilt, false)?;
     Ok(rebuilt)
+}
+
+#[cfg(test)]
+#[d2r_macros::settled_contract_test]
+fn only_alpha_composite_players_retain_one_extra_header() {
+    let mut items = [Item::default(), Item::default()];
+    items[0].code = "xrs ".into();
+    let header = b"_JM\x02\0";
+    assert_eq!(section_item_count(&items), 1);
+    assert_eq!(player_item_count(header, 1, &items, true), 1);
+    items[0].is_runeword = true;
+    assert_eq!(player_item_count(header, 1, &items, false), 1);
+    assert_eq!(player_item_count(header, 1, &items, true), 2);
+    assert_eq!(player_item_count(b"JM\x03\0", 0, &items, true), 1);
+    assert_eq!(player_item_count(b"JM", 0, &items, true), 1);
+    items[0].code = "cap".into();
+    assert_eq!(player_item_count(header, 1, &items, true), 1);
+    items[0].socketed_items.push(Item::default());
+    assert_eq!(player_item_count(header, 1, &items, true), 2);
+    assert_eq!(section_item_count(&items), 1);
 }
