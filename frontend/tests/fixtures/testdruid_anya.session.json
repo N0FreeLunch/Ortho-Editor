@@ -11,7 +11,7 @@
   "experience": 6105692.0,
   "original_experience": 6105692.0,
   "original_level": 31,
-  "is_expansion": false,
+  "is_expansion": true,
   "res_difficulty": "Normal",
   "skill_mode": "Legit",
   "stat_mode": "Legit",
@@ -379,10 +379,10 @@
     "dismissed": null
   },
   "progression": {
-    "is_expansion": false,
+    "is_expansion": true,
     "waypoint_mode": "Legit",
-    "total_quests_per_difficulty": 21,
-    "total_waypoints_per_difficulty": 30,
+    "total_quests_per_difficulty": 27,
+    "total_waypoints_per_difficulty": 39,
     "quest_catalog": [
       {
         "key": "a1q1",
@@ -572,6 +572,60 @@
         "name_ko": "헬 포지",
         "desc_en": "Take Mephisto's Soulstone to the Hellforge.",
         "desc_ko": "메피스토의 소울스톤을 헬포지로 가지고 가십시오. "
+      },
+      {
+        "key": "a5q1",
+        "act": 5,
+        "index": 0,
+        "name": "Siege on Harrogath",
+        "name_ko": "포위당한 해로개쓰",
+        "desc_en": "Stop the Siege by killing Shenk the Overseer in the Bloody Foothills.",
+        "desc_ko": "블러디 풋힐에서 센크 더 오버시어를 없애서 공격을 멈추게 해야 한다"
+      },
+      {
+        "key": "a5q2",
+        "act": 5,
+        "index": 1,
+        "name": "Rescue on Mount Arreat",
+        "name_ko": "아리앗 산의 구조",
+        "desc_en": "Find the Soldiers in the Frigid Highlands.",
+        "desc_ko": "프리지드 하이랜드에서 병사들을 찾으시오"
+      },
+      {
+        "key": "a5q3",
+        "act": 5,
+        "index": 2,
+        "name": "Prison of Ice",
+        "name_ko": "얼음 감옥",
+        "desc_en": "Look for Anya under the Crystalline Passage by the Frozen River.",
+        "desc_ko": "크리스탈라인을 지나 프로즌리버에서 앤야를 찾으시오"
+      },
+      {
+        "key": "a5q4",
+        "act": 5,
+        "index": 3,
+        "name": "Betrayal of Harrogath",
+        "name_ko": "배신의 장소 해로개쓰",
+        "desc_en": "Take Anya's portal to Nihlathak's Temple.",
+        "desc_ko": "앤야의 포탈을 통해 니라트하크의 사원으로 이동하시오"
+      },
+      {
+        "key": "a5q5",
+        "act": 5,
+        "index": 4,
+        "name": "Rite of Passage",
+        "name_ko": "고대인의 통과의례",
+        "desc_en": "Travel through the Ancient's Way to find the Ancients at the Arreat Summit.",
+        "desc_ko": "아리앗산 정상에 있는 고대인들을 찾기 위해 고대인의 길을 탐험하시오"
+      },
+      {
+        "key": "a5q6",
+        "act": 5,
+        "index": 5,
+        "name": "Eve of Destruction",
+        "name_ko": "파멸의 전야",
+        "desc_en": "Consult with the Ancients.",
+        "desc_ko": "고대인들과 대화하시오"
       }
     ],
     "waypoint_catalog": [
@@ -784,6 +838,69 @@
         "index": 2,
         "name": "River of Flame",
         "name_ko": "불길의 강"
+      },
+      {
+        "bit": 30,
+        "act": 5,
+        "index": 0,
+        "name": "Harrogath",
+        "name_ko": "해로개쓰"
+      },
+      {
+        "bit": 31,
+        "act": 5,
+        "index": 1,
+        "name": "Frigid Highlands",
+        "name_ko": "프리지드 하이랜드"
+      },
+      {
+        "bit": 32,
+        "act": 5,
+        "index": 2,
+        "name": "Arreat Plateau",
+        "name_ko": "아리앗 고원"
+      },
+      {
+        "bit": 33,
+        "act": 5,
+        "index": 3,
+        "name": "Crystalline Passage",
+        "name_ko": "크리스탈라인"
+      },
+      {
+        "bit": 34,
+        "act": 5,
+        "index": 4,
+        "name": "Glacial Trail",
+        "name_ko": "글레이셜 트레일"
+      },
+      {
+        "bit": 35,
+        "act": 5,
+        "index": 5,
+        "name": "Halls of Pain",
+        "name_ko": "홀스 오브 페인"
+      },
+      {
+        "bit": 36,
+        "act": 5,
+        "index": 6,
+        "name": "Frozen Tundra",
+        "name_ko": "프로즌 툰드라"
+      },
+      {
+        "bit": 37,
+        "act": 5,
+        "index": 7,
+        "name": "The Ancients' Way",
+        "name_ko": "고대인의 길"
+      },
+      {
+        "bit": 38,
+        "act": 5,
+        "index": 8,
+        "name": "Worldstone Keep Level 2",
+        "name_ko": "월드스톤 성채 2층"
       }
     ],
     "normal_quests_completed": [
@@ -918,6 +1035,36 @@
         "key": "a4q3",
         "status": "QuestCompleted",
         "raw_state": 36865
+      },
+      {
+        "key": "a5q1",
+        "status": "QuestCompleted",
+        "raw_state": 36897
+      },
+      {
+        "key": "a5q2",
+        "status": "QuestCompleted",
+        "raw_state": 36865
+      },
+      {
+        "key": "a5q3",
+        "status": "QuestRewardPending",
+        "raw_state": 8202
+      },
+      {
+        "key": "a5q4",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q5",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q6",
+        "status": "QuestUnstarted",
+        "raw_state": 0
       }
     ],
     "nightmare_quest_states": [
@@ -1023,6 +1170,36 @@
       },
       {
         "key": "a4q3",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q1",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q2",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q3",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q4",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q5",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q6",
         "status": "QuestUnstarted",
         "raw_state": 0
       }
@@ -1132,6 +1309,36 @@
         "key": "a4q3",
         "status": "QuestUnstarted",
         "raw_state": 0
+      },
+      {
+        "key": "a5q1",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q2",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q3",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q4",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q5",
+        "status": "QuestUnstarted",
+        "raw_state": 0
+      },
+      {
+        "key": "a5q6",
+        "status": "QuestUnstarted",
+        "raw_state": 0
       }
     ],
     "normal_waypoints_active": [
@@ -1160,10 +1367,18 @@
       26,
       27,
       28,
-      29
+      29,
+      30,
+      31,
+      32,
+      33
     ],
-    "nightmare_waypoints_active": [],
-    "hell_waypoints_active": []
+    "nightmare_waypoints_active": [
+      0
+    ],
+    "hell_waypoints_active": [
+      0
+    ]
   },
   "items": [
     {
@@ -3986,6 +4201,26 @@
       "unique_version": "d2r-v105",
       "unique_effects": [
         {
+          "stat_id": 7,
+          "param": 0,
+          "name": "maxhp",
+          "label_ko": "라이프",
+          "min_value": 40,
+          "max_value": 40,
+          "active_value": 40,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 16,
+          "param": 0,
+          "name": "item_armor_percent",
+          "label_ko": "방어 상승",
+          "min_value": 10,
+          "max_value": 20,
+          "active_value": 14,
+          "template_version": "d2r-v105"
+        },
+        {
           "stat_id": 21,
           "param": 0,
           "name": "mindamage",
@@ -4006,26 +4241,6 @@
           "template_version": "d2r-v105"
         },
         {
-          "stat_id": 159,
-          "param": 0,
-          "name": "item_throw_mindamage",
-          "label_ko": "",
-          "min_value": 5,
-          "max_value": 5,
-          "active_value": 5,
-          "template_version": "d2r-v105"
-        },
-        {
-          "stat_id": 7,
-          "param": 0,
-          "name": "maxhp",
-          "label_ko": "라이프",
-          "min_value": 40,
-          "max_value": 40,
-          "active_value": 40,
-          "template_version": "d2r-v105"
-        },
-        {
           "stat_id": 31,
           "param": 0,
           "name": "armorclass",
@@ -4036,13 +4251,13 @@
           "template_version": "d2r-v105"
         },
         {
-          "stat_id": 16,
+          "stat_id": 93,
           "param": 0,
-          "name": "item_armor_percent",
-          "label_ko": "방어 상승",
+          "name": "item_fasterattackrate",
+          "label_ko": "공격속도 증가",
           "min_value": 10,
-          "max_value": 20,
-          "active_value": 14,
+          "max_value": 10,
+          "active_value": 10,
           "template_version": "d2r-v105"
         },
         {
@@ -4056,13 +4271,13 @@
           "template_version": "d2r-v105"
         },
         {
-          "stat_id": 93,
+          "stat_id": 159,
           "param": 0,
-          "name": "item_fasterattackrate",
-          "label_ko": "공격속도 증가",
-          "min_value": 10,
-          "max_value": 10,
-          "active_value": 10,
+          "name": "item_throw_mindamage",
+          "label_ko": "",
+          "min_value": 5,
+          "max_value": 5,
+          "active_value": 5,
           "template_version": "d2r-v105"
         }
       ],
@@ -4860,26 +5075,6 @@
       "unique_version": "d2r-v105",
       "unique_effects": [
         {
-          "stat_id": 150,
-          "param": 0,
-          "name": "item_slow",
-          "label_ko": "목표물 속도 둔화",
-          "min_value": 25,
-          "max_value": 25,
-          "active_value": 25,
-          "template_version": "d2r-v105"
-        },
-        {
-          "stat_id": 116,
-          "param": 0,
-          "name": "item_fractionaltargetac",
-          "label_ko": "목표물의 방어",
-          "min_value": 50,
-          "max_value": 50,
-          "active_value": 50,
-          "template_version": "d2r-v105"
-        },
-        {
           "stat_id": 0,
           "param": 0,
           "name": "strength",
@@ -4900,6 +5095,26 @@
           "template_version": "d2r-v105"
         },
         {
+          "stat_id": 17,
+          "param": 0,
+          "name": "item_maxdamage_percent",
+          "label_ko": "최대 데미지 상승",
+          "min_value": 30,
+          "max_value": 50,
+          "active_value": 31,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 18,
+          "param": 0,
+          "name": "item_mindamage_percent",
+          "label_ko": "최소 데미지 상승",
+          "min_value": 30,
+          "max_value": 50,
+          "active_value": 31,
+          "template_version": "d2r-v105"
+        },
+        {
           "stat_id": 93,
           "param": 0,
           "name": "item_fasterattackrate",
@@ -4910,13 +5125,23 @@
           "template_version": "d2r-v105"
         },
         {
-          "stat_id": 111,
+          "stat_id": 116,
           "param": 0,
-          "name": "item_normaldamage",
-          "label_ko": "데미지",
-          "min_value": 30,
+          "name": "item_fractionaltargetac",
+          "label_ko": "목표물의 방어",
+          "min_value": 50,
           "max_value": 50,
-          "active_value": null,
+          "active_value": 50,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 150,
+          "param": 0,
+          "name": "item_slow",
+          "label_ko": "목표물 속도 둔화",
+          "min_value": 25,
+          "max_value": 25,
+          "active_value": 25,
           "template_version": "d2r-v105"
         }
       ],
@@ -5150,23 +5375,13 @@
       "unique_version": "d2r-v105",
       "unique_effects": [
         {
-          "stat_id": 46,
+          "stat_id": 16,
           "param": 0,
-          "name": "maxpoisonresist",
-          "label_ko": "최대 포이즌 저항력",
-          "min_value": 15,
-          "max_value": 15,
-          "active_value": 15,
-          "template_version": "d2r-v105"
-        },
-        {
-          "stat_id": 110,
-          "param": 0,
-          "name": "item_poisonlengthresist",
-          "label_ko": "중독 시간 감소",
-          "min_value": 50,
-          "max_value": 50,
-          "active_value": 50,
+          "name": "item_armor_percent",
+          "label_ko": "방어 상승",
+          "min_value": 60,
+          "max_value": 100,
+          "active_value": 99,
           "template_version": "d2r-v105"
         },
         {
@@ -5180,6 +5395,16 @@
           "template_version": "d2r-v105"
         },
         {
+          "stat_id": 46,
+          "param": 0,
+          "name": "maxpoisonresist",
+          "label_ko": "최대 포이즌 저항력",
+          "min_value": 15,
+          "max_value": 15,
+          "active_value": 15,
+          "template_version": "d2r-v105"
+        },
+        {
           "stat_id": 89,
           "param": 0,
           "name": "item_lightradius",
@@ -5190,13 +5415,13 @@
           "template_version": "d2r-v105"
         },
         {
-          "stat_id": 16,
+          "stat_id": 110,
           "param": 0,
-          "name": "item_armor_percent",
-          "label_ko": "방어 상승",
-          "min_value": 60,
-          "max_value": 100,
-          "active_value": 99,
+          "name": "item_poisonlengthresist",
+          "label_ko": "중독 시간 감소",
+          "min_value": 50,
+          "max_value": 50,
+          "active_value": 50,
           "template_version": "d2r-v105"
         }
       ],
@@ -6334,6 +6559,36 @@
           "template_version": "d2r-v105"
         },
         {
+          "stat_id": 17,
+          "param": 0,
+          "name": "item_maxdamage_percent",
+          "label_ko": "최대 데미지 상승",
+          "min_value": 50,
+          "max_value": 60,
+          "active_value": 55,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 18,
+          "param": 0,
+          "name": "item_mindamage_percent",
+          "label_ko": "최소 데미지 상승",
+          "min_value": 50,
+          "max_value": 60,
+          "active_value": 55,
+          "template_version": "d2r-v105"
+        },
+        {
+          "stat_id": 39,
+          "param": 0,
+          "name": "fireresist",
+          "label_ko": "파이어 저항력",
+          "min_value": 50,
+          "max_value": 50,
+          "active_value": 50,
+          "template_version": "d2r-v105"
+        },
+        {
           "stat_id": 81,
           "param": 0,
           "name": "item_knockback",
@@ -6351,26 +6606,6 @@
           "min_value": 2,
           "max_value": 2,
           "active_value": 2,
-          "template_version": "d2r-v105"
-        },
-        {
-          "stat_id": 39,
-          "param": 0,
-          "name": "fireresist",
-          "label_ko": "파이어 저항력",
-          "min_value": 50,
-          "max_value": 50,
-          "active_value": 50,
-          "template_version": "d2r-v105"
-        },
-        {
-          "stat_id": 111,
-          "param": 0,
-          "name": "item_normaldamage",
-          "label_ko": "데미지",
-          "min_value": 50,
-          "max_value": 60,
-          "active_value": null,
           "template_version": "d2r-v105"
         },
         {
@@ -8138,13 +8373,18 @@
       }
     }
   ],
+  "shop_grid": {
+    "width": 10,
+    "height": 6,
+    "cell_px": 40
+  },
   "shop_catalog": [
     {
       "catalog_id": "base:r33",
       "code": "r33",
       "name_en": "Zod Rune",
       "name_ko": "조드 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8166,7 +8406,7 @@
       "code": "r31",
       "name_en": "Jah Rune",
       "name_ko": "조 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8188,7 +8428,7 @@
       "code": "r30",
       "name_en": "Ber Rune",
       "name_ko": "베르 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8210,7 +8450,7 @@
       "code": "r29",
       "name_en": "Sur Rune",
       "name_ko": "수르 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8232,7 +8472,7 @@
       "code": "r28",
       "name_en": "Lo Rune",
       "name_ko": "로 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8254,7 +8494,7 @@
       "code": "r27",
       "name_en": "Ohm Rune",
       "name_ko": "오움 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8276,7 +8516,7 @@
       "code": "r26",
       "name_en": "Vex Rune",
       "name_ko": "벡스 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8298,7 +8538,7 @@
       "code": "r24",
       "name_en": "Ist Rune",
       "name_ko": "아이스트 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8320,7 +8560,7 @@
       "code": "r15",
       "name_en": "Hel Rune",
       "name_ko": "헬 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8342,7 +8582,7 @@
       "code": "r13",
       "name_en": "Shael Rune",
       "name_ko": "샤에 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8364,7 +8604,7 @@
       "code": "r08",
       "name_en": "Ral Rune",
       "name_ko": "랄 룬",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8386,7 +8626,7 @@
       "code": "hp5",
       "name_en": "Super Healing Potion",
       "name_ko": "초대량의 힐링포션",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "consumables",
       "width": 1,
       "height": 1,
@@ -8400,7 +8640,7 @@
       "code": "mp5",
       "name_en": "Super Mana Potion",
       "name_ko": "초대량의 마나포션",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "consumables",
       "width": 1,
       "height": 1,
@@ -8414,7 +8654,7 @@
       "code": "rvl",
       "name_en": "Full Rejuvenation Potion",
       "name_ko": "대량의 활력포션",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "consumables",
       "width": 1,
       "height": 1,
@@ -8428,7 +8668,7 @@
       "code": "tsc",
       "name_en": "Scroll of Town Portal",
       "name_ko": "타운포탈 스크롤",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "consumables",
       "width": 1,
       "height": 1,
@@ -8442,7 +8682,7 @@
       "code": "isc",
       "name_en": "Scroll of Identify",
       "name_ko": "아이템 식별 스크롤",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "consumables",
       "width": 1,
       "height": 1,
@@ -8456,7 +8696,7 @@
       "code": "gpv",
       "name_en": "Perfect Amethyst",
       "name_ko": "최상급 자수정",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -8478,7 +8718,7 @@
       "code": "gpw",
       "name_en": "Perfect Diamond",
       "name_ko": "최상급 다이아몬드",
-      "quality": "QualityUnknown",
+      "quality": "QualityNormal",
       "category": "runes_gems",
       "width": 1,
       "height": 1,
@@ -9060,6 +9300,20 @@
         "1 - 8 라이트닝 데미지 추가",
         "+1 결빙 시간 1/2 감소"
       ]
+    },
+    {
+      "catalog_id": "base:0sc",
+      "code": "0sc",
+      "name_en": "Scroll of Knowledge",
+      "name_ko": "지식의 스크롤",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/scroll/identify_scroll.svg",
+      "summary": "Normal · 0sc",
+      "properties": [],
+      "properties_ko": []
     },
     {
       "catalog_id": "base:2ax",
@@ -20386,6 +20640,270 @@
       "properties_ko": []
     },
     {
+      "catalog_id": "base:gcb",
+      "code": "gcb",
+      "name_en": "Chipped Sapphire",
+      "name_ko": "최하급 사파이어",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/chipped_saphire.svg",
+      "summary": "Normal · gcb",
+      "properties": [
+        "Weapons: Adds 1-3 cold damage (1 sec duration)",
+        "Armor: +10 to Mana",
+        "Shields: Cold Resist +12%"
+      ],
+      "properties_ko": [
+        "무기: 1 - 3 콜드 데미지 추가 (1초 동안 지속)",
+        "아머: +10 마나",
+        "방패: +12 콜드 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gcg",
+      "code": "gcg",
+      "name_en": "Chipped Emerald",
+      "name_ko": "최하급 에머랄드",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/chipped_emerald.svg",
+      "summary": "Normal · gcg",
+      "properties": [
+        "Weapons: +9 poison damage over 3 seconds",
+        "Armor: +3 to Dexterity",
+        "Shields: Poison Resist +12%"
+      ],
+      "properties_ko": [
+        "무기: +9 포이즌 데미지 (3 초 이상)",
+        "아머: +3 민첩성",
+        "방패: +12 포이즌 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gcr",
+      "code": "gcr",
+      "name_en": "Chipped Ruby",
+      "name_ko": "최하급 루비",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/chipped_ruby.svg",
+      "summary": "Normal · gcr",
+      "properties": [
+        "Weapons: Adds 3-4 fire damage",
+        "Armor: +10 to Life",
+        "Shields: Fire Resist +12%"
+      ],
+      "properties_ko": [
+        "무기: 3 - 4 파이어 데미지 추가",
+        "아머: +10 라이프",
+        "방패: +12 파이어 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gcv",
+      "code": "gcv",
+      "name_en": "Chipped Amethyst",
+      "name_ko": "최하급 자수정",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/chipped_amethyst.svg",
+      "summary": "Normal · gcv",
+      "properties": [
+        "Weapons: +40 to Attack Rating",
+        "Armor: +3 to Strength",
+        "Shields: +8 Defense"
+      ],
+      "properties_ko": [
+        "무기: +40 공격등급",
+        "아머: +3 힘",
+        "방패: +8 방어"
+      ]
+    },
+    {
+      "catalog_id": "base:gcw",
+      "code": "gcw",
+      "name_en": "Chipped Diamond",
+      "name_ko": "최하급 다이아몬드",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/chipped_diamond.svg",
+      "summary": "Normal · gcw",
+      "properties": [
+        "Weapons: +28% Damage to Undead",
+        "Armor: +20 to Attack Rating",
+        "Shields: All Resistances +6"
+      ],
+      "properties_ko": [
+        "무기: +28 언데드에게 주는 데미지 상승",
+        "아머: +20 공격등급",
+        "방패: 모든 저항력 +6"
+      ]
+    },
+    {
+      "catalog_id": "base:gcy",
+      "code": "gcy",
+      "name_en": "Chipped Topaz",
+      "name_ko": "최하급 토파즈",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/chipped_topaz.svg",
+      "summary": "Normal · gcy",
+      "properties": [
+        "Weapons: Adds 1-8 lightning damage",
+        "Armor: 9% Better Chance of Getting Magic Items",
+        "Shields: Lightning Resist +12%"
+      ],
+      "properties_ko": [
+        "무기: 1 - 8 라이트닝 데미지 추가",
+        "아머: +9 매직 아이템 얻을 확률 증가",
+        "방패: +12 라이트닝 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gfb",
+      "code": "gfb",
+      "name_en": "Flawed Sapphire",
+      "name_ko": "하급 사파이어",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawed_saphire.svg",
+      "summary": "Normal · gfb",
+      "properties": [
+        "Weapons: Adds 3-5 cold damage (1 sec duration)",
+        "Armor: +17 to Mana",
+        "Shields: Cold Resist +16%"
+      ],
+      "properties_ko": [
+        "무기: 3 - 5 콜드 데미지 추가 (1초 동안 지속)",
+        "아머: +17 마나",
+        "방패: +16 콜드 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gfg",
+      "code": "gfg",
+      "name_en": "Flawed Emerald",
+      "name_ko": "하급 에머랄드",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawed_emerald.svg",
+      "summary": "Normal · gfg",
+      "properties": [
+        "Weapons: +19 poison damage over 4 seconds",
+        "Armor: +4 to Dexterity",
+        "Shields: Poison Resist +16%"
+      ],
+      "properties_ko": [
+        "무기: +19 포이즌 데미지 (4 초 이상)",
+        "아머: +4 민첩성",
+        "방패: +16 포이즌 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gfr",
+      "code": "gfr",
+      "name_en": "Flawed Ruby",
+      "name_ko": "하급 루비",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawed_ruby.svg",
+      "summary": "Normal · gfr",
+      "properties": [
+        "Weapons: Adds 5-8 fire damage",
+        "Armor: +17 to Life",
+        "Shields: Fire Resist +16%"
+      ],
+      "properties_ko": [
+        "무기: 5 - 8 파이어 데미지 추가",
+        "아머: +17 라이프",
+        "방패: +16 파이어 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gfv",
+      "code": "gfv",
+      "name_en": "Flawed Amethyst",
+      "name_ko": "하급 자수정",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawed_amethyst.svg",
+      "summary": "Normal · gfv",
+      "properties": [
+        "Weapons: +60 to Attack Rating",
+        "Armor: +4 to Strength",
+        "Shields: +12 Defense"
+      ],
+      "properties_ko": [
+        "무기: +60 공격등급",
+        "아머: +4 힘",
+        "방패: +12 방어"
+      ]
+    },
+    {
+      "catalog_id": "base:gfw",
+      "code": "gfw",
+      "name_en": "Flawed Diamond",
+      "name_ko": "하급 다이아몬드",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawed_diamond.svg",
+      "summary": "Normal · gfw",
+      "properties": [
+        "Weapons: +34% Damage to Undead",
+        "Armor: +40 to Attack Rating",
+        "Shields: All Resistances +8"
+      ],
+      "properties_ko": [
+        "무기: +34 언데드에게 주는 데미지 상승",
+        "아머: +40 공격등급",
+        "방패: 모든 저항력 +8"
+      ]
+    },
+    {
+      "catalog_id": "base:gfy",
+      "code": "gfy",
+      "name_en": "Flawed Topaz",
+      "name_ko": "하급 토파즈",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawed_topaz.svg",
+      "summary": "Normal · gfy",
+      "properties": [
+        "Weapons: Adds 1-14 lightning damage",
+        "Armor: 13% Better Chance of Getting Magic Items",
+        "Shields: Lightning Resist +16%"
+      ],
+      "properties_ko": [
+        "무기: 1 - 14 라이트닝 데미지 추가",
+        "아머: +13 매직 아이템 얻을 확률 증가",
+        "방패: +16 라이트닝 저항력"
+      ]
+    },
+    {
       "catalog_id": "base:ghm",
       "code": "ghm",
       "name_en": "Great Helm",
@@ -20506,6 +21024,72 @@
       "properties_ko": []
     },
     {
+      "catalog_id": "base:glb",
+      "code": "glb",
+      "name_en": "Flawless Sapphire",
+      "name_ko": "상급 사파이어",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawless_saphire.svg",
+      "summary": "Normal · glb",
+      "properties": [
+        "Weapons: Adds 6-10 cold damage (2 sec duration)",
+        "Armor: +31 to Mana",
+        "Shields: Cold Resist +28%"
+      ],
+      "properties_ko": [
+        "무기: 6 - 10 콜드 데미지 추가 (2초 동안 지속)",
+        "아머: +31 마나",
+        "방패: +28 콜드 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:glg",
+      "code": "glg",
+      "name_en": "Flawless Emerald",
+      "name_ko": "상급 에머랄드",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawless_emerald.svg",
+      "summary": "Normal · glg",
+      "properties": [
+        "Weapons: +59 poison damage over 6 seconds",
+        "Armor: +8 to Dexterity",
+        "Shields: Poison Resist +28%"
+      ],
+      "properties_ko": [
+        "무기: +59 포이즌 데미지 (6 초 이상)",
+        "아머: +8 민첩성",
+        "방패: +28 포이즌 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:glr",
+      "code": "glr",
+      "name_en": "Flawless Ruby",
+      "name_ko": "상급 루비",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawless_ruby.svg",
+      "summary": "Normal · glr",
+      "properties": [
+        "Weapons: Adds 10-16 fire damage",
+        "Armor: +31 to Life",
+        "Shields: Fire Resist +28%"
+      ],
+      "properties_ko": [
+        "무기: 10 - 16 파이어 데미지 추가",
+        "아머: +31 라이프",
+        "방패: +28 파이어 저항력"
+      ]
+    },
+    {
       "catalog_id": "base:glv",
       "code": "glv",
       "name_en": "Glaive",
@@ -20550,6 +21134,50 @@
       "summary": "Low Quality · glv",
       "properties": [],
       "properties_ko": []
+    },
+    {
+      "catalog_id": "base:glw",
+      "code": "glw",
+      "name_en": "Flawless Diamond",
+      "name_ko": "상급 다이아몬드",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawless_diamond.svg",
+      "summary": "Normal · glw",
+      "properties": [
+        "Weapons: +54% Damage to Undead",
+        "Armor: +80 to Attack Rating",
+        "Shields: All Resistances +14"
+      ],
+      "properties_ko": [
+        "무기: +54 언데드에게 주는 데미지 상승",
+        "아머: +80 공격등급",
+        "방패: 모든 저항력 +14"
+      ]
+    },
+    {
+      "catalog_id": "base:gly",
+      "code": "gly",
+      "name_en": "Flawless Topaz",
+      "name_ko": "상급 토파즈",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawless_topaz.svg",
+      "summary": "Normal · gly",
+      "properties": [
+        "Weapons: Adds 1-30 lightning damage",
+        "Armor: 20% Better Chance of Getting Magic Items",
+        "Shields: Lightning Resist +28%"
+      ],
+      "properties_ko": [
+        "무기: 1 - 30 라이트닝 데미지 추가",
+        "아머: +20 매직 아이템 얻을 확률 증가",
+        "방패: +28 라이트닝 저항력"
+      ]
     },
     {
       "catalog_id": "base:gma",
@@ -20598,12 +21226,56 @@
       "properties_ko": []
     },
     {
+      "catalog_id": "base:gpb",
+      "code": "gpb",
+      "name_en": "Perfect Sapphire",
+      "name_ko": "최상급 사파이어",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/perfect_saphire.svg",
+      "summary": "Normal · gpb",
+      "properties": [
+        "Weapons: Adds 10-14 cold damage (3 sec duration)",
+        "Armor: +38 to Mana",
+        "Shields: Cold Resist +40%"
+      ],
+      "properties_ko": [
+        "무기: 10 - 14 콜드 데미지 추가 (3초 동안 지속)",
+        "아머: +38 마나",
+        "방패: +40 콜드 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gpg",
+      "code": "gpg",
+      "name_en": "Perfect Emerald",
+      "name_ko": "최상급 에머랄드",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/perfect_emerald.svg",
+      "summary": "Normal · gpg",
+      "properties": [
+        "Weapons: +99 poison damage over 7 seconds",
+        "Armor: +10 to Dexterity",
+        "Shields: Poison Resist +40%"
+      ],
+      "properties_ko": [
+        "무기: +99 포이즌 데미지 (7 초 이상)",
+        "아머: +10 민첩성",
+        "방패: +40 포이즌 저항력"
+      ]
+    },
+    {
       "catalog_id": "base:gpl",
       "code": "gpl",
       "name_en": "Strangling Gas Potion",
       "name_ko": "대량의 가스포션",
       "quality": "QualityNormal",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/strangling_gas_potion.svg",
@@ -20617,7 +21289,7 @@
       "name_en": "Superior Strangling Gas Potion",
       "name_ko": "슈페리어 대량의 가스포션",
       "quality": "QualitySuperior",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/strangling_gas_potion.svg",
@@ -20635,7 +21307,7 @@
       "name_en": "Crude Strangling Gas Potion",
       "name_ko": "크루드 대량의 가스포션",
       "quality": "QualityLow",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/strangling_gas_potion.svg",
@@ -20649,7 +21321,7 @@
       "name_en": "Choking Gas Potion",
       "name_ko": "가스포션",
       "quality": "QualityNormal",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/choking_gas_potion.svg",
@@ -20663,7 +21335,7 @@
       "name_en": "Superior Choking Gas Potion",
       "name_ko": "슈페리어 가스포션",
       "quality": "QualitySuperior",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/choking_gas_potion.svg",
@@ -20681,7 +21353,7 @@
       "name_en": "Crude Choking Gas Potion",
       "name_ko": "크루드 가스포션",
       "quality": "QualityLow",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/choking_gas_potion.svg",
@@ -20690,12 +21362,34 @@
       "properties_ko": []
     },
     {
+      "catalog_id": "base:gpr",
+      "code": "gpr",
+      "name_en": "Perfect Ruby",
+      "name_ko": "최상급 루비",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/perfect_ruby.svg",
+      "summary": "Normal · gpr",
+      "properties": [
+        "Weapons: Adds 15-20 fire damage",
+        "Armor: +38 to Life",
+        "Shields: Fire Resist +40%"
+      ],
+      "properties_ko": [
+        "무기: 15 - 20 파이어 데미지 추가",
+        "아머: +38 라이프",
+        "방패: +40 파이어 저항력"
+      ]
+    },
+    {
       "catalog_id": "base:gps",
       "code": "gps",
       "name_en": "Rancid Gas Potion",
       "name_ko": "소량의 가스포션",
       "quality": "QualityNormal",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/rancid_gas_potion.svg",
@@ -20709,7 +21403,7 @@
       "name_en": "Superior Rancid Gas Potion",
       "name_ko": "슈페리어 소량의 가스포션",
       "quality": "QualitySuperior",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/rancid_gas_potion.svg",
@@ -20727,13 +21421,57 @@
       "name_en": "Crude Rancid Gas Potion",
       "name_ko": "크루드 소량의 가스포션",
       "quality": "QualityLow",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/rancid_gas_potion.svg",
       "summary": "Low Quality · gps",
       "properties": [],
       "properties_ko": []
+    },
+    {
+      "catalog_id": "base:gpy",
+      "code": "gpy",
+      "name_en": "Perfect Topaz",
+      "name_ko": "최상급 토파즈",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/perfect_topaz.svg",
+      "summary": "Normal · gpy",
+      "properties": [
+        "Weapons: Adds 1-40 lightning damage",
+        "Armor: 24% Better Chance of Getting Magic Items",
+        "Shields: Lightning Resist +40%"
+      ],
+      "properties_ko": [
+        "무기: 1 - 40 라이트닝 데미지 추가",
+        "아머: +24 매직 아이템 얻을 확률 증가",
+        "방패: +40 라이트닝 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gsb",
+      "code": "gsb",
+      "name_en": "Sapphire",
+      "name_ko": "사파이어",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/saphire.svg",
+      "summary": "Normal · gsb",
+      "properties": [
+        "Weapons: Adds 4-7 cold damage (2 sec duration)",
+        "Armor: +24 to Mana",
+        "Shields: Cold Resist +22%"
+      ],
+      "properties_ko": [
+        "무기: 4 - 7 콜드 데미지 추가 (2초 동안 지속)",
+        "아머: +24 마나",
+        "방패: +22 콜드 저항력"
+      ]
     },
     {
       "catalog_id": "base:gsc",
@@ -20826,6 +21564,116 @@
       "summary": "Low Quality · gsd",
       "properties": [],
       "properties_ko": []
+    },
+    {
+      "catalog_id": "base:gsg",
+      "code": "gsg",
+      "name_en": "Emerald",
+      "name_ko": "에머랄드",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/emerald.svg",
+      "summary": "Normal · gsg",
+      "properties": [
+        "Weapons: +40 poison damage over 5 seconds",
+        "Armor: +6 to Dexterity",
+        "Shields: Poison Resist +22%"
+      ],
+      "properties_ko": [
+        "무기: +40 포이즌 데미지 (5 초 이상)",
+        "아머: +6 민첩성",
+        "방패: +22 포이즌 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gsr",
+      "code": "gsr",
+      "name_en": "Ruby",
+      "name_ko": "루비",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/ruby.svg",
+      "summary": "Normal · gsr",
+      "properties": [
+        "Weapons: Adds 8-12 fire damage",
+        "Armor: +24 to Life",
+        "Shields: Fire Resist +22%"
+      ],
+      "properties_ko": [
+        "무기: 8 - 12 파이어 데미지 추가",
+        "아머: +24 라이프",
+        "방패: +22 파이어 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:gsv",
+      "code": "gsv",
+      "name_en": "Amethyst",
+      "name_ko": "자수정",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/amethyst.svg",
+      "summary": "Normal · gsv",
+      "properties": [
+        "Weapons: +80 to Attack Rating",
+        "Armor: +6 to Strength",
+        "Shields: +18 Defense"
+      ],
+      "properties_ko": [
+        "무기: +80 공격등급",
+        "아머: +6 힘",
+        "방패: +18 방어"
+      ]
+    },
+    {
+      "catalog_id": "base:gsw",
+      "code": "gsw",
+      "name_en": "Diamond",
+      "name_ko": "다이아몬드",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/diamond.svg",
+      "summary": "Normal · gsw",
+      "properties": [
+        "Weapons: +44% Damage to Undead",
+        "Armor: +60 to Attack Rating",
+        "Shields: All Resistances +11"
+      ],
+      "properties_ko": [
+        "무기: +44 언데드에게 주는 데미지 상승",
+        "아머: +60 공격등급",
+        "방패: 모든 저항력 +11"
+      ]
+    },
+    {
+      "catalog_id": "base:gsy",
+      "code": "gsy",
+      "name_en": "Topaz",
+      "name_ko": "토파즈",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/topaz.svg",
+      "summary": "Normal · gsy",
+      "properties": [
+        "Weapons: Adds 1-22 lightning damage",
+        "Armor: 16% Better Chance of Getting Magic Items",
+        "Shields: Lightning Resist +22%"
+      ],
+      "properties_ko": [
+        "무기: 1 - 22 라이트닝 데미지 추가",
+        "아머: +16 매직 아이템 얻을 확률 증가",
+        "방패: +22 라이트닝 저항력"
+      ]
     },
     {
       "catalog_id": "base:gth",
@@ -20928,6 +21776,28 @@
       "summary": "Low Quality · gwn",
       "properties": [],
       "properties_ko": []
+    },
+    {
+      "catalog_id": "base:gzv",
+      "code": "gzv",
+      "name_en": "Flawless Amethyst",
+      "name_ko": "상급 자수정",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawless_amethyst.svg",
+      "summary": "Normal · gzv",
+      "properties": [
+        "Weapons: +100 to Attack Rating",
+        "Armor: +8 to Strength",
+        "Shields: +24 Defense"
+      ],
+      "properties_ko": [
+        "무기: +100 공격등급",
+        "아머: +8 힘",
+        "방패: +24 방어"
+      ]
     },
     {
       "catalog_id": "base:hal",
@@ -21296,6 +22166,104 @@
       "height": 2,
       "image_url": "/item-vectors/armor/helmet/helm.svg",
       "summary": "Low Quality · hlm",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:hp1",
+      "code": "hp1",
+      "name_en": "Minor Healing Potion",
+      "name_ko": "미량의 힐링포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/lesser_healing_potion.svg",
+      "summary": "Normal · hp1",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:hp2",
+      "code": "hp2",
+      "name_en": "Light Healing Potion",
+      "name_ko": "소량의 힐링포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/light_healing_potion.svg",
+      "summary": "Normal · hp2",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:hp3",
+      "code": "hp3",
+      "name_en": "Healing Potion",
+      "name_ko": "힐링포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/healing_potion2.svg",
+      "summary": "Normal · hp3",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:hp4",
+      "code": "hp4",
+      "name_en": "Greater Healing Potion",
+      "name_ko": "대량의 힐링포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/strong_healing_potion.svg",
+      "summary": "Normal · hp4",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:hpf",
+      "code": "hpf",
+      "name_en": "Full Healing Potion",
+      "name_ko": "Full Healing Potion",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/full_healing_potion.svg",
+      "summary": "Normal · hpf",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:hpo",
+      "code": "hpo",
+      "name_en": "Healing Potion",
+      "name_ko": "Healing Potion",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/healing_potion.svg",
+      "summary": "Normal · hpo",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:hrb",
+      "code": "hrb",
+      "name_en": "Herb",
+      "name_ko": "허브",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/herb/herb.svg",
+      "summary": "Normal · hrb",
       "properties": [],
       "properties_ko": []
     },
@@ -22256,6 +23224,76 @@
       "properties_ko": []
     },
     {
+      "catalog_id": "base:mp1",
+      "code": "mp1",
+      "name_en": "Minor Mana Potion",
+      "name_ko": "미량의 마나포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/lesser_mana_potion.svg",
+      "summary": "Normal · mp1",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:mp2",
+      "code": "mp2",
+      "name_en": "Light Mana Potion",
+      "name_ko": "소량의 마나포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/light_mana_potion.svg",
+      "summary": "Normal · mp2",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:mp3",
+      "code": "mp3",
+      "name_en": "Mana Potion",
+      "name_ko": "마나포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/mana_potion2.svg",
+      "summary": "Normal · mp3",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:mp4",
+      "code": "mp4",
+      "name_en": "Greater Mana Potion",
+      "name_ko": "대량의 마나포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/strong_mana_potion.svg",
+      "summary": "Normal · mp4",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:mpf",
+      "code": "mpf",
+      "name_en": "Full Mana Potion",
+      "name_ko": "Full Mana Potion",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/full_mana_potion.svg",
+      "summary": "Normal · mpf",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
       "catalog_id": "base:mpi",
       "code": "mpi",
       "name_en": "Military Pick",
@@ -22298,6 +23336,20 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/axe/military_pick.svg",
       "summary": "Low Quality · mpi",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:mpo",
+      "code": "mpo",
+      "name_en": "Mana Potion",
+      "name_ko": "Mana Potion",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/mana_potion.svg",
+      "summary": "Normal · mpo",
       "properties": [],
       "properties_ko": []
     },
@@ -23583,7 +24635,7 @@
       "name_en": "Fulminating Potion",
       "name_ko": "폭음포션",
       "quality": "QualityNormal",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/fulminating_potion.svg",
@@ -23597,7 +24649,7 @@
       "name_en": "Superior Fulminating Potion",
       "name_ko": "슈페리어 폭음포션",
       "quality": "QualitySuperior",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/fulminating_potion.svg",
@@ -23615,7 +24667,7 @@
       "name_en": "Crude Fulminating Potion",
       "name_ko": "크루드 폭음포션",
       "quality": "QualityLow",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/fulminating_potion.svg",
@@ -23629,7 +24681,7 @@
       "name_en": "Exploding Potion",
       "name_ko": "폭발포션",
       "quality": "QualityNormal",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/exploding_potion.svg",
@@ -23643,7 +24695,7 @@
       "name_en": "Superior Exploding Potion",
       "name_ko": "슈페리어 폭발포션",
       "quality": "QualitySuperior",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/exploding_potion.svg",
@@ -23661,7 +24713,7 @@
       "name_en": "Crude Exploding Potion",
       "name_ko": "크루드 폭발포션",
       "quality": "QualityLow",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/exploding_potion.svg",
@@ -23675,7 +24727,7 @@
       "name_en": "Oil Potion",
       "name_ko": "화염포션",
       "quality": "QualityNormal",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/oil_potion.svg",
@@ -23689,7 +24741,7 @@
       "name_en": "Superior Oil Potion",
       "name_ko": "슈페리어 화염포션",
       "quality": "QualitySuperior",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/oil_potion.svg",
@@ -23707,7 +24759,7 @@
       "name_en": "Crude Oil Potion",
       "name_ko": "크루드 화염포션",
       "quality": "QualityLow",
-      "category": "weapons",
+      "category": "consumables",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/weapon/potion/oil_potion.svg",
@@ -24422,6 +25474,500 @@
       "properties_ko": []
     },
     {
+      "catalog_id": "base:r01",
+      "code": "r01",
+      "name_en": "El Rune",
+      "name_ko": "엘 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/el_rune.svg",
+      "summary": "Normal · r01",
+      "properties": [
+        "Weapons: +1 to Light Radius",
+        "Weapons: +50 to Attack Rating",
+        "Armor: +1 to Light Radius",
+        "Armor: +15 Defense",
+        "Shields: +1 to Light Radius",
+        "Shields: +15 Defense"
+      ],
+      "properties_ko": [
+        "무기: +1 시야 증가",
+        "무기: +50 공격등급",
+        "아머: +1 시야 증가",
+        "아머: +15 방어",
+        "방패: +1 시야 증가",
+        "방패: +15 방어"
+      ]
+    },
+    {
+      "catalog_id": "base:r02",
+      "code": "r02",
+      "name_en": "Eld Rune",
+      "name_ko": "엘드 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/eld_rune.svg",
+      "summary": "Normal · r02",
+      "properties": [
+        "Weapons: +50 to Attack Rating against Undead",
+        "Weapons: +75% Damage to Undead",
+        "Armor: 15% Slower Stamina Drain",
+        "Shields: 7% Increased Chance of Blocking"
+      ],
+      "properties_ko": [
+        "무기: +50 언데드에 대한 공격등급 상승",
+        "무기: +75 언데드에게 주는 데미지 상승",
+        "아머: +15 스테미나 소모 지연",
+        "방패: +7 공격저지 성공율 증가"
+      ]
+    },
+    {
+      "catalog_id": "base:r03",
+      "code": "r03",
+      "name_en": "Tir Rune",
+      "name_ko": "티르 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/tir_rune.svg",
+      "summary": "Normal · r03",
+      "properties": [
+        "Weapons: +2 to Mana after each Kill",
+        "Armor: +2 to Mana after each Kill",
+        "Shields: +2 to Mana after each Kill"
+      ],
+      "properties_ko": [
+        "무기: +2 마나 상승(적 제거시)",
+        "아머: +2 마나 상승(적 제거시)",
+        "방패: +2 마나 상승(적 제거시)"
+      ]
+    },
+    {
+      "catalog_id": "base:r04",
+      "code": "r04",
+      "name_en": "Nef Rune",
+      "name_ko": "네프 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/nef_rune.svg",
+      "summary": "Normal · r04",
+      "properties": [
+        "Weapons: +1 Knockback",
+        "Armor: +30 Defense vs. Missile",
+        "Shields: +30 Defense vs. Missile"
+      ],
+      "properties_ko": [
+        "무기: +1 적을 밀쳐냄",
+        "아머: +30 원거리 공격 방어",
+        "방패: +30 원거리 공격 방어"
+      ]
+    },
+    {
+      "catalog_id": "base:r05",
+      "code": "r05",
+      "name_en": "Eth Rune",
+      "name_ko": "에드 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/eth_rune.svg",
+      "summary": "Normal · r05",
+      "properties": [
+        "Weapons: -25% Target Defense",
+        "Armor: Regenerate Mana 15%",
+        "Shields: Regenerate Mana 15%"
+      ],
+      "properties_ko": [
+        "무기: +25 목표물의 방어",
+        "아머: +15 마나 재생",
+        "방패: +15 마나 재생"
+      ]
+    },
+    {
+      "catalog_id": "base:r06",
+      "code": "r06",
+      "name_en": "Ith Rune",
+      "name_ko": "아이드 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/ith_rune.svg",
+      "summary": "Normal · r06",
+      "properties": [
+        "Weapons: +9 to Maximum Damage",
+        "Armor: +15% Damage Taken Goes To Mana",
+        "Shields: +15% Damage Taken Goes To Mana"
+      ],
+      "properties_ko": [
+        "무기: +9 최대 데미지",
+        "아머: +15 데미지 마나로 흡수",
+        "방패: +15 데미지 마나로 흡수"
+      ]
+    },
+    {
+      "catalog_id": "base:r07",
+      "code": "r07",
+      "name_en": "Tal Rune",
+      "name_ko": "탈 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/tal_rune.svg",
+      "summary": "Normal · r07",
+      "properties": [
+        "Weapons: +75 poison damage over 5 seconds",
+        "Armor: Poison Resist +30%",
+        "Shields: Poison Resist +35%"
+      ],
+      "properties_ko": [
+        "무기: +75 포이즌 데미지 (5 초 이상)",
+        "아머: +30 포이즌 저항력",
+        "방패: +35 포이즌 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:r09",
+      "code": "r09",
+      "name_en": "Ort Rune",
+      "name_ko": "오르트 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/ort_rune.svg",
+      "summary": "Normal · r09",
+      "properties": [
+        "Weapons: Adds 1-50 lightning damage",
+        "Armor: Lightning Resist +30%",
+        "Shields: Lightning Resist +35%"
+      ],
+      "properties_ko": [
+        "무기: 1 - 50 라이트닝 데미지 추가",
+        "아머: +30 라이트닝 저항력",
+        "방패: +35 라이트닝 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:r10",
+      "code": "r10",
+      "name_en": "Thul Rune",
+      "name_ko": "주울 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/thul_rune.svg",
+      "summary": "Normal · r10",
+      "properties": [
+        "Weapons: Adds 3-14 cold damage (3 sec duration)",
+        "Armor: Cold Resist +30%",
+        "Shields: Cold Resist +35%"
+      ],
+      "properties_ko": [
+        "무기: 3 - 14 콜드 데미지 추가 (3초 동안 지속)",
+        "아머: +30 콜드 저항력",
+        "방패: +35 콜드 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:r11",
+      "code": "r11",
+      "name_en": "Amn Rune",
+      "name_ko": "앰 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/amn_rune.svg",
+      "summary": "Normal · r11",
+      "properties": [
+        "Weapons: 7% Life stolen per hit",
+        "Armor: Attacker Takes Damage of 14",
+        "Shields: Attacker Takes Damage of 14"
+      ],
+      "properties_ko": [
+        "무기: +7 라이프 획득(공격 명중시)",
+        "아머: +14 공격자가 받는 데미지",
+        "방패: +14 공격자가 받는 데미지"
+      ]
+    },
+    {
+      "catalog_id": "base:r12",
+      "code": "r12",
+      "name_en": "Sol Rune",
+      "name_ko": "솔 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/sol_rune.svg",
+      "summary": "Normal · r12",
+      "properties": [
+        "Weapons: +9 to Minimum Damage",
+        "Armor: Damage Reduced by 7",
+        "Shields: Damage Reduced by 7"
+      ],
+      "properties_ko": [
+        "무기: +9 최소 데미지",
+        "아머: +7 데미지 감소",
+        "방패: +7 데미지 감소"
+      ]
+    },
+    {
+      "catalog_id": "base:r14",
+      "code": "r14",
+      "name_en": "Dol Rune",
+      "name_ko": "돌 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/dol_rune.svg",
+      "summary": "Normal · r14",
+      "properties": [
+        "Weapons: Hit Causes Monster to Flee +32%",
+        "Armor: Replenish Life +7",
+        "Shields: Replenish Life +7"
+      ],
+      "properties_ko": [
+        "무기: 몬스터가 달아남(명중시) 32%",
+        "아머: +7 라이프 회복",
+        "방패: +7 라이프 회복"
+      ]
+    },
+    {
+      "catalog_id": "base:r16",
+      "code": "r16",
+      "name_en": "Io Rune",
+      "name_ko": "포 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/io_rune.svg",
+      "summary": "Normal · r16",
+      "properties": [
+        "Weapons: +10 to Vitality",
+        "Armor: +10 to Vitality",
+        "Shields: +10 to Vitality"
+      ],
+      "properties_ko": [
+        "무기: +10 생명력",
+        "아머: +10 생명력",
+        "방패: +10 생명력"
+      ]
+    },
+    {
+      "catalog_id": "base:r17",
+      "code": "r17",
+      "name_en": "Lum Rune",
+      "name_ko": "룸 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/lum_rune.svg",
+      "summary": "Normal · r17",
+      "properties": [
+        "Weapons: +10 to Energy",
+        "Armor: +10 to Energy",
+        "Shields: +10 to Energy"
+      ],
+      "properties_ko": [
+        "무기: +10 에너지",
+        "아머: +10 에너지",
+        "방패: +10 에너지"
+      ]
+    },
+    {
+      "catalog_id": "base:r18",
+      "code": "r18",
+      "name_en": "Ko Rune",
+      "name_ko": "코 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/ko_rune.svg",
+      "summary": "Normal · r18",
+      "properties": [
+        "Weapons: +10 to Dexterity",
+        "Armor: +10 to Dexterity",
+        "Shields: +10 to Dexterity"
+      ],
+      "properties_ko": [
+        "무기: +10 민첩성",
+        "아머: +10 민첩성",
+        "방패: +10 민첩성"
+      ]
+    },
+    {
+      "catalog_id": "base:r19",
+      "code": "r19",
+      "name_en": "Fal Rune",
+      "name_ko": "팔 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/fal_rune.svg",
+      "summary": "Normal · r19",
+      "properties": [
+        "Weapons: +10 to Strength",
+        "Armor: +10 to Strength",
+        "Shields: +10 to Strength"
+      ],
+      "properties_ko": [
+        "무기: +10 힘",
+        "아머: +10 힘",
+        "방패: +10 힘"
+      ]
+    },
+    {
+      "catalog_id": "base:r20",
+      "code": "r20",
+      "name_en": "Lem Rune",
+      "name_ko": "렘 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/lem_rune.svg",
+      "summary": "Normal · r20",
+      "properties": [
+        "Weapons: 75% Extra Gold from Monsters",
+        "Armor: 50% Extra Gold from Monsters",
+        "Shields: 50% Extra Gold from Monsters"
+      ],
+      "properties_ko": [
+        "무기: +75 몬스터로 부터 얻는 골드 증가",
+        "아머: +50 몬스터로 부터 얻는 골드 증가",
+        "방패: +50 몬스터로 부터 얻는 골드 증가"
+      ]
+    },
+    {
+      "catalog_id": "base:r21",
+      "code": "r21",
+      "name_en": "Pul Rune",
+      "name_ko": "풀 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/pul_rune.svg",
+      "summary": "Normal · r21",
+      "properties": [
+        "Weapons: +100 to Attack Rating against Demons",
+        "Weapons: +75% Damage to Demons",
+        "Armor: +30% Enhanced Defense",
+        "Shields: +30% Enhanced Defense"
+      ],
+      "properties_ko": [
+        "무기: +100 데몬에 대한 공격등급 상승",
+        "무기: +75 데몬에게 주는 데미지 상승",
+        "아머: +30 방어 상승",
+        "방패: +30 방어 상승"
+      ]
+    },
+    {
+      "catalog_id": "base:r22",
+      "code": "r22",
+      "name_en": "Um Rune",
+      "name_ko": "우움 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/um_rune.svg",
+      "summary": "Normal · r22",
+      "properties": [
+        "Weapons: +25% Chance of Open Wounds",
+        "Armor: All Resistances +15",
+        "Shields: All Resistances +22"
+      ],
+      "properties_ko": [
+        "무기: +25 상처 악화",
+        "아머: 모든 저항력 +15",
+        "방패: 모든 저항력 +22"
+      ]
+    },
+    {
+      "catalog_id": "base:r23",
+      "code": "r23",
+      "name_en": "Mal Rune",
+      "name_ko": "말 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/mal_rune.svg",
+      "summary": "Normal · r23",
+      "properties": [
+        "Weapons: +1 Prevent Monster Heal",
+        "Armor: Magic Damage Reduced by 7",
+        "Shields: Magic Damage Reduced by 7"
+      ],
+      "properties_ko": [
+        "무기: +1 몬스터 회복 저지",
+        "아머: +7 마법 데미지 감소",
+        "방패: +7 마법 데미지 감소"
+      ]
+    },
+    {
+      "catalog_id": "base:r25",
+      "code": "r25",
+      "name_en": "Gul Rune",
+      "name_ko": "굴 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/gul_rune.svg",
+      "summary": "Normal · r25",
+      "properties": [
+        "Weapons: 20% Bonus to Attack Rating",
+        "Armor: +5% to Maximum Poison Resist",
+        "Shields: +5% to Maximum Poison Resist"
+      ],
+      "properties_ko": [
+        "무기: +20 공격등급 추가 상승",
+        "아머: +5 최대 포이즌 저항력",
+        "방패: +5 최대 포이즌 저항력"
+      ]
+    },
+    {
+      "catalog_id": "base:r32",
+      "code": "r32",
+      "name_en": "Cham Rune",
+      "name_ko": "차암 룬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/rune/cham_rune.svg",
+      "summary": "Normal · r32",
+      "properties": [
+        "Weapons: Freezes target +3",
+        "Armor: +1 Cannot Be Frozen",
+        "Shields: +1 Cannot Be Frozen"
+      ],
+      "properties_ko": [
+        "무기: 목표물 결빙 +3",
+        "아머: +1 결빙되지 않음",
+        "방패: +1 결빙되지 않음"
+      ]
+    },
+    {
       "catalog_id": "base:rng",
       "code": "rng",
       "name_en": "Ring Mail",
@@ -24446,6 +25992,20 @@
       "height": 3,
       "image_url": "/item-vectors/armor/armor/ring_mail.svg",
       "summary": "Low Quality · rng",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:rvs",
+      "code": "rvs",
+      "name_en": "Rejuvenation Potion",
+      "name_ko": "활력포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/rejuv_potion.svg",
+      "summary": "Normal · rvs",
       "properties": [],
       "properties_ko": []
     },
@@ -24800,6 +26360,84 @@
       "properties_ko": []
     },
     {
+      "catalog_id": "base:skc",
+      "code": "skc",
+      "name_en": "Chipped Skull",
+      "name_ko": "최하급 스컬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/chipped_skull.svg",
+      "summary": "Normal · skc",
+      "properties": [
+        "Weapons: 1% Mana stolen per hit",
+        "Weapons: 2% Life stolen per hit",
+        "Armor: Replenish Life +2",
+        "Armor: Regenerate Mana 8%",
+        "Shields: Attacker Takes Damage of 4"
+      ],
+      "properties_ko": [
+        "무기: +1 마나 획득(공격 명중시)",
+        "무기: +2 라이프 획득(공격 명중시)",
+        "아머: +2 라이프 회복",
+        "아머: +8 마나 재생",
+        "방패: +4 공격자가 받는 데미지"
+      ]
+    },
+    {
+      "catalog_id": "base:skf",
+      "code": "skf",
+      "name_en": "Flawed Skull",
+      "name_ko": "하급 스컬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawed_skull.svg",
+      "summary": "Normal · skf",
+      "properties": [
+        "Weapons: 2% Mana stolen per hit",
+        "Weapons: 2% Life stolen per hit",
+        "Armor: Replenish Life +3",
+        "Armor: Regenerate Mana 8%",
+        "Shields: Attacker Takes Damage of 8"
+      ],
+      "properties_ko": [
+        "무기: +2 마나 획득(공격 명중시)",
+        "무기: +2 라이프 획득(공격 명중시)",
+        "아머: +3 라이프 회복",
+        "아머: +8 마나 재생",
+        "방패: +8 공격자가 받는 데미지"
+      ]
+    },
+    {
+      "catalog_id": "base:skl",
+      "code": "skl",
+      "name_en": "Flawless Skull",
+      "name_ko": "상급 스컬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/flawless_skull.svg",
+      "summary": "Normal · skl",
+      "properties": [
+        "Weapons: 3% Mana stolen per hit",
+        "Weapons: 3% Life stolen per hit",
+        "Armor: Replenish Life +4",
+        "Armor: Regenerate Mana 12%",
+        "Shields: Attacker Takes Damage of 16"
+      ],
+      "properties_ko": [
+        "무기: +3 마나 획득(공격 명중시)",
+        "무기: +3 라이프 획득(공격 명중시)",
+        "아머: +4 라이프 회복",
+        "아머: +12 마나 재생",
+        "방패: +16 공격자가 받는 데미지"
+      ]
+    },
+    {
       "catalog_id": "base:skp",
       "code": "skp",
       "name_en": "Skull Cap",
@@ -24872,6 +26510,58 @@
       "summary": "Low Quality · skr",
       "properties": [],
       "properties_ko": []
+    },
+    {
+      "catalog_id": "base:sku",
+      "code": "sku",
+      "name_en": "Skull",
+      "name_ko": "스컬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/skull.svg",
+      "summary": "Normal · sku",
+      "properties": [
+        "Weapons: 2% Mana stolen per hit",
+        "Weapons: 3% Life stolen per hit",
+        "Armor: Replenish Life +3",
+        "Armor: Regenerate Mana 12%",
+        "Shields: Attacker Takes Damage of 12"
+      ],
+      "properties_ko": [
+        "무기: +2 마나 획득(공격 명중시)",
+        "무기: +3 라이프 획득(공격 명중시)",
+        "아머: +3 라이프 회복",
+        "아머: +12 마나 재생",
+        "방패: +12 공격자가 받는 데미지"
+      ]
+    },
+    {
+      "catalog_id": "base:skz",
+      "code": "skz",
+      "name_en": "Perfect Skull",
+      "name_ko": "최상급 스컬",
+      "quality": "QualityNormal",
+      "category": "runes_gems",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/gem/perfect_skull.svg",
+      "summary": "Normal · skz",
+      "properties": [
+        "Weapons: 3% Mana stolen per hit",
+        "Weapons: 4% Life stolen per hit",
+        "Armor: Replenish Life +5",
+        "Armor: Regenerate Mana 19%",
+        "Shields: Attacker Takes Damage of 20"
+      ],
+      "properties_ko": [
+        "무기: +3 마나 획득(공격 명중시)",
+        "무기: +4 라이프 획득(공격 명중시)",
+        "아머: +5 라이프 회복",
+        "아머: +19 마나 재생",
+        "방패: +20 공격자가 받는 데미지"
+      ]
     },
     {
       "catalog_id": "base:sml",
@@ -27008,6 +28698,20 @@
       "properties_ko": []
     },
     {
+      "catalog_id": "base:vps",
+      "code": "vps",
+      "name_en": "Stamina Potion",
+      "name_ko": "스태미나 포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/stamina_potion.svg",
+      "summary": "Normal · vps",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
       "catalog_id": "base:wa1",
       "code": "wa1",
       "name_en": "Old Book",
@@ -27488,6 +29192,20 @@
       "height": 3,
       "image_url": "/item-vectors/weapon/hammer/war_hammer.svg",
       "summary": "Low Quality · whm",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:wms",
+      "code": "wms",
+      "name_en": "Thawing Potion",
+      "name_ko": "해빙포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/thawing_potion.svg",
+      "summary": "Normal · wms",
       "properties": [],
       "properties_ko": []
     },
@@ -28884,6 +30602,20 @@
       "height": 2,
       "image_url": "/item-vectors/armor/glove/heavy_gloves.svg",
       "summary": "Low Quality · xvg",
+      "properties": [],
+      "properties_ko": []
+    },
+    {
+      "catalog_id": "base:yps",
+      "code": "yps",
+      "name_en": "Antidote Potion",
+      "name_ko": "해독포션",
+      "quality": "QualityNormal",
+      "category": "consumables",
+      "width": 1,
+      "height": 1,
+      "image_url": "/item-vectors/misc/potion/antidote_potion.svg",
+      "summary": "Normal · yps",
       "properties": [],
       "properties_ko": []
     },
@@ -33667,7 +35399,7 @@
       "name_en": "Amulet of the Viper",
       "name_ko": "아뮬렛 오브 더 바이퍼",
       "quality": "QualityUnique",
-      "category": "armor",
+      "category": "jewelry_charms",
       "width": 1,
       "height": 1,
       "image_url": "/item-vectors/misc/amulet/viper_amulet.svg",
@@ -34178,6 +35910,40 @@
       ]
     },
     {
+      "catalog_id": "uniq:256",
+      "code": "7mt",
+      "name_en": "Baranar's Star",
+      "name_ko": "바라나의 별",
+      "quality": "QualityUnique",
+      "category": "weapons",
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/mace/bloodrise.svg",
+      "summary": "Unique · qlvl 70",
+      "properties": [
+        "+15 to Strength",
+        "+15 to Dexterity",
+        "+200% Enhanced Damage",
+        "Adds 1-200 fire damage",
+        "Adds 1-200 lightning damage",
+        "Adds 1-200 cold damage",
+        "maxdurability (value: 100)",
+        "+50% Increased Attack Speed",
+        "200% Bonus to Attack Rating"
+      ],
+      "properties_ko": [
+        "+15 힘",
+        "+15 민첩성",
+        "+200% 증가된 데미지",
+        "1 - 200 파이어 데미지 추가",
+        "1 - 200 라이트닝 데미지 추가",
+        "1 - 200 콜드 데미지 추가",
+        "maxdurability (value: 100)",
+        "+50 공격속도 증가",
+        "+200 공격등급 추가 상승"
+      ]
+    },
+    {
       "catalog_id": "uniq:163",
       "code": "9cm",
       "name_en": "Bing Sz Wang",
@@ -34386,32 +36152,6 @@
       ]
     },
     {
-      "catalog_id": "uniq:157",
-      "code": "9fc",
-      "name_en": "Blade of Ali Baba",
-      "name_ko": "블레이드 오브 알리바바",
-      "quality": "QualityUnique",
-      "category": "weapons",
-      "width": 1,
-      "height": 3,
-      "image_url": "/item-vectors/weapon/sword/falchion.svg",
-      "summary": "Unique · qlvl 43",
-      "properties": [
-        "+5 to Dexterity",
-        "+15 to Mana",
-        "+60% Enhanced Damage",
-        "212% Extra Gold from Monsters (+2.5 Based on Character Level)",
-        "85% Better Chance of Getting Magic Items (+1 Based on Character Level)"
-      ],
-      "properties_ko": [
-        "+5 민첩성",
-        "+15 마나",
-        "+60% 증가된 데미지",
-        "+212 몬스터로 부터 얻는 골드 증가 (+2.5 캐릭터 레벨에 비례해서)",
-        "+85 매직 아이템 얻을 확률 증가 (+1 캐릭터 레벨에 비례해서)"
-      ]
-    },
-    {
       "catalog_id": "rw:2:xrs",
       "code": "xrs",
       "name_en": "Authority",
@@ -34439,6 +36179,66 @@
         "-15 착용 가능 요구치",
         "+20 매우 빠른 회복속도 증가",
         "+30 파이어 저항력"
+      ]
+    },
+    {
+      "catalog_id": "rw:79:7cr",
+      "code": "7cr",
+      "name_en": "Malice",
+      "name_ko": "원환",
+      "quality": "QualityRuneword",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
+      "summary": "Runeword · r06-r01-r05 · 7cr",
+      "properties": [
+        "+33% Enhanced Damage",
+        "Drain Life -5",
+        "+1 Prevent Monster Heal",
+        "-100 to Monster Defense Per Hit",
+        "+100% Chance of Open Wounds",
+        "+9 to Maximum Damage",
+        "+50 to Attack Rating",
+        "-25% Target Defense"
+      ],
+      "properties_ko": [
+        "+33% 증가된 데미지",
+        "-5 라이프 흡수",
+        "+1 몬스터 회복 저지",
+        "-100 몬스터 방어 감소(명중시)",
+        "+100 상처 악화",
+        "+9 최대 데미지",
+        "+50 공격등급",
+        "+25 목표물의 방어"
+      ]
+    },
+    {
+      "catalog_id": "rw:137:7cr",
+      "code": "7cr",
+      "name_en": "Strength",
+      "name_ko": "스트랭쓰",
+      "quality": "QualityRuneword",
+      "category": "weapons",
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
+      "summary": "Runeword · r11-r03 · 7cr",
+      "properties": [
+        "+20 to Strength",
+        "+10 to Vitality",
+        "+35% Enhanced Damage",
+        "+25% Chance of Crushing Blow",
+        "7% Life stolen per hit",
+        "+2 to Mana after each Kill"
+      ],
+      "properties_ko": [
+        "+20 힘",
+        "+10 생명력",
+        "+35% 증가된 데미지",
+        "+25 강한 타격 확률",
+        "+7 라이프 획득(공격 명중시)",
+        "+2 마나 상승(적 제거시)"
       ]
     },
     {
@@ -72068,113 +73868,117 @@
       "image_url": "/item-vectors/armor/shield/rondache.svg",
       "summary": "iLvl 85 · Blessed",
       "properties": [
-        "+65% Enhanced Defense"
+        "+51% Enhanced Defense",
+        "+31% Enhanced Damage",
+        "+61 to Attack Rating"
       ],
       "properties_ko": [
-        "+65 방어 상승"
+        "+51 방어 상승",
+        "+31% 증가된 데미지",
+        "+61 공격등급"
       ]
     },
     {
       "offer_id": "roll:9e37599f6e6c7c14:5",
-      "code": "9sp",
-      "name_en": "Coral Barbed Club of the Wolf",
-      "name_ko": "코럴 바브드클럽오브 더 울프",
+      "code": "7di",
+      "name_en": "Mithril Point of the Giant",
+      "name_ko": "미스릴 포인트오브 더 자이언트",
       "quality": "QualityMagic",
       "category": "weapons",
-      "item_level": 71,
+      "item_level": 84,
       "width": 1,
-      "height": 3,
-      "image_url": "/item-vectors/weapon/club/spiked_club.svg",
-      "summary": "iLvl 71 · Coral + of the Wolf",
+      "height": 2,
+      "image_url": "/item-vectors/weapon/knife/dirk.svg",
+      "summary": "iLvl 84 · of the Giant",
       "properties": [
-        "+11 to Life",
-        "Lightning Resist +21%"
+        "+11 to Strength",
+        "+2 to Sigil: Rancor "
       ],
       "properties_ko": [
-        "+11 라이프",
-        "+21 라이트닝 저항력"
+        "+11 힘",
+        "+2 to Sigil: Rancor "
       ]
     },
     {
       "offer_id": "roll:9e37599f6e6c7c14:6",
-      "code": "gix",
-      "name_en": "Unearthly Giant Axe",
-      "name_ko": "언어스리 자이언트액스",
+      "code": "gma",
+      "name_en": "Great Maul of Firebolts",
+      "name_ko": "그레이트마울오브 파이어볼트",
       "quality": "QualityMagic",
       "category": "weapons",
       "item_level": 86,
       "width": 2,
       "height": 3,
-      "image_url": "/item-vectors/weapon/axe/giant_axe.svg",
-      "summary": "iLvl 86 · Unearthly",
+      "image_url": "/item-vectors/weapon/hammer/great_maul.svg",
+      "summary": "iLvl 86 · of Firebolts",
       "properties": [
-        "+51% Damage to Demons",
-        "+101 to Attack Rating against Demons"
+        "5% Chance to cast level 3 Fire Bolt on attack"
       ],
       "properties_ko": [
-        "+51 데몬에게 주는 데미지 상승",
-        "+101 데몬에 대한 공격등급 상승"
+        "5% 기회로 레벨 3 파이어 볼트 시전 (공격시)"
       ]
     },
     {
       "offer_id": "roll:9e37599f6e6c7c14:7",
-      "code": "7cm",
-      "name_en": "Tainted Highland Blade of Lightning",
-      "name_ko": "Tainted 하이랜드 블레이드오브 라이트닝",
+      "code": "pab",
+      "name_en": "Sacred Targe of the Dynamo",
+      "name_ko": "세이크리드 타아지오브 다이나모",
       "quality": "QualityMagic",
-      "category": "weapons",
-      "item_level": 82,
-      "width": 1,
-      "height": 4,
-      "image_url": "/item-vectors/weapon/sword/claymore.svg",
-      "summary": "iLvl 82 · TaintedAffix + of Lightning",
+      "category": "armor",
+      "item_level": 74,
+      "width": 2,
+      "height": 2,
+      "image_url": "/item-vectors/armor/shield/targe.svg",
+      "summary": "iLvl 74 · of the Dynamo",
       "properties": [
-        "Adds 1-16 lightning damage",
-        "+2 to Eldritch Skills"
+        "All Resistances +15",
+        "+8 Lightning Absorb"
       ],
       "properties_ko": [
-        "1 - 16 라이트닝 데미지 추가",
-        "+2 to Eldritch Skills"
+        "모든 저항력 +15",
+        "+8 라이트닝 흡수"
       ]
     },
     {
       "offer_id": "roll:9e37599f6e6c7c14:8",
-      "code": "oba",
-      "name_en": "Jade Swirling Crystal of Burning",
-      "name_ko": "제이드 스월링 크리스탈오브 버닝",
+      "code": "pa9",
+      "name_en": "Glowing Gilded Shield",
+      "name_ko": "글로잉 길디드 쉴드",
       "quality": "QualityMagic",
-      "category": "weapons",
-      "item_level": 80,
-      "width": 1,
-      "height": 3,
-      "image_url": "/item-vectors/weapon/orb/dragon_stone.svg",
-      "summary": "iLvl 80 · Jade + of Burning",
+      "category": "armor",
+      "item_level": 79,
+      "width": 2,
+      "height": 4,
+      "image_url": "/item-vectors/armor/shield/aerin_shield.svg",
+      "summary": "iLvl 79 · Glowing",
       "properties": [
-        "Poison Resist +21%",
-        "Adds 10 fire damage"
+        "All Resistances +8",
+        "+2 to Light Radius"
       ],
       "properties_ko": [
-        "+21 포이즌 저항력",
-        "+10 파이어 데미지 추가"
+        "모든 저항력 +8",
+        "+2 시야 증가"
       ]
     },
     {
       "offer_id": "roll:9e37599f6e6c7c14:9",
-      "code": "rng",
-      "name_en": "Russet Ring Mail",
-      "name_ko": "러셋 링메일",
+      "code": "xhl",
+      "name_en": "Jade Basinet of the Tiger",
+      "name_ko": "제이드 배서넷오브 더 타이거",
       "quality": "QualityMagic",
       "category": "armor",
-      "item_level": 78,
+      "item_level": 86,
       "width": 2,
-      "height": 3,
-      "image_url": "/item-vectors/armor/armor/ring_mail.svg",
-      "summary": "iLvl 78 · Russet",
+      "height": 2,
+      "image_url": "/item-vectors/armor/helmet/full_helm.svg",
+      "summary": "iLvl 86 · Jade + of the Tiger",
       "properties": [
-        "Fire Resist +20%"
+        "+30 to Life",
+        "Poison Resist +20%"
       ],
       "properties_ko": [
-        "+20 파이어 저항력"
+        "+30 라이프",
+        "+20 포이즌 저항력"
       ]
     },
     {
@@ -72298,135 +74102,159 @@
       "properties": [
         "+31% Enhanced Defense",
         "Magic Damage Reduced by 1",
+        "Adds 6-10 magic damage",
+        "+1 to Summon Tainted ",
         "+3 Cold Absorb",
         "12% Chance to cast level 4 Nova when struck"
       ],
       "properties_ko": [
         "+31 방어 상승",
         "+1 마법 데미지 감소",
+        "6 - 10 마법 데미지 추가",
+        "+1 to Summon Tainted ",
         "+3 콜드 흡수",
         "12% 기회로 레벨 4 노바 시전 (반격시)"
       ]
     },
     {
       "offer_id": "roll:3c6ed354efb2f82b:5",
-      "code": "bab",
+      "code": "gwn",
       "name_en": "Shadow Crest",
       "name_ko": "섀도우크레스트",
       "quality": "QualityRare",
-      "category": "armor",
-      "item_level": 90,
-      "width": 2,
+      "category": "weapons",
+      "item_level": 73,
+      "width": 1,
       "height": 2,
-      "image_url": "/item-vectors/armor/helmet/jawbone_cap.svg",
-      "summary": "iLvl 90 · Sturdy + of Radiance + of Defiance",
+      "image_url": "/item-vectors/weapon/wand/grim_wand.svg",
+      "summary": "iLvl 73 · Garnet + of Bone Spirits + Sapphire + of Maiming + of the Fox",
       "properties": [
-        "+20% Enhanced Defense",
-        "+30 to Attack Rating",
-        "+3 to Light Radius",
-        "Poison Length Reduced by 75%"
+        "+10 to Life",
+        "+4 to Maximum Damage",
+        "Fire Resist +30%",
+        "Cold Resist +50%",
+        "+2 to Bone Wall ",
+        "+1 to Bone Prison ",
+        "Level 1 Bone Spirit (67/67 Charges)"
       ],
       "properties_ko": [
-        "+20 방어 상승",
-        "+30 공격등급",
-        "+3 시야 증가",
-        "+75 중독 시간 감소"
+        "+10 라이프",
+        "+4 최대 데미지",
+        "+30 파이어 저항력",
+        "+50 콜드 저항력",
+        "+2 to 본 월 ",
+        "+1 to 본 프리즌 ",
+        "레벨 1 본 스피리트 (67/67 회)"
       ]
     },
     {
       "offer_id": "roll:3c6ed354efb2f82b:6",
-      "code": "ult",
+      "code": "ztb",
       "name_en": "Shadow Crest",
       "name_ko": "섀도우크레스트",
       "quality": "QualityRare",
       "category": "armor",
-      "item_level": 89,
+      "item_level": 87,
       "width": 2,
-      "height": 3,
-      "image_url": "/item-vectors/armor/armor/plate_mail.svg",
-      "summary": "iLvl 89 · Serpent's + of the Titan + Sturdy + of Warding + Azure + of Remedy",
+      "height": 1,
+      "image_url": "/item-vectors/armor/belt/heavy_belt.svg",
+      "summary": "iLvl 87 · Holy + of Spikes + Viridian + of Frost + Coral + of Wealth",
       "properties": [
-        "+16 to Strength",
-        "+11 to Mana",
-        "+10% Enhanced Defense",
-        "Magic Damage Reduced by 1",
-        "Cold Resist +5%",
-        "Poison Length Reduced by 25%"
+        "+100% Enhanced Defense",
+        "Lightning Resist +30%",
+        "Poison Resist +30%",
+        "Adds 1-4 cold damage (5 sec duration)",
+        "Attacker Takes Damage of 6",
+        "120% Extra Gold from Monsters"
       ],
       "properties_ko": [
-        "+16 힘",
-        "+11 마나",
-        "+10 방어 상승",
-        "+1 마법 데미지 감소",
-        "+5 콜드 저항력",
-        "+25 중독 시간 감소"
+        "+100 방어 상승",
+        "+30 라이트닝 저항력",
+        "+30 포이즌 저항력",
+        "1 - 4 콜드 데미지 추가 (5초 동안 지속)",
+        "+6 공격자가 받는 데미지",
+        "+120 몬스터로 부터 얻는 골드 증가"
       ]
     },
     {
       "offer_id": "roll:3c6ed354efb2f82b:7",
-      "code": "bax",
-      "name_en": "Shadow Crest",
-      "name_ko": "섀도우크레스트",
-      "quality": "QualityRare",
-      "category": "weapons",
-      "item_level": 70,
-      "width": 2,
-      "height": 3,
-      "image_url": "/item-vectors/weapon/axe/broad_axe.svg",
-      "summary": "iLvl 70 · Viridian + of Flame + of Vengeance",
-      "properties": [
-        "Poison Resist +11%",
-        "Adds 1-2 fire damage",
-        "Level 1 Vengeance (3/22 Charges)"
-      ],
-      "properties_ko": [
-        "+11 포이즌 저항력",
-        "1 - 2 파이어 데미지 추가",
-        "레벨 1 벤젠스 (3/22 회)"
-      ]
-    },
-    {
-      "offer_id": "roll:3c6ed354efb2f82b:8",
-      "code": "vgl",
+      "code": "uar",
       "name_en": "Shadow Crest",
       "name_ko": "섀도우크레스트",
       "quality": "QualityRare",
       "category": "armor",
-      "item_level": 78,
+      "item_level": 73,
       "width": 2,
-      "height": 2,
-      "image_url": "/item-vectors/armor/glove/heavy_gloves.svg",
-      "summary": "iLvl 78 · Ocher + of Cold Arrows + of Skill + of Accuracy",
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/ancient_armor.svg",
+      "summary": "iLvl 73 · Russet + of the Jackal + Tangerine + of Coolness + Sturdy",
       "properties": [
-        "+15 to Dexterity",
-        "Lightning Resist +20%",
-        "Level 4 Cold Arrow (30/30 Charges)"
+        "+1 to Life",
+        "+20% Enhanced Defense",
+        "Fire Resist +11%",
+        "Lightning Resist +11%",
+        "+2 Fire Absorb"
       ],
       "properties_ko": [
-        "+15 민첩성",
-        "+20 라이트닝 저항력",
-        "레벨 4 콜드 애로우 (30/30 회)"
+        "+1 라이프",
+        "+20 방어 상승",
+        "+11 파이어 저항력",
+        "+11 라이트닝 저항력",
+        "+2 파이어 흡수"
       ]
     },
     {
-      "offer_id": "roll:3c6ed354efb2f82b:9",
-      "code": "crs",
+      "offer_id": "roll:3c6ed354efb2f82b:8",
+      "code": "spt",
       "name_en": "Shadow Crest",
       "name_ko": "섀도우크레스트",
       "quality": "QualityRare",
       "category": "weapons",
-      "item_level": 75,
+      "item_level": 80,
       "width": 2,
-      "height": 3,
-      "image_url": "/item-vectors/weapon/sword/crystal_sword.svg",
-      "summary": "iLvl 75 · Septic + of Vileness",
+      "height": 4,
+      "image_url": "/item-vectors/weapon/spear/spetum.svg",
+      "summary": "iLvl 80 · Berserker's + of Ease + Jade + of Winter + Silver + of Pestilence",
       "properties": [
-        "+6 poison damage over 2 seconds",
-        "+1 Prevent Monster Heal"
+        "+61 to Attack Rating",
+        "Poison Resist +21%",
+        "Adds 5-16 cold damage (6 sec duration)",
+        "+50 poison damage over 5 seconds",
+        "+2 to Barbarian Skill Levels",
+        "Requirements -20%"
       ],
       "properties_ko": [
-        "+6 포이즌 데미지 (2 초 이상)",
-        "+1 몬스터 회복 저지"
+        "+61 공격등급",
+        "+21 포이즌 저항력",
+        "5 - 16 콜드 데미지 추가 (6초 동안 지속)",
+        "+50 포이즌 데미지 (5 초 이상)",
+        "+2 바바리안 스킬 레벨 상승",
+        "-20 착용 가능 요구치"
+      ]
+    },
+    {
+      "offer_id": "roll:3c6ed354efb2f82b:9",
+      "code": "chn",
+      "name_en": "Shadow Crest",
+      "name_ko": "섀도우크레스트",
+      "quality": "QualityRare",
+      "category": "armor",
+      "item_level": 74,
+      "width": 2,
+      "height": 3,
+      "image_url": "/item-vectors/armor/armor/chain_mail.svg",
+      "summary": "iLvl 74 · Glowing + of the Ox + of Balance + of Guarding",
+      "properties": [
+        "+9 to Strength",
+        "Magic Damage Reduced by 3",
+        "+2 to Light Radius",
+        "+10% Faster Hit Recovery"
+      ],
+      "properties_ko": [
+        "+9 힘",
+        "+3 마법 데미지 감소",
+        "+2 시야 증가",
+        "+10 매우 빠른 회복속도 증가"
       ]
     },
     {
@@ -72634,6 +74462,41 @@
     },
     {
       "offer_id": "roll:78ddc6c3ec0ff055:1",
+      "code": "7mt",
+      "name_en": "Baranar's Star",
+      "name_ko": "바라나의 별",
+      "quality": "QualityUnique",
+      "category": "weapons",
+      "item_level": 86,
+      "width": 1,
+      "height": 3,
+      "image_url": "/item-vectors/weapon/mace/bloodrise.svg",
+      "summary": "iLvl 86 · 7mt",
+      "properties": [
+        "+15 to Strength",
+        "+15 to Dexterity",
+        "+200% Enhanced Damage",
+        "Adds 1-200 fire damage",
+        "Adds 1-200 lightning damage",
+        "Adds 1-200 cold damage",
+        "maxdurability (value: 100)",
+        "+50% Increased Attack Speed",
+        "200% Bonus to Attack Rating"
+      ],
+      "properties_ko": [
+        "+15 힘",
+        "+15 민첩성",
+        "+200% 증가된 데미지",
+        "1 - 200 파이어 데미지 추가",
+        "1 - 200 라이트닝 데미지 추가",
+        "1 - 200 콜드 데미지 추가",
+        "maxdurability (value: 100)",
+        "+50 공격속도 증가",
+        "+200 공격등급 추가 상승"
+      ]
+    },
+    {
+      "offer_id": "roll:78ddc6c3ec0ff055:2",
       "code": "ci2",
       "name_en": "Kira's Guardian",
       "name_ko": "기라의 가디안",
@@ -72658,7 +74521,7 @@
       ]
     },
     {
-      "offer_id": "roll:78ddc6c3ec0ff055:2",
+      "offer_id": "roll:78ddc6c3ec0ff055:3",
       "code": "ama",
       "name_en": "Titan's Revenge",
       "name_ko": "타이탄의 리벤지",
@@ -72697,7 +74560,7 @@
       ]
     },
     {
-      "offer_id": "roll:78ddc6c3ec0ff055:3",
+      "offer_id": "roll:78ddc6c3ec0ff055:4",
       "code": "92a",
       "name_en": "Islestrike",
       "name_ko": "아일스트라이크",
@@ -72728,7 +74591,7 @@
       ]
     },
     {
-      "offer_id": "roll:78ddc6c3ec0ff055:4",
+      "offer_id": "roll:78ddc6c3ec0ff055:5",
       "code": "nea",
       "name_en": "Homunculus",
       "name_ko": "호우먼컬러스",
@@ -72763,7 +74626,7 @@
       ]
     },
     {
-      "offer_id": "roll:78ddc6c3ec0ff055:5",
+      "offer_id": "roll:78ddc6c3ec0ff055:6",
       "code": "9tw",
       "name_en": "Bartuc's Cut-Throat",
       "name_ko": "바르턱스의 촙촙",
@@ -72800,7 +74663,7 @@
       ]
     },
     {
-      "offer_id": "roll:78ddc6c3ec0ff055:6",
+      "offer_id": "roll:78ddc6c3ec0ff055:7",
       "code": "xmg",
       "name_en": "Ghoulhide",
       "name_ko": "구울하이드",
@@ -72827,7 +74690,7 @@
       ]
     },
     {
-      "offer_id": "roll:78ddc6c3ec0ff055:7",
+      "offer_id": "roll:78ddc6c3ec0ff055:8",
       "code": "nef",
       "name_en": "Darkforce Spawn",
       "name_ko": "타크포스 스폰",
@@ -72856,7 +74719,7 @@
       ]
     },
     {
-      "offer_id": "roll:78ddc6c3ec0ff055:8",
+      "offer_id": "roll:78ddc6c3ec0ff055:9",
       "code": "amu",
       "name_en": "Saracen's Chance",
       "name_ko": "사라센의 찬스",
@@ -72876,33 +74739,6 @@
         "모든 저항력 +25",
         "+12 모든 능력치",
         "10% 기회로 레벨 2 아이언 메이든 시전 (반격시)"
-      ]
-    },
-    {
-      "offer_id": "roll:78ddc6c3ec0ff055:9",
-      "code": "xmb",
-      "name_en": "Silkweave",
-      "name_ko": "실크위버",
-      "quality": "QualityUnique",
-      "category": "armor",
-      "item_level": 72,
-      "width": 2,
-      "height": 2,
-      "image_url": "/item-vectors/armor/boot/chain_boots.svg",
-      "summary": "iLvl 72 · xmb",
-      "properties": [
-        "+190% Enhanced Defense",
-        "+200 Defense vs. Missile",
-        "Increase Maximum Mana 10%",
-        "+30% Faster Run/Walk",
-        "+5 to Mana after each Kill"
-      ],
-      "properties_ko": [
-        "+190 방어 상승",
-        "+200 원거리 공격 방어",
-        "+10 최대 마나 증가",
-        "+30 매우 빠른 달리기/걷기 속도 증가",
-        "+5 마나 상승(적 제거시)"
       ]
     }
   ]

@@ -2,7 +2,7 @@ module Component.Containers.ShopAndMenus exposing (stashTabBtn, viewItemMenuOver
 
 import Component.Containers.Shared exposing (..)
 import Domain.I18n as I18n exposing (DisplayLanguageMode, UiKey(..))
-import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, ShopRolledOfferView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, ShopGridSpecView, ShopRolledOfferView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -329,6 +329,15 @@ viewShopBody ui session isHolding isShopDropHovered =
                     )
                     allSetNames
 
+        isRunesGemsTab =
+            ui.shopQualityTab == QualityNormal && ui.shopCategoryFilter == "runes_gems"
+
+        isConsumablesTab =
+            ui.shopQualityTab == QualityNormal && ui.shopCategoryFilter == "consumables"
+
+        isDedicatedCategoryTab =
+            isRunesGemsTab || isConsumablesTab
+
         filteredCatalog =
             if ui.shopQualityTab == QualitySet then
                 if not (String.isEmpty ui.shopSelectedSet) then
@@ -344,7 +353,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                     List.filter (\it -> it.category == ui.shopCategoryFilter) catalogByQuality
 
             else if ui.shopCategoryFilter == "all" then
-                catalogByQuality
+                List.filter (\it -> it.category /= "runes_gems" && it.category /= "consumables") catalogByQuality
 
             else
                 List.filter (\it -> it.category == ui.shopCategoryFilter) catalogByQuality
@@ -357,8 +366,12 @@ viewShopBody ui session isHolding isShopDropHovered =
             else
                 List.map CatalogEntry filteredCatalog
 
+        grid : ShopGridSpecView
+        grid =
+            session.shopGrid
+
         pages =
-            packShopEntries displayEntries
+            packShopEntries grid.width grid.height displayEntries
 
         totalPages =
             max 1 (List.length pages)
@@ -385,8 +398,6 @@ viewShopBody ui session isHolding isShopDropHovered =
 
         categoryPills =
             [ ( "all", "All" )
-            , ( "consumables", "Consumables" )
-            , ( "runes_gems", "Runes & Gems" )
             , ( "weapons", "Weapons" )
             , ( "armor", "Armor" )
             , ( "jewelry_charms", "Jewelry & Charms" )
@@ -399,7 +410,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                     button
                         [ classList
                             [ ( "shop-tab-btn", True )
-                            , ( "active", ui.shopQualityTab == qKey )
+                            , ( "active", ui.shopQualityTab == qKey && not isDedicatedCategoryTab )
                             ]
                         , attribute "data-testid" ("shop-tab-" ++ String.toLower qLabel)
                         , onClick (SelectShopQualityTab qKey)
@@ -407,23 +418,46 @@ viewShopBody ui session isHolding isShopDropHovered =
                         [ text qLabel ]
                 )
                 qualityTabs
+                ++ [ button
+                        [ classList
+                            [ ( "shop-tab-btn", True )
+                            , ( "active", isRunesGemsTab )
+                            ]
+                        , attribute "data-testid" "shop-tab-runes-gems"
+                        , onClick (SelectShopCategory "runes_gems")
+                        ]
+                        [ text "Runes & Gems" ]
+                   , button
+                        [ classList
+                            [ ( "shop-tab-btn", True )
+                            , ( "active", isConsumablesTab )
+                            ]
+                        , attribute "data-testid" "shop-tab-consumables"
+                        , onClick (SelectShopCategory "consumables")
+                        ]
+                        [ text "Consumables" ]
+                   ]
             )
         , div [ class "shop-controls-bar" ]
-            [ div [ class "shop-tier-pills" ]
-                (List.map
-                    (\( cKey, cLabel ) ->
-                        button
-                            [ classList
-                                [ ( "pill-btn", True )
-                                , ( "active", ui.shopCategoryFilter == cKey )
+            [ if not isDedicatedCategoryTab then
+                div [ class "shop-tier-pills" ]
+                    (List.map
+                        (\( cKey, cLabel ) ->
+                            button
+                                [ classList
+                                    [ ( "pill-btn", True )
+                                    , ( "active", ui.shopCategoryFilter == cKey )
+                                    ]
+                                , attribute "data-testid" ("shop-cat-" ++ cKey)
+                                , onClick (SelectShopCategory cKey)
                                 ]
-                            , attribute "data-testid" ("shop-cat-" ++ cKey)
-                            , onClick (SelectShopCategory cKey)
-                            ]
-                            [ text cLabel ]
+                                [ text cLabel ]
+                        )
+                        categoryPills
                     )
-                    categoryPills
-                )
+
+              else
+                text ""
             , if ui.shopQualityTab == QualitySet then
                 div [ class "shop-set-picker", attribute "data-testid" "shop-set-controls" ]
                     [ div [ class "shop-set-search-row" ]
@@ -517,6 +551,10 @@ viewShopBody ui session isHolding isShopDropHovered =
                     , ( "grid-10x6", True )
                     , ( "shop-sell-drop-active", isHolding && isShopDropHovered )
                     ]
+                 , style "width" (String.fromInt (grid.width * grid.cellPx) ++ "px")
+                 , style "height" (String.fromInt (grid.height * grid.cellPx) ++ "px")
+                 , style "grid-template-columns" ("repeat(" ++ String.fromInt grid.width ++ ", " ++ String.fromInt grid.cellPx ++ "px)")
+                 , style "grid-template-rows" ("repeat(" ++ String.fromInt grid.height ++ ", " ++ String.fromInt grid.cellPx ++ "px)")
                  ]
                     ++ (if isHolding then
                             [ onClick ClickDisposeHeldItem
@@ -528,8 +566,8 @@ viewShopBody ui session isHolding isShopDropHovered =
                             []
                        )
                 )
-                (gridBackgroundCells 10 6
-                    ++ List.map (viewShopCatalogTile ui.languageMode (SpatialState.globalViewMode ui.spatial) isHolding) currentPageItems
+                (gridBackgroundCells grid.width grid.height
+                    ++ List.map (viewShopCatalogTile ui.languageMode (SpatialState.globalViewMode ui.spatial) grid.cellPx isHolding) currentPageItems
                     ++ (if isHolding then
                             [ div [ class "shop-sell-overlay", attribute "data-testid" "shop-sell-overlay" ]
                                 [ text "Drop Held Item Here to Dispose / Sell (Undo Supported)" ]
@@ -557,14 +595,14 @@ viewShopBody ui session isHolding isShopDropHovered =
                     [ class "btn-ghost btn-tiny"
                     , attribute "data-testid" "shop-prev-btn"
                     , disabled (clampedPage <= 0)
-                    , onClick (ChangeShopPage -1)
+                    , onClick (ChangeShopPage (clampedPage - 1 - ui.shopPage))
                     ]
                     [ text "Prev" ]
                 , button
                     [ class "btn-ghost btn-tiny"
                     , attribute "data-testid" "shop-next-btn"
                     , disabled (clampedPage >= totalPages - 1)
-                    , onClick (ChangeShopPage 1)
+                    , onClick (ChangeShopPage (clampedPage + 1 - ui.shopPage))
                     ]
                     [ text "Next" ]
                 ]
@@ -594,13 +632,13 @@ type alias PlacedShopTile =
     }
 
 
-packShopEntries : List ShopEntry -> List (List PlacedShopTile)
-packShopEntries items =
-    packShopPagesStep items [] []
+packShopEntries : Int -> Int -> List ShopEntry -> List (List PlacedShopTile)
+packShopEntries gridW gridH items =
+    packShopPagesStep gridW gridH items [] []
 
 
-packShopPagesStep : List ShopEntry -> List PlacedShopTile -> List (List PlacedShopTile) -> List (List PlacedShopTile)
-packShopPagesStep remaining currentPage accPages =
+packShopPagesStep : Int -> Int -> List ShopEntry -> List PlacedShopTile -> List (List PlacedShopTile) -> List (List PlacedShopTile)
+packShopPagesStep gridW gridH remaining currentPage accPages =
     case remaining of
         [] ->
             if List.isEmpty currentPage && not (List.isEmpty accPages) then
@@ -614,24 +652,24 @@ packShopPagesStep remaining currentPage accPages =
                 ( w, h ) =
                     entryDims item
             in
-            case findShopFreeSlot w h currentPage of
+            case findShopFreeSlot gridW gridH w h currentPage of
                 Just ( px, py ) ->
-                    packShopPagesStep rest ({ item = item, x = px, y = py } :: currentPage) accPages
+                    packShopPagesStep gridW gridH rest ({ item = item, x = px, y = py } :: currentPage) accPages
 
                 Nothing ->
                     if List.isEmpty currentPage then
                         -- Oversized fallback: drop item to avoid infinite recursion
-                        packShopPagesStep rest [] accPages
+                        packShopPagesStep gridW gridH rest [] accPages
 
                     else
-                        packShopPagesStep remaining [] (List.reverse currentPage :: accPages)
+                        packShopPagesStep gridW gridH remaining [] (List.reverse currentPage :: accPages)
 
 
-findShopFreeSlot : Int -> Int -> List PlacedShopTile -> Maybe ( Int, Int )
-findShopFreeSlot w h placed =
+findShopFreeSlot : Int -> Int -> Int -> Int -> List PlacedShopTile -> Maybe ( Int, Int )
+findShopFreeSlot gridW gridH w h placed =
     let
         coords =
-            List.concatMap (\y -> List.map (\x -> ( x, y )) (List.range 0 (10 - w))) (List.range 0 (6 - h))
+            List.concatMap (\y -> List.map (\x -> ( x, y )) (List.range 0 (gridW - w))) (List.range 0 (gridH - h))
 
         fits ( x, y ) =
             not
@@ -652,11 +690,9 @@ findShopFreeSlot w h placed =
     coords |> List.filter fits |> List.head
 
 
-viewShopCatalogTile : DisplayLanguageMode -> ItemViewMode -> Bool -> PlacedShopTile -> Html Msg
-viewShopCatalogTile langMode viewMode isHolding { item, x, y } =
+viewShopCatalogTile : DisplayLanguageMode -> ItemViewMode -> Int -> Bool -> PlacedShopTile -> Html Msg
+viewShopCatalogTile langMode viewMode cellPx isHolding { item, x, y } =
     let
-        cellPx =
-            26
 
         ( w, h ) =
             entryDims item

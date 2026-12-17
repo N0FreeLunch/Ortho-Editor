@@ -442,6 +442,7 @@ sampleSessionJson =
             { "id": 248, "base_code": "uap", "name_en": "Harlequin Crest", "name_ko": "할리퀸 관모", "qlvl": 69, "level_req": 62, "version": "d2r-v105" }
         ],
         "active_item_draft": null,
+        "shop_grid": { "width": 10, "height": 6, "cell_px": 40 },
         "shop_ilvl_min": 70,
         "shop_ilvl_max": 90,
         "shop_rolled_items": []
@@ -1749,9 +1750,9 @@ suite =
                             |> Update.update (SelectShopQualityTab QualityUnique)
                             |> Tuple.first
 
-                    normalTabModel =
+                    runesGemsTabModel =
                         viewAModel
-                            |> Update.update (SelectShopQualityTab QualityNormal)
+                            |> Update.update (SelectShopCategory "runes_gems")
                             |> Tuple.first
                 in
                 Expect.all
@@ -1767,11 +1768,17 @@ suite =
                                     >> Event.expect (SelectShopQualityTab QualityNormal)
                                 ]
                     , \_ ->
-                        Workspace.view normalTabModel
+                        Workspace.view runesGemsTabModel
                             |> Query.fromHtml
-                            |> Query.find [ testId "shop-item-base:r33" ]
-                            >> Event.simulate Event.click
-                            >> Event.expect (ClickSpawnShopItem "base:r33")
+                            |> Expect.all
+                                [ Query.find [ testId "shop-tab-runes-gems" ]
+                                    >> Query.has [ Selector.class "active" ]
+                                , Query.find [ testId "shop-tab-normal" ]
+                                    >> Query.hasNot [ Selector.class "active" ]
+                                , Query.find [ testId "shop-item-base:r33" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ClickSpawnShopItem "base:r33")
+                                ]
                     ]
                     ()
         , test "Cycle 15 revision guard ignores stale responses and preserves cached shopCatalog across intents" <|
@@ -1799,7 +1806,7 @@ suite =
                             |> (\s ->
                                     case String.indexes "\"shop_catalog\": [" s of
                                         idx :: _ ->
-                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"unique_catalog\": [], \"active_item_draft\": null, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
+                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"unique_catalog\": [], \"active_item_draft\": null, \"shop_grid\": { \"width\": 10, \"height\": 6, \"cell_px\": 40 }, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
 
                                         _ ->
                                             s
@@ -3776,7 +3783,13 @@ suite =
                         , Query.find [ testId "shop-tab-set" ]
                             >> Query.has [ Selector.text "Set" ]
                         , Query.find [ testId "shop-tab-unique" ]
-                            >> Query.has [ Selector.text "Unique" ]
+                            >> Query.has [ Selector.text "Unique", Selector.class "active" ]
+                        , Query.find [ testId "shop-tab-runes-gems" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SelectShopCategory "runes_gems")
+                        , Query.find [ testId "shop-tab-consumables" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SelectShopCategory "consumables")
                         , Query.findAll [ testId "shop-tab-runeword" ]
                             >> Query.count (Expect.equal 0)
                         , Query.find [ testId "shop-reroll-btn" ]

@@ -506,7 +506,12 @@ setShopQualityTab tab ui =
             q == QualityLow || q == QualityNormal || q == QualitySuperior
 
         keepPage =
-            isWhite ui.shopQualityTab && isWhite tab
+            isWhite ui.shopQualityTab
+                && isWhite tab
+                && ui.shopCategoryFilter
+                /= "runes_gems"
+                && ui.shopCategoryFilter
+                /= "consumables"
     in
     if keepPage then
         { ui | shopQualityTab = tab }
@@ -517,7 +522,15 @@ setShopQualityTab tab ui =
 
 setShopCategoryFilter : String -> UiState -> UiState
 setShopCategoryFilter cat ui =
-    { ui | shopCategoryFilter = cat, shopPage = 0 }
+    let
+        nextTab =
+            if cat == "runes_gems" || cat == "consumables" then
+                QualityNormal
+
+            else
+                ui.shopQualityTab
+    in
+    { ui | shopQualityTab = nextTab, shopCategoryFilter = cat, shopPage = 0 }
 
 
 setShopPage : Int -> UiState -> UiState
