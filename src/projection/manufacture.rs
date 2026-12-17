@@ -4738,34 +4738,14 @@ fn restore_v3_unique_effect(
             continue;
         }
         for properties in [&mut candidate.properties, &mut candidate.stats.properties] {
-            let key = (effect.property.stat_id, effect.property.param);
-            let index = properties
-                .iter()
-                .position(|property| (property.stat_id, property.param) > key)
-                .unwrap_or(properties.len());
-            properties.insert(index, effect.property.clone());
+            insert_property_by_key(properties, effect.property.clone());
         }
         changed = true;
     }
     if !changed {
         return Ok(());
     }
-    candidate.bits.clear();
-    if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
-        aux.alignment_padding = None;
-    }
-    candidate
-        .to_bits_d2r_v3(&HuffmanTree::new())
-        .map_err(|error| {
-            ActionRejection::new(
-                RejectionCode::RejectionOpaqueBitstreamViolation,
-                "v3_unique_restore_serialize_rejected",
-                format!("Restoring unique effect rejected by V3 serializer: {error}"),
-            )
-            .with_target("unique_effects")
-        })?;
-    *item = candidate;
-    Ok(())
+    commit_restored_unique_effects(item, candidate)
 }
 
 fn normalized_unique_stat_range(
@@ -4926,7 +4906,13 @@ pub fn restore_unique_effect(
     if !restored_any {
         return Ok(());
     }
+    commit_restored_unique_effects(item, candidate)
+}
 
+fn commit_restored_unique_effects(
+    item: &mut Item,
+    mut candidate: Item,
+) -> Result<(), ActionRejection> {
     candidate.bits.clear();
     if let Some(aux) = candidate.body.d2r_v3_auxiliary.as_mut() {
         aux.alignment_padding = None;
