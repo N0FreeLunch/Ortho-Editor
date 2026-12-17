@@ -1563,17 +1563,25 @@ impl ItemBuilder {
     ) -> Result<Self, AffixGenerationError> {
         let selected = selected_named_affixes(&choices);
         let properties = self.generate_affix_properties(&selected, true)?;
-        let affixes = std::array::from_fn(|i| choices[i].as_ref().map(|a| a.id));
         Ok(self
             .quality(ItemQuality::Rare)
             .magic_affixes(None, None)
             .unique_or_set_id(None)
-            .rare_affixes(RareAffixSegment {
-                names: names.map(Some),
-                affixes,
-            })
-            .properties(properties)
-            .properties_complete(true))
+            .finish_named_affixes(names, choices, properties))
+    }
+
+    fn finish_named_affixes(
+        self,
+        names: [u8; 2],
+        choices: [Option<AffixChoice>; 6],
+        properties: Vec<ItemProperty>,
+    ) -> Self {
+        self.rare_affixes(RareAffixSegment {
+            names: names.map(Some),
+            affixes: choices.map(|choice| choice.map(|affix| affix.id)),
+        })
+        .properties(properties)
+        .properties_complete(true)
     }
 }
 

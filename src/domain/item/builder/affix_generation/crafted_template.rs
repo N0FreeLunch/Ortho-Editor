@@ -1,6 +1,6 @@
 use super::{
     AffixChoice, AffixGenerationError, AffixRoll, BTreeMap, CreationFamily, ItemBuilder,
-    ItemQuality, RareAffixSegment, add_effects, error, finish_properties, selected_named_affixes,
+    ItemQuality, add_effects, error, finish_properties, selected_named_affixes,
 };
 use crate::data::generated::crafted_construction::{
     CRAFTED_CREATION_REJECTIONS, CRAFTED_CREATION_TEMPLATES,
@@ -67,17 +67,11 @@ impl ItemBuilder {
         )?;
         self.apply_generated_armor_defense(selected_defense, fixed.armor_defense_applications)?;
         let properties = finish_properties(output)?;
-        let affixes = choices.map(|choice| choice.map(|a| a.id));
         Ok(self
             .quality(ItemQuality::Crafted)
             .magic_affixes(None, None)
             .unique_or_set_id(None)
             .quality_subtype(None)
-            .rare_affixes(RareAffixSegment {
-                names: names.map(Some),
-                affixes,
-            })
-            .properties(properties)
-            .properties_complete(true))
+            .finish_named_affixes(names, choices, properties))
     }
 }
