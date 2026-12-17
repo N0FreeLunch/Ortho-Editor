@@ -5,19 +5,17 @@ use std::io;
 
 use crate::domain::contracts::{FieldViolation, ItemBoundaryValidator, ItemContractError, ItemWireDto};
 use crate::domain::header::axiom::read_save_version;
+use crate::domain::item::stream::ItemStreamDialect;
 use crate::domain::item::{ItemEditor, ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition}};
 use crate::item::{HuffmanTree, Item};
 
 use super::rebuild_item_section;
 
 pub(super) fn resolve_item_alpha_mode(
-    dialect: Option<crate::domain::item::stream::ItemStreamDialect>,
+    dialect: Option<ItemStreamDialect>,
     is_alpha: bool,
 ) -> bool {
-    matches!(
-        dialect,
-        Some(crate::domain::item::stream::ItemStreamDialect::Alpha)
-    ) || (dialect.is_none() && is_alpha)
+    matches!(dialect, Some(ItemStreamDialect::Alpha)) || (dialect.is_none() && is_alpha)
 }
 
 #[cfg(test)]
@@ -45,7 +43,7 @@ pub(crate) fn read_mutation_player_items(
     bytes: &[u8],
     huffman: &HuffmanTree,
     is_alpha: bool,
-) -> io::Result<(Vec<Item>, Option<crate::domain::item::stream::ItemStreamDialect>)> {
+) -> io::Result<(Vec<Item>, Option<ItemStreamDialect>)> {
     use crate::domain::item::stream::PlayerItemStream;
 
     if let Ok(stream) = PlayerItemStream::read(bytes, huffman) {
@@ -90,14 +88,30 @@ pub fn try_apply_batch_item_mutation(
         )])));
     }
 
+    edit_player_items(bytes, huffman, |items, _| {
+        apply_batch_edits(items, contract);
+        Ok(())
+    })
+}
+
+fn edit_player_items(
+    bytes: &[u8],
+    huffman: &HuffmanTree,
+    edit: impl FnOnce(&mut [Item], Option<ItemStreamDialect>) -> Result<(), ItemContractError>,
+) -> Result<Vec<u8>, ItemContractError> {
     let version = read_save_version(bytes);
     let is_alpha = version == 105;
-
-    let (mut items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)
-        .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to read player items: {}", e)))?;
+    let (mut items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
+        ItemContractError::ValidationFailed(format!("Failed to read player items: {}", e))
+    })?;
     let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
+    edit(&mut items, dialect)?;
+    rebuild_item_section(bytes, &items, huffman, item_alpha_mode)
+        .map_err(|e| ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))
+}
 
-    for item in &mut items {
+fn apply_batch_edits(items: &mut [Item], contract: &crate::domain::contracts::BatchItemContract) {
+    for item in items {
         let mut editor = crate::domain::item::editor::ItemEditor::new(item);
 
         // Repair All
@@ -163,9 +177,6 @@ pub fn try_apply_batch_item_mutation(
 
         editor.commit();
     }
-
-    rebuild_item_section(bytes, &items, huffman, item_alpha_mode)
-        .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))
 }
 
 /// Result of attempting to apply an item mutation.
@@ -175,14 +186,17 @@ pub fn try_apply_item_mutation(
     contract: &crate::domain::contracts::ItemMutationContract,
     huffman: &HuffmanTree,
 ) -> Result<Vec<u8>, crate::domain::contracts::ItemContractError> {
-    let version = read_save_version(bytes);
-    let is_alpha = version == 105;
+    edit_player_items(bytes, huffman, |items, dialect| {
+        apply_single_edit(items, dialect, contract)
+    })
+}
 
-    let (mut items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)
-        .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to read player items: {}", e)))?;
-    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
-
-    let matched_idx = contract.target.find_matching_index(&items, |_, item| {
+fn apply_single_edit(
+    items: &mut [Item],
+    dialect: Option<ItemStreamDialect>,
+    contract: &crate::domain::contracts::ItemMutationContract,
+) -> Result<(), ItemContractError> {
+    let matched_idx = contract.target.find_matching_index(items, |_, item| {
         dialect.and_then(|dialect| dialect.placement(item).equipment_slot)
     });
 
@@ -343,8 +357,7 @@ pub fn try_apply_item_mutation(
         }
     }
 
-    rebuild_item_section(bytes, &items, huffman, item_alpha_mode)
-        .map_err(|e| crate::domain::contracts::ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))
+    Ok(())
 }
 
 /// Applies item mutation to save bytes, converting domain errors to standard io::Error.
