@@ -396,6 +396,49 @@ const WITNESSED_UNIQUE_IDS: &[u32] = &[
     384, // Nord's Tenderizer
 ];
 
+struct ShopItemDisplay {
+    code: String,
+    name_en: String,
+    name_ko: String,
+    quality: ItemQualityKind,
+    category: String,
+    width: i32,
+    height: i32,
+    image_url: Option<String>,
+    properties: Vec<String>,
+    properties_ko: Vec<String>,
+}
+
+fn shop_item_display(item: &Item, display_level: u8) -> Option<ShopItemDisplay> {
+    let code = item.code.trim().to_string();
+    let en = format_item(item, "en", 0, display_level);
+    let ko = format_item(item, "ko", 0, display_level);
+    let (w, h) = get_item_size(&code);
+    let width = i32::from(w.max(1));
+    let height = i32::from(h.max(1));
+    crate::projection::ShopGridSpecView::DEFAULT
+        .validate_footprint(width, height)
+        .ok()?;
+    let quality = if item.is_compact && item.header.quality.is_none() && !item.header.is_runeword {
+        ItemQualityKind::QualityNormal
+    } else {
+        ItemQualityKind::from_item(item.header.quality, item.header.is_runeword)
+    };
+    let category = shop_category_for_code(&code).to_string();
+    Some(ShopItemDisplay {
+        code,
+        name_en: en.name,
+        name_ko: ko.name,
+        quality,
+        category,
+        width,
+        height,
+        image_url: resolve_item_image_url(item),
+        properties: en.properties,
+        properties_ko: ko.properties,
+    })
+}
+
 fn try_push_shop_entry(
     out: &mut Vec<ShopCatalogItemView>,
     seen_catalog_ids: &mut HashSet<String>,
@@ -409,42 +452,23 @@ fn try_push_shop_entry(
     let Ok(item) = build_v3_shop_item_by_id(&catalog_id) else {
         return false;
     };
-    let trimmed_code = item.code.trim().to_string();
-    let en = format_item(&item, "en", 0, 85);
-    let ko = format_item(&item, "ko", 0, 85);
-    let (name_en, name_ko) = match override_names {
-        Some(pair) => pair,
-        None => (en.name, ko.name),
-    };
-    let (w, h) = get_item_size(&trimmed_code);
-    let width = i32::from(w.max(1));
-    let height = i32::from(h.max(1));
-    if crate::projection::ShopGridSpecView::DEFAULT
-        .validate_footprint(width, height)
-        .is_err()
-    {
+    let Some(display) = shop_item_display(&item, 85) else {
         return false;
-    }
-    let quality = if item.is_compact && item.header.quality.is_none() && !item.header.is_runeword {
-        ItemQualityKind::QualityNormal
-    } else {
-        ItemQualityKind::from_item(item.header.quality, item.header.is_runeword)
     };
-    let category = shop_category_for_code(&trimmed_code).to_string();
-    let image_url = resolve_item_image_url(&item);
+    let (name_en, name_ko) = override_names.unwrap_or((display.name_en, display.name_ko));
     out.push(ShopCatalogItemView {
         catalog_id,
-        code: trimmed_code,
+        code: display.code,
         name_en,
         name_ko,
-        quality,
-        category,
-        width,
-        height,
-        image_url,
+        quality: display.quality,
+        category: display.category,
+        width: display.width,
+        height: display.height,
+        image_url: display.image_url,
         summary,
-        properties: en.properties,
-        properties_ko: ko.properties,
+        properties: display.properties,
+        properties_ko: display.properties_ko,
     });
     true
 }
@@ -918,50 +942,34 @@ pub fn roll_shop_offers_for_quality(
         else {
             return false;
         };
-        let trimmed_code = item.code.trim().to_string();
-        let en = format_item(&item, "en", 0, ilvl as u8);
-        let ko = format_item(&item, "ko", 0, ilvl as u8);
-        let (w, h) = get_item_size(&trimmed_code);
-        let width = i32::from(w.max(1));
-        let height = i32::from(h.max(1));
-        if crate::projection::ShopGridSpecView::DEFAULT
-            .validate_footprint(width, height)
-            .is_err()
-        {
+        let Some(display) = shop_item_display(&item, ilvl as u8) else {
             return false;
-        }
-        let quality = if item.is_compact && item.header.quality.is_none() && !item.header.is_runeword {
-        ItemQualityKind::QualityNormal
-    } else {
-        ItemQualityKind::from_item(item.header.quality, item.header.is_runeword)
-    };
-        let category = shop_category_for_code(&trimmed_code).to_string();
-        let image_url = resolve_item_image_url(&item);
+        };
 
         let affix_names: Vec<String> = build_item_affix_slots(&item)
             .into_iter()
             .filter_map(|slot| slot.affix_name)
             .collect();
         let summary = if affix_names.is_empty() {
-            format!("iLvl {ilvl} · {trimmed_code}")
+            format!("iLvl {ilvl} · {}", display.code)
         } else {
             format!("iLvl {ilvl} · {}", affix_names.join(" + "))
         };
 
         let offer = ShopRolledOfferView {
             offer_id: format!("roll:{seed:x}:{offer_idx}"),
-            code: trimmed_code,
-            name_en: en.name,
-            name_ko: ko.name,
-            quality,
-            category,
+            code: display.code,
+            name_en: display.name_en,
+            name_ko: display.name_ko,
+            quality: display.quality,
+            category: display.category,
             item_level: ilvl,
-            width,
-            height,
-            image_url,
+            width: display.width,
+            height: display.height,
+            image_url: display.image_url,
             summary,
-            properties: en.properties,
-            properties_ko: ko.properties,
+            properties: display.properties,
+            properties_ko: display.properties_ko,
         };
         offers.push((offer, item));
         true
