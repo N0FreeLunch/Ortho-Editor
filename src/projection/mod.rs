@@ -512,6 +512,14 @@ pub enum ItemQualityKind {
 }
 
 impl ItemQualityKind {
+    // The order determines seed assignment during a full shop reroll.
+    const SHOP_ROLL_QUALITIES: [Self; 4] = [
+        Self::QualityMagic,
+        Self::QualityRare,
+        Self::QualityCrafted,
+        Self::QualityUnique,
+    ];
+
     pub fn from_item(quality: Option<ItemQuality>, is_runeword: bool) -> Self {
         if is_runeword {
             return ItemQualityKind::QualityRuneword;
@@ -6129,13 +6137,7 @@ impl EditorSession {
 
         match quality {
             Some(q) => {
-                if !matches!(
-                    q,
-                    ItemQualityKind::QualityMagic
-                        | ItemQualityKind::QualityRare
-                        | ItemQualityKind::QualityCrafted
-                        | ItemQualityKind::QualityUnique
-                ) {
+                if !ItemQualityKind::SHOP_ROLL_QUALITIES.contains(&q) {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionShopSpawnFailed,
                         "shop_reroll_quality_unsupported",
@@ -6148,14 +6150,8 @@ impl EditorSession {
                 self.shop_rolled_offers.extend(next_batch);
             }
             None => {
-                const ROLL_QUALITIES: [ItemQualityKind; 4] = [
-                    ItemQualityKind::QualityMagic,
-                    ItemQualityKind::QualityRare,
-                    ItemQualityKind::QualityCrafted,
-                    ItemQualityKind::QualityUnique,
-                ];
                 let mut all = Vec::new();
-                for q in ROLL_QUALITIES {
+                for q in ItemQualityKind::SHOP_ROLL_QUALITIES {
                     all.extend(self.take_or_roll_shop_quality(q, min_lvl, max_lvl));
                 }
                 self.shop_rolled_offers = all;

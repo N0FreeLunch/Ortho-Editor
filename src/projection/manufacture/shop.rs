@@ -13,7 +13,6 @@ use crate::data::automagic_construction::AUTOMAGIC_CREATION_EFFECTS;
 use crate::data::crafted_construction::CRAFTED_CREATION_TEMPLATES;
 use crate::data::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
 use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
-use crate::data::set_construction::SET_CREATION_TEMPLATES;
 use crate::data::skills::SKILLS;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
 use crate::domain::item::builder::{AffixChoice, AffixRoll};
@@ -896,13 +895,7 @@ pub fn roll_shop_offers_for_quality(
     ilvl_max: i32,
     quality: ItemQualityKind,
 ) -> Vec<(ShopRolledOfferView, Item)> {
-    if !matches!(
-        quality,
-        ItemQualityKind::QualityMagic
-            | ItemQualityKind::QualityRare
-            | ItemQualityKind::QualityCrafted
-            | ItemQualityKind::QualityUnique
-    ) {
+    if !ItemQualityKind::SHOP_ROLL_QUALITIES.contains(&quality) {
         return Vec::new();
     }
     let _ = projection_image_catalogs();
@@ -1159,40 +1152,8 @@ pub fn roll_shop_offers_for_quality(
                 }
             }
         }
-        ItemQualityKind::QualitySet => {
-            // 4a. Set offers (6)
-            let set_pool: Vec<_> = SET_CREATION_TEMPLATES.iter().collect();
-            let mut set_count = 0usize;
-            for _ in 0..20 {
-                if set_count >= 6 {
-                    break;
-                }
-                let Some(s) = rng.pick(&set_pool) else { break };
-                let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
-                let spec = ManufactureItemSpec {
-                    code: String::new(),
-                    kind: ManufactureKind::ManufactureSet { set_item_id: s.id as i32 },
-                    roll: if rng.gen_range(0, 1) == 0 {
-                        ManufactureRollPolicy::RollMinimum
-                    } else {
-                        ManufactureRollPolicy::RollMaximum
-                    },
-                    item_level: Some(ilvl),
-                    ethereal: false,
-                    sockets: None,
-                    quantity: None,
-                    staffmods: Vec::new(),
-                    automagic_row_id: None,
-                    graphics: None,
-                };
-                if push_rolled(&mut rng, spec, &[], ilvl, offer_idx) {
-                    offer_idx += 1;
-                    set_count += 1;
-                }
-            }
-        }
         ItemQualityKind::QualityUnique => {
-            // 4b. Unique offers (10)
+            // 4. Unique offers (10)
             let uniq_pool: Vec<_> = UNIQUE_CREATION_TEMPLATES.iter().collect();
             let mut uniq_count = 0usize;
             for _ in 0..30 {
@@ -1231,14 +1192,8 @@ pub fn roll_shop_offers_for_quality(
 
 /// Generates a fresh, level-distributed batch of Shop offers across all rollable qualities (without Runewords).
 pub fn roll_shop_offers(seed: u64, ilvl_min: i32, ilvl_max: i32) -> Vec<(ShopRolledOfferView, Item)> {
-    const ROLL_QUALITIES: [ItemQualityKind; 4] = [
-        ItemQualityKind::QualityMagic,
-        ItemQualityKind::QualityRare,
-        ItemQualityKind::QualityCrafted,
-        ItemQualityKind::QualityUnique,
-    ];
     let mut all = Vec::new();
-    for (idx, &q) in ROLL_QUALITIES.iter().enumerate() {
+    for (idx, q) in ItemQualityKind::SHOP_ROLL_QUALITIES.into_iter().enumerate() {
         let sub_seed = seed ^ ((idx as u64).wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         all.extend(roll_shop_offers_for_quality(sub_seed, ilvl_min, ilvl_max, q));
     }
@@ -1248,6 +1203,26 @@ pub fn roll_shop_offers(seed: u64, ilvl_min: i32, ilvl_max: i32) -> Vec<(ShopRol
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[d2r_macros::settled_contract_test]
+    fn shop_roll_order_and_static_tiers() {
+        use ItemQualityKind::*;
+
+        assert_eq!(
+            ItemQualityKind::SHOP_ROLL_QUALITIES,
+            [QualityMagic, QualityRare, QualityCrafted, QualityUnique]
+        );
+        for quality in [
+            QualityLow,
+            QualityNormal,
+            QualitySuperior,
+            QualitySet,
+            QualityRuneword,
+            QualityUnknown,
+        ] {
+            assert!(roll_shop_offers_for_quality(17, 1, 99, quality).is_empty());
+        }
+    }
 
     #[test]
     fn roll_eligible_staffmods_respects_class_tier_and_ineligibility() {
