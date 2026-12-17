@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 
 use super::character::NumericOp;
 use super::validation::{FieldViolation, ValidationErrorResponse};
-use crate::domain::item::{Item, ItemEditor};
+use crate::domain::item::{Item, ItemEditor, stream::ItemStreamDialect};
 use crate::engine::quantity::{EXTRA_STACK_STAT_ID, capacity_for_v3_edit, uses_v3_stack_quantity};
 
 /// Target specification to find an item within a character's inventory or body slots.
@@ -58,11 +58,11 @@ impl ItemTarget {
     pub(crate) fn find_matching_index(
         &self,
         items: &[Item],
-        mut equipment_slot: impl FnMut(usize, &Item) -> Option<&'static str>,
+        dialect: Option<ItemStreamDialect>,
     ) -> Option<usize> {
         items.iter().enumerate().find_map(|(index, item)| {
-            self.matches(index, item, equipment_slot(index, item))
-                .then_some(index)
+            let slot = dialect.and_then(|mode| mode.placement(item).equipment_slot);
+            self.matches(index, item, slot).then_some(index)
         })
     }
 

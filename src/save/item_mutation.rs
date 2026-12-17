@@ -196,9 +196,7 @@ fn apply_single_edit(
     dialect: Option<ItemStreamDialect>,
     contract: &crate::domain::contracts::ItemMutationContract,
 ) -> Result<(), ItemContractError> {
-    let matched_idx = contract.target.find_matching_index(items, |_, item| {
-        dialect.and_then(|dialect| dialect.placement(item).equipment_slot)
-    });
+    let matched_idx = contract.target.find_matching_index(items, dialect);
 
     let target_idx = matched_idx.ok_or_else(|| {
         crate::domain::contracts::ItemContractError::ItemNotFound(format!(

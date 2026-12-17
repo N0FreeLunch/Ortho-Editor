@@ -235,9 +235,7 @@ impl SaveMutationValidator {
             let (items, dialect) =
                 read_mutation_player_items(&preview, huffman, is_alpha).unwrap_or_default();
 
-            let matched = item_dto.target.find_matching_index(&items, |_, item| {
-                dialect.and_then(|dialect| dialect.placement(item).equipment_slot)
-            });
+            let matched = item_dto.target.find_matching_index(&items, dialect);
 
             let target_item = match matched {
                 Some(idx) => &items[idx],
