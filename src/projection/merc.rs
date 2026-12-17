@@ -74,15 +74,33 @@ pub fn apply_merc_subtype_preset(
     };
 }
 
+enum MercSlot {
+    Head,
+    Armor,
+    MainHand,
+    OffHand,
+}
+
+impl MercSlot {
+    fn from_body_loc(body_loc: i32) -> Option<Self> {
+        match body_loc {
+            1 => Some(Self::Head),
+            3 => Some(Self::Armor),
+            4 => Some(Self::MainHand),
+            5 => Some(Self::OffHand),
+            _ => None,
+        }
+    }
+}
+
 /// Maps a mercenary `body_loc` (`1, 3, 4, 5`) to its canonical slot label.
 pub fn merc_slot_label(body_loc: i32) -> Option<&'static str> {
-    match body_loc {
-        1 => Some("Head"),
-        3 => Some("Armor"),
-        4 => Some("Weapon1"),
-        5 => Some("Weapon2"),
-        _ => None,
-    }
+    Some(match MercSlot::from_body_loc(body_loc)? {
+        MercSlot::Head => "Head",
+        MercSlot::Armor => "Armor",
+        MercSlot::MainHand => "Weapon1",
+        MercSlot::OffHand => "Weapon2",
+    })
 }
 
 /// Validates a mercenary slot against its Act and verified V3 subtype.
@@ -96,7 +114,8 @@ pub fn item_fits_merc_slot(
         return Err("merc_not_hired");
     }
     let types = crate::engine::validation::get_all_item_types(item_code);
-    if matches!(body_loc, 4 | 5)
+    let slot = MercSlot::from_body_loc(body_loc).ok_or("invalid_merc_slot")?;
+    if matches!(slot, MercSlot::MainHand | MercSlot::OffHand)
         && subtype.is_some_and(MercSubtypeEntry::requires_one_handed_swords)
         && (!types.contains(&"swor")
             || !crate::data::item_specs::get_base_item_spec(item_code.trim())
@@ -105,28 +124,25 @@ pub fn item_fits_merc_slot(
         return Err(FRENZY_WEAPON_REJECTION);
     }
     if types.is_empty() {
-        return match body_loc {
-            1 | 3 | 4 | 5 => Ok(()),
-            _ => Err("invalid_merc_slot"),
-        };
+        return Ok(());
     }
     let has = |t: &str| types.iter().any(|k| *k == t);
-    match body_loc {
-        1 => {
+    match slot {
+        MercSlot::Head => {
             if has("helm") || has("phlm") || has("pelt") || has("circ") {
                 Ok(())
             } else {
                 Err("merc_slot_requires_helm")
             }
         }
-        3 => {
+        MercSlot::Armor => {
             if has("tors") {
                 Ok(())
             } else {
                 Err("merc_slot_requires_armor")
             }
         }
-        4 => {
+        MercSlot::MainHand => {
             let valid = match act_index {
                 1 => has("bow") || has("abow"),
                 2 => has("spea") || has("aspe") || has("pole"),
@@ -140,7 +156,7 @@ pub fn item_fits_merc_slot(
                 Err("merc_weapon_incompatible_with_act")
             }
         }
-        5 => {
+        MercSlot::OffHand => {
             let valid = match act_index {
                 3 => has("shie") || has("ashd"),
                 5 => has("swor"),
@@ -152,6 +168,5 @@ pub fn item_fits_merc_slot(
                 Err("merc_offhand_incompatible_with_act")
             }
         }
-        _ => Err("invalid_merc_slot"),
     }
 }
