@@ -3,7 +3,6 @@ use super::{
     policy,
 };
 use crate::data::generated::intrinsics::ITEM_INTRINSIC_SOURCES;
-use crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY;
 use crate::data::generated::skills::SKILLS;
 use std::collections::BTreeMap;
 
@@ -70,7 +69,7 @@ impl ItemBuilder {
                 .properties(finish_properties(ranks)?)
                 .properties_complete(true));
         }
-        let terminal = (1 << LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits) - 1;
+        let terminal = super::PROPERTY_TERMINATOR_ID;
         let Some((last, primary)) = current.split_last() else {
             return Err(error("invalid_staffmod_primary_list", code));
         };

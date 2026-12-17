@@ -27,8 +27,8 @@ use crate::data::skills::SKILLS;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
 use crate::domain::item::builder::{
     AffixChoice, AffixDamageGroup, AffixGenerationError, AffixRoll, FlatDamageAffix,
-    LowQualityDurability, LowQualityPhysicalFields, SetTemplateRoll, StaffmodChoice,
-    SuperiorPhysicalRoll,
+    LowQualityDurability, LowQualityPhysicalFields, PROPERTY_TERMINATOR_ID, SetTemplateRoll,
+    StaffmodChoice, SuperiorPhysicalRoll, property_terminator,
 };
 use crate::domain::item::entity::D2rV3AuxiliaryData;
 use crate::domain::item::stream::{ItemContainer, ItemStreamDialect};
@@ -380,18 +380,6 @@ fn spawn_rejection(raw_code: &str, message: impl Into<String>, target: &str) -> 
 
 fn affix_err_to_rejection(err: AffixGenerationError, target: &str) -> ActionRejection {
     spawn_rejection(err.code, err.detail, target)
-}
-
-fn property_terminator() -> ItemProperty {
-    let width = crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits;
-    ItemProperty::new(
-        (1_u32 << width) - 1,
-        "terminator".to_string(),
-        0,
-        0,
-        0,
-        Default::default(),
-    )
 }
 
 fn v3_plain_base(code: &str, seed: u32, level: u8) -> ItemBuilder {
@@ -2341,7 +2329,7 @@ fn affix_has_missing_options(
     !expected_stats.iter().any(|&(stat_id, param)| {
         item.properties
             .iter()
-            .filter(|p| p.stat_id != 511)
+            .filter(|p| p.stat_id != PROPERTY_TERMINATOR_ID)
             .any(|p| p.stat_id == stat_id && (param == 0 || p.param == param))
     })
 }
@@ -5418,7 +5406,7 @@ pub fn convert_item_quality(
             .stats
             .properties
             .iter()
-            .filter(|p| p.stat_id != 511)
+            .filter(|p| p.stat_id != PROPERTY_TERMINATOR_ID)
             .cloned()
             .collect();
         kept.push(property_terminator());

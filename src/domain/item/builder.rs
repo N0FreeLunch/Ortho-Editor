@@ -1,3 +1,4 @@
+use crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY;
 use crate::domain::item::ethereal::{ethereal_defense, ethereal_maximum};
 use crate::domain::item::subdomains::affix::RareAffixSegment;
 use crate::domain::item::{
@@ -11,6 +12,20 @@ pub use affix_generation::{
     AffixChoice, AffixGenerationError, AffixRoll, LowQualityDurability, LowQualityPhysicalFields,
     SetTemplateRoll, StaffmodChoice, SuperiorPhysicalRoll,
 };
+
+pub(crate) const PROPERTY_TERMINATOR_ID: u32 =
+    (1_u32 << LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits) - 1;
+
+pub(crate) fn property_terminator() -> ItemProperty {
+    ItemProperty::new(
+        PROPERTY_TERMINATOR_ID,
+        "terminator".into(),
+        0,
+        0,
+        0,
+        Default::default(),
+    )
+}
 
 #[cfg(test)]
 #[path = "builder/unique_set_manufacture_tests.rs"]
@@ -123,7 +138,7 @@ impl ItemBuilder {
     ) -> Result<Self, &'static str> {
         use crate::data::affix_creation_policy::AFFIX_CREATION_SAVE_VERSION;
         use crate::data::generated::layout_policy::{
-            D2rV3ExtendedPayloadWidths, D2rV3ItemHeaderFlags, LEGACY_PROPERTY_STREAM_POLICY,
+            D2rV3ExtendedPayloadWidths, D2rV3ItemHeaderFlags,
         };
         use crate::data::{DataRepository, item_specs::get_base_item_spec};
         use crate::domain::stats::fits_unsigned_save_field;
@@ -140,9 +155,10 @@ impl ItemBuilder {
             || item.body.d2r_v3_auxiliary.as_ref().is_none_or(|aux| {
                 aux.save_version != AFFIX_CREATION_SAVE_VERSION || aux.concealed_stats.is_some()
             })
-            || item.properties.iter().any(|property| {
-                property.stat_id != (1 << LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits) - 1
-            })
+            || item
+                .properties
+                .iter()
+                .any(|property| property.stat_id != PROPERTY_TERMINATOR_ID)
             || !item.set_attributes.is_empty()
             || !item.runeword_attributes.is_empty()
         {
@@ -258,7 +274,7 @@ impl ItemBuilder {
                 auxiliary.has_quantity = quantity.is_some();
             }
             if self.item.properties.is_empty() {
-                self = self.properties(vec![affix_generation::property_terminator()]);
+                self = self.properties(vec![property_terminator()]);
             }
             self.item.properties_complete = true;
         }

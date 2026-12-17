@@ -1,6 +1,6 @@
 //! Deterministic affix effects for explicitly selected source definitions.
 
-use super::ItemBuilder;
+use super::{ItemBuilder, PROPERTY_TERMINATOR_ID, property_terminator};
 use crate::data::affix_construction::{
     AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationDefinition,
     AffixCreationModifier, AffixCreationStat, AffixParameter,
@@ -773,18 +773,6 @@ fn finish_properties(
     Ok(properties)
 }
 
-pub(super) fn property_terminator() -> ItemProperty {
-    let width = crate::data::generated::layout_policy::LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits;
-    ItemProperty::new(
-        (1_u32 << width) - 1,
-        "terminator".into(),
-        0,
-        0,
-        0,
-        Default::default(),
-    )
-}
-
 fn checked_template_id(id: u16) -> Result<u32, AffixGenerationError> {
     use crate::data::generated::layout_policy::ItemAffixWireWidths;
 
@@ -884,10 +872,9 @@ fn generate_set_template_effects(
         host,
         true,
     )?;
-    let terminator = property_terminator().stat_id;
     let mut ordinary: BTreeMap<_, _> = primary
         .iter()
-        .filter(|property| property.stat_id != terminator)
+        .filter(|property| property.stat_id != PROPERTY_TERMINATOR_ID)
         .map(|property| ((property.stat_id, property.param), property.value))
         .collect();
     let mut bonuses = Vec::new();
@@ -1012,14 +999,11 @@ impl ItemBuilder {
         &self,
         context_error: &'static str,
     ) -> Result<Vec<&'static str>, AffixGenerationError> {
-        use crate::data::generated::layout_policy::{
-            D2rV3ItemHeaderFlags, LEGACY_PROPERTY_STREAM_POLICY,
-        };
+        use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
 
         let types = self.affix_creation_context()?;
         let item = &self.item;
         let code = item.body.code.trim();
-        let term = (1 << LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits) - 1;
         if item
             .header
             .quality
@@ -1048,7 +1032,7 @@ impl ItemBuilder {
             || item
                 .properties
                 .iter()
-                .any(|p| p.stat_id != term || p.is_opaque)
+                .any(|p| p.stat_id != PROPERTY_TERMINATOR_ID || p.is_opaque)
         {
             return Err(error(context_error, code));
         }

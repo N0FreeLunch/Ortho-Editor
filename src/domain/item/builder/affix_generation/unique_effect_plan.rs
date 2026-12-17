@@ -117,10 +117,9 @@ fn prototype(item: &Item, id: u16, roll: &AffixRoll) -> Result<Item, AffixGenera
 }
 
 fn property_map(item: Item) -> BTreeMap<(u32, u32), ItemProperty> {
-    let terminator = property_terminator().stat_id;
     item.properties
         .into_iter()
-        .filter(|property| property.stat_id != terminator)
+        .filter(|property| property.stat_id != PROPERTY_TERMINATOR_ID)
         .map(|property| ((property.stat_id, property.param), property))
         .collect()
 }

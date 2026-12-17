@@ -5,9 +5,7 @@ use super::{
 };
 use crate::data::generated::automagic_construction::AUTOMAGIC_CREATION_EFFECTS;
 use crate::data::generated::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
-use crate::data::generated::layout_policy::{
-    D2R_V3_PAIRED_STAT_IDS, ItemPayloadFieldWidths, LEGACY_PROPERTY_STREAM_POLICY,
-};
+use crate::data::generated::layout_policy::{D2R_V3_PAIRED_STAT_IDS, ItemPayloadFieldWidths};
 use std::collections::BTreeMap;
 
 pub(super) fn apply_special(
@@ -140,7 +138,7 @@ impl ItemBuilder {
         let properties = if current.is_empty() && self.item.stats.properties.is_empty() {
             finish_properties(effects)?
         } else {
-            let terminal = (1 << LEGACY_PROPERTY_STREAM_POLICY.stat_id_bits) - 1;
+            let terminal = super::PROPERTY_TERMINATOR_ID;
             let valid = current.split_last().is_some_and(|(last, primary)| {
                 last.stat_id == terminal
                     && primary
