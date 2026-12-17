@@ -2607,6 +2607,38 @@ fn is_class_skill_modifier(modifier: &AffixCreationModifier) -> bool {
         .any(|source| source.function == Some(policy::CLASS_SKILL_PROPERTY.0))
 }
 
+fn finish_affix_property_edit(candidate: &mut Item) {
+    if !candidate.stats.properties.is_empty() {
+        candidate.stats.properties = candidate.properties.clone();
+    }
+    candidate.bits.clear();
+}
+
+#[cfg(test)]
+#[d2r_macros::settled_contract_test]
+fn affix_sync_preserves_mirror_presence_and_clears_bits() {
+    let mut item = Item {
+        properties: vec![property_terminator()],
+        ..Default::default()
+    };
+    item.bits.push(Default::default());
+    finish_affix_property_edit(&mut item);
+    assert!(item.stats.properties.is_empty());
+    assert!(item.bits.is_empty());
+
+    item.stats.properties.push(property_terminator());
+    item.properties.insert(
+        0,
+        ItemProperty::new(0, "strength".into(), 0, 35, 3, Default::default()),
+    );
+    item.bits.push(Default::default());
+    let expected = item.properties.clone();
+    finish_affix_property_edit(&mut item);
+    assert_eq!(item.stats.properties, expected);
+    assert_eq!(item.properties, expected);
+    assert!(item.bits.is_empty());
+}
+
 fn reconcile_class_skill_affix(
     original: &Item,
     candidate: &mut Item,
@@ -2696,10 +2728,7 @@ fn reconcile_class_skill_affix(
     } else if let Some(property) = next {
         insert_property_by_key(&mut candidate.properties, property);
     }
-    if !candidate.stats.properties.is_empty() {
-        candidate.stats.properties = candidate.properties.clone();
-    }
-    candidate.bits.clear();
+    finish_affix_property_edit(candidate);
     Ok(())
 }
 
@@ -2798,10 +2827,7 @@ fn reconcile_indestructible_affix(
             insert_property_by_key(&mut candidate.properties, property);
         }
     }
-    if !candidate.stats.properties.is_empty() {
-        candidate.stats.properties = candidate.properties.clone();
-    }
-    candidate.bits.clear();
+    finish_affix_property_edit(candidate);
     Ok(())
 }
 
@@ -3101,10 +3127,7 @@ fn reconcile_flat_damage(
             }
         }
     }
-    if !candidate.stats.properties.is_empty() {
-        candidate.stats.properties = candidate.properties.clone();
-    }
-    candidate.bits.clear();
+    finish_affix_property_edit(candidate);
     Ok(())
 }
 
@@ -3293,10 +3316,7 @@ fn reconcile_enhanced_damage(
     } else {
         candidate.properties.retain(|p| !group.contains(p.stat_id));
     }
-    if !candidate.stats.properties.is_empty() {
-        candidate.stats.properties = candidate.properties.clone();
-    }
-    candidate.bits.clear();
+    finish_affix_property_edit(candidate);
     Ok(())
 }
 
@@ -3448,10 +3468,7 @@ fn reconcile_affix_damage_group(
             insert_property_by_key(&mut candidate.properties, property);
         }
     }
-    if !candidate.stats.properties.is_empty() {
-        candidate.stats.properties = candidate.properties.clone();
-    }
-    candidate.bits.clear();
+    finish_affix_property_edit(candidate);
     Ok(())
 }
 
@@ -3691,10 +3708,7 @@ pub(super) fn reconcile_affix_overlaps(
         changed = true;
     }
     if changed {
-        if !candidate.stats.properties.is_empty() {
-            candidate.stats.properties = candidate.properties.clone();
-        }
-        candidate.bits.clear();
+        finish_affix_property_edit(candidate);
     }
     Ok(())
 }
