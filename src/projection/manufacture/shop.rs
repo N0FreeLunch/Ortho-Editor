@@ -58,22 +58,34 @@ fn runeword_default_code(
     }
 }
 
+fn catalog_spec(
+    code: &str,
+    kind: ManufactureKind,
+    roll: ManufactureRollPolicy,
+) -> ManufactureItemSpec {
+    ManufactureItemSpec {
+        code: code.to_string(),
+        kind,
+        roll,
+        item_level: Some(85),
+        quantity: None,
+        ethereal: false,
+        sockets: None,
+        staffmods: Vec::new(),
+        automagic_row_id: None,
+        graphics: None,
+    }
+}
+
 /// Parses a shop catalog ID and builds its source-free V3 `Item`.
 pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejection> {
     if let Some(code) = catalog_id.strip_prefix("base:") {
         return manufacture_v3_item(
-            &ManufactureItemSpec {
-                code: code.to_string(),
-                kind: ManufactureKind::ManufactureNormal,
-                roll: ManufactureRollPolicy::RollMaximum,
-                item_level: Some(85),
-                quantity: None,
-                ethereal: false,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
-            },
+            &catalog_spec(
+                code,
+                ManufactureKind::ManufactureNormal,
+                ManufactureRollPolicy::RollMaximum,
+            ),
             0x1234_5678,
         );
     }
@@ -81,16 +93,12 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
     if let Some(code) = catalog_id.strip_prefix("eth:") {
         return manufacture_v3_item(
             &ManufactureItemSpec {
-                code: code.to_string(),
-                kind: ManufactureKind::ManufactureEthereal,
-                roll: ManufactureRollPolicy::RollMaximum,
-                item_level: Some(85),
-                quantity: None,
                 ethereal: true,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
+                ..catalog_spec(
+                    code,
+                    ManufactureKind::ManufactureEthereal,
+                    ManufactureRollPolicy::RollMaximum,
+                )
             },
             0x1234_5679,
         );
@@ -107,18 +115,11 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
             )
         })?;
         return manufacture_v3_item(
-            &ManufactureItemSpec {
-                code: code.to_string(),
-                kind: ManufactureKind::ManufactureSuperior { subtype },
-                roll: ManufactureRollPolicy::RollMaximum,
-                item_level: Some(85),
-                quantity: None,
-                ethereal: false,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
-            },
+            &catalog_spec(
+                code,
+                ManufactureKind::ManufactureSuperior { subtype },
+                ManufactureRollPolicy::RollMaximum,
+            ),
             0x1234_567A,
         );
     }
@@ -134,18 +135,11 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
             )
         })?;
         return manufacture_v3_item(
-            &ManufactureItemSpec {
-                code: code.to_string(),
-                kind: ManufactureKind::ManufactureLowQuality { subtype },
-                roll: ManufactureRollPolicy::RollMinimum,
-                item_level: Some(85),
-                quantity: None,
-                ethereal: false,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
-            },
+            &catalog_spec(
+                code,
+                ManufactureKind::ManufactureLowQuality { subtype },
+                ManufactureRollPolicy::RollMinimum,
+            ),
             0x1234_567B,
         );
     }
@@ -162,21 +156,14 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
             ));
         }
         return manufacture_v3_item(
-            &ManufactureItemSpec {
-                code: code.to_string(),
-                kind: ManufactureKind::ManufactureMagic {
+            &catalog_spec(
+                code,
+                ManufactureKind::ManufactureMagic {
                     prefix_id,
                     suffix_id,
                 },
-                roll: ManufactureRollPolicy::RollMaximum,
-                item_level: Some(85),
-                quantity: None,
-                ethereal: false,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
-            },
+                ManufactureRollPolicy::RollMaximum,
+            ),
             0x1234_567C,
         );
     }
@@ -193,21 +180,14 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
             ));
         }
         return manufacture_v3_item(
-            &ManufactureItemSpec {
-                code: code.to_string(),
-                kind: ManufactureKind::ManufactureRare {
+            &catalog_spec(
+                code,
+                ManufactureKind::ManufactureRare {
                     prefix_ids,
                     suffix_ids,
                 },
-                roll: ManufactureRollPolicy::RollMaximum,
-                item_level: Some(85),
-                quantity: None,
-                ethereal: false,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
-            },
+                ManufactureRollPolicy::RollMaximum,
+            ),
             0x1234_567D,
         );
     }
@@ -250,22 +230,15 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
             suffix_ids.truncate(2);
         }
         return manufacture_v3_item(
-            &ManufactureItemSpec {
-                code: code.to_string(),
-                kind: ManufactureKind::ManufactureCrafted {
+            &catalog_spec(
+                code,
+                ManufactureKind::ManufactureCrafted {
                     recipe_id,
                     prefix_ids,
                     suffix_ids,
                 },
-                roll: ManufactureRollPolicy::RollMaximum,
-                item_level: Some(85),
-                quantity: None,
-                ethereal: false,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
-            },
+                ManufactureRollPolicy::RollMaximum,
+            ),
             0x1234_567E,
         );
     }
@@ -280,16 +253,12 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
         })?;
         return manufacture_v3_item(
             &ManufactureItemSpec {
-                code: String::new(),
-                kind: ManufactureKind::ManufactureSet { set_item_id },
-                roll: ManufactureRollPolicy::RollMinimum,
                 item_level: Some(45),
-                quantity: None,
-                ethereal: false,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
+                ..catalog_spec(
+                    "",
+                    ManufactureKind::ManufactureSet { set_item_id },
+                    ManufactureRollPolicy::RollMinimum,
+                )
             },
             0x1234_567F,
         );
@@ -304,18 +273,11 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
             )
         })?;
         return manufacture_v3_item(
-            &ManufactureItemSpec {
-                code: String::new(),
-                kind: ManufactureKind::ManufactureUnique { unique_id },
-                roll: ManufactureRollPolicy::RollMinimum,
-                item_level: Some(85),
-                quantity: None,
-                ethereal: false,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
-            },
+            &catalog_spec(
+                "",
+                ManufactureKind::ManufactureUnique { unique_id },
+                ManufactureRollPolicy::RollMinimum,
+            ),
             0x1234_5680,
         );
     }
@@ -344,18 +306,11 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
             .filter(|c| !c.is_empty())
             .unwrap_or_else(|| runeword_default_code(rw));
         return manufacture_v3_item(
-            &ManufactureItemSpec {
-                code: code.to_string(),
-                kind: ManufactureKind::ManufactureRuneword { runeword_id },
-                roll: ManufactureRollPolicy::RollMaximum,
-                item_level: Some(85),
-                quantity: None,
-                ethereal: false,
-                sockets: None,
-                staffmods: Vec::new(),
-                automagic_row_id: None,
-                graphics: None,
-            },
+            &catalog_spec(
+                code,
+                ManufactureKind::ManufactureRuneword { runeword_id },
+                ManufactureRollPolicy::RollMaximum,
+            ),
             0x1234_5681,
         );
     }
