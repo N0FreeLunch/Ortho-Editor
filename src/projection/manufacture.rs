@@ -15,12 +15,15 @@ use crate::data::affix_construction::{
     AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationModifier, AffixCreationStat,
 };
 use crate::data::affix_creation_policy as policy;
+use crate::data::automagic_construction::AUTOMAGIC_CREATION_EFFECTS;
 use crate::data::crafted_construction::CRAFTED_CREATION_TEMPLATES;
 use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
+use crate::data::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
 use crate::data::item_specs::get_base_item_spec;
 use crate::data::rare_names::{RARE_PREFIXES, RARE_SUFFIXES};
 use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
 use crate::data::set_construction::SET_CREATION_TEMPLATES;
+use crate::data::skills::SKILLS;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
 use crate::domain::item::builder::{
     AffixChoice, AffixDamageGroup, AffixGenerationError, AffixRoll, FlatDamageAffix,
@@ -1635,6 +1638,140 @@ fn pick_eligible_affix_ids(
     picked
 }
 
+fn staffmod_max_reqlevel_for_ilvl(ilvl: i32) -> u32 {
+    match ilvl {
+        ..=11 => 6,
+        12..=18 => 12,
+        19..=24 => 18,
+        25..=36 => 24,
+        _ => 30,
+    }
+}
+
+fn roll_eligible_staffmods(rng: &mut ShopRng, code: &str, ilvl: i32) -> Vec<ManufactureStaffmodView> {
+    let Some(class) = ITEM_INTRINSIC_SOURCES
+        .iter()
+        .find(|source| source.code == code)
+        .and_then(|source| source.staffmods_class)
+    else {
+        return Vec::new();
+    };
+    let max_reqlevel = staffmod_max_reqlevel_for_ilvl(ilvl);
+    let mut pool: Vec<u32> = SKILLS
+        .iter()
+        .filter(|skill| skill.charclass == class && skill.reqlevel <= max_reqlevel)
+        .map(|skill| skill.id)
+        .collect();
+    if pool.is_empty() {
+        pool = SKILLS
+            .iter()
+            .filter(|skill| skill.charclass == class)
+            .map(|skill| skill.id)
+            .collect();
+    }
+    if pool.is_empty() {
+        return Vec::new();
+    }
+    let max_skills = policy::STAFFMOD_MAX_SKILLS.min(pool.len());
+    let roll_count = match rng.gen_range(0, 99) {
+        0..=49 => 1,
+        50..=84 => 2,
+        _ => 3,
+    }
+    .min(max_skills);
+
+    let mut chosen = Vec::with_capacity(roll_count);
+    for _ in 0..roll_count {
+        let idx = rng.gen_range(0, pool.len() - 1);
+        let skill_id = pool.swap_remove(idx);
+        let bonus = match rng.gen_range(0, 99) {
+            0..=54 => 1,
+            55..=84 => 2,
+            _ => 3,
+        }
+        .min(i32::from(policy::STAFFMOD_MAX_BONUS));
+        chosen.push(ManufactureStaffmodView {
+            skill_id: skill_id as i32,
+            bonus,
+        });
+    }
+    chosen
+}
+
+fn roll_eligible_automagic_row_candidates(
+    rng: &mut ShopRng,
+    code: &str,
+    alvl: u8,
+    rare_only: bool,
+) -> Vec<i32> {
+    let Some(group) = ITEM_INTRINSIC_SOURCES
+        .iter()
+        .find(|entry| entry.code == code)
+        .and_then(|entry| entry.auto_group)
+    else {
+        return Vec::new();
+    };
+    let item_types = type_hierarchy::get_all_item_types(code);
+    if item_types.is_empty() {
+        return Vec::new();
+    }
+    let alvl_u32 = u32::from(alvl);
+    let base_eligible = |source: &&crate::data::intrinsics::AutoMagicSource| -> bool {
+        let affix = &source.affix;
+        affix.group == group
+            && affix.spawnable
+            && source.class_code.is_none()
+            && (!rare_only || affix.is_rare)
+            && (affix.include_types.is_empty()
+                || affix.include_types.iter().any(|t| item_types.contains(t)))
+            && !affix.exclude_types.iter().any(|t| item_types.contains(t))
+            && AUTOMAGIC_CREATION_EFFECTS
+                .iter()
+                .any(|(id, _)| *id == source.source_row_id)
+    };
+    let mut pool: Vec<i32> = AUTO_MAGIC_SOURCES
+        .iter()
+        .filter(|source| {
+            base_eligible(source)
+                && source.affix.level <= alvl_u32
+                && source
+                    .maximum_level
+                    .is_none_or(|m| m == 0 || alvl_u32 <= m)
+        })
+        .map(|source| source.source_row_id as i32)
+        .collect();
+    if pool.is_empty() {
+        pool = AUTO_MAGIC_SOURCES
+            .iter()
+            .filter(base_eligible)
+            .map(|source| source.source_row_id as i32)
+            .collect();
+    }
+    for i in (1..pool.len()).rev() {
+        let j = rng.gen_range(0, i);
+        pool.swap(i, j);
+    }
+    pool
+}
+
+fn manufacture_rolled_shop_item(
+    spec: &mut ManufactureItemSpec,
+    item_seed: u32,
+    automagic_candidates: &[i32],
+) -> Result<Item, ActionRejection> {
+    if automagic_candidates.is_empty() {
+        return manufacture_v3_item(spec, item_seed);
+    }
+    for &row_id in automagic_candidates {
+        spec.automagic_row_id = Some(row_id);
+        if let Ok(item) = manufacture_v3_item(spec, item_seed) {
+            return Ok(item);
+        }
+    }
+    spec.automagic_row_id = None;
+    manufacture_v3_item(spec, item_seed)
+}
+
 /// Generates a fresh, level-distributed batch of Shop offers for a single quality tier (without Runewords).
 pub fn roll_shop_offers_for_quality(
     seed: u64,
@@ -1705,9 +1842,15 @@ pub fn roll_shop_offers_for_quality(
         Vec::new()
     };
 
-    let mut push_rolled = |rng: &mut ShopRng, spec: ManufactureItemSpec, ilvl: i32, offer_idx: usize| -> bool {
+    let mut push_rolled = |rng: &mut ShopRng,
+                           mut spec: ManufactureItemSpec,
+                           automagic_candidates: &[i32],
+                           ilvl: i32,
+                           offer_idx: usize|
+     -> bool {
         let item_seed = (rng.next_u64() as u32) ^ (offer_idx as u32).wrapping_mul(0x9E37_79B9);
-        let Ok(item) = manufacture_v3_item(&spec, item_seed) else {
+        let Ok(item) = manufacture_rolled_shop_item(&mut spec, item_seed, automagic_candidates)
+        else {
             return false;
         };
         let trimmed_code = item.code.trim().to_string();
@@ -1780,6 +1923,9 @@ pub fn roll_shop_offers_for_quality(
                 if prefix_id.is_none() && suffix_id.is_none() {
                     continue;
                 }
+                let staffmods = roll_eligible_staffmods(&mut rng, code, ilvl);
+                let automagic_candidates =
+                    roll_eligible_automagic_row_candidates(&mut rng, code, alvl, false);
                 let spec = ManufactureItemSpec {
                     code: code.to_string(),
                     kind: ManufactureKind::ManufactureMagic { prefix_id, suffix_id },
@@ -1792,11 +1938,11 @@ pub fn roll_shop_offers_for_quality(
                     ethereal: false,
                     sockets: None,
                     quantity: None,
-                    staffmods: Vec::new(),
+                    staffmods,
                     automagic_row_id: None,
                     graphics: None,
                 };
-                if push_rolled(&mut rng, spec, ilvl, offer_idx) {
+                if push_rolled(&mut rng, spec, &automagic_candidates, ilvl, offer_idx) {
                     offer_idx += 1;
                     magic_count += 1;
                 }
@@ -1820,6 +1966,9 @@ pub fn roll_shop_offers_for_quality(
                 if prefix_ids.is_empty() && suffix_ids.is_empty() {
                     continue;
                 }
+                let staffmods = roll_eligible_staffmods(&mut rng, code, ilvl);
+                let automagic_candidates =
+                    roll_eligible_automagic_row_candidates(&mut rng, code, alvl, true);
                 let spec = ManufactureItemSpec {
                     code: code.to_string(),
                     kind: ManufactureKind::ManufactureRare { prefix_ids, suffix_ids },
@@ -1832,11 +1981,11 @@ pub fn roll_shop_offers_for_quality(
                     ethereal: false,
                     sockets: None,
                     quantity: None,
-                    staffmods: Vec::new(),
+                    staffmods,
                     automagic_row_id: None,
                     graphics: None,
                 };
-                if push_rolled(&mut rng, spec, ilvl, offer_idx) {
+                if push_rolled(&mut rng, spec, &automagic_candidates, ilvl, offer_idx) {
                     offer_idx += 1;
                     rare_count += 1;
                 }
@@ -1854,6 +2003,8 @@ pub fn roll_shop_offers_for_quality(
                 let s_cnt = rng.gen_range(1, 2);
                 let prefix_ids = pick_eligible_affix_ids(&mut rng, code, alvl, "prefix", true, p_cnt, &mut used_groups);
                 let suffix_ids = pick_eligible_affix_ids(&mut rng, code, alvl, "suffix", true, s_cnt, &mut used_groups);
+                let automagic_candidates =
+                    roll_eligible_automagic_row_candidates(&mut rng, code, alvl, true);
                 let spec = ManufactureItemSpec {
                     code: code.to_string(),
                     kind: ManufactureKind::ManufactureCrafted {
@@ -1874,7 +2025,7 @@ pub fn roll_shop_offers_for_quality(
                     automagic_row_id: None,
                     graphics: None,
                 };
-                if push_rolled(&mut rng, spec, ilvl, offer_idx) {
+                if push_rolled(&mut rng, spec, &automagic_candidates, ilvl, offer_idx) {
                     offer_idx += 1;
                 }
             }
@@ -1905,7 +2056,7 @@ pub fn roll_shop_offers_for_quality(
                     automagic_row_id: None,
                     graphics: None,
                 };
-                if push_rolled(&mut rng, spec, ilvl, offer_idx) {
+                if push_rolled(&mut rng, spec, &[], ilvl, offer_idx) {
                     offer_idx += 1;
                     set_count += 1;
                 }
@@ -1937,7 +2088,7 @@ pub fn roll_shop_offers_for_quality(
                     automagic_row_id: None,
                     graphics: None,
                 };
-                if push_rolled(&mut rng, spec, ilvl, offer_idx) {
+                if push_rolled(&mut rng, spec, &[], ilvl, offer_idx) {
                     offer_idx += 1;
                     uniq_count += 1;
                 }
@@ -5387,5 +5538,114 @@ mod unique_damage_range_ownership_tests {
             ..*cold
         };
         assert_eq!(grouped_damage_source_range(&[missing], 56, 0), Some(None));
+    }
+
+    #[test]
+    fn roll_eligible_staffmods_respects_class_tier_and_ineligibility() {
+        let mut rng = ShopRng::new(0x5A17_0001);
+        for &(code, expected_class, ilvl, max_req) in &[
+            ("wnd", "nec", 5, 6),
+            ("ob1", "sor", 20, 18),
+            ("dr1", "dru", 45, 30),
+            ("wa1", "war", 15, 12),
+        ] {
+            let mods = roll_eligible_staffmods(&mut rng, code, ilvl);
+            assert!(
+                (1..=policy::STAFFMOD_MAX_SKILLS).contains(&mods.len()),
+                "expected 1..=3 staffmods for {code}, got {}",
+                mods.len()
+            );
+            let mut seen = HashSet::new();
+            for m in &mods {
+                assert!(
+                    (1..=i32::from(policy::STAFFMOD_MAX_BONUS)).contains(&m.bonus),
+                    "invalid bonus {} for {code}",
+                    m.bonus
+                );
+                assert!(seen.insert(m.skill_id), "duplicate staffmod skill for {code}");
+                let skill = SKILLS
+                    .iter()
+                    .find(|s| s.id == m.skill_id as u32)
+                    .expect("valid skill id");
+                assert_eq!(skill.charclass, expected_class);
+                assert!(
+                    skill.reqlevel <= max_req,
+                    "skill {} reqlevel {} exceeded max {max_req} at ilvl {ilvl}",
+                    skill.id,
+                    skill.reqlevel
+                );
+            }
+        }
+        assert!(roll_eligible_staffmods(&mut rng, "cap", 50).is_empty());
+        assert!(roll_eligible_staffmods(&mut rng, "rin", 50).is_empty());
+    }
+
+    #[test]
+    fn roll_eligible_automagic_candidates_and_overlap_fallback() {
+        let mut rng = ShopRng::new(0x5A17_0002);
+        for code in ["ob1", "pa1", "am1", "ne1", "wa1"] {
+            let magic_rows = roll_eligible_automagic_row_candidates(&mut rng, code, 60, false);
+            assert!(!magic_rows.is_empty(), "expected magic automagic rows for {code}");
+            let rare_rows = roll_eligible_automagic_row_candidates(&mut rng, code, 60, true);
+            assert!(!rare_rows.is_empty(), "expected rare automagic rows for {code}");
+            for &rid in &rare_rows {
+                let src = AUTO_MAGIC_SOURCES
+                    .iter()
+                    .find(|s| s.source_row_id == rid as u32)
+                    .expect("valid automagic source");
+                assert!(src.affix.is_rare, "rare_only must filter non-rare automagic");
+            }
+        }
+        assert!(roll_eligible_automagic_row_candidates(&mut rng, "cap", 60, false).is_empty());
+
+        // Find a Magic suffix eligible on ob1 that adds maxhp (stat_id 7) to trigger overlap with +Life automagic rows.
+        let ob1_types = type_hierarchy::get_all_item_types("ob1");
+        let life_suffix = AFFIX_CREATION_DEFINITIONS
+            .iter()
+            .find(|def| {
+                def.kind == "suffix"
+                    && def.spawnable
+                    && (def.include_types.is_empty()
+                        || def.include_types.iter().any(|t| ob1_types.contains(t)))
+                    && !def.exclude_types.iter().any(|t| ob1_types.contains(t))
+                    && def.modifiers.iter().any(|m| m.stats.iter().any(|s| s.stat_id == 7))
+            })
+            .expect("life suffix eligible on ob1 exists");
+        let life_row = AUTO_MAGIC_SOURCES
+            .iter()
+            .find(|s| s.affix.group == 303 && s.affix.stats.iter().any(|st| st.stat_id == 7))
+            .expect("orb life automagic row");
+        let mana_row = AUTO_MAGIC_SOURCES
+            .iter()
+            .find(|s| s.affix.group == 303 && s.affix.stats.iter().any(|st| st.stat_id == 9))
+            .expect("orb mana automagic row");
+
+        let mut spec = ManufactureItemSpec {
+            code: "ob1".to_string(),
+            kind: ManufactureKind::ManufactureMagic {
+                prefix_id: None,
+                suffix_id: Some(life_suffix.id as i32),
+            },
+            roll: ManufactureRollPolicy::RollMaximum,
+            item_level: Some(50),
+            ethereal: false,
+            sockets: None,
+            quantity: None,
+            staffmods: roll_eligible_staffmods(&mut rng, "ob1", 50),
+            automagic_row_id: None,
+            graphics: None,
+        };
+        let item = manufacture_rolled_shop_item(
+            &mut spec,
+            0x1234,
+            &[life_row.source_row_id as i32, mana_row.source_row_id as i32],
+        )
+        .expect("should skip overlapping life automagic row and apply mana row");
+        assert!(item.has_class_specific_data);
+        assert_eq!(item.class_specific_bits, Some(mana_row.saved_id));
+        assert!(
+            item.properties.iter().any(|p| p.stat_id == policy::STAFFMOD_STAT_ID),
+            "orb should retain rolled staffmods alongside automagic"
+        );
     }
 }

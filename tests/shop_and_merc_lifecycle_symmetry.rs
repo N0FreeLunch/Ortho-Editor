@@ -675,3 +675,74 @@ fn merc_unhired_level_guard_and_reclaim_storage_symmetry() {
     );
     assert!(after_full_rej.merc.dismissed.is_some());
 }
+
+#[test]
+fn rolled_shop_offers_populate_staffmods_and_automagic_with_v3_roundtrip() {
+    use d2r_core::data::affix_creation_policy as policy;
+    use d2r_core::data::intrinsics::ITEM_INTRINSIC_SOURCES;
+    use d2r_core::data::skills::SKILLS;
+    use d2r_core::projection::manufacture::roll_shop_offers_for_quality;
+
+    let huffman = HuffmanTree::new();
+    let mut staffmod_checked = 0usize;
+    let mut automagic_checked = 0usize;
+
+    for seed in 1u64..=40 {
+        for quality in [ItemQualityKind::QualityMagic, ItemQualityKind::QualityRare] {
+            let offers = roll_shop_offers_for_quality(seed * 97, 30, 85, quality);
+            for (offer, item) in offers {
+                let code = item.code.trim();
+                let bits = item
+                    .to_bits_d2r_v3(&huffman)
+                    .unwrap_or_else(|e| panic!("v3 serialize failed for {code}: {e}"));
+                assert!(!bits.is_empty(), "serialized bits must be non-empty for {code}");
+
+                if let Some(intrinsic) = ITEM_INTRINSIC_SOURCES.iter().find(|s| s.code == code) {
+                    if let Some(class) = intrinsic.staffmods_class {
+                        let staffmods: Vec<_> = item
+                            .properties
+                            .iter()
+                            .filter(|p| p.stat_id == policy::STAFFMOD_STAT_ID)
+                            .collect();
+                        assert!(
+                            (1..=policy::STAFFMOD_MAX_SKILLS).contains(&staffmods.len()),
+                            "expected 1..=3 staffmods on rolled {:?} {code} (offer {}), got {}",
+                            quality,
+                            offer.offer_id,
+                            staffmods.len()
+                        );
+                        for p in &staffmods {
+                            assert!(
+                                (1..=i32::from(policy::STAFFMOD_MAX_BONUS)).contains(&p.value),
+                                "invalid staffmod bonus {} on {code}",
+                                p.value
+                            );
+                            assert!(
+                                SKILLS.iter().any(|s| s.id == p.param && s.charclass == class),
+                                "staffmod skill {} does not belong to class {class} on {code}",
+                                p.param
+                            );
+                        }
+                        staffmod_checked += 1;
+                    }
+                    if intrinsic.auto_group.is_some() && item.has_class_specific_data {
+                        assert!(
+                            item.class_specific_bits.is_some_and(|id| id > 0),
+                            "automagic item {code} must carry non-zero class_specific_bits"
+                        );
+                        automagic_checked += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    assert!(
+        staffmod_checked > 0,
+        "expected at least one staffmod-eligible item across rolled shop seeds"
+    );
+    assert!(
+        automagic_checked > 0,
+        "expected at least one automagic-eligible item across rolled shop seeds"
+    );
+}
