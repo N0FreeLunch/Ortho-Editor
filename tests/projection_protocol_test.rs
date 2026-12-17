@@ -294,12 +294,23 @@ fn dirty_save_writeback_roundtrip_preserves_checksum_and_items() {
     assert!(env1.ok);
     assert!(env1.session.unwrap().dirty);
 
-    let env2 = session.apply_intent(UiIntent::SetWaypointsBatch {
+    let hell_waypoints = || UiIntent::SetWaypointsBatch {
         difficulty: DifficultyMode::Hell,
         bits: vec![0, 1, 2],
         active: true,
+    };
+    let blocked = session.apply_intent(hell_waypoints());
+    assert!(!blocked.ok);
+    assert_eq!(
+        blocked.rejection.unwrap().raw_code,
+        "waypoint_invariant_violation"
+    );
+    let mode = session.apply_intent(UiIntent::SelectWaypointMode {
+        mode: EditMode::Free,
     });
-    assert!(env2.ok);
+    assert!(mode.ok);
+    let env2 = session.apply_intent(hell_waypoints());
+    assert!(env2.ok, "{:?}", env2.rejection);
 
     let exported = session.to_save_bytes().expect("export modified save bytes");
     let reparsed = d2r_core::save::Save::from_bytes(&exported).expect("reparse Save header");
