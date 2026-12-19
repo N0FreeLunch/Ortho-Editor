@@ -761,26 +761,11 @@ impl ItemBoundaryValidator {
             && let Some(base) = base_max_durability.filter(|&base| base > 0)
             && crate::engine::is_explicit_v105(item)
         {
-            let mut preview = item.clone();
-            let mut editor = ItemEditor::new(&mut preview);
-            for &(id, value) in &evaluated_stats {
-                if !matches!(id, 73 | 75) {
-                    continue;
-                }
-                let already_present = item
-                    .properties
-                    .iter()
-                    .chain(item.stats.properties.iter())
-                    .chain(item.set_attributes.iter().flatten())
-                    .chain(item.runeword_attributes.iter())
-                    .any(|property| property.stat_id == id);
-                if already_present {
-                    editor.set_stat(id, value);
-                } else {
-                    editor.add_property(id, value);
-                }
-            }
-            editor.commit();
+            let bonuses = evaluated_stats
+                .iter()
+                .copied()
+                .filter(|&(id, _)| matches!(id, 73 | 75));
+            let preview = stat_edits::capacity_preview(item, None, None, bonuses);
             crate::engine::durability::effective_maximum_at_base(&preview, base, 0)
                 .unwrap_or(base)
                 .min(Self::MAX_DURABILITY)
@@ -872,28 +857,12 @@ impl ItemBoundaryValidator {
             let quantity = evaluated_quantity.or_else(|| extra.and(item.quantity));
             if let Some(quantity) = quantity {
                 let preview = if extra.is_some() || dto.is_identified.is_some() || evaluated_sockets.is_some() {
-                    let mut updated = item.clone();
-                    let mut editor = ItemEditor::new(&mut updated);
-                    if let Some(sockets) = evaluated_sockets {
-                        editor.set_sockets(sockets);
-                    }
-                    if let Some(identified) = dto.is_identified {
-                        editor.set_identified(identified);
-                    }
-                    if let Some(value) = extra {
-                        let already_present = item.properties.iter()
-                            .chain(item.stats.properties.iter())
-                            .chain(item.set_attributes.iter().flatten())
-                            .chain(item.runeword_attributes.iter())
-                            .any(|property| property.stat_id == EXTRA_STACK_STAT_ID);
-                        if already_present {
-                            editor.set_stat(EXTRA_STACK_STAT_ID, value);
-                        } else {
-                            editor.add_property(EXTRA_STACK_STAT_ID, value);
-                        }
-                    }
-                    editor.commit();
-                    Some(updated)
+                    Some(stat_edits::capacity_preview(
+                        item,
+                        evaluated_sockets,
+                        dto.is_identified,
+                        extra.map(|value| (EXTRA_STACK_STAT_ID, value)),
+                    ))
                 } else {
                     None
                 };

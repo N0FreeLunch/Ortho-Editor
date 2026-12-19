@@ -14,6 +14,39 @@ pub(super) struct EvaluatedStats {
     pub(super) values: Vec<(u32, i32)>,
 }
 
+/// Apply only the edits relevant to the capacity being validated.
+pub(super) fn capacity_preview(
+    item: &Item,
+    sockets: Option<u8>,
+    identified: Option<bool>,
+    stats: impl IntoIterator<Item = (u32, i32)>,
+) -> Item {
+    let mut preview = item.clone();
+    let mut editor = ItemEditor::new(&mut preview);
+    if let Some(sockets) = sockets {
+        editor.set_sockets(sockets);
+    }
+    if let Some(identified) = identified {
+        editor.set_identified(identified);
+    }
+    for (id, value) in stats {
+        let already_present = item
+            .properties
+            .iter()
+            .chain(&item.stats.properties)
+            .chain(item.set_attributes.iter().flatten())
+            .chain(&item.runeword_attributes)
+            .any(|property| property.stat_id == id);
+        if already_present {
+            editor.set_stat(id, value);
+        } else {
+            editor.add_property(id, value);
+        }
+    }
+    editor.commit();
+    preview
+}
+
 fn upsert_stat(stats: &mut Vec<(u32, i32)>, stat_id: u32, value: i32) {
     if let Some((_, existing)) = stats.iter_mut().find(|(id, _)| *id == stat_id) {
         *existing = value;
