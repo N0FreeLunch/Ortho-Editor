@@ -4,7 +4,7 @@
 use std::io;
 
 use crate::domain::header::axiom::{CHAR_LEVEL_OFFSET, CHAR_NAME_LEN, CHAR_NAME_OFFSET, read_save_version};
-use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
+use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
 
 use super::header_writer::write_nul_padded_field;
@@ -65,40 +65,32 @@ pub fn try_apply_character_mutation(
     // Apply validated resulting values
     let mut final_level: Option<u8> = None;
     if contract.level.is_some() {
-        let save_add = char_stat_save_add(12, is_alpha);
-        attrs.set_value(12, evaluated.level as i32, save_add);
+        attrs.set_actual_value(12, evaluated.level as i32, is_alpha);
         final_level = Some(evaluated.level);
     }
     if contract.strength.is_some() {
-        let save_add = char_stat_save_add(0, is_alpha);
-        attrs.set_value(0, evaluated.strength as i32, save_add);
+        attrs.set_actual_value(0, evaluated.strength as i32, is_alpha);
     }
     if contract.energy.is_some() {
-        let save_add = char_stat_save_add(1, is_alpha);
-        attrs.set_value(1, evaluated.energy as i32, save_add);
+        attrs.set_actual_value(1, evaluated.energy as i32, is_alpha);
     }
     if contract.dexterity.is_some() {
-        let save_add = char_stat_save_add(2, is_alpha);
-        attrs.set_value(2, evaluated.dexterity as i32, save_add);
+        attrs.set_actual_value(2, evaluated.dexterity as i32, is_alpha);
     }
     if contract.vitality.is_some() {
-        let save_add = char_stat_save_add(3, is_alpha);
-        attrs.set_value(3, evaluated.vitality as i32, save_add);
+        attrs.set_actual_value(3, evaluated.vitality as i32, is_alpha);
     }
     if contract.stat_points.is_some() {
-        let save_add = char_stat_save_add(4, is_alpha);
-        attrs.set_value(4, evaluated.stat_points as i32, save_add);
+        attrs.set_actual_value(4, evaluated.stat_points as i32, is_alpha);
     }
     if contract.experience.is_some() {
         attrs.set_raw(13, evaluated.experience);
     }
     if contract.gold_character.is_some() {
-        let save_add = char_stat_save_add(14, is_alpha);
-        attrs.set_value(14, evaluated.gold_character as i32, save_add);
+        attrs.set_actual_value(14, evaluated.gold_character as i32, is_alpha);
     }
     if contract.gold_stash.is_some() {
-        let save_add = char_stat_save_add(15, is_alpha);
-        attrs.set_value(15, evaluated.gold_stash as i32, save_add);
+        attrs.set_actual_value(15, evaluated.gold_stash as i32, is_alpha);
     }
 
     // Rebuild sections

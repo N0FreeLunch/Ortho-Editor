@@ -236,6 +236,10 @@ impl AttributeSection {
         self.set_raw(stat_id, (logical_value + save_add) as u32);
     }
 
+    pub(crate) fn set_actual_value(&mut self, stat_id: u32, logical_value: i32, is_alpha: bool) {
+        self.set_value(stat_id, logical_value, char_stat_save_add(stat_id, is_alpha));
+    }
+
     pub fn actual_value(&self, stat_id: u32, is_alpha: bool) -> Option<i32> {
         self.entries
             .iter()

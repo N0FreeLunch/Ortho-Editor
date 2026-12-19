@@ -5,7 +5,7 @@ use std::io;
 
 use crate::domain::character::skills::SKILL_SECTION_LEN;
 use crate::domain::header::axiom::{read_save_version, try_read_save_class};
-use crate::domain::stats::{AttributeSection, attribute::char_stat_save_add};
+use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
 
 use super::item_mutation::resolve_item_alpha_mode;
@@ -124,8 +124,7 @@ pub fn try_apply_skill_mutation(
         let current_unspent = attrs.actual_value(5, is_alpha).unwrap_or(0).max(0) as u32;
         let refunded_unspent = (current_unspent + total_spent)
             .min(u32::from(crate::domain::contracts::SkillBoundaryValidator::MAX_SKILL_POINTS));
-        let save_add = char_stat_save_add(5, is_alpha);
-        attrs.set_value(5, refunded_unspent as i32, save_add);
+        attrs.set_actual_value(5, refunded_unspent as i32, is_alpha);
     }
 
     // Apply explicit skill level assignments
@@ -135,8 +134,7 @@ pub fn try_apply_skill_mutation(
 
     // Apply explicit skill points
     if let Some(pts) = contract.skill_points {
-        let save_add = char_stat_save_add(5, is_alpha);
-        attrs.set_value(5, pts as i32, save_add);
+        attrs.set_actual_value(5, pts as i32, is_alpha);
     }
 
     let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
