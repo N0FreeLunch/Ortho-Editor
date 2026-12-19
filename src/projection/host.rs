@@ -84,6 +84,13 @@ impl HostSessionStore {
         }
     }
 
+    fn reject_current(&self, raw_code: &str, message: impl Into<String>) -> SessionEnvelope {
+        rejection_envelope(
+            self.session.as_ref().map(EditorSession::project),
+            ActionRejection::new(super::RejectionCode::RejectionUnknown, raw_code, message),
+        )
+    }
+
     pub fn load_save_bytes(&mut self, bytes: &[u8], label: impl Into<String>) -> SessionEnvelope {
         match EditorSession::from_bytes(bytes, label) {
             Ok(sess) => {
@@ -95,24 +102,14 @@ impl HostSessionStore {
                     rejection: None,
                 }
             }
-            Err(err) => rejection_envelope(
-                self.session.as_ref().map(EditorSession::project),
-                super::RejectionCode::RejectionUnknown,
-                "load_failed",
-                err,
-            ),
+            Err(err) => self.reject_current("load_failed", err),
         }
     }
 
     pub fn load_save_hex(&mut self, hex_str: &str, label: impl Into<String>) -> SessionEnvelope {
         match hex::decode(hex_str.trim()) {
             Ok(bytes) => self.load_save_bytes(&bytes, label),
-            Err(err) => rejection_envelope(
-                self.session.as_ref().map(EditorSession::project),
-                super::RejectionCode::RejectionUnknown,
-                "invalid_hex",
-                format!("Invalid hex save payload: {err}"),
-            ),
+            Err(err) => self.reject_current("invalid_hex", format!("Invalid hex save payload: {err}")),
         }
     }
 
@@ -124,12 +121,7 @@ impl HostSessionStore {
     pub fn load_save_path(&mut self, raw_path: &str) -> SessionEnvelope {
         let trimmed = raw_path.trim();
         if trimmed.is_empty() {
-            return rejection_envelope(
-                self.session.as_ref().map(EditorSession::project),
-                super::RejectionCode::RejectionUnknown,
-                "empty_path",
-                "Save file path cannot be empty.",
-            );
+            return self.reject_current("empty_path", "Save file path cannot be empty.");
         }
         self.load_path_inner(Path::new(trimmed), trimmed)
     }
@@ -144,9 +136,7 @@ impl HostSessionStore {
                     .to_string();
                 self.load_save_bytes(&bytes, label)
             }
-            Err(err) => rejection_envelope(
-                self.session.as_ref().map(EditorSession::project),
-                super::RejectionCode::RejectionUnknown,
+            Err(err) => self.reject_current(
                 "io_error",
                 format!("Failed to read `{}`: {err}", resolved.display()),
             ),
@@ -218,80 +208,37 @@ impl HostSessionStore {
     }
 
     pub fn handle_request(&mut self, req: HostRequest) -> HostResponse {
-        match req {
-            HostRequest::GetSession => {
-                let env = self.get_session();
-                response_from_envelope(env)
-            }
-            HostRequest::LoadFixturePath { path } => {
-                let env = self.load_fixture_path(&path);
-                response_from_envelope(env)
-            }
-            HostRequest::LoadSavePath { path } => {
-                let env = self.load_save_path(&path);
-                response_from_envelope(env)
-            }
-            HostRequest::LoadSaveHex { label, hex } => {
-                let env = self.load_save_hex(&hex, label);
-                response_from_envelope(env)
-            }
-            HostRequest::DispatchIntent { intent } => {
-                let env = self.dispatch_intent(intent);
-                response_from_envelope(env)
-            }
-            HostRequest::SeedTempItem { card } => {
-                let env = self.seed_temp_item(card);
-                response_from_envelope(env)
-            }
+        let envelope = match req {
+            HostRequest::GetSession => self.get_session(),
+            HostRequest::LoadFixturePath { path } => self.load_fixture_path(&path),
+            HostRequest::LoadSavePath { path } => self.load_save_path(&path),
+            HostRequest::LoadSaveHex { label, hex } => self.load_save_hex(&hex, label),
+            HostRequest::DispatchIntent { intent } => self.dispatch_intent(intent),
+            HostRequest::SeedTempItem { card } => self.seed_temp_item(card),
             HostRequest::ExportSaveHex => {
-                let env = self.get_session();
+                let snapshot = self.get_session();
                 match self.export_save_hex() {
-                    Ok((hex_out, len)) => HostResponse {
-                        ok: true,
-                        envelope: env,
-                        export_hex: Some(hex_out),
-                        export_byte_len: Some(len),
-                        error: None,
-                    },
-                    Err(rej) => HostResponse {
-                        ok: false,
-                        envelope: rejection_envelope(
-                            env.session,
-                            rej.code,
-                            rej.raw_code.clone(),
-                            rej.message.clone(),
-                        ),
-                        export_hex: None,
-                        export_byte_len: None,
-                        error: Some(rej),
-                    },
+                    Ok((hex, len)) => {
+                        return HostResponse {
+                            export_hex: Some(hex),
+                            export_byte_len: Some(len),
+                            ..response_from_envelope(snapshot)
+                        };
+                    }
+                    Err(rejection) => rejection_envelope(snapshot.session, rejection),
                 }
             }
-        }
+        };
+        response_from_envelope(envelope)
     }
 
     pub fn handle_json_line(&mut self, line: &str) -> HostResponse {
         match serde_json::from_str::<HostRequest>(line) {
             Ok(req) => self.handle_request(req),
-            Err(err) => {
-                let rej = ActionRejection::new(
-                    super::RejectionCode::RejectionUnknown,
-                    "invalid_host_request",
-                    format!("Invalid HostRequest JSON: {err}"),
-                );
-                HostResponse {
-                    ok: false,
-                    envelope: rejection_envelope(
-                        self.session.as_ref().map(EditorSession::project),
-                        rej.code,
-                        rej.raw_code.clone(),
-                        rej.message.clone(),
-                    ),
-                    export_hex: None,
-                    export_byte_len: None,
-                    error: Some(rej),
-                }
-            }
+            Err(err) => response_from_envelope(self.reject_current(
+                "invalid_host_request",
+                format!("Invalid HostRequest JSON: {err}"),
+            )),
         }
     }
 }
@@ -330,31 +277,24 @@ fn resolve_fixture_path(raw: &str) -> PathBuf {
 }
 
 fn no_session_envelope() -> SessionEnvelope {
-    SessionEnvelope {
-        ok: false,
-        session: None,
-        rejection: Some(ActionRejection::new(
+    rejection_envelope(
+        None,
+        ActionRejection::new(
             super::RejectionCode::RejectionUnknown,
             "no_session_loaded",
             "No save session is currently loaded",
-        )),
-    }
+        ),
+    )
 }
 
 fn rejection_envelope(
     session: Option<super::SessionView>,
-    code: super::RejectionCode,
-    raw_code: impl Into<String>,
-    message: impl Into<String>,
+    rejection: ActionRejection,
 ) -> SessionEnvelope {
     SessionEnvelope {
         ok: false,
         session,
-        rejection: Some(ActionRejection::new(
-            code,
-            raw_code,
-            message,
-        )),
+        rejection: Some(rejection),
     }
 }
 
@@ -666,6 +606,41 @@ fn run_windows_picker(script: &str) -> Result<Option<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use d2r_macros::settled_contract_test;
+
+    #[settled_contract_test]
+    fn host_response_preserves_rejection_details() {
+        let rejection = ActionRejection::new(
+            crate::projection::RejectionCode::RejectionUnknown,
+            "invalid_value",
+            "Invalid value",
+        )
+        .with_target("item:3")
+        .with_recovery(crate::projection::SuggestedRecovery::SuggestAdjustValue);
+        let response = response_from_envelope(rejection_envelope(None, rejection.clone()));
+        assert!(!response.ok);
+        assert_eq!(response.error, Some(rejection));
+        assert_eq!(response.error, response.envelope.rejection);
+        assert_eq!((response.export_hex, response.export_byte_len), (None, None));
+    }
+
+    #[settled_contract_test]
+    fn host_response_seeds_temp_item_only_in_loaded_session() {
+        let mut store = HostSessionStore::new();
+        let bytes = include_bytes!("../../tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+        let view = store.load_save_bytes(bytes, "hero").session.unwrap();
+        let card = view.items[0].clone();
+        let request = HostRequest::SeedTempItem { card: card.clone() };
+        let rejected = HostSessionStore::new().handle_request(request.clone());
+        assert!(!rejected.ok);
+        assert_eq!(rejected.error, rejected.envelope.rejection);
+        assert_eq!(rejected.error.unwrap().raw_code, "no_session_loaded");
+
+        let response = store.handle_request(request);
+        assert!(response.ok && response.error.is_none());
+        assert_eq!(response.envelope.session.unwrap().temp_items, vec![card]);
+        assert_eq!((response.export_hex, response.export_byte_len), (None, None));
+    }
 
     #[test]
     fn scan_save_dir_filters_d2s_and_loads_by_path() {
