@@ -3,6 +3,8 @@
 //! Provides granular mutation operators (assignment, relative delta) for item
 //! defense, durability, sockets, ethereal status, identification, and properties/stats.
 
+mod stat_edits;
+
 use std::collections::HashMap;
 use std::str::FromStr;
 use serde::{Deserialize, Serialize};
@@ -745,171 +747,8 @@ impl ItemBoundaryValidator {
             }
         }
 
-        // 8. Stats & High-Level Damage / Replenishment Evaluation
-        let has_property_edit = dto.enhanced_damage.is_some()
-            || dto.min_damage.is_some()
-            || dto.max_damage.is_some()
-            || dto.replenish_durability.is_some()
-            || dto.replenish_quantity.is_some()
-            || dto.is_indestructible.is_some()
-            || !dto.stats.is_empty()
-            || !dto.keyed_stats.is_empty();
-        if has_property_edit
-            && let Some(item) = current_item
-        {
-            if is_compact_item {
-                errors.entry("item.stats".to_string()).or_default().push(
-                    FieldViolation::new(
-                        "invalid_attribute",
-                        format!("Compact item '{}' does not support property stats.", item.code.trim()),
-                        "Properties can only be modified on identified extended items.",
-                    ),
-                );
-            } else if let Err(violation) = Self::validate_v3_property_edit(item, dto.is_identified) {
-                errors.entry("item.stats".to_string()).or_default().push(violation);
-            }
-        }
-
-        let mut evaluated_stats = Vec::new();
-
-        let upsert_stat = |stats: &mut Vec<(u32, i32)>, stat_id: u32, value: i32| {
-            if let Some((_, existing)) = stats.iter_mut().find(|(id, _)| *id == stat_id) {
-                *existing = value;
-            } else {
-                stats.push((stat_id, value));
-            }
-        };
-
-        let get_current_stat = |stat_id: u32| -> i32 {
-            current_item
-                .and_then(|i| {
-                    i.properties
-                        .iter()
-                        .find(|p| p.stat_id == stat_id)
-                        .map(|p| p.value)
-                        .or_else(|| {
-                            i.stats
-                                .properties
-                                .iter()
-                                .find(|p| p.stat_id == stat_id)
-                                .map(|p| p.value)
-                        })
-                })
-                .unwrap_or(0)
-        };
-
-        // Enhanced damage (stat 17 paired with stat 18 per D2R_V3_PAIRED_STAT_IDS)
-        let evaluated_ed = if let Some(ref op) = dto.enhanced_damage {
-            let current = get_current_stat(17);
-            match Self::evaluate_i32_op("item.enhanced_damage", *op, current, Self::MIN_ENHANCED_DAMAGE, Self::MAX_ENHANCED_DAMAGE) {
-                Ok(val) => {
-                    upsert_stat(&mut evaluated_stats, 17, val);
-                    upsert_stat(&mut evaluated_stats, 18, val);
-                    Some(val)
-                }
-                Err(v) => Self::record_numeric_violation(&mut errors, "item.enhanced_damage", v),
-            }
-        } else {
-            None
-        };
-
-        // Flat minimum damage bonus (stat 21)
-        let evaluated_min_dmg = if let Some(ref op) = dto.min_damage {
-            let current = get_current_stat(21);
-            match Self::evaluate_i32_op("item.min_damage", *op, current, Self::MIN_DAMAGE_BONUS, Self::MAX_DAMAGE_BONUS) {
-                Ok(val) => {
-                    upsert_stat(&mut evaluated_stats, 21, val);
-                    Some(val)
-                }
-                Err(v) => Self::record_numeric_violation(&mut errors, "item.min_damage", v),
-            }
-        } else {
-            None
-        };
-
-        // Flat maximum damage bonus (stat 22)
-        let evaluated_max_dmg = if let Some(ref op) = dto.max_damage {
-            let current = get_current_stat(22);
-            match Self::evaluate_i32_op("item.max_damage", *op, current, Self::MIN_DAMAGE_BONUS, Self::MAX_DAMAGE_BONUS) {
-                Ok(val) => {
-                    upsert_stat(&mut evaluated_stats, 22, val);
-                    Some(val)
-                }
-                Err(v) => Self::record_numeric_violation(&mut errors, "item.max_damage", v),
-            }
-        } else {
-            None
-        };
-
-        // Replenish durability rate (stat 252)
-        let evaluated_rep_dur = if let Some(ref op) = dto.replenish_durability {
-            let current = get_current_stat(252);
-            match Self::evaluate_i32_op("item.replenish_durability", *op, current, Self::MIN_REPLENISH_DURABILITY, Self::MAX_REPLENISH_DURABILITY) {
-                Ok(val) => {
-                    upsert_stat(&mut evaluated_stats, 252, val);
-                    Some(val)
-                }
-                Err(v) => Self::record_numeric_violation(&mut errors, "item.replenish_durability", v),
-            }
-        } else {
-            None
-        };
-
-        // Replenish quantity rate (stat 253)
-        let evaluated_rep_quant = if let Some(ref op) = dto.replenish_quantity {
-            let current = get_current_stat(253);
-            match Self::evaluate_i32_op("item.replenish_quantity", *op, current, Self::MIN_REPLENISH_QUANTITY, Self::MAX_REPLENISH_QUANTITY) {
-                Ok(val) => {
-                    upsert_stat(&mut evaluated_stats, 253, val);
-                    Some(val)
-                }
-                Err(v) => Self::record_numeric_violation(&mut errors, "item.replenish_quantity", v),
-            }
-        } else {
-            None
-        };
-
-        // Indestructible flag (stat 152)
-        if let Some(indestructible) = dto.is_indestructible {
-            upsert_stat(&mut evaluated_stats, 152, if indestructible { 1 } else { 0 });
-        }
-
-        // Raw stat operations see the last accepted named or raw value for the same ID.
-        let v3_wire_values = !is_compact_item && current_item.is_some_and(crate::engine::is_explicit_v105);
-        for (idx, stat_op) in dto.stats.iter().enumerate() {
-            let field_name = format!("item.stats[{}].value", idx);
-            let stat_id = stat_op.stat_id;
-            if let Some(item) = current_item
-                && let Err(violation) = Self::validate_unambiguous_v3_stat(item, stat_id)
-            {
-                errors.entry(field_name).or_default().push(violation);
-                continue;
-            }
-            let current = evaluated_stats
-                .iter()
-                .find_map(|&(id, value)| (id == stat_id).then_some(value))
-                .unwrap_or_else(|| get_current_stat(stat_id));
-            let bounds = v3_wire_values
-                .then_some(stat_id)
-                .and_then(crate::domain::stats::stat_cost)
-                .filter(|stat| (1..=32).contains(&stat.save_bits))
-                .map_or((Self::MIN_STAT_VALUE, Self::MAX_STAT_VALUE), |stat| {
-                    let encoded_max = (1_i64 << stat.save_bits) - 1;
-                    let logical_max = i32::try_from(encoded_max - i64::from(stat.save_add))
-                        .unwrap_or(i32::MAX);
-                    (
-                        Self::MIN_STAT_VALUE.max(stat.save_add.saturating_neg()),
-                        Self::MAX_STAT_VALUE.min(logical_max),
-                    )
-                });
-
-            match Self::evaluate_i32_op(&field_name, stat_op.op, current, bounds.0, bounds.1) {
-                Ok(val) => upsert_stat(&mut evaluated_stats, stat_id, val),
-                Err(violation) => {
-                    errors.entry(field_name).or_default().push(violation);
-                }
-            }
-        }
+        let stats = Self::evaluate_stats(dto, current_item, is_compact_item, &mut errors);
+        let evaluated_stats = stats.values;
 
         // Recompute effective max durability when stat 73 or 75 changes on V3 items,
         // and evaluate indestructible invariants uniformly against final evaluated stats.
@@ -1023,37 +862,8 @@ impl ItemBoundaryValidator {
             }
         }
 
-        let mut evaluated_keyed_stats: Vec<KeyedItemStatValue> = Vec::new();
-        for (index, request) in dto.keyed_stats.iter().enumerate() {
-            let field = format!("item.keyed_stats[{index}].value");
-            let Some(item) = current_item else {
-                errors.entry(field).or_default().push(Self::keyed_stat_violation("A saved item is required"));
-                continue;
-            };
-            let (position, bounds, _) = match ItemEditor::primary_parameterized_stat(item, request.stat_id, request.param) {
-                Ok(target) => target,
-                Err(message) => {
-                    errors.entry(field).or_default().push(Self::keyed_stat_violation(message));
-                    continue;
-                }
-            };
-            let previous = evaluated_keyed_stats.iter_mut().find(|change| {
-                change.stat_id == request.stat_id && change.param == request.param
-            });
-            let current = previous.as_ref().map(|change| change.value).or_else(|| {
-                evaluated_stats.iter().find_map(|&(id, value)| (id == request.stat_id).then_some(value))
-            }).unwrap_or(item.properties[position].value);
-            match Self::evaluate_i32_op(&field, request.op, current, *bounds.start(), *bounds.end()) {
-                Ok(value) => {
-                    if let Some(change) = previous {
-                        change.value = value;
-                    } else {
-                        evaluated_keyed_stats.push(KeyedItemStatValue { stat_id: request.stat_id, param: request.param, value });
-                    }
-                }
-                Err(violation) => errors.entry(field).or_default().push(violation),
-            }
-        }
+        let evaluated_keyed_stats =
+            Self::evaluate_keyed_stats(dto, current_item, &evaluated_stats, &mut errors);
 
         if let Some(item) = current_item.filter(|item| uses_v3_stack_quantity(item)) {
             let extra = evaluated_stats.iter().find_map(|&(id, value)| {
@@ -1108,11 +918,11 @@ impl ItemBoundaryValidator {
             is_identified: dto.is_identified,
             personalization: dto.personalization.clone(),
             is_indestructible: dto.is_indestructible,
-            enhanced_damage: evaluated_ed,
-            min_damage: evaluated_min_dmg,
-            max_damage: evaluated_max_dmg,
-            replenish_durability: evaluated_rep_dur,
-            replenish_quantity: evaluated_rep_quant,
+            enhanced_damage: stats.enhanced_damage,
+            min_damage: stats.min_damage,
+            max_damage: stats.max_damage,
+            replenish_durability: stats.replenish_durability,
+            replenish_quantity: stats.replenish_quantity,
             stats: evaluated_stats,
             keyed_stats: evaluated_keyed_stats,
         })
