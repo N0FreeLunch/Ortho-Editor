@@ -125,89 +125,40 @@ impl AttributeSection {
     pub fn to_bytes_bits(&self, alpha_mode: bool) -> io::Result<Vec<u8>> {
         let mut writer = BitWriter::endian(Vec::new(), LittleEndian);
 
-        if alpha_mode {
-            // Refactored to use entries directly to ensure bit-perfect control
-            let mut written_bits: u64 = 0;
-            for entry in &self.entries {
-                // Write Stat ID (9 bits)
-                write_bits_dynamic(
-                    &mut writer,
-                    CHARACTER_ATTRIBUTE_WIRE.stat_id_bits,
-                    entry.stat_id,
-                )?;
-                written_bits += u64::from(CHARACTER_ATTRIBUTE_WIRE.stat_id_bits);
-
-                // Get stat-specific bit widths for Alpha v105
-                let bits = char_stat_save_bits(entry.stat_id, true);
-                let cost = stat_cost(entry.stat_id);
-                let param_bits = cost.map(|c| c.save_param_bits as u32).unwrap_or(0);
-
-                // Write parameter if present
-                if param_bits > 0 {
-                    write_bits_dynamic(&mut writer, param_bits, entry.param)?;
-                    written_bits += param_bits as u64;
-                }
-
-                // Write value
-                write_bits_dynamic(&mut writer, bits, entry.raw_value)?;
-                written_bits += bits as u64;
+        for entry in &self.entries {
+            // Retail omits unspent skill points, even if an opaque payload is present.
+            if !alpha_mode && entry.stat_id == 5 {
+                continue;
             }
 
-            // Write terminator (9 bits: 0x1FF)
             write_bits_dynamic(
                 &mut writer,
                 CHARACTER_ATTRIBUTE_WIRE.stat_id_bits,
-                CHARACTER_ATTRIBUTE_WIRE.terminator_id,
+                entry.stat_id,
             )?;
-            written_bits += u64::from(CHARACTER_ATTRIBUTE_WIRE.stat_id_bits);
-
-            // Apply byte-alignment padding (75/75 7-bit-aligned fixtures end with 0x00 padding).
-            let bits_to_align = (8 - (written_bits % 8)) % 8;
-            if bits_to_align > 0 {
-                write_bits_dynamic(&mut writer, bits_to_align as u32, 0)?;
-            }
-        } else {
-            // Retail logic
-            for entry in &self.entries {
-                if entry.stat_id == 5 {
-                    continue;
-                }
-
-                if let Some(ref bits) = entry.opaque_bits {
-                    write_bits_dynamic(
-                        &mut writer,
-                        CHARACTER_ATTRIBUTE_WIRE.stat_id_bits,
-                        entry.stat_id,
-                    )?;
+            if !alpha_mode {
+                if let Some(bits) = &entry.opaque_bits {
                     for &bit in bits {
                         writer.write_bit(bit)?;
                     }
                     continue;
                 }
-
-                let bits = char_stat_save_bits(entry.stat_id, false);
-                let cost = stat_cost(entry.stat_id);
-                let param_bits = cost.map(|c| c.save_param_bits as u32).unwrap_or(0);
-
-                write_bits_dynamic(
-                    &mut writer,
-                    CHARACTER_ATTRIBUTE_WIRE.stat_id_bits,
-                    entry.stat_id,
-                )?;
-                if param_bits > 0 {
-                    write_bits_dynamic(&mut writer, param_bits, entry.param)?;
-                }
-                write_bits_dynamic(&mut writer, bits, entry.raw_value)?;
             }
 
-            // Terminator 0x1FF
-            write_bits_dynamic(
-                &mut writer,
-                CHARACTER_ATTRIBUTE_WIRE.stat_id_bits,
-                CHARACTER_ATTRIBUTE_WIRE.terminator_id,
-            )?;
-            writer.byte_align()?;
+            let bits = char_stat_save_bits(entry.stat_id, alpha_mode);
+            let param_bits = stat_cost(entry.stat_id).map_or(0, |cost| cost.save_param_bits as u32);
+            if param_bits > 0 {
+                write_bits_dynamic(&mut writer, param_bits, entry.param)?;
+            }
+            write_bits_dynamic(&mut writer, bits, entry.raw_value)?;
         }
+
+        write_bits_dynamic(
+            &mut writer,
+            CHARACTER_ATTRIBUTE_WIRE.stat_id_bits,
+            CHARACTER_ATTRIBUTE_WIRE.terminator_id,
+        )?;
+        writer.byte_align()?;
 
         Ok(writer.into_writer())
     }
@@ -260,4 +211,41 @@ pub fn char_stat_save_bits(stat_id: u32, is_alpha: bool) -> u32 {
         stat_id, is_alpha,
     )
     .unwrap_or_else(|| stat_cost(stat_id).map(|c| c.save_bits as u32).unwrap_or(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AttributeEntry, AttributeSection};
+    use d2r_macros::invariant_test;
+
+    fn section(stat_id: u32, raw_value: u32, opaque_bits: Option<Vec<bool>>) -> AttributeSection {
+        AttributeSection {
+            entries: vec![AttributeEntry {
+                stat_id,
+                param: 0,
+                raw_value,
+                opaque_bits,
+            }],
+            raw_bytes: Vec::new(),
+        }
+    }
+
+    #[invariant_test]
+    fn skill_points_are_omitted_only_in_retail() {
+        let points = section(5, 152, Some(vec![true]));
+        assert_eq!(points.to_bytes_bits(false).unwrap(), [255, 1]);
+        assert_eq!(points.to_bytes_bits(true).unwrap(), [5, 48, 255, 3]);
+    }
+
+    #[invariant_test]
+    fn opaque_payload_and_experience_bonus_width_follow_mode() {
+        // Stat 85 has an eight-bit Alpha value and a nine-bit retail value.
+        let mut bonus = section(85, 42, Some(vec![true, false, true, true, false]));
+        assert_eq!(bonus.to_bytes_bits(false).unwrap(), [85, 218, 127]);
+        assert_eq!(bonus.to_bytes_bits(true).unwrap(), [85, 84, 254, 3]);
+
+        bonus.entries[0].opaque_bits = None;
+        assert_eq!(bonus.to_bytes_bits(false).unwrap(), [85, 84, 252, 7]);
+        assert_eq!(bonus.to_bytes_bits(true).unwrap(), [85, 84, 254, 3]);
+    }
 }
