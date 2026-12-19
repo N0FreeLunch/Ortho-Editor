@@ -30,6 +30,14 @@ impl<T> NumericOp<T> {
     pub fn sub(val: T) -> Self {
         Self::Sub(val)
     }
+
+    fn map<U>(self, convert: impl FnOnce(T) -> U) -> NumericOp<U> {
+        match self {
+            Self::Set(value) => NumericOp::Set(convert(value)),
+            Self::Add(value) => NumericOp::Add(convert(value)),
+            Self::Sub(value) => NumericOp::Sub(convert(value)),
+        }
+    }
 }
 
 impl<T: FromStr> FromStr for NumericOp<T> {
@@ -394,79 +402,47 @@ impl CharacterBoundaryValidator {
 
         // 1. Level validation (1..=99)
         if let Some(lvl_op) = contract.level {
-            let op = match lvl_op {
-                NumericOp::Set(v) => NumericOp::Set(v.get() as u64),
-                NumericOp::Add(v) => NumericOp::Add(v.get() as u64),
-                NumericOp::Sub(v) => NumericOp::Sub(v.get() as u64),
-            };
+            let op = lvl_op.map(|value| u64::from(value.get()));
             result.level = Self::evaluate_bound("level", snapshot.level as u64, op, 1, 99)? as u8;
         }
 
         // 2. Base attributes validation (1..=1023)
         if let Some(str_op) = contract.strength {
-            let op = match str_op {
-                NumericOp::Set(v) => NumericOp::Set(v.get() as u64),
-                NumericOp::Add(v) => NumericOp::Add(v.get() as u64),
-                NumericOp::Sub(v) => NumericOp::Sub(v.get() as u64),
-            };
+            let op = str_op.map(|value| u64::from(value.get()));
             result.strength = Self::evaluate_bound("strength", snapshot.strength as u64, op, 1, 1023)? as u32;
         }
 
         if let Some(dex_op) = contract.dexterity {
-            let op = match dex_op {
-                NumericOp::Set(v) => NumericOp::Set(v.get() as u64),
-                NumericOp::Add(v) => NumericOp::Add(v.get() as u64),
-                NumericOp::Sub(v) => NumericOp::Sub(v.get() as u64),
-            };
+            let op = dex_op.map(|value| u64::from(value.get()));
             result.dexterity = Self::evaluate_bound("dexterity", snapshot.dexterity as u64, op, 1, 1023)? as u32;
         }
 
         if let Some(vit_op) = contract.vitality {
-            let op = match vit_op {
-                NumericOp::Set(v) => NumericOp::Set(v.get() as u64),
-                NumericOp::Add(v) => NumericOp::Add(v.get() as u64),
-                NumericOp::Sub(v) => NumericOp::Sub(v.get() as u64),
-            };
+            let op = vit_op.map(|value| u64::from(value.get()));
             result.vitality = Self::evaluate_bound("vitality", snapshot.vitality as u64, op, 1, 1023)? as u32;
         }
 
         if let Some(enr_op) = contract.energy {
-            let op = match enr_op {
-                NumericOp::Set(v) => NumericOp::Set(v.get() as u64),
-                NumericOp::Add(v) => NumericOp::Add(v.get() as u64),
-                NumericOp::Sub(v) => NumericOp::Sub(v.get() as u64),
-            };
+            let op = enr_op.map(|value| u64::from(value.get()));
             result.energy = Self::evaluate_bound("energy", snapshot.energy as u64, op, 1, 1023)? as u32;
         }
 
         // 3. Stat points validation (0..=1023)
         if let Some(pts_op) = contract.stat_points {
-            let op = match pts_op {
-                NumericOp::Set(v) => NumericOp::Set(v.get() as u64),
-                NumericOp::Add(v) => NumericOp::Add(v.get() as u64),
-                NumericOp::Sub(v) => NumericOp::Sub(v.get() as u64),
-            };
+            let op = pts_op.map(|value| u64::from(value.get()));
             result.stat_points = Self::evaluate_bound("stat_points", snapshot.stat_points as u64, op, 0, 1023)? as u32;
         }
 
         // 4. Gold stash validation (0..=2,500,000)
         if let Some(stash_op) = contract.gold_stash {
-            let op = match stash_op {
-                NumericOp::Set(v) => NumericOp::Set(v.get() as u64),
-                NumericOp::Add(v) => NumericOp::Add(v.get() as u64),
-                NumericOp::Sub(v) => NumericOp::Sub(v.get() as u64),
-            };
+            let op = stash_op.map(|value| u64::from(value.get()));
             result.gold_stash = Self::evaluate_bound("gold_stash", snapshot.gold_stash as u64, op, 0, 2_500_000)? as u32;
         }
 
         // 5. Character gold validation dynamically bound to resulting level: (level * 10,000)
         let char_gold_max = (result.level as u64) * 10_000;
         if let Some(char_gold_op) = contract.gold_character {
-            let op = match char_gold_op {
-                NumericOp::Set(v) => NumericOp::Set(v as u64),
-                NumericOp::Add(v) => NumericOp::Add(v as u64),
-                NumericOp::Sub(v) => NumericOp::Sub(v as u64),
-            };
+            let op = char_gold_op.map(u64::from);
             result.gold_character = Self::evaluate_bound(
                 "gold_character",
                 snapshot.gold_character as u64,
@@ -485,11 +461,7 @@ impl CharacterBoundaryValidator {
 
         // 6. Experience validation (0..=u32::MAX)
         if let Some(exp_op) = contract.experience {
-            let op = match exp_op {
-                NumericOp::Set(v) => NumericOp::Set(v as u64),
-                NumericOp::Add(v) => NumericOp::Add(v as u64),
-                NumericOp::Sub(v) => NumericOp::Sub(v as u64),
-            };
+            let op = exp_op.map(u64::from);
             result.experience = Self::evaluate_bound("experience", snapshot.experience as u64, op, 0, u32::MAX as u64)? as u32;
         }
 
