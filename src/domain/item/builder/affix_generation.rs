@@ -1343,6 +1343,14 @@ impl ItemBuilder {
         Ok(())
     }
 
+    fn with_template_identity(self, quality: ItemQuality, id: u16) -> Self {
+        self.quality(quality)
+            .unique_or_set_id(Some(id))
+            .magic_affixes(None, None)
+            .rare_affixes(RareAffixSegment::default())
+            .quality_subtype(None)
+    }
+
     fn with_template_base(self, source_code: &str) -> Result<Self, AffixGenerationError> {
         let current = self.item.body.code.trim();
         if current.is_empty() {
@@ -1459,11 +1467,7 @@ impl ItemBuilder {
             item.edit().set_sockets(capacity);
         }
         Ok(builder
-            .quality(ItemQuality::Unique)
-            .unique_or_set_id(Some(id))
-            .magic_affixes(None, None)
-            .rare_affixes(RareAffixSegment::default())
-            .quality_subtype(None)
+            .with_template_identity(ItemQuality::Unique, id)
             .properties(finish_properties(output)?)
             .properties_complete(true))
     }
@@ -1517,11 +1521,7 @@ impl ItemBuilder {
                 .map_err(|_| invalid())?;
         }
         builder
-            .quality(ItemQuality::Set)
-            .unique_or_set_id(Some(id))
-            .magic_affixes(None, None)
-            .rare_affixes(RareAffixSegment::default())
-            .quality_subtype(None)
+            .with_template_identity(ItemQuality::Set, id)
             .properties(primary)
             .properties_complete(true)
             .d2r_v3_set_data(flags, bonuses)
