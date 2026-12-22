@@ -5178,3 +5178,133 @@ fn duplicate_item_rejects_active_forge_draft() {
     assert_eq!(session.project().items.len(), orig_count);
     assert_eq!(session.to_save_bytes().expect("after bytes"), baseline);
 }
+
+#[test]
+fn legit_skill_prereq_decrement_guard_and_zero_delta_noop_history() {
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectSkillMode {
+                mode: EditMode::Legit,
+            })
+            .ok
+    );
+    assert!(session.apply_intent(UiIntent::ResetSkills).ok);
+    let after_reset = session.project();
+    assert!(
+        after_reset.stats.unspent_skill_points >= 3,
+        "expected at least 3 unspent skill points after reset"
+    );
+
+    let dependent = after_reset
+        .skills
+        .iter()
+        .find(|sk| {
+            sk.prereq_ids.len() == 1
+                && sk.req_level <= after_reset.char_level
+                && after_reset
+                    .skills
+                    .iter()
+                    .any(|p| p.skill_id == sk.prereq_ids[0] && p.prereq_ids.is_empty())
+        })
+        .expect("tier-1 -> tier-2 skill pair within char_level")
+        .clone();
+    let prereq_id = dependent.prereq_ids[0];
+    let dep_id = dependent.skill_id;
+
+    // Invest prereq to rank 2 and dependent to rank 1 in Legit mode.
+    assert!(
+        session
+            .apply_intent(UiIntent::AdjustSkillRank {
+                skill_id: prereq_id,
+                delta: 1,
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::AdjustSkillRank {
+                skill_id: prereq_id,
+                delta: 1,
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::AdjustSkillRank {
+                skill_id: dep_id,
+                delta: 1,
+            })
+            .ok
+    );
+
+    // Reducing prereq 2 -> 1 must succeed because rank stays >= 1.
+    assert!(
+        session
+            .apply_intent(UiIntent::AdjustSkillRank {
+                skill_id: prereq_id,
+                delta: -1,
+            })
+            .ok
+    );
+    let locked_bytes = session.to_save_bytes().expect("locked state bytes");
+
+    // Reducing prereq 1 -> 0 while dependent has rank 1 must reject atomically.
+    let lock_err = session.apply_intent(UiIntent::AdjustSkillRank {
+        skill_id: prereq_id,
+        delta: -1,
+    });
+    assert!(!lock_err.ok);
+    assert_eq!(
+        lock_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("skill_prereq_required_by_dependent")
+    );
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after lock reject"),
+        locked_bytes
+    );
+
+    // Reducing dependent 1 -> 0 unlocks prereq 1 -> 0.
+    assert!(
+        session
+            .apply_intent(UiIntent::AdjustSkillRank {
+                skill_id: dep_id,
+                delta: -1,
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::AdjustSkillRank {
+                skill_id: prereq_id,
+                delta: -1,
+            })
+            .ok
+    );
+
+    // Two undos restore exact prereq=1, dependent=1 bytes (0-diff).
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(session.to_save_bytes().expect("undo restored bytes"), locked_bytes);
+
+    // delta == 0 must not push a phantom undo entry or wipe redo_stack.
+    let before_noop = session.project();
+    assert!(before_noop.can_undo);
+    assert!(before_noop.can_redo);
+    let noop_env = session.apply_intent(UiIntent::AdjustSkillRank {
+        skill_id: prereq_id,
+        delta: 0,
+    });
+    assert!(noop_env.ok);
+    let after_noop = noop_env.session.unwrap();
+    assert_eq!(after_noop.can_undo, before_noop.can_undo);
+    assert_eq!(after_noop.can_redo, before_noop.can_redo);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after zero-delta noop"),
+        locked_bytes
+    );
+}

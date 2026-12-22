@@ -2415,7 +2415,8 @@ impl EditorSession {
                 intent,
                 UiIntent::SelectMercName { name_id }
                     if self.merc_hired && name_id == i32::from(self.merc_state.name_id)
-            );
+            )
+            && !matches!(intent, UiIntent::AdjustSkillRank { delta: 0, .. });
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
         } else {
@@ -5689,8 +5690,42 @@ impl EditorSession {
                     }
                 }
             }
+            if delta < 0 && next == 0 {
+                for other_slot in 0..SKILL_SECTION_LEN {
+                    if self.skill_section.0[other_slot] > 0 {
+                        let other_sid = base_id + other_slot as u32;
+                        if let Some(meta) = crate::data::skill_tree_meta::skill_tree_meta(other_sid)
+                        {
+                            if meta.prereqs.contains(&sid) {
+                                return Err(ActionRejection::new(
+                                    RejectionCode::RejectionSkillPrerequisiteNotMet,
+                                    "skill_prereq_required_by_dependent",
+                                    format!(
+                                        "Cannot reduce skill ID {sid} to 0 while dependent skill ID {other_sid} has points invested."
+                                    ),
+                                )
+                                .with_target(format!("skill_{sid}"))
+                                .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                            }
+                        }
+                    }
+                }
+            }
             let max_unspent = char_stat_max_value(5, alpha);
-            let next_unspent = (unspent - delta).clamp(0, max_unspent);
+            let raw_next_unspent = unspent - delta;
+            if raw_next_unspent > max_unspent {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionStatOutOfRange,
+                    "skill_points_overflow",
+                    format!(
+                        "Refunding {} skill point(s) would exceed the maximum unspent skill points ({max_unspent}).",
+                        -delta
+                    ),
+                )
+                .with_target("skill_points")
+                .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+            }
+            let next_unspent = raw_next_unspent.max(0);
             let save_add = crate::domain::stats::attribute::char_stat_save_add(5, alpha);
             self.attributes.set_value(5, next_unspent, save_add);
         }
@@ -5776,13 +5811,25 @@ impl EditorSession {
             .iter_skills(base_id)
             .map(|s| i32::from(s.level))
             .sum();
-        self.skill_section = SkillSection([0u8; SKILL_SECTION_LEN]);
         let alpha = self.save_version == 105;
         let current_unspent = self.attributes.actual_value(5, alpha).unwrap_or(0).max(0);
         let save_add = crate::domain::stats::attribute::char_stat_save_add(5, alpha);
         let max_unspent = char_stat_max_value(5, alpha);
+        let raw_next_unspent = current_unspent + total_spent;
+        if self.skill_mode == EditMode::Legit && raw_next_unspent > max_unspent {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "skill_points_overflow",
+                format!(
+                    "Resetting skills would refund {total_spent} skill point(s) and exceed the maximum unspent skill points ({max_unspent})."
+                ),
+            )
+            .with_target("skill_points")
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+        }
+        self.skill_section = SkillSection([0u8; SKILL_SECTION_LEN]);
         self.attributes
-            .set_value(5, (current_unspent + total_spent).clamp(0, max_unspent), save_add);
+            .set_value(5, raw_next_unspent.clamp(0, max_unspent), save_add);
         self.active_skill_count = 0;
         self.has_skill_edits = true;
         self.dirty = true;
@@ -8607,5 +8654,125 @@ mod tests {
             assert!(!session.project().dirty);
         }
         session.item_cards[0].container = orig_container;
+    }
+
+    #[test]
+    fn legit_skill_refund_overflow_rejects_and_preserves_roundtrip_symmetry() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s",
+        );
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|e| panic!("Failed to read fixture {}: {e}", path.display()));
+        let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+            .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+        let alpha = session.save_version == 105;
+        let max_unspent = char_stat_max_value(5, alpha);
+        assert_eq!(max_unspent, 255);
+
+        assert!(
+            session
+                .apply_intent(UiIntent::SelectSkillMode {
+                    mode: EditMode::Free,
+                })
+                .ok
+        );
+        assert!(session.apply_intent(UiIntent::ResetSkills).ok);
+        let root_skill = session
+            .project()
+            .skills
+            .into_iter()
+            .find(|sk| sk.prereq_ids.is_empty() && sk.req_level <= session.char_level as i32)
+            .expect("root class skill within char_level");
+
+        assert!(
+            session
+                .apply_intent(UiIntent::AdjustSkillRank {
+                    skill_id: root_skill.skill_id,
+                    delta: 2,
+                })
+                .ok
+        );
+        let save_add = crate::domain::stats::attribute::char_stat_save_add(5, alpha);
+        session.attributes.set_value(5, max_unspent - 1, save_add);
+
+        assert!(
+            session
+                .apply_intent(UiIntent::SelectSkillMode {
+                    mode: EditMode::Legit,
+                })
+                .ok
+        );
+        let baseline_bytes = session.to_save_bytes().expect("baseline bytes");
+
+        // Refunding 2 points when unspent is 254 would exceed 255 and must reject atomically.
+        let overflow_env = session.apply_intent(UiIntent::AdjustSkillRank {
+            skill_id: root_skill.skill_id,
+            delta: -2,
+        });
+        assert!(!overflow_env.ok);
+        assert_eq!(
+            overflow_env.rejection.as_ref().map(|r| r.raw_code.as_str()),
+            Some("skill_points_overflow")
+        );
+        assert_eq!(
+            session
+                .to_save_bytes()
+                .expect("bytes after adjust overflow"),
+            baseline_bytes
+        );
+
+        // ResetSkills in Legit mode must also reject atomically when total_spent + unspent > 255.
+        let reset_overflow = session.apply_intent(UiIntent::ResetSkills);
+        assert!(!reset_overflow.ok);
+        assert_eq!(
+            reset_overflow
+                .rejection
+                .as_ref()
+                .map(|r| r.raw_code.as_str()),
+            Some("skill_points_overflow")
+        );
+        assert_eq!(
+            session.to_save_bytes().expect("bytes after reset overflow"),
+            baseline_bytes
+        );
+
+        // Exact boundary refund (254 -> 255) succeeds, reparses cleanly, and reverses to 0-diff.
+        let at_cap = session.apply_intent(UiIntent::AdjustSkillRank {
+            skill_id: root_skill.skill_id,
+            delta: -1,
+        });
+        assert!(at_cap.ok, "boundary refund failed: {:?}", at_cap.rejection);
+        let live_cap = at_cap.session.unwrap();
+        assert_eq!(live_cap.stats.unspent_skill_points, max_unspent);
+
+        let cap_bytes = session.to_save_bytes().expect("save at skill cap");
+        let reparsed_cap = EditorSession::from_bytes(&cap_bytes, "reparse-skill-cap.d2s")
+            .expect("reparse at skill cap")
+            .project();
+        assert_eq!(reparsed_cap.stats.unspent_skill_points, max_unspent);
+
+        if let Some(dir) = std::env::var_os("ORTHO_CYCLE178_PROOF_DIR") {
+            std::fs::create_dir_all(&dir).expect("create proof dir");
+            std::fs::write(
+                std::path::Path::new(&dir).join("01_legit_skill_symmetry.d2s"),
+                &cap_bytes,
+            )
+            .expect("write skill symmetry witness");
+        }
+
+        let reversed = session.apply_intent(UiIntent::AdjustSkillRank {
+            skill_id: root_skill.skill_id,
+            delta: 1,
+        });
+        assert!(reversed.ok, "reverse failed: {:?}", reversed.rejection);
+        assert_eq!(
+            reversed.session.unwrap().stats.unspent_skill_points,
+            max_unspent - 1
+        );
+        assert_eq!(
+            session.to_save_bytes().expect("reversed bytes"),
+            baseline_bytes
+        );
     }
 }
