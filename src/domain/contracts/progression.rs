@@ -43,6 +43,9 @@ pub enum ProgressionContractError {
 
     #[error("Unknown waypoint name: '{0}'")]
     UnknownWaypoint(String),
+
+    #[error("Expansion waypoint '{0}' is not available on Classic (non-Expansion) saves")]
+    ExpansionWaypointOnClassicSave(String),
 }
 
 impl From<validator::ValidationErrors> for ProgressionContractError {
@@ -77,6 +80,17 @@ impl From<ProgressionContractError> for super::validation::ValidationErrorRespon
                         "unknown_target",
                         format!("Waypoint '{}' does not exist in the game registry.", name),
                         "Provide a valid in-game waypoint name (e.g. 'Act 1 - Town', 'Act 1 - Wilderness 2').",
+                    )
+                    .with_rejected_value(name),
+                )
+            }
+            ProgressionContractError::ExpansionWaypointOnClassicSave(name) => {
+                Self::single(
+                    "activate_waypoints",
+                    FieldViolation::new(
+                        "invalid_mode",
+                        format!("Waypoint '{}' requires an Expansion save.", name),
+                        "Remove Act 5 waypoints when mutating a Classic (non-Expansion) save.",
                     )
                     .with_rejected_value(name),
                 )
@@ -137,6 +151,26 @@ impl TryFrom<WaypointWireDto> for WaypointMutationContract {
     }
 }
 
+impl WaypointMutationContract {
+    /// Validates that all requested waypoints are valid for the target save's Classic/Expansion mode.
+    pub fn validate_for_save(&self, is_expansion: bool) -> Result<(), ProgressionContractError> {
+        if !is_expansion {
+            for name in &self.activate_waypoints {
+                let is_act5 = crate::data::waypoints::WAYPOINTS
+                    .iter()
+                    .find(|w| w.name == name)
+                    .is_some_and(|w| w.act > 4);
+                if is_act5 {
+                    return Err(ProgressionContractError::ExpansionWaypointOnClassicSave(
+                        name.clone(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,5 +213,31 @@ mod tests {
             err,
             ProgressionContractError::UnknownWaypoint("Invalid WP Name".to_string())
         );
+    }
+
+    #[test]
+    fn test_classic_mode_rejects_act5_waypoint() {
+        let act5_contract = WaypointMutationContract::try_from(WaypointWireDto {
+            difficulty: Some(0),
+            unlock_all: false,
+            activate_waypoints: vec!["Act 5 - Town".to_string()],
+        })
+        .unwrap();
+        assert!(act5_contract.validate_for_save(true).is_ok());
+        assert_eq!(
+            act5_contract.validate_for_save(false).unwrap_err(),
+            ProgressionContractError::ExpansionWaypointOnClassicSave("Act 5 - Town".to_string())
+        );
+
+        let classic_contract = WaypointMutationContract::try_from(WaypointWireDto {
+            difficulty: Some(0),
+            unlock_all: false,
+            activate_waypoints: vec![
+                "Act 4 - Town".to_string(),
+                "Act 1 - Wilderness 2".to_string(),
+            ],
+        })
+        .unwrap();
+        assert!(classic_contract.validate_for_save(false).is_ok());
     }
 }

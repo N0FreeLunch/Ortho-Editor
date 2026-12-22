@@ -142,8 +142,11 @@ impl SaveMutationValidator {
         };
 
         // 2. Waypoint Validation
+        let is_expansion = crate::domain::header::axiom::is_expansion_save(save_bytes);
         let validated_waypoints = if let Some(ref wp_dto) = dto.waypoints {
-            match WaypointMutationContract::try_from(wp_dto.clone()) {
+            match WaypointMutationContract::try_from(wp_dto.clone())
+                .and_then(|c| c.validate_for_save(is_expansion).map(|()| c))
+            {
                 Ok(contract) => Some(contract),
                 Err(err) => {
                     let resp = ValidationErrorResponse::from(err);

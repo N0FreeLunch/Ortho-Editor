@@ -18,6 +18,9 @@ pub fn try_apply_waypoint_mutation(
     bytes: &[u8],
     contract: &crate::domain::contracts::WaypointMutationContract,
 ) -> Result<Vec<u8>, crate::domain::contracts::ProgressionContractError> {
+    let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
+    contract.validate_for_save(is_expansion)?;
+
     let map = map_core_sections(bytes).map_err(|e| {
         crate::domain::contracts::ProgressionContractError::ValidationFailed(format!("Failed to map sections: {}", e))
     })?;
@@ -36,7 +39,6 @@ pub fn try_apply_waypoint_mutation(
     }
 
     let mut working = bytes.to_vec();
-    let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
 
     let difficulties: Vec<u8> = match contract.target_difficulty {
         Some(diff) => vec![diff.to_u8()],
@@ -57,8 +59,20 @@ pub fn try_apply_waypoint_mutation(
         }
 
         for target_name in &contract.activate_waypoints {
+            let mut activated_act = None;
             if let Some(wp) = wp_set.waypoints_mut().iter_mut().find(|w| w.name() == target_name) {
                 wp.set_active(true);
+                if wp.index() != 0 {
+                    activated_act = Some(wp.act());
+                }
+            }
+            if let Some(act) = activated_act
+                && let Some(town_wp) = wp_set
+                    .waypoints_mut()
+                    .iter_mut()
+                    .find(|w| w.act() == act && w.index() == 0)
+            {
+                town_wp.set_active(true);
             }
         }
 
