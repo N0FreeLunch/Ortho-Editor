@@ -445,8 +445,7 @@ impl ItemBoundaryValidator {
         }
         let template = current_item
             .and_then(|item| crate::data::repository::legacy_item_template(item.code.trim()));
-        let is_compact_item =
-            current_item.is_some_and(|item| item.is_compact || item.header.is_compact);
+        let is_compact_item = current_item.is_some_and(|item| item.header.is_compact);
         let ethereal_transition = current_item.is_some_and(|item| {
             crate::domain::item::ethereal::is_v3_transition(item, dto.is_ethereal)
         });
@@ -611,87 +610,12 @@ impl ItemBoundaryValidator {
         };
 
         // 5. Dynamic socket validation for the current host.
-        let evaluated_sockets = if let Some(sockets) = dto.sockets {
-            let source_max_sockets = current_item.and_then(|item| {
-                crate::domain::item::socket_policy::item_socket_limit(item, item.header.level.unwrap_or(99))
-            });
-            let effective_max_sockets = source_max_sockets.unwrap_or(Self::MAX_SOCKETS);
-            let filled_sockets = current_item.map_or(0, |item| {
-                item.num_socketed_items
-                    .max(item.socketed_items.len() as u8)
-                    .max(
-                        item.body
-                            .d2r_v3_auxiliary
-                            .as_ref()
-                            .map_or(0, |a| a.filled_sockets),
-                    )
-            });
-            let is_runeword =
-                current_item.is_some_and(|item| item.is_runeword || item.header.is_runeword);
-            if is_compact_item
-                || (sockets > 0
-                    && source_max_sockets.is_none()
-                    && template.is_some_and(|t| !t.is_weapon && !(t.is_armor && t.has_durability)))
-            {
-                let item_code = current_item.map(|i| i.code.trim()).unwrap_or("item");
-                errors.entry("item.sockets".to_string()).or_default().push(
-                    FieldViolation::new(
-                        "invalid_attribute",
-                        format!("Item '{}' cannot have sockets.", item_code),
-                        "Sockets can only be configured on extended weapons and armor.",
-                    )
-                    .with_rejected_value(sockets),
-                );
-                None
-            } else if is_runeword {
-                let item_code = current_item.map(|i| i.code.trim()).unwrap_or("item");
-                errors.entry("item.sockets".to_string()).or_default().push(
-                    FieldViolation::new(
-                        "runeword_sockets_immutable",
-                        format!("Runeword '{}' socket count cannot be modified.", item_code),
-                        "Runeword sockets are fixed by the completed runeword sequence.",
-                    )
-                    .with_rejected_value(sockets),
-                );
-                None
-            } else if sockets < filled_sockets {
-                let item_code = current_item.map(|i| i.code.trim()).unwrap_or("item");
-                errors.entry("item.sockets".to_string()).or_default().push(
-                    FieldViolation::new(
-                        "invalid_state",
-                        format!(
-                            "Socket count {} cannot be less than filled sockets ({}) on '{}'.",
-                            sockets, filled_sockets, item_code
-                        ),
-                        "Remove socketed items before reducing socket capacity.",
-                    )
-                    .with_rejected_value(sockets)
-                    .with_constraint(filled_sockets as u64, effective_max_sockets as u64),
-                );
-                None
-            } else if sockets > effective_max_sockets {
-                let item_code = current_item.map(|i| i.code.trim()).unwrap_or("item");
-                let hint = if effective_max_sockets == 0 {
-                    format!("Item '{}' cannot have sockets.", item_code)
-                } else {
-                    format!("Item sockets must be an integer between {} and {}.", Self::MIN_SOCKETS, effective_max_sockets)
-                };
-                errors.entry("item.sockets".to_string()).or_default().push(
-                    FieldViolation::new(
-                        "invalid_range",
-                        format!("Socket count {} exceeds maximum allowable of {} for item '{}'.", sockets, effective_max_sockets, item_code),
-                        hint,
-                    )
-                    .with_rejected_value(sockets)
-                    .with_constraint(Self::MIN_SOCKETS as u64, effective_max_sockets as u64),
-                );
-                None
-            } else {
-                Some(sockets)
+        let evaluated_sockets = dto.sockets.and_then(|sockets| {
+            match Self::validate_socket_count(sockets, current_item, is_compact_item, template) {
+                Ok(count) => Some(count),
+                Err(violation) => Self::record_numeric_violation(&mut errors, "item.sockets", violation),
             }
-        } else {
-            None
-        };
+        });
 
         // 6. Ethereal Invariant Validation
         if let Some(ethereal) = dto.is_ethereal {
@@ -895,6 +819,80 @@ impl ItemBoundaryValidator {
             stats: evaluated_stats,
             keyed_stats: evaluated_keyed_stats,
         })
+    }
+
+    fn validate_socket_count(
+        sockets: u8,
+        current_item: Option<&Item>,
+        is_compact_item: bool,
+        template: Option<&crate::data::item_codes::ItemTemplate>,
+    ) -> Result<u8, FieldViolation> {
+        let source_max = current_item.and_then(|item| {
+            crate::domain::item::socket_policy::item_socket_limit(
+                item,
+                item.header.level.unwrap_or(99),
+            )
+        });
+        let item_code = current_item.map_or("item", |item| item.code.trim());
+        if is_compact_item
+            || (sockets > 0
+                && source_max.is_none()
+                && template.is_some_and(|t| !t.is_weapon && !(t.is_armor && t.has_durability)))
+        {
+            return Err(FieldViolation::new(
+                "invalid_attribute",
+                format!("Item '{item_code}' cannot have sockets."),
+                "Sockets can only be configured on extended weapons and armor.",
+            )
+            .with_rejected_value(sockets));
+        }
+        if current_item.is_some_and(|item| item.header.is_runeword) {
+            return Err(FieldViolation::new(
+                "runeword_sockets_immutable",
+                format!("Runeword '{item_code}' socket count cannot be modified."),
+                "Runeword sockets are fixed by the completed runeword sequence.",
+            )
+            .with_rejected_value(sockets));
+        }
+
+        let max = source_max.unwrap_or(Self::MAX_SOCKETS);
+        let filled = current_item.map_or(0, |item| {
+            let auxiliary = item
+                .body
+                .d2r_v3_auxiliary
+                .as_ref()
+                .map_or(0, |a| a.filled_sockets);
+            item.num_socketed_items
+                .max(item.socketed_items.len() as u8)
+                .max(auxiliary)
+        });
+        if sockets < filled {
+            return Err(FieldViolation::new(
+                "invalid_state",
+                format!("Socket count {sockets} cannot be less than filled sockets ({filled}) on '{item_code}'."),
+                "Remove socketed items before reducing socket capacity.",
+            )
+            .with_rejected_value(sockets)
+            .with_constraint(u64::from(filled), u64::from(max)));
+        }
+        if sockets > max {
+            let hint = if max == 0 {
+                format!("Item '{item_code}' cannot have sockets.")
+            } else {
+                format!(
+                    "Item sockets must be an integer between {} and {max}.",
+                    Self::MIN_SOCKETS
+                )
+            };
+            return Err(FieldViolation::new(
+                "invalid_range",
+                format!("Socket count {sockets} exceeds maximum allowable of {max} for item '{item_code}'."),
+                hint,
+            )
+            .with_rejected_value(sockets)
+            .with_constraint(u64::from(Self::MIN_SOCKETS), u64::from(max)));
+        }
+        Ok(sockets)
     }
 
     pub(crate) fn validate_stack_quantity(item: &Item, quantity: u32) -> Result<(), FieldViolation> {
