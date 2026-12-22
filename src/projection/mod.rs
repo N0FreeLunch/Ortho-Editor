@@ -3733,7 +3733,12 @@ impl EditorSession {
         if self.item_dialect == "d2r-v3" && self.is_worn_belt(idx) {
             self.validate_belt_contents(i32::from(DEFAULT_BELT_ROWS))?;
         }
+        let belt_col = (self.item_cards[idx].container == ContainerKind::Belt)
+            .then_some(self.item_cards[idx].x);
         self.remove_player_items(|card| card.index == item_index);
+        if let Some(col) = belt_col {
+            self.compact_belt_column(col);
+        }
         self.selected_move_item_index = None;
         self.has_item_edits = true;
         self.dirty = true;
@@ -5999,6 +6004,28 @@ impl EditorSession {
             .with_recovery(SuggestedRecovery::SuggestUndo));
         }
 
+        if self.item_dialect == "d2r-v3" && target == ItemContainer::Belt && y > 0 {
+            let has_gap = (0..y).any(|lower_y| {
+                !self.item_cards.iter().enumerate().any(|(other_idx, other)| {
+                    other_idx != idx
+                        && other.container == ContainerKind::Belt
+                        && other.x == x
+                        && other.y == lower_y
+                })
+            });
+            if has_gap {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "belt_column_gap",
+                    format!(
+                        "Belt column {x} must be filled from row 0 upward before placing at row {y}."
+                    ),
+                )
+                .with_target("belt")
+                .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+            }
+        }
+
         let mut overlaps = Vec::new();
         for (other_idx, other) in self.item_cards.iter().enumerate() {
             if other_idx == idx || other.container != target_kind {
@@ -6153,6 +6180,9 @@ impl EditorSession {
                 }
             };
 
+        let prev_belt_slot = (self.item_cards[idx].container == ContainerKind::Belt)
+            .then_some((self.item_cards[idx].x, self.item_cards[idx].y));
+
         let (item, container_slot) = &mut self.player_items_with_container[idx];
         set_item_placement(item, raw_x, raw_y, page, location, mode, stored_in);
         *container_slot = target;
@@ -6172,6 +6202,11 @@ impl EditorSession {
         } else {
             self.selected_move_item_index = None;
         }
+        if let Some((prev_x, prev_y)) = prev_belt_slot
+            && (target_kind != ContainerKind::Belt || prev_x != card_x || prev_y != card_y)
+        {
+            self.compact_belt_column(prev_x);
+        }
         Ok(())
     }
 
@@ -6189,6 +6224,35 @@ impl EditorSession {
             .enumerate()
             .find(|(index, _)| self.is_worn_belt(*index))
             .map_or(i32::from(DEFAULT_BELT_ROWS), |(_, card)| belt_rows_for_code(&card.code))
+    }
+
+    fn compact_belt_column(&mut self, col_x: i32) {
+        if self.item_dialect != "d2r-v3" {
+            return;
+        }
+        let mut col_items: Vec<(usize, i32)> = self
+            .item_cards
+            .iter()
+            .enumerate()
+            .filter(|(_, card)| card.container == ContainerKind::Belt && card.x == col_x)
+            .map(|(idx, card)| (idx, card.y))
+            .collect();
+        col_items.sort_by_key(|&(_, y)| y);
+        for (new_y, (idx, old_y)) in col_items.into_iter().enumerate() {
+            let new_y = new_y as i32;
+            if old_y != new_y {
+                self.item_cards[idx].y = new_y;
+                set_item_placement(
+                    &mut self.player_items_with_container[idx].0,
+                    (new_y * 4 + col_x) as u8,
+                    0,
+                    0,
+                    0,
+                    2,
+                    Some(0),
+                );
+            }
+        }
     }
 
     fn validate_belt_contents(&self, rows: i32) -> Result<(), ActionRejection> {
