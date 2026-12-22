@@ -3041,8 +3041,19 @@ impl EditorSession {
                                 .with_target(target_name)
                                 .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                             }
-                            let next_unspent = (unspent_now - delta).clamp(0, 1023) as u32;
-                            legit_next_unspent = Some(next_unspent);
+                            let next_unspent_i32 = unspent_now - delta;
+                            if next_unspent_i32 > 1023 {
+                                return Err(ActionRejection::new(
+                                    RejectionCode::RejectionStatOutOfRange,
+                                    "stat_points_overflow",
+                                    format!(
+                                        "Reducing {target_name} would exceed the 10-bit unspent stat point limit (1023; got {next_unspent_i32})."
+                                    ),
+                                )
+                                .with_target("stat_points")
+                                .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                            }
+                            legit_next_unspent = Some(next_unspent_i32.max(0) as u32);
                         }
                         _ => {}
                     }
@@ -6372,6 +6383,32 @@ impl EditorSession {
                 )
                 .with_target(format!("item_{item_index}"))
             })?;
+        if self
+            .active_item_draft
+            .as_ref()
+            .is_some_and(|draft| draft.item_index == item_index)
+        {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "forge_draft_active_on_duplicate_item",
+                "Save or discard the active Item Forge draft before duplicating this item.",
+            )
+            .with_target(format!("item_{item_index}"))
+            .with_recovery(SuggestedRecovery::SuggestUndo));
+        }
+        let source_container =
+            self.effective_container_kind(idx, self.player_items_with_container[idx].1);
+        if matches!(
+            source_container,
+            ContainerKind::Cursor | ContainerKind::MercReplaced
+        ) {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "invalid_duplicate_source_container",
+                "Items in Cursor or Replaced Mercenary Staging cannot be duplicated directly.",
+            )
+            .with_target(format!("item_{item_index}")));
+        }
         let (width, height) = {
             let card = &self.item_cards[idx];
             (card.width.max(1), card.height.max(1))
@@ -8549,5 +8586,26 @@ mod tests {
         let act2_ok = session.apply_intent(UiIntent::SelectMercAct { act_index: 2 });
         assert!(act2_ok.ok, "{:?}", act2_ok.rejection);
         assert_eq!(act2_ok.session.unwrap().merc.act_index, 2);
+    }
+
+    #[test]
+    fn duplicate_item_rejects_merc_replaced_and_cursor_containers() {
+        let mut session = load_test_session();
+        assert!(!session.item_cards.is_empty());
+        let orig_container = session.item_cards[0].container;
+        let orig_len = session.player_items_with_container.len();
+
+        for bad in [ContainerKind::MercReplaced, ContainerKind::Cursor] {
+            session.item_cards[0].container = bad;
+            let err = session.apply_intent(UiIntent::DuplicateItem { item_index: 0 });
+            assert!(!err.ok, "expected rejection for container {bad:?}");
+            assert_eq!(
+                err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+                Some("invalid_duplicate_source_container")
+            );
+            assert_eq!(session.player_items_with_container.len(), orig_len);
+            assert!(!session.project().dirty);
+        }
+        session.item_cards[0].container = orig_container;
     }
 }

@@ -5049,3 +5049,132 @@ fn runeword_strict_free_and_detach_full_d2s_reparse_and_undo_symmetry() {
         .expect("write detached witness");
     }
 }
+
+#[test]
+fn legit_stat_reduction_rejects_unspent_overflow_and_preserves_roundtrip_symmetry() {
+    let bytes = fixture_bytes("tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "legit-stat-cap.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectStatMode {
+                mode: EditMode::Free,
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::SetCharacterField {
+                field: CharacterField::Strength,
+                value: 100,
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::SetCharacterField {
+                field: CharacterField::StatPoints,
+                value: 1000,
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectStatMode {
+                mode: EditMode::Legit,
+            })
+            .ok
+    );
+    let baseline_bytes = session.to_save_bytes().expect("baseline bytes");
+
+    // Reducing Strength 100 -> 50 would refund 50 points (1050 > 1023) and must reject.
+    let overflow = session.apply_intent(UiIntent::SetCharacterField {
+        field: CharacterField::Strength,
+        value: 50,
+    });
+    assert!(!overflow.ok);
+    assert_eq!(
+        overflow.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("stat_points_overflow")
+    );
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after overflow reject"),
+        baseline_bytes
+    );
+
+    // Exact boundary reduction 100 -> 77 refunds 23 points (1023 == max).
+    let at_cap = session.apply_intent(UiIntent::SetCharacterField {
+        field: CharacterField::Strength,
+        value: 77,
+    });
+    assert!(at_cap.ok, "boundary reduction failed: {:?}", at_cap.rejection);
+    let live_cap = at_cap.session.unwrap();
+    assert_eq!(live_cap.stats.strength_base, 77);
+    assert_eq!(live_cap.stats.unspent_stat_points, 1023);
+
+    let cap_bytes = session.to_save_bytes().expect("save at cap");
+    let reparsed_cap = EditorSession::from_bytes(&cap_bytes, "reparse-cap.d2s")
+        .expect("reparse at cap")
+        .project();
+    assert_eq!(reparsed_cap.stats.strength_base, 77);
+    assert_eq!(reparsed_cap.stats.unspent_stat_points, 1023);
+
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE177_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_legit_stat_cap_symmetry.d2s"),
+            &cap_bytes,
+        )
+        .expect("write stat cap witness");
+    }
+
+    // Reversing 77 -> 100 restores exact pre-reduction bytes (0-diff symmetry).
+    let reversed = session.apply_intent(UiIntent::SetCharacterField {
+        field: CharacterField::Strength,
+        value: 100,
+    });
+    assert!(reversed.ok, "reverse failed: {:?}", reversed.rejection);
+    let live_rev = reversed.session.unwrap();
+    assert_eq!(live_rev.stats.strength_base, 100);
+    assert_eq!(live_rev.stats.unspent_stat_points, 1000);
+    assert_eq!(
+        session.to_save_bytes().expect("reversed bytes"),
+        baseline_bytes
+    );
+}
+
+#[test]
+fn duplicate_item_rejects_active_forge_draft() {
+    let bytes = fixture_bytes("tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "dup-draft-guard.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+    let orig_count = session.project().items.len();
+    let target_idx = session
+        .project()
+        .items
+        .into_iter()
+        .find(|c| c.edit_policy != d2r_core::projection::ItemEditPolicy::ImmutableCompact)
+        .expect("non-compact item")
+        .index;
+    let baseline = session.to_save_bytes().expect("baseline bytes");
+
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft {
+                item_index: target_idx,
+            })
+            .ok
+    );
+    let dup_err = session.apply_intent(UiIntent::DuplicateItem {
+        item_index: target_idx,
+    });
+    assert!(!dup_err.ok);
+    assert_eq!(
+        dup_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_duplicate_item")
+    );
+    assert!(session.apply_intent(UiIntent::DiscardItemForgeDraft).ok);
+    assert_eq!(session.project().items.len(), orig_count);
+    assert_eq!(session.to_save_bytes().expect("after bytes"), baseline);
+}
