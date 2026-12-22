@@ -5559,3 +5559,124 @@ fn clean_forge_draft_apply_and_empty_temp_clear_preserve_history_and_selection_s
         after_undo_bytes
     );
 }
+
+#[test]
+fn active_forge_draft_blocks_move_quick_move_displacement_and_delete_symmetry() {
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    // Guarantee a 1x1 mover item for swap-displacement testing.
+    let spawn = session.apply_intent(UiIntent::SpawnShopItem {
+        catalog_id: "base:r01".to_string(),
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(spawn.ok, "spawn r01 failed: {:?}", spawn.rejection);
+    let mover_idx = spawn.session.unwrap().items.last().unwrap().index;
+
+    let target = session
+        .project()
+        .items
+        .into_iter()
+        .find(|c| {
+            c.index != mover_idx
+                && c.edit_policy != d2r_core::projection::ItemEditPolicy::ImmutableCompact
+                && matches!(c.container, ContainerKind::Inventory | ContainerKind::Stash)
+        })
+        .expect("editable item in Inventory or Stash");
+    let baseline_bytes = session.to_save_bytes().expect("baseline bytes");
+
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft {
+                item_index: target.index,
+            })
+            .ok
+    );
+
+    let move_err = session.apply_intent(UiIntent::MoveItem {
+        item_index: target.index,
+        target_container: ContainerKind::TempInventory,
+        x: 0,
+        y: 0,
+    });
+    assert!(!move_err.ok);
+    assert_eq!(
+        move_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_move_item")
+    );
+
+    let qmove_err = session.apply_intent(UiIntent::QuickMoveItem {
+        item_index: target.index,
+        target_container: ContainerKind::TempInventory,
+    });
+    assert!(!qmove_err.ok);
+    assert_eq!(
+        qmove_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_move_item")
+    );
+
+    let disp_err = session.apply_intent(UiIntent::MoveItem {
+        item_index: mover_idx,
+        target_container: target.container,
+        x: target.x,
+        y: target.y,
+    });
+    assert!(!disp_err.ok);
+    assert_eq!(
+        disp_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_displaced_item")
+    );
+
+    let del_err = session.apply_intent(UiIntent::DeleteItem {
+        item_index: target.index,
+    });
+    assert!(!del_err.ok);
+    assert_eq!(
+        del_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_delete_item")
+    );
+
+    assert!(session.project().active_item_draft.is_some());
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after blocked ops"),
+        baseline_bytes
+    );
+
+    // Discard draft, move target to the opposite permanent container, verify reparse & Undo 0-diff.
+    assert!(session.apply_intent(UiIntent::DiscardItemForgeDraft).ok);
+    let dest = if target.container == ContainerKind::Inventory {
+        ContainerKind::Stash
+    } else {
+        ContainerKind::Inventory
+    };
+    let moved = session.apply_intent(UiIntent::QuickMoveItem {
+        item_index: target.index,
+        target_container: dest,
+    });
+    assert!(moved.ok, "move after discard failed: {:?}", moved.rejection);
+    let moved_bytes = session.to_save_bytes().expect("moved save bytes");
+    let reparsed = EditorSession::from_bytes(&moved_bytes, "reparse-cycle181.d2s")
+        .expect("reparse moved save")
+        .project();
+    assert!(reparsed
+        .items
+        .iter()
+        .any(|c| c.index == target.index && c.container == dest));
+
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE181_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_forge_draft_move_delete_isolation.d2s"),
+            &moved_bytes,
+        )
+        .expect("write cycle 181 witness");
+    }
+
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("restored bytes after undo"),
+        baseline_bytes
+    );
+}

@@ -3764,6 +3764,19 @@ impl EditorSession {
 
     fn dispose_item_by_index(&mut self, item_index: i32) -> Result<(), ActionRejection> {
         let idx = self.validate_player_item_idx(item_index)?;
+        if self
+            .active_item_draft
+            .as_ref()
+            .is_some_and(|d| d.item_index == item_index)
+        {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "forge_draft_active_on_delete_item",
+                "Apply or discard the active Item Forge draft on this item before deleting it.",
+            )
+            .with_target(format!("item_{item_index}"))
+            .with_recovery(SuggestedRecovery::SuggestUndo));
+        }
         if self.item_dialect == "d2r-v3" && self.is_worn_belt(idx) {
             self.validate_belt_rows_within_capacity(i32::from(DEFAULT_BELT_ROWS))?;
         }
@@ -4931,6 +4944,10 @@ impl EditorSession {
                 return Err(err);
             }
         };
+        if let Err(err) = self.guard_forge_item_container(idx, draft.item_index) {
+            self.active_item_draft = Some(draft);
+            return Err(err);
+        }
         if !draft.dirty {
             return Ok(());
         }
@@ -5895,6 +5912,47 @@ impl EditorSession {
     }
 
     fn validate_move_target(
+        &self,
+        item_index: i32,
+        target_container: ContainerKind,
+        x: i32,
+        y: i32,
+    ) -> Result<(usize, ItemContainer, Option<usize>), ActionRejection> {
+        let _idx = self.validate_player_item_idx(item_index)?;
+        if self
+            .active_item_draft
+            .as_ref()
+            .is_some_and(|d| d.item_index == item_index)
+        {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "forge_draft_active_on_move_item",
+                "Apply or discard the active Item Forge draft on this item before moving it.",
+            )
+            .with_target(format!("item_{item_index}"))
+            .with_recovery(SuggestedRecovery::SuggestUndo));
+        }
+        let (idx, target, displaced_idx) =
+            self.validate_move_target_inner(item_index, target_container, x, y)?;
+        if let Some(disp) = displaced_idx {
+            if self
+                .active_item_draft
+                .as_ref()
+                .is_some_and(|d| d.item_index == disp as i32)
+            {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "forge_draft_active_on_displaced_item",
+                    "Apply or discard the active Item Forge draft on the target slot's item before displacing it.",
+                )
+                .with_target(format!("item_{disp}"))
+                .with_recovery(SuggestedRecovery::SuggestUndo));
+            }
+        }
+        Ok((idx, target, displaced_idx))
+    }
+
+    fn validate_move_target_inner(
         &self,
         item_index: i32,
         target_container: ContainerKind,
