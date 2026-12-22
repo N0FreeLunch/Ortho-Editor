@@ -424,3 +424,103 @@ fn quest_unknown_and_mixed_batches_reject_atomically() {
         assert_eq!(fixture(name), input);
     }
 }
+
+#[test]
+fn quest_anya_all_difficulties_bonus_and_roundtrip_symmetry() {
+    let name = FIXTURES[0];
+    let input = fixture(name);
+    let mut sess = session(&input);
+    let base_view = sess.project();
+    assert_eq!(base_view.resistances.anya_bonus, 0);
+    let base_fire = base_view.resistances.fire;
+    let base_cold = base_view.resistances.cold;
+    let base_light = base_view.resistances.light;
+    let base_poison = base_view.resistances.poison;
+
+    let mut expected = BTreeMap::new();
+    let mut final_output = Vec::new();
+    for (diff, difficulty) in DIFFICULTIES.into_iter().enumerate() {
+        apply(
+            &mut sess,
+            UiIntent::SetQuestSemanticStatus {
+                difficulty,
+                key: "a5q3".into(),
+                status: QuestSemanticStatusView::QuestCompleted,
+            },
+        );
+        let expected_anya = ((diff + 1) * 10) as i32;
+        expected.insert(offset(diff, 5, 2), QUEST_PRESET_COMPLETED);
+        let live = sess.project();
+        assert_eq!(live.resistances.anya_bonus, expected_anya);
+        assert_eq!(
+            live.resistances.fire,
+            (base_fire + expected_anya).clamp(-100, live.resistances.fire_cap)
+        );
+        assert_eq!(
+            live.resistances.cold,
+            (base_cold + expected_anya).clamp(-100, live.resistances.cold_cap)
+        );
+        assert_eq!(
+            live.resistances.light,
+            (base_light + expected_anya).clamp(-100, live.resistances.light_cap)
+        );
+        assert_eq!(
+            live.resistances.poison,
+            (base_poison + expected_anya).clamp(-100, live.resistances.poison_cap)
+        );
+        let output = sess.to_save_bytes().unwrap();
+        assert_frame(&input, &output, &expected);
+        let reparsed = EditorSession::from_bytes(&output, "reparsed.d2s")
+            .unwrap()
+            .project();
+        assert_eq!(reparsed.resistances.anya_bonus, expected_anya);
+        if diff == 2 {
+            final_output = output;
+        }
+    }
+
+    if let Some(dir) = std::env::var_os("ORTHO_QUEST_PROOF_DIR") {
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            Path::new(&dir).join("01_quest_anya_all_diff_symmetry.d2s"),
+            &final_output,
+        )
+        .unwrap();
+    }
+
+    for _ in 0..3 {
+        apply(&mut sess, UiIntent::Undo);
+    }
+    assert_eq!(sess.to_save_bytes().unwrap(), input);
+    assert_eq!(sess.project().resistances.anya_bonus, 0);
+    for _ in 0..3 {
+        apply(&mut sess, UiIntent::Redo);
+    }
+    assert_eq!(sess.to_save_bytes().unwrap(), final_output);
+    assert_eq!(sess.project().resistances.anya_bonus, 30);
+
+    let mut all_sess = session(&input);
+    apply(
+        &mut all_sess,
+        UiIntent::SetAllDiffQuests { completed: true },
+    );
+    assert_eq!(all_sess.project().resistances.anya_bonus, 30);
+    let all_out = all_sess.to_save_bytes().unwrap();
+    let all_reparsed = EditorSession::from_bytes(&all_out, "all_reparsed.d2s")
+        .unwrap()
+        .project();
+    assert_eq!(all_reparsed.resistances.anya_bonus, 30);
+
+    apply(
+        &mut all_sess,
+        UiIntent::SetAllDiffQuests { completed: false },
+    );
+    assert_eq!(all_sess.project().resistances.anya_bonus, 0);
+    let cleared_out = all_sess.to_save_bytes().unwrap();
+    let cleared_reparsed = EditorSession::from_bytes(&cleared_out, "cleared_reparsed.d2s")
+        .unwrap()
+        .project();
+    assert_eq!(cleared_reparsed.resistances.anya_bonus, 0);
+
+    assert_eq!(fixture(name), input);
+}

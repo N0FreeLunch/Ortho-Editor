@@ -1918,9 +1918,13 @@ impl EditorSession {
             total_waypoints_per_difficulty: if self.is_expansion { 39 } else { 30 },
             quest_catalog: build_quest_catalog(self.is_expansion),
             waypoint_catalog: build_waypoint_catalog(self.is_expansion),
-            normal_quests_completed: completed_quest_keys(&self.progression, 0),
-            nightmare_quests_completed: completed_quest_keys(&self.progression, 1),
-            hell_quests_completed: completed_quest_keys(&self.progression, 2),
+            normal_quests_completed: completed_quest_keys(&self.progression, 0, self.is_expansion),
+            nightmare_quests_completed: completed_quest_keys(
+                &self.progression,
+                1,
+                self.is_expansion,
+            ),
+            hell_quests_completed: completed_quest_keys(&self.progression, 2, self.is_expansion),
             normal_quest_states: collect_quest_states(&self.progression, 0, self.is_expansion),
             nightmare_quest_states: collect_quest_states(&self.progression, 1, self.is_expansion),
             hell_quest_states: collect_quest_states(&self.progression, 2, self.is_expansion),
@@ -2729,12 +2733,17 @@ impl EditorSession {
             }
             UiIntent::ToggleQuest { difficulty, key } => {
                 let diff = difficulty.as_index();
+                let max_act = if self.is_expansion { 5 } else { 4 };
                 let Some(quest) = self
                     .progression
                     .quests
                     .quests_mut()
                     .iter_mut()
-                    .find(|q| q.difficulty() == diff && quest_key(q.act(), q.index()) == key)
+                    .find(|q| {
+                        q.difficulty() == diff
+                            && q.act() <= max_act
+                            && quest_key(q.act(), q.index()) == key
+                    })
                 else {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionUnknown,
@@ -2754,12 +2763,17 @@ impl EditorSession {
                 status,
             } => {
                 let diff = difficulty.as_index();
+                let max_act = if self.is_expansion { 5 } else { 4 };
                 let Some(quest) = self
                     .progression
                     .quests
                     .quests_mut()
                     .iter_mut()
-                    .find(|q| q.difficulty() == diff && quest_key(q.act(), q.index()) == key)
+                    .find(|q| {
+                        q.difficulty() == diff
+                            && q.act() <= max_act
+                            && quest_key(q.act(), q.index()) == key
+                    })
                 else {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionUnknown,
@@ -2792,10 +2806,12 @@ impl EditorSession {
                 completed,
             } => {
                 let diff = difficulty.as_index();
+                let max_act = if self.is_expansion { 5 } else { 4 };
                 let key_set: BTreeSet<String> = keys.into_iter().collect();
                 if let Some(key) = key_set.iter().find(|key| {
                     !self.progression.quests.quests().iter().any(|quest| {
                         quest.difficulty() == diff
+                            && quest.act() <= max_act
                             && quest_key(quest.act(), quest.index()) == key.as_str()
                     })
                 }) {
@@ -2811,6 +2827,7 @@ impl EditorSession {
                 let mut matched = 0usize;
                 for quest in self.progression.quests.quests_mut().iter_mut() {
                     if quest.difficulty() == diff
+                        && quest.act() <= max_act
                         && key_set.contains(&quest_key(quest.act(), quest.index()))
                     {
                         quest.set_completed(completed);
@@ -7281,12 +7298,17 @@ fn build_waypoint_catalog(is_expansion: bool) -> Vec<WaypointCatalogEntryView> {
         .collect()
 }
 
-fn completed_quest_keys(progression: &Progression, difficulty: u8) -> Vec<String> {
+fn completed_quest_keys(
+    progression: &Progression,
+    difficulty: u8,
+    is_expansion: bool,
+) -> Vec<String> {
+    let max_act = if is_expansion { 5 } else { 4 };
     progression
         .quests
         .quests()
         .iter()
-        .filter(|q| q.difficulty() == difficulty && q.is_completed())
+        .filter(|q| q.difficulty() == difficulty && q.act() <= max_act && q.is_completed())
         .map(|q| quest_key(q.act(), q.index()))
         .collect()
 }
@@ -8270,6 +8292,106 @@ mod tests {
         assert_eq!(
             dmg.total_min,
             dmg.pure_min + dmg.synergy_bonus_min + dmg.gear_bonus_min + dmg.mastery_bonus_min + dmg.item_elem_dmg_bonus_min
+        );
+    }
+
+    #[test]
+    fn classic_mode_rejects_act5_quest_mutations_and_filters_completed_keys() {
+        let mut session = load_test_session();
+        session.is_expansion = false;
+
+        // Pre-mark Normal a5q3 completed in raw progression to verify UI projection filtering.
+        session
+            .progression
+            .quests
+            .quests_mut()
+            .iter_mut()
+            .find(|q| q.difficulty() == 0 && q.act() == 5 && q.index() == 2)
+            .expect("Normal a5q3 must exist")
+            .set_completed(true);
+        let filtered = session.project();
+        assert!(
+            !filtered
+                .progression
+                .normal_quests_completed
+                .iter()
+                .any(|k| k == "a5q3")
+        );
+        assert_eq!(filtered.progression.normal_quest_states.len(), 21);
+        assert!(
+            !filtered
+                .progression
+                .normal_quest_states
+                .iter()
+                .any(|q| q.key.starts_with("a5"))
+        );
+
+        // Reset a5q3 unstarted and verify all Act 5 mutation intents reject atomically.
+        session
+            .progression
+            .quests
+            .quests_mut()
+            .iter_mut()
+            .find(|q| q.difficulty() == 0 && q.act() == 5 && q.index() == 2)
+            .expect("Normal a5q3 must exist")
+            .set_completed(false);
+        let before = session.to_save_bytes().expect("baseline bytes");
+        for (intent, expected_code) in [
+            (
+                UiIntent::ToggleQuest {
+                    difficulty: DifficultyMode::Normal,
+                    key: "a5q3".to_string(),
+                },
+                "unknown_quest_key",
+            ),
+            (
+                UiIntent::SetQuestSemanticStatus {
+                    difficulty: DifficultyMode::Normal,
+                    key: "a5q3".to_string(),
+                    status: QuestSemanticStatusView::QuestCompleted,
+                },
+                "unknown_quest_key",
+            ),
+            (
+                UiIntent::SetQuestsBatch {
+                    difficulty: DifficultyMode::Normal,
+                    keys: vec!["a1q1".to_string(), "a5q3".to_string()],
+                    completed: true,
+                },
+                "unknown_quest_batch",
+            ),
+        ] {
+            let res = session.apply_intent(intent);
+            assert!(!res.ok, "expected rejection for {expected_code}");
+            assert_eq!(
+                res.rejection.as_ref().map(|r| r.raw_code.as_str()),
+                Some(expected_code)
+            );
+            assert_eq!(session.to_save_bytes().expect("bytes after reject"), before);
+            assert!(!session.project().dirty);
+            assert!(!session.project().can_undo);
+        }
+
+        // Valid Classic quest mutation (a1q1) must still succeed and reflect in projection.
+        let prev_completed = session
+            .project()
+            .progression
+            .normal_quests_completed
+            .iter()
+            .any(|k| k == "a1q1");
+        let ok_res = session.apply_intent(UiIntent::ToggleQuest {
+            difficulty: DifficultyMode::Normal,
+            key: "a1q1".to_string(),
+        });
+        assert!(ok_res.ok, "{:?}", ok_res.rejection);
+        assert_eq!(
+            session
+                .project()
+                .progression
+                .normal_quests_completed
+                .iter()
+                .any(|k| k == "a1q1"),
+            !prev_completed
         );
     }
 }

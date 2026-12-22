@@ -179,7 +179,7 @@ pub fn count_anya_scroll_bonuses(quests: Option<&QuestSet>) -> i32 {
     let Some(qs) = quests else { return 0 };
     let mut completed_count = 0;
     for q in qs.quests() {
-        if q.name() == "Prison of Ice" && (q.is_completed() || q.is_consumed_scroll()) {
+        if q.name().ends_with("Prison of Ice") && (q.is_completed() || q.is_consumed_scroll()) {
             completed_count += 1;
         }
     }
@@ -619,5 +619,51 @@ mod tests {
         assert_eq!(sheet.fire_res.charm_bonus, 20);
         assert_eq!(sheet.fire_res.gear_bonus, 0);
         assert_eq!(sheet.fire_res.stacked_raw, 20);
+    }
+
+    #[test]
+    fn test_count_anya_scroll_bonuses_across_all_three_difficulties() {
+        let mut qs = QuestSet::new_v105_empty();
+        assert_eq!(count_anya_scroll_bonuses(Some(&qs)), 0);
+
+        for (target_name, expected) in [
+            ("Prison of Ice", 10),
+            ("NM Prison of Ice", 20),
+            ("Hell Prison of Ice", 30),
+        ] {
+            let quest = qs
+                .quests_mut()
+                .iter_mut()
+                .find(|q| q.name() == target_name)
+                .expect("Prison of Ice quest entry must exist");
+            quest.set_completed(true);
+            assert_eq!(
+                count_anya_scroll_bonuses(Some(&qs)),
+                expected,
+                "after completing {target_name}"
+            );
+        }
+
+        // Scroll-consumed flag (0x1000) without completed bit must also count per difficulty.
+        let mut buf = vec![0u8; 320];
+        let base = crate::domain::progression::axiom::V105_QUEST_OFFSET;
+        for (target_name, expected) in [
+            ("Prison of Ice", 10),
+            ("NM Prison of Ice", 20),
+            ("Hell Prison of Ice", 30),
+        ] {
+            let entry = crate::data::quests::V105_QUESTS
+                .iter()
+                .find(|e| e.name == target_name)
+                .expect("Prison of Ice entry in V105_QUESTS");
+            let off = entry.v105_offset - base;
+            buf[off..off + 2].copy_from_slice(&0x1000u16.to_le_bytes());
+            let scroll_qs = QuestSet::from_v105_bytes(&buf, 415, 0);
+            assert_eq!(
+                count_anya_scroll_bonuses(Some(&scroll_qs)),
+                expected,
+                "after scroll consumed for {target_name}"
+            );
+        }
     }
 }
