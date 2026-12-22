@@ -1928,9 +1928,9 @@ impl EditorSession {
             normal_quest_states: collect_quest_states(&self.progression, 0, self.is_expansion),
             nightmare_quest_states: collect_quest_states(&self.progression, 1, self.is_expansion),
             hell_quest_states: collect_quest_states(&self.progression, 2, self.is_expansion),
-            normal_waypoints_active: active_waypoint_bits(&self.waypoints_by_diff[0]),
-            nightmare_waypoints_active: active_waypoint_bits(&self.waypoints_by_diff[1]),
-            hell_waypoints_active: active_waypoint_bits(&self.waypoints_by_diff[2]),
+            normal_waypoints_active: active_waypoint_bits(&self.waypoints_by_diff[0], self.is_expansion),
+            nightmare_waypoints_active: active_waypoint_bits(&self.waypoints_by_diff[1], self.is_expansion),
+            hell_waypoints_active: active_waypoint_bits(&self.waypoints_by_diff[2], self.is_expansion),
         };
 
         let schema = CharacterSchemaView {
@@ -2416,7 +2416,9 @@ impl EditorSession {
                 UiIntent::SelectMercName { name_id }
                     if self.merc_hired && name_id == i32::from(self.merc_state.name_id)
             )
-            && !matches!(intent, UiIntent::AdjustSkillRank { delta: 0, .. });
+            && !matches!(intent, UiIntent::AdjustSkillRank { delta: 0, .. })
+            && !matches!(intent, UiIntent::SetQuestsBatch { ref keys, .. } if keys.is_empty())
+            && !matches!(intent, UiIntent::SetWaypointsBatch { ref bits, .. } if bits.is_empty());
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
         } else {
@@ -2896,7 +2898,11 @@ impl EditorSession {
             }
             UiIntent::ToggleWaypoint { difficulty, bit } => {
                 let diff = difficulty.as_index() as usize;
-                let max_bits = self.waypoints_by_diff[diff].waypoints().len() as i32;
+                let cap_bits = crate::domain::progression::waypoint::VersionalWaypointAxiom::resolve(
+                    self.is_expansion,
+                )
+                .total_waypoints;
+                let max_bits = self.waypoints_by_diff[diff].waypoints().len().min(cap_bits) as i32;
                 if bit < 0 || bit >= max_bits {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionStatOutOfRange,
@@ -2921,7 +2927,11 @@ impl EditorSession {
                 active,
             } => {
                 let diff = difficulty.as_index() as usize;
-                let max_bits = self.waypoints_by_diff[diff].waypoints().len();
+                let cap_bits = crate::domain::progression::waypoint::VersionalWaypointAxiom::resolve(
+                    self.is_expansion,
+                )
+                .total_waypoints;
+                let max_bits = self.waypoints_by_diff[diff].waypoints().len().min(cap_bits);
                 let touched = !bits.is_empty();
                 if let Some(bit) = bits
                     .iter()
@@ -2949,10 +2959,13 @@ impl EditorSession {
                 Ok(())
             }
             UiIntent::SetAllDiffWaypoints { active } => {
+                let max_act = if self.is_expansion { 5u8 } else { 4u8 };
                 let mut candidate = self.waypoints_by_diff.clone();
                 for set in &mut candidate {
                     for wp in set.waypoints_mut().iter_mut() {
-                        wp.set_active(active);
+                        if wp.act() <= max_act {
+                            wp.set_active(active);
+                        }
                     }
                 }
                 if !active {
@@ -5752,7 +5765,19 @@ impl EditorSession {
             + (cur_dex - rule.base_dex).max(0)
             + (cur_vit - rule.base_vit).max(0);
         let unspent_now = self.attributes.actual_value(4, alpha).unwrap_or(0).max(0);
-        let next_unspent = (unspent_now + refund).clamp(0, 1023) as u32;
+        let raw_next_unspent = unspent_now + refund;
+        if self.stat_mode == EditMode::Legit && raw_next_unspent > 1023 {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "stat_points_overflow",
+                format!(
+                    "Resetting stats would refund {refund} point(s) and exceed the 10-bit unspent stat point limit (1023; got {raw_next_unspent})."
+                ),
+            )
+            .with_target("stat_points")
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+        }
+        let next_unspent = raw_next_unspent.clamp(0, 1023) as u32;
 
         self.apply_character_edit(|edits| {
             edits.strength = Some(NumericOp::Set(
@@ -7473,10 +7498,11 @@ fn completed_quest_keys(
         .collect()
 }
 
-fn active_waypoint_bits(set: &WaypointSet) -> Vec<i32> {
+fn active_waypoint_bits(set: &WaypointSet, is_expansion: bool) -> Vec<i32> {
+    let max_act = if is_expansion { 5u8 } else { 4u8 };
     set.waypoints()
         .iter()
-        .filter(|wp| wp.is_active())
+        .filter(|wp| wp.act() <= max_act && wp.is_active())
         .map(|wp| i32::from(wp.ws_bit()))
         .collect()
 }
@@ -8773,6 +8799,51 @@ mod tests {
         assert_eq!(
             session.to_save_bytes().expect("reversed bytes"),
             baseline_bytes
+        );
+    }
+
+    #[test]
+    fn classic_mode_rejects_act5_waypoints_and_filters_active_bits() {
+        let mut session = load_test_session();
+        session.is_expansion = false;
+        session.waypoint_mode = EditMode::Free;
+
+        let toggle_err = session.apply_intent(UiIntent::ToggleWaypoint {
+            difficulty: DifficultyMode::Normal,
+            bit: 30,
+        });
+        assert!(!toggle_err.ok);
+        assert_eq!(
+            toggle_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+            Some("waypoint_bit_out_of_range")
+        );
+
+        let batch_err = session.apply_intent(UiIntent::SetWaypointsBatch {
+            difficulty: DifficultyMode::Normal,
+            bits: vec![0, 30],
+            active: true,
+        });
+        assert!(!batch_err.ok);
+        assert_eq!(
+            batch_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+            Some("waypoint_bit_out_of_range")
+        );
+        assert!(!session.project().dirty);
+        assert!(!session.project().can_undo);
+
+        let all_on = session.apply_intent(UiIntent::SetAllDiffWaypoints { active: true });
+        assert!(all_on.ok, "{:?}", all_on.rejection);
+        let normal_wps = session.waypoints_by_diff[0].waypoints();
+        assert!(normal_wps[29].is_active(), "Act 4 waypoint 29 should activate");
+        assert!(
+            !normal_wps[30].is_active(),
+            "Act 5 waypoint 30 must remain untouched in Classic mode"
+        );
+        let projected_active = all_on.session.unwrap().progression.normal_waypoints_active;
+        assert!(projected_active.contains(&29));
+        assert!(
+            projected_active.iter().all(|&bit| bit < 30),
+            "projected Classic waypoints must exclude Act 5 bits: {projected_active:?}"
         );
     }
 }

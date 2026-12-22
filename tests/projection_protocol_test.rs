@@ -5308,3 +5308,150 @@ fn legit_skill_prereq_decrement_guard_and_zero_delta_noop_history() {
         locked_bytes
     );
 }
+
+#[test]
+fn legit_reset_stats_overflow_and_empty_batch_noop_history_symmetry() {
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    let initial_view = session.project();
+    let base_str = initial_view.schema.class_base_str;
+    let base_dex = initial_view.schema.class_base_dex;
+    let base_vit = initial_view.schema.class_base_vit;
+    let base_ene = initial_view.schema.class_base_ene;
+
+    // Seed base stats + 50 STR and 1000 unspent points in Free mode.
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectStatMode {
+                mode: EditMode::Free,
+            })
+            .ok
+    );
+    for (field, value) in [
+        (CharacterField::Strength, base_str + 50),
+        (CharacterField::Dexterity, base_dex),
+        (CharacterField::Vitality, base_vit),
+        (CharacterField::Energy, base_ene),
+        (CharacterField::StatPoints, 1000),
+    ] {
+        let env = session.apply_intent(UiIntent::SetCharacterField { field, value });
+        assert!(env.ok, "seed {field:?}={value} failed: {:?}", env.rejection);
+    }
+
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectStatMode {
+                mode: EditMode::Legit,
+            })
+            .ok
+    );
+    let baseline_bytes = session.to_save_bytes().expect("baseline bytes");
+
+    // Legit ResetStats must reject atomically when 1000 + 50 > 1023.
+    let overflow_env = session.apply_intent(UiIntent::ResetStats);
+    assert!(!overflow_env.ok);
+    assert_eq!(
+        overflow_env.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("stat_points_overflow")
+    );
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after overflow reject"),
+        baseline_bytes
+    );
+
+    // Free ResetStats remains permissive and clamps to 1023; Undo restores exact bytes.
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectStatMode {
+                mode: EditMode::Free,
+            })
+            .ok
+    );
+    let free_reset = session.apply_intent(UiIntent::ResetStats);
+    assert!(free_reset.ok, "free reset failed: {:?}", free_reset.rejection);
+    assert_eq!(free_reset.session.unwrap().stats.unspent_stat_points, 1023);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after undo free reset"),
+        baseline_bytes
+    );
+
+    // Exact boundary (973 + 50 == 1023) succeeds in Legit mode and reparses cleanly.
+    assert!(
+        session
+            .apply_intent(UiIntent::SetCharacterField {
+                field: CharacterField::StatPoints,
+                value: 973,
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectStatMode {
+                mode: EditMode::Legit,
+            })
+            .ok
+    );
+    let pre_cap_bytes = session.to_save_bytes().expect("pre-cap bytes");
+    let at_cap = session.apply_intent(UiIntent::ResetStats);
+    assert!(at_cap.ok, "boundary reset failed: {:?}", at_cap.rejection);
+    let live_cap = at_cap.session.unwrap();
+    assert_eq!(live_cap.stats.strength_base, base_str);
+    assert_eq!(live_cap.stats.unspent_stat_points, 1023);
+
+    let cap_bytes = session.to_save_bytes().expect("cap save bytes");
+    let reparsed_cap = EditorSession::from_bytes(&cap_bytes, "reparse-reset-cap.d2s")
+        .expect("reparse reset cap")
+        .project();
+    assert_eq!(reparsed_cap.stats.strength_base, base_str);
+    assert_eq!(reparsed_cap.stats.unspent_stat_points, 1023);
+
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE179_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_legit_reset_stats_cap_symmetry.d2s"),
+            &cap_bytes,
+        )
+        .expect("write reset stats symmetry witness");
+    }
+
+    // Undo restores exact pre-cap bytes and leaves both undo and redo available.
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    let after_undo_bytes = session.to_save_bytes().expect("after undo bytes");
+    assert_eq!(after_undo_bytes, pre_cap_bytes);
+    let before_noop = session.project();
+    assert!(before_noop.can_undo);
+    assert!(before_noop.can_redo);
+
+    // Empty quest/waypoint batches must not push phantom undo entries or wipe redo_stack.
+    let q_noop = session.apply_intent(UiIntent::SetQuestsBatch {
+        difficulty: DifficultyMode::Normal,
+        keys: vec![],
+        completed: true,
+    });
+    assert!(q_noop.ok, "{:?}", q_noop.rejection);
+    let after_q = q_noop.session.unwrap();
+    assert_eq!(after_q.can_undo, before_noop.can_undo);
+    assert_eq!(after_q.can_redo, before_noop.can_redo);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after empty quest batch"),
+        after_undo_bytes
+    );
+
+    let wp_noop = session.apply_intent(UiIntent::SetWaypointsBatch {
+        difficulty: DifficultyMode::Normal,
+        bits: vec![],
+        active: true,
+    });
+    assert!(wp_noop.ok, "{:?}", wp_noop.rejection);
+    let after_wp = wp_noop.session.unwrap();
+    assert_eq!(after_wp.can_undo, before_noop.can_undo);
+    assert_eq!(after_wp.can_redo, before_noop.can_redo);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after empty wp batch"),
+        after_undo_bytes
+    );
+}
