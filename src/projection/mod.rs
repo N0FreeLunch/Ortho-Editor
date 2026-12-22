@@ -2274,9 +2274,12 @@ impl EditorSession {
             && act_index == self.active_merc_act()
     }
 
-    fn stage_dismissed_merc_for_act_switch(&mut self, current_act: i32) {
+    fn stage_dismissed_merc_for_act_switch(
+        &mut self,
+        current_act: i32,
+    ) -> Result<(), ActionRejection> {
         if !self.merc_hired {
-            return;
+            return Ok(());
         }
         let has_active_items = self
             .item_cards
@@ -2286,6 +2289,15 @@ impl EditorSession {
             .item_cards
             .iter()
             .any(|card| card.container == ContainerKind::MercReplaced);
+        if has_active_items && has_replaced_items {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "merc_replaced_staging_occupied",
+                "Clear or restore the staged Replaced Mercenary items before switching away from an equipped mercenary.",
+            )
+            .with_target("merc_replaced")
+            .with_recovery(SuggestedRecovery::SuggestClearSlot));
+        }
         // Preserve existing Replaced Staging metadata when switching through an unequipped interim Act.
         if has_active_items || !has_replaced_items || self.dismissed_merc.is_none() {
             self.dismissed_merc = Some((self.merc_state.clone(), self.merc_level, current_act));
@@ -2295,6 +2307,7 @@ impl EditorSession {
                 card.container = ContainerKind::MercReplaced;
             }
         }
+        Ok(())
     }
 
     /// Applies one `UiIntent` in Rust and returns a `SessionEnvelope`.
@@ -2384,6 +2397,11 @@ impl EditorSession {
             && !matches!(
                 intent,
                 UiIntent::ApplyItemForgeDraft if self.active_item_draft.is_none()
+            )
+            && !matches!(
+                intent,
+                UiIntent::SelectMercAct { act_index }
+                    if self.merc_hired && act_index == self.active_merc_act()
             )
             && !matches!(
                 intent,
@@ -2504,11 +2522,19 @@ impl EditorSession {
                     .with_target("merc_act")
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 }
+                if !self.is_expansion && act_index == 5 {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "expansion_merc_on_classic",
+                        "Act 5 mercenaries are not available on Classic (non-Expansion) saves.",
+                    )
+                    .with_target("merc_act"));
+                }
                 let current_act = self.active_merc_act();
                 if self.merc_hired && current_act == act_index {
                     return Ok(());
                 }
-                self.stage_dismissed_merc_for_act_switch(current_act);
+                self.stage_dismissed_merc_for_act_switch(current_act)?;
                 self.merc_hired = true;
                 self.merc_act_override = Some(act_index);
                 merc::apply_merc_act_preset(&mut self.merc_state, act_index);
@@ -2533,6 +2559,14 @@ impl EditorSession {
                     )
                     .with_target("merc_act")
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+                }
+                if !self.is_expansion && act_index == 5 {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "expansion_merc_on_classic",
+                        "Act 5 mercenaries are not available on Classic (non-Expansion) saves.",
+                    )
+                    .with_target("merc_act"));
                 }
                 if self.is_current_merc_subtype(act_index, subtype_id) {
                     return Ok(());
@@ -2577,7 +2611,7 @@ impl EditorSession {
                     }
                 }
                 if !self.merc_hired || current_act != act_index {
-                    self.stage_dismissed_merc_for_act_switch(current_act);
+                    self.stage_dismissed_merc_for_act_switch(current_act)?;
                     self.merc_hired = true;
                     self.merc_act_override = Some(act_index);
                     merc::apply_merc_act_preset(&mut self.merc_state, act_index);
@@ -8476,5 +8510,38 @@ mod tests {
         session.item_cards[1].container = orig_tgt;
         assert_eq!(session.player_items_with_container.len(), orig_count);
         assert!(!session.project().dirty);
+    }
+
+    #[test]
+    fn classic_mode_rejects_act5_merc_act_and_subtype() {
+        let mut session = load_test_session();
+        session.is_expansion = false;
+
+        let act5_err = session.apply_intent(UiIntent::SelectMercAct { act_index: 5 });
+        assert!(!act5_err.ok);
+        assert_eq!(
+            act5_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+            Some("expansion_merc_on_classic")
+        );
+
+        let act5_sub = crate::data::merc_subtypes::merc_subtypes_for_act(5)
+            .first()
+            .expect("Act 5 subtype entry")
+            .subtype_id;
+        let sub_err = session.apply_intent(UiIntent::SelectMercSubtype {
+            act_index: 5,
+            subtype_id: i32::from(act5_sub),
+        });
+        assert!(!sub_err.ok);
+        assert_eq!(
+            sub_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+            Some("expansion_merc_on_classic")
+        );
+        assert!(!session.project().dirty);
+        assert!(!session.project().can_undo);
+
+        let act2_ok = session.apply_intent(UiIntent::SelectMercAct { act_index: 2 });
+        assert!(act2_ok.ok, "{:?}", act2_ok.rejection);
+        assert_eq!(act2_ok.session.unwrap().merc.act_index, 2);
     }
 }

@@ -746,3 +746,134 @@ fn rolled_shop_offers_populate_staffmods_and_automagic_with_v3_roundtrip() {
         "expected at least one automagic-eligible item across rolled shop seeds"
     );
 }
+
+#[test]
+fn merc_act_switch_blocks_replaced_staging_collision_and_keeps_same_act_noop_history() {
+    let orig_bytes = fixture_bytes(ROGUE_MERC);
+    let mut session = EditorSession::from_bytes(&orig_bytes, "merc-collision-guard.d2s")
+        .expect("load rogue merc fixture");
+    assert_eq!(session.project().merc.act_index, 1);
+    assert_eq!(session.project().merc_items.len(), 3);
+
+    // 1. Same-Act SelectMercAct must be a no-op that preserves Redo stack and Undo depth.
+    apply(&mut session, UiIntent::SelectMercAct { act_index: 2 });
+    apply(&mut session, UiIntent::Undo);
+    let before_noop = session.project();
+    let before_bytes = session.to_save_bytes().expect("baseline before same-act");
+    assert!(before_noop.can_redo);
+    assert_eq!(before_noop.merc.act_index, 1);
+
+    let noop = apply(&mut session, UiIntent::SelectMercAct { act_index: 1 })
+        .session
+        .unwrap();
+    assert!(
+        noop.can_redo,
+        "same-act SelectMercAct must not wipe Redo stack"
+    );
+    assert_eq!(noop.can_undo, before_noop.can_undo);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after same-act"),
+        before_bytes
+    );
+
+    // 2. Stage Act 1 Rogue's 3 items, then switch through an unequipped interim Act (2 -> 3).
+    apply(&mut session, UiIntent::SelectMercAct { act_index: 2 });
+    let act3_view = apply(&mut session, UiIntent::SelectMercAct { act_index: 3 })
+        .session
+        .unwrap();
+    assert_eq!(act3_view.merc.act_index, 3);
+    assert!(act3_view.merc_items.is_empty());
+    assert_eq!(act3_view.merc_replaced_items.len(), 3);
+
+    // 3. Equip a helm onto Act 3 merc, then verify switching away rejects collision atomically.
+    let spawn = apply(
+        &mut session,
+        UiIntent::SpawnShopItem {
+            catalog_id: "base:cap".to_string(),
+            target_container: ShopSpawnTarget::SpawnAuto,
+        },
+    );
+    let cap_idx = spawn.session.unwrap().items.last().unwrap().index;
+    let equipped = apply(
+        &mut session,
+        UiIntent::MoveItem {
+            item_index: cap_idx,
+            target_container: ContainerKind::MercEquipment,
+            x: 1,
+            y: 0,
+        },
+    )
+    .session
+    .unwrap();
+    assert_eq!(equipped.merc_items.len(), 1);
+    assert_eq!(equipped.merc_replaced_items.len(), 3);
+
+    let act_rej = session.apply_intent(UiIntent::SelectMercAct { act_index: 2 });
+    assert!(!act_rej.ok);
+    assert_eq!(
+        act_rej.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("merc_replaced_staging_occupied")
+    );
+    let act2_subtype = d2r_core::data::merc_subtypes::merc_subtypes_for_act(2)
+        .first()
+        .expect("Act 2 subtype entry")
+        .subtype_id;
+    let sub_rej = session.apply_intent(UiIntent::SelectMercSubtype {
+        act_index: 2,
+        subtype_id: i32::from(act2_subtype),
+    });
+    assert!(!sub_rej.ok);
+    assert_eq!(
+        sub_rej.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("merc_replaced_staging_occupied")
+    );
+    let still_intact = session.project();
+    assert_eq!(still_intact.merc.act_index, 3);
+    assert_eq!(still_intact.merc_items.len(), 1);
+    assert_eq!(still_intact.merc_replaced_items.len(), 3);
+
+    // 4. Reclaim staged items, switch 3 -> 2, then RestoreReplacedMerc back to equipped Act 3.
+    let cleared = apply(
+        &mut session,
+        UiIntent::ClearReplacedMerc {
+            reclaim_to_storage: true,
+        },
+    )
+    .session
+    .unwrap();
+    assert!(cleared.merc_replaced_items.is_empty());
+    assert_eq!(cleared.merc_items.len(), 1);
+
+    let switched = apply(&mut session, UiIntent::SelectMercAct { act_index: 2 })
+        .session
+        .unwrap();
+    assert_eq!(switched.merc.act_index, 2);
+    assert!(switched.merc_items.is_empty());
+    assert_eq!(switched.merc_replaced_items.len(), 1);
+
+    let restored = apply(&mut session, UiIntent::RestoreReplacedMerc)
+        .session
+        .unwrap();
+    assert_eq!(restored.merc.act_index, 3);
+    assert_eq!(restored.merc_items.len(), 1);
+    assert!(restored.merc_replaced_items.is_empty());
+
+    let exported = session
+        .to_save_bytes()
+        .expect("export restored Act 3 merc save");
+    let reloaded = EditorSession::from_bytes(&exported, "reloaded-act3.d2s")
+        .expect("reload restored Act 3 merc save")
+        .project();
+    assert_eq!(reloaded.merc.act_index, 3);
+    assert_eq!(reloaded.merc_items.len(), 1);
+    assert_eq!(reloaded.merc_items[0].code, "cap");
+
+    if let Some(dir) = std::env::var_os("ORTHO_MERC_COLLISION_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            Path::new(&dir).join("01_merc_staging_collision_guard_symmetry.d2s"),
+            &exported,
+        )
+        .expect("write witness save");
+    }
+}
