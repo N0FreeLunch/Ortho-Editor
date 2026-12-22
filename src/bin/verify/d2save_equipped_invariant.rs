@@ -179,7 +179,8 @@ pub enum InvariantClassification {
     TrueUnidentifiedViolation,
     /// A raw belt claim contains an item that cannot be stored in a belt.
     BeltItemMismatch,
-    /// A D2R-v3 belt item has an unoccupied lower slot in the same column.
+    /// Heuristic drift signal: a D2R-v3 belt item has an unoccupied lower slot in the same column.
+    /// Floating belt slots are valid in-game until a potion is used, so this is not a hard placement ban.
     BeltColumnGap,
     /// Multiple D2R-v3 belt items claim the same slot.
     BeltSlotCollision,
@@ -562,7 +563,7 @@ fn audit_v3_belt_positions(filename: &str, items: &[Item]) -> Vec<EquippedAnomal
         if !missing.is_empty() {
             anomalies.push(v3_belt_anomaly(
                 filename, index, item, InvariantClassification::BeltColumnGap,
-                format!("D2R-v3 belt column {column}, bottom-origin row {row}, slot {} has empty lower consumable slots {missing:?}; unused cells must be above occupied cells.", item.x),
+                format!("D2R-v3 belt column {column}, bottom-origin row {row}, slot {} has empty lower consumable slots {missing:?}; floating belt slots are valid in-game until a potion is used (heuristic drift signal, not a hard placement ban).", item.x),
             ));
         }
     }
@@ -781,7 +782,7 @@ fn main() {
         } else {
             "ok"
         },
-        coverage_limit: "Primary player list identification and partial slot rules; Alpha belt item-kind claims; D2R-v3 belt kinds, 16-slot bounds, collisions and bottom-filled columns. No Alpha positions, equipped-belt-specific capacity, mercenary/corpse/golem lists, complete slot oracle, game-load or fidelity proof.",
+        coverage_limit: "Primary player list identification and partial slot rules; Alpha belt item-kind claims; D2R-v3 belt kinds, 16-slot bounds, collisions and floating-slot heuristic observations (valid in-game until potion use). No Alpha positions, equipped-belt-specific capacity, mercenary/corpse/golem lists, complete slot oracle, game-load or fidelity proof.",
         total_saves_parsed,
         parse_failures,
         total_saves_checked: save_paths.len(),

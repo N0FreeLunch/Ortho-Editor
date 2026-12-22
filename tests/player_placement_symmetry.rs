@@ -29,22 +29,11 @@ fn native_v3_armor_re_equips_with_both_wire_slot_fields_and_restores_the_save() 
 
 #[invariant_test]
 fn native_v3_compact_potion_returns_to_its_belt_cell_and_restores_the_save() {
-    // Target the top occupied cell in column 3 so moving it out preserves zero-shift
-    // placement isolation under the bottom-filled belt invariant; bottom-row compaction
-    // is verified by v3_belt_column_gap_rejected_and_bottom_removal_compacts_column.
-    let (_, stream) = read_v3_fixture(FIXTURE);
-    let top_y = stream
-        .items
-        .iter()
-        .filter(|item| item.mode == 2 && item.code.trim() == "rvs" && item.x % 4 == 3)
-        .map(|item| i32::from(item.x / 4))
-        .max()
-        .expect("column 3 must hold an rvs potion");
     assert_native_placement_inverse(
         "rvs",
         ItemContainer::Belt,
         ContainerKind::Belt,
-        (3, top_y),
+        (3, 0),
         true,
     );
 }
@@ -429,11 +418,13 @@ fn assert_placement_only(
 }
 
 #[invariant_test]
-fn v3_belt_column_gap_rejected_and_bottom_removal_compacts_column() {
+fn v3_floating_belt_slot_placement_and_bottom_removal_preserve_upper_rows() {
+    // In D2R, floating belt slots are valid until a potion is used in gameplay;
+    // manual placement, move-out, and deletion must preserve upper row positions.
     let (bytes, _) = read_v3_fixture(FIXTURE);
     let huffman = HuffmanTree::new();
 
-    // 1. Floating belt placement (y=1 when y=0 is empty) is rejected and omitted from previews.
+    // 1. Floating belt placement (y=1 when y=0 is empty) is previewed, accepted, and roundtrips.
     let mut gap_editor = EditorSession::from_bytes(&bytes, FIXTURE).unwrap();
     let mut col3_items: Vec<(i32, i32)> = gap_editor
         .project()
@@ -458,26 +449,34 @@ fn v3_belt_column_gap_rejected_and_bottom_removal_compacts_column() {
     });
     assert!(select.ok);
     assert!(
-        !gap_editor
+        gap_editor
             .project()
             .allowed_move_targets
             .iter()
             .any(|t| t.container == ContainerKind::Belt && t.x == 3 && t.y == 1)
     );
-    let gap_rej = gap_editor.apply_intent(UiIntent::MoveItem {
+    let floating = gap_editor.apply_intent(UiIntent::MoveItem {
         item_index: moved_potion,
         target_container: ContainerKind::Belt,
         x: 3,
         y: 1,
     });
-    assert!(!gap_rej.ok);
-    assert_eq!(
-        gap_rej.rejection.as_ref().map(|r| r.raw_code.as_str()),
-        Some("belt_column_gap")
+    assert!(floating.ok, "{:?}", floating.rejection);
+    let floating_bytes = gap_editor.to_save_bytes().unwrap();
+    assert_save_integrity(&floating_bytes);
+    let reparsed_floating = PlayerItemStream::read(&floating_bytes, &huffman).unwrap();
+    assert!(
+        reparsed_floating
+            .items
+            .iter()
+            .any(|i| i.mode == 2 && i.x == 7)
     );
+    assert!(gap_editor.apply_intent(UiIntent::Undo).ok);
     assert_eq!(gap_editor.to_save_bytes().unwrap(), baseline);
+    assert!(gap_editor.apply_intent(UiIntent::Redo).ok);
+    assert_eq!(gap_editor.to_save_bytes().unwrap(), floating_bytes);
 
-    // 2. Quick-moving the bottom potion of column 0 compacts upper rows downward + Undo/Redo 0-diff.
+    // 2. Quick-moving the bottom potion of column 0 leaves upper rows in place + Undo/Redo 0-diff.
     let mut move_editor = EditorSession::from_bytes(&bytes, FIXTURE).unwrap();
     let mut col0: Vec<_> = move_editor
         .project()
@@ -488,16 +487,17 @@ fn v3_belt_column_gap_rejected_and_bottom_removal_compacts_column() {
     col0.sort_by_key(|c| c.y);
     assert!(col0.len() >= 2, "column 0 must have multiple belt rows");
     let bottom_idx = col0[0].index;
+    let expected_ys: Vec<i32> = col0[1..].iter().map(|c| c.y).collect();
     let expected_codes: Vec<String> = col0[1..].iter().map(|c| c.code.clone()).collect();
-    let expected_raw_xs: Vec<u8> = (0..expected_codes.len()).map(|y| (y * 4) as u8).collect();
+    let expected_raw_xs: Vec<u8> = expected_ys.iter().map(|&y| (y * 4) as u8).collect();
 
     let moved_out = move_editor.apply_intent(UiIntent::QuickMoveItem {
         item_index: bottom_idx,
         target_container: ContainerKind::Stash,
     });
     assert!(moved_out.ok, "{:?}", moved_out.rejection);
-    let compacted_move_bytes = move_editor.to_save_bytes().unwrap();
-    assert_save_integrity(&compacted_move_bytes);
+    let moved_bytes = move_editor.to_save_bytes().unwrap();
+    assert_save_integrity(&moved_bytes);
     let mut live_col0: Vec<_> = move_editor
         .project()
         .items
@@ -507,13 +507,13 @@ fn v3_belt_column_gap_rejected_and_bottom_removal_compacts_column() {
     live_col0.sort_by_key(|c| c.y);
     assert_eq!(
         live_col0.iter().map(|c| c.y).collect::<Vec<_>>(),
-        (0..expected_codes.len() as i32).collect::<Vec<_>>()
+        expected_ys
     );
     assert_eq!(
         live_col0.iter().map(|c| c.code.clone()).collect::<Vec<_>>(),
         expected_codes
     );
-    let reparsed_move = PlayerItemStream::read(&compacted_move_bytes, &huffman).unwrap();
+    let reparsed_move = PlayerItemStream::read(&moved_bytes, &huffman).unwrap();
     let mut raw_col0_xs: Vec<u8> = reparsed_move
         .items
         .iter()
@@ -525,17 +525,17 @@ fn v3_belt_column_gap_rejected_and_bottom_removal_compacts_column() {
     assert!(move_editor.apply_intent(UiIntent::Undo).ok);
     assert_eq!(move_editor.to_save_bytes().unwrap(), bytes);
     assert!(move_editor.apply_intent(UiIntent::Redo).ok);
-    assert_eq!(move_editor.to_save_bytes().unwrap(), compacted_move_bytes);
+    assert_eq!(move_editor.to_save_bytes().unwrap(), moved_bytes);
 
-    // 3. Deleting the bottom potion of column 0 also compacts upper rows downward + Undo/Redo 0-diff.
+    // 3. Deleting the bottom potion of column 0 also leaves upper rows in place + Undo/Redo 0-diff.
     let mut del_editor = EditorSession::from_bytes(&bytes, FIXTURE).unwrap();
     let deleted = del_editor.apply_intent(UiIntent::DeleteItem {
         item_index: bottom_idx,
     });
     assert!(deleted.ok, "{:?}", deleted.rejection);
-    let compacted_del_bytes = del_editor.to_save_bytes().unwrap();
-    assert_save_integrity(&compacted_del_bytes);
-    let reparsed_del = PlayerItemStream::read(&compacted_del_bytes, &huffman).unwrap();
+    let del_bytes = del_editor.to_save_bytes().unwrap();
+    assert_save_integrity(&del_bytes);
+    let reparsed_del = PlayerItemStream::read(&del_bytes, &huffman).unwrap();
     let mut del_col0_xs: Vec<u8> = reparsed_del
         .items
         .iter()
@@ -547,19 +547,5 @@ fn v3_belt_column_gap_rejected_and_bottom_removal_compacts_column() {
     assert!(del_editor.apply_intent(UiIntent::Undo).ok);
     assert_eq!(del_editor.to_save_bytes().unwrap(), bytes);
     assert!(del_editor.apply_intent(UiIntent::Redo).ok);
-    assert_eq!(del_editor.to_save_bytes().unwrap(), compacted_del_bytes);
-
-    if let Some(dir) = std::env::var_os("ORTHO_BELT_COMPACT_PROOF_DIR") {
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(
-            Path::new(&dir).join("01_belt_move_out_compacted.d2s"),
-            &compacted_move_bytes,
-        )
-        .unwrap();
-        fs::write(
-            Path::new(&dir).join("02_belt_delete_compacted.d2s"),
-            &compacted_del_bytes,
-        )
-        .unwrap();
-    }
+    assert_eq!(del_editor.to_save_bytes().unwrap(), del_bytes);
 }
