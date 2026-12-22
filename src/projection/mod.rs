@@ -2194,33 +2194,36 @@ impl EditorSession {
         }
     }
 
-    fn restore_snapshot(&mut self, snap: SessionSnapshot) {
-        self.dirty = snap.dirty;
-        self.res_difficulty = snap.res_difficulty;
-        self.skill_mode = snap.skill_mode;
-        self.stat_mode = snap.stat_mode;
-        self.waypoint_mode = snap.waypoint_mode;
-        self.free_affix_range_stats = snap.free_affix_range_stats;
-        self.attributes = snap.attributes;
-        self.progression = snap.progression;
-        self.waypoints_by_diff = snap.waypoints_by_diff;
-        self.player_items_with_container = snap.player_items_with_container;
-        self.item_cards = snap.item_cards;
-        self.temp_items = snap.temp_items;
-        self.merc_state = snap.merc_state;
-        self.merc_hired = snap.merc_hired;
-        self.merc_level = snap.merc_level;
-        self.merc_act_override = snap.merc_act_override;
-        self.has_merc_edits = snap.has_merc_edits;
-        self.dismissed_merc = snap.dismissed_merc;
-        self.skill_section = snap.skill_section;
-        self.has_skill_edits = snap.has_skill_edits;
-        self.active_skill_count = snap.active_skill_count;
-        self.active_weapon_set = snap.active_weapon_set;
-        self.char_edits = snap.char_edits;
-        self.has_char_edits = snap.has_char_edits;
-        self.has_item_edits = snap.has_item_edits;
-        self.selected_move_item_index = snap.selected_move_item_index;
+    /// Undo and redo keep the displaced state. Failed mercenary transfers discard it.
+    fn swap_snapshot(&mut self, snap: &mut SessionSnapshot) {
+        use std::mem::swap;
+
+        swap(&mut self.dirty, &mut snap.dirty);
+        swap(&mut self.res_difficulty, &mut snap.res_difficulty);
+        swap(&mut self.skill_mode, &mut snap.skill_mode);
+        swap(&mut self.stat_mode, &mut snap.stat_mode);
+        swap(&mut self.waypoint_mode, &mut snap.waypoint_mode);
+        swap(&mut self.free_affix_range_stats, &mut snap.free_affix_range_stats);
+        swap(&mut self.attributes, &mut snap.attributes);
+        swap(&mut self.progression, &mut snap.progression);
+        swap(&mut self.waypoints_by_diff, &mut snap.waypoints_by_diff);
+        swap(&mut self.player_items_with_container, &mut snap.player_items_with_container);
+        swap(&mut self.item_cards, &mut snap.item_cards);
+        swap(&mut self.temp_items, &mut snap.temp_items);
+        swap(&mut self.merc_state, &mut snap.merc_state);
+        swap(&mut self.merc_hired, &mut snap.merc_hired);
+        swap(&mut self.merc_level, &mut snap.merc_level);
+        swap(&mut self.merc_act_override, &mut snap.merc_act_override);
+        swap(&mut self.has_merc_edits, &mut snap.has_merc_edits);
+        swap(&mut self.dismissed_merc, &mut snap.dismissed_merc);
+        swap(&mut self.skill_section, &mut snap.skill_section);
+        swap(&mut self.has_skill_edits, &mut snap.has_skill_edits);
+        swap(&mut self.active_skill_count, &mut snap.active_skill_count);
+        swap(&mut self.active_weapon_set, &mut snap.active_weapon_set);
+        swap(&mut self.char_edits, &mut snap.char_edits);
+        swap(&mut self.has_char_edits, &mut snap.has_char_edits);
+        swap(&mut self.has_item_edits, &mut snap.has_item_edits);
+        swap(&mut self.selected_move_item_index, &mut snap.selected_move_item_index);
         self.active_item_draft = None;
     }
 
@@ -2718,7 +2721,7 @@ impl EditorSession {
                     .with_target("merc_replaced"));
                 }
                 if reclaim_to_storage {
-                    let pre_reclaim = self.capture_snapshot();
+                    let mut pre_reclaim = self.capture_snapshot();
                     let replaced_indices: Vec<i32> = self
                         .item_cards
                         .iter()
@@ -2744,7 +2747,7 @@ impl EditorSession {
                         {
                             self.apply_move_item(idx_val, ContainerKind::TempInventory, fx, fy)
                         } else {
-                            self.restore_snapshot(pre_reclaim);
+                            self.swap_snapshot(&mut pre_reclaim);
                             return Err(ActionRejection::new(
                                 RejectionCode::RejectionInventoryFull,
                                 "no_free_slot",
@@ -2754,7 +2757,7 @@ impl EditorSession {
                             .with_recovery(SuggestedRecovery::SuggestClearSlot));
                         };
                         if let Err(err) = moved {
-                            self.restore_snapshot(pre_reclaim);
+                            self.swap_snapshot(&mut pre_reclaim);
                             return Err(err);
                         }
                     }
@@ -3216,7 +3219,7 @@ impl EditorSession {
                     draft.redo_stack.push((cur_item, cur_dirty));
                     return Ok(());
                 }
-                let prev = self.undo_stack.pop().ok_or_else(|| {
+                let mut snapshot = self.undo_stack.pop().ok_or_else(|| {
                     ActionRejection::new(
                         RejectionCode::RejectionNothingToUndo,
                         "nothing_to_undo",
@@ -3224,9 +3227,8 @@ impl EditorSession {
                     )
                     .with_recovery(SuggestedRecovery::SuggestNone)
                 })?;
-                let current = self.capture_snapshot();
-                self.redo_stack.push(current);
-                self.restore_snapshot(prev);
+                self.swap_snapshot(&mut snapshot);
+                self.redo_stack.push(snapshot);
                 Ok(())
             }
             UiIntent::Redo => {
@@ -3244,7 +3246,7 @@ impl EditorSession {
                     draft.undo_stack.push((cur_item, cur_dirty));
                     return Ok(());
                 }
-                let next = self.redo_stack.pop().ok_or_else(|| {
+                let mut snapshot = self.redo_stack.pop().ok_or_else(|| {
                     ActionRejection::new(
                         RejectionCode::RejectionNothingToRedo,
                         "nothing_to_redo",
@@ -3252,9 +3254,8 @@ impl EditorSession {
                     )
                     .with_recovery(SuggestedRecovery::SuggestNone)
                 })?;
-                let current = self.capture_snapshot();
-                self.undo_stack.push(current);
-                self.restore_snapshot(next);
+                self.swap_snapshot(&mut snapshot);
+                self.undo_stack.push(snapshot);
                 Ok(())
             }
             UiIntent::ClearTempInventory => {
