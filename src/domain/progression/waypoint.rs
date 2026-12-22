@@ -11,11 +11,8 @@ pub(crate) fn legacy_waypoint_bit(
     is_expansion: bool,
 ) -> Option<(usize, u8)> {
     let entry = WAYPOINTS.iter().find(|entry| entry.name == name)?;
-    let stride = VersionalWaypointAxiom::resolve(is_expansion).difficulty_stride_bits;
-    let bit = V105_WAYPOINT_PAYLOAD_START * 8
-        + usize::from(difficulty) * stride
-        + usize::from(entry.ws_bit);
-    Some((bit / 8, 1 << (bit % 8)))
+    let axiom = VersionalWaypointAxiom::resolve(is_expansion);
+    Some(axiom.bit(WaypointOrigin::Section, difficulty, entry.ws_bit))
 }
 
 /// Abstract the versional layout axiom for Waypoints.
@@ -26,7 +23,28 @@ pub struct VersionalWaypointAxiom {
     pub difficulty_stride_bits: usize,
 }
 
+#[derive(Clone, Copy)]
+enum WaypointOrigin {
+    Section,
+    FileAnchor(usize),
+}
+
 impl VersionalWaypointAxiom {
+    fn bit(self, origin: WaypointOrigin, difficulty: u8, ws_bit: u8) -> (usize, u8) {
+        let (anchor, slice_start) = match origin {
+            WaypointOrigin::Section => (0, 0),
+            WaypointOrigin::FileAnchor(anchor) => {
+                (anchor, crate::domain::progression::axiom::V105_WAYPOINT_OFFSET)
+            }
+        };
+        let bit = (anchor + V105_WAYPOINT_PAYLOAD_START) * 8
+            + usize::from(difficulty) * self.difficulty_stride_bits
+            + usize::from(ws_bit);
+        // Preserve the legacy clamp after adding the difficulty and waypoint offsets.
+        let relative = bit.saturating_sub(slice_start * 8);
+        (relative / 8, 1 << (relative % 8))
+    }
+
     pub fn resolve(is_expansion: bool) -> Self {
         if is_expansion {
             Self {
@@ -122,84 +140,35 @@ impl WaypointSet {
 
     /// Reads waypoints from a `WS`-anchored section slice (`ws_slice[0..] == b"WS"..`).
     pub fn from_section_bytes(ws_slice: &[u8], difficulty: u8, is_expansion: bool) -> Self {
-        let axiom = VersionalWaypointAxiom::resolve(is_expansion);
-        let waypoints = WAYPOINTS
-            .iter()
-            .take(axiom.total_waypoints)
-            .map(|entry| {
-                let difficulty_bits = difficulty as usize * axiom.difficulty_stride_bits;
-                let relative_bit_idx =
-                    (V105_WAYPOINT_PAYLOAD_START * 8) + difficulty_bits + entry.ws_bit as usize;
-                let byte_idx = relative_bit_idx / 8;
-                let bit_in_byte = relative_bit_idx % 8;
-
-                let active = if byte_idx < ws_slice.len() {
-                    (ws_slice[byte_idx] & (1 << bit_in_byte)) != 0
-                } else {
-                    false
-                };
-                Waypoint::new(entry, active)
-            })
-            .collect();
-        Self {
-            difficulty,
-            waypoints,
-            is_expansion,
-        }
+        Self::read_at(ws_slice, difficulty, is_expansion, WaypointOrigin::Section)
     }
 
     /// Writes waypoints into a `WS`-anchored section slice (`ws_slice[0..] == b"WS"..`).
     pub fn sync_to_section_bytes(&self, ws_slice: &mut [u8]) {
-        let axiom = VersionalWaypointAxiom::resolve(self.is_expansion);
-        for wp in &self.waypoints {
-            let difficulty_bits = self.difficulty as usize * axiom.difficulty_stride_bits;
-            let relative_bit_idx =
-                (V105_WAYPOINT_PAYLOAD_START * 8) + difficulty_bits + wp.ws_bit() as usize;
-            let byte_idx = relative_bit_idx / 8;
-            let bit_in_byte = relative_bit_idx % 8;
-
-            if byte_idx < ws_slice.len() {
-                if wp.is_active() {
-                    ws_slice[byte_idx] |= 1 << bit_in_byte;
-                } else {
-                    ws_slice[byte_idx] &= !(1 << bit_in_byte);
-                }
-            }
-        }
+        self.write_at(ws_slice, WaypointOrigin::Section);
     }
 
     pub fn from_bytes(bytes: &[u8], difficulty: u8, wp_anchor: usize, is_expansion: bool) -> Self {
+        Self::read_at(
+            bytes,
+            difficulty,
+            is_expansion,
+            WaypointOrigin::FileAnchor(wp_anchor),
+        )
+    }
+
+    pub fn sync_to_bytes(&self, bytes: &mut [u8], wp_anchor: usize) {
+        self.write_at(bytes, WaypointOrigin::FileAnchor(wp_anchor));
+    }
+
+    fn read_at(bytes: &[u8], difficulty: u8, is_expansion: bool, origin: WaypointOrigin) -> Self {
         let axiom = VersionalWaypointAxiom::resolve(is_expansion);
         let waypoints = WAYPOINTS
             .iter()
             .take(axiom.total_waypoints)
             .map(|entry| {
-                // Ground absolute file offset to the payload start
-                // Discussion 0230 verified waypoint anchor at 0x126 (294) from progression base.
-                // 295 + 294 = 589.
-                // The waypoint section has a 10-byte header.
-                let absolute_payload_start = wp_anchor + V105_WAYPOINT_PAYLOAD_START;
-
-                // Waypoint bits are packed by difficulty.
-                let difficulty_bits = difficulty as usize * axiom.difficulty_stride_bits;
-                let global_bit_idx = (absolute_payload_start * 8) + difficulty_bits + entry.ws_bit as usize;
-
-                // from_bytes is called with a slice starting at V105_WAYPOINT_OFFSET (701).
-                let section_start_bits = crate::domain::progression::axiom::V105_WAYPOINT_OFFSET * 8;
-                let relative_bit_idx = if global_bit_idx >= section_start_bits {
-                    global_bit_idx - section_start_bits
-                } else {
-                    0
-                };
-
-                let byte_idx = relative_bit_idx / 8;
-                let bit_in_byte = relative_bit_idx % 8;
-
-                let active = if byte_idx < bytes.len() {
-                    (bytes[byte_idx] & (1 << bit_in_byte)) != 0
-                } else {
-                    false
-                };
+                let (index, mask) = axiom.bit(origin, difficulty, entry.ws_bit);
+                let active = bytes.get(index).is_some_and(|byte| byte & mask != 0);
                 Waypoint::new(entry, active)
             })
             .collect();
@@ -210,28 +179,15 @@ impl WaypointSet {
         }
     }
 
-    pub fn sync_to_bytes(&self, bytes: &mut [u8], wp_anchor: usize) {
+    fn write_at(&self, bytes: &mut [u8], origin: WaypointOrigin) {
         let axiom = VersionalWaypointAxiom::resolve(self.is_expansion);
         for wp in &self.waypoints {
-            let absolute_payload_start = wp_anchor + V105_WAYPOINT_PAYLOAD_START;
-            let difficulty_bits = self.difficulty as usize * axiom.difficulty_stride_bits;
-            let global_bit_idx = (absolute_payload_start * 8) + difficulty_bits + wp.ws_bit() as usize;
-
-            let section_start_bits = crate::domain::progression::axiom::V105_WAYPOINT_OFFSET * 8;
-            let relative_bit_idx = if global_bit_idx >= section_start_bits {
-                global_bit_idx - section_start_bits
-            } else {
-                0
-            };
-
-            let byte_idx = relative_bit_idx / 8;
-            let bit_in_byte = relative_bit_idx % 8;
-
-            if byte_idx < bytes.len() {
+            let (index, mask) = axiom.bit(origin, self.difficulty, wp.ws_bit());
+            if let Some(byte) = bytes.get_mut(index) {
                 if wp.is_active() {
-                    bytes[byte_idx] |= 1 << bit_in_byte;
+                    *byte |= mask;
                 } else {
-                    bytes[byte_idx] &= !(1 << bit_in_byte);
+                    *byte &= !mask;
                 }
             }
         }
@@ -515,9 +471,26 @@ mod tests {
 
     #[test]
     fn test_waypoint_parsing() {
-        let bytes = vec![0u8; 100];
-        // Test with a dummy anchor (e.g., 295)
-        let _ = WaypointSet::from_bytes(&bytes, 0, 295, true);
+        use crate::domain::progression::axiom::{V105_WAYPOINT_LEN, V105_WAYPOINT_OFFSET};
+
+        for (expansion, stride) in [(false, 18), (true, 24)] {
+            let mut section = [0u8; V105_WAYPOINT_LEN];
+            let town = V105_WAYPOINT_PAYLOAD_START + stride;
+            section[town] = 1;
+            let mut relocated = vec![0xa5; 3];
+            relocated.extend_from_slice(&section);
+            let anchor = V105_WAYPOINT_OFFSET + 3;
+
+            let mut set = WaypointSet::from_section_bytes(&section, 1, expansion);
+            assert_eq!(set, WaypointSet::from_bytes(&relocated, 1, anchor, expansion));
+            assert!(set.find_by_name("Act 1 - Town").unwrap().is_active());
+            set.waypoints_mut()[0].set_active(false);
+            set.sync_to_section_bytes(&mut section);
+            set.sync_to_bytes(&mut relocated, anchor);
+            assert_eq!(section, [0; V105_WAYPOINT_LEN]);
+            assert_eq!(&relocated[..3], &[0xa5; 3]);
+            assert_eq!(&relocated[3..], &section);
+        }
     }
 
     fn activate_wp_by_act_idx(set: &mut WaypointSet, act: u8, index: u8) {
