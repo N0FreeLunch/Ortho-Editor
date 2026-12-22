@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::data::DataRepository;
 use crate::data::affix_construction::{
-    AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationModifier, AffixCreationStat,
+    AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationDefinition,
+    AffixCreationModifier, AffixCreationStat,
 };
 use crate::data::affix_creation_policy as policy;
 use crate::data::crafted_construction::CRAFTED_CREATION_TEMPLATES;
@@ -487,6 +488,31 @@ fn affix_slots_from_lists(
     Ok(slots)
 }
 
+fn is_shop_affix_candidate(
+    def: &AffixCreationDefinition,
+    kind: &str,
+    rare_only: bool,
+    types: &[&str],
+) -> bool {
+    def.kind == kind
+        && def.spawnable
+        && (!rare_only || def.rare)
+        && !AFFIX_CREATION_REJECTIONS
+            .iter()
+            .any(|r| r.kind == kind && r.id == def.id)
+        && (def.include_types.is_empty() || def.include_types.iter().any(|t| types.contains(t)))
+        && !def.exclude_types.iter().any(|t| types.contains(t))
+}
+
+fn can_generate_shop_affix(probe: ItemBuilder, def: &AffixCreationDefinition) -> bool {
+    let choice = AffixChoice::new(def.id as u16, AffixRoll::Minimum);
+    if def.kind == "prefix" {
+        probe.generated_magic_affixes(Some(choice), None).is_ok()
+    } else {
+        probe.generated_magic_affixes(None, Some(choice)).is_ok()
+    }
+}
+
 fn deterministic_affix_pair(code: &str, rare: bool) -> (Vec<u16>, Vec<u16>) {
     let types = type_hierarchy::get_all_item_types(code);
     if types.is_empty() {
@@ -496,38 +522,14 @@ fn deterministic_affix_pair(code: &str, rare: bool) -> (Vec<u16>, Vec<u16>) {
         let mut out = Vec::new();
         let mut groups = HashSet::new();
         for def in AFFIX_CREATION_DEFINITIONS {
-            if def.kind != kind || !def.spawnable || (rare && !def.rare) {
-                continue;
-            }
-            if AFFIX_CREATION_REJECTIONS
-                .iter()
-                .any(|r| r.kind == kind && r.id == def.id)
-            {
-                continue;
-            }
-            let type_ok = (def.include_types.is_empty()
-                || def.include_types.iter().any(|t| types.contains(t)))
-                && !def.exclude_types.iter().any(|t| types.contains(t));
-            if !type_ok {
+            if !is_shop_affix_candidate(def, kind, rare, &types) {
                 continue;
             }
             if def.group != 0 && !groups.insert(def.group) {
                 continue;
             }
-            // Prefer simple single-modifier affixes for catalog shop defaults.
-            let probe_builder = v3_plain_base(code, 0x1234_5678, 85);
-            let probe = if kind == "prefix" {
-                probe_builder.generated_magic_affixes(
-                    Some(AffixChoice::new(def.id as u16, AffixRoll::Minimum)),
-                    None,
-                )
-            } else {
-                probe_builder.generated_magic_affixes(
-                    None,
-                    Some(AffixChoice::new(def.id as u16, AffixRoll::Minimum)),
-                )
-            };
-            if probe.is_ok() {
+            let probe = v3_plain_base(code, 0x1234_5678, 85);
+            if can_generate_shop_affix(probe, def) {
                 out.push(def.id as u16);
                 if out.len() >= limit {
                     break;

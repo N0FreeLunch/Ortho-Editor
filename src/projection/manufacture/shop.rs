@@ -4,10 +4,10 @@ use std::collections::HashSet;
 
 use super::{
     ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, ManufactureStaffmodView,
-    build_item_affix_slots, deterministic_affix_pair, manufacture_v3_item, spawn_rejection,
-    v3_plain_base,
+    build_item_affix_slots, can_generate_shop_affix, deterministic_affix_pair,
+    is_shop_affix_candidate, manufacture_v3_item, spawn_rejection, v3_plain_base,
 };
-use crate::data::affix_construction::{AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS};
+use crate::data::affix_construction::AFFIX_CREATION_DEFINITIONS;
 use crate::data::affix_creation_policy as policy;
 use crate::data::automagic_construction::AUTOMAGIC_CREATION_EFFECTS;
 use crate::data::crafted_construction::CRAFTED_CREATION_TEMPLATES;
@@ -15,7 +15,6 @@ use crate::data::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
 use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
 use crate::data::skills::SKILLS;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
-use crate::domain::item::builder::{AffixChoice, AffixRoll};
 use crate::domain::item::{Item, type_hierarchy};
 use crate::engine::formatter::format_item;
 use crate::inventory::get_item_size;
@@ -675,37 +674,17 @@ fn pick_eligible_affix_ids(
         return Vec::new();
     }
     let alvl_u32 = u32::from(alvl);
-    let mut pool: Vec<_> = AFFIX_CREATION_DEFINITIONS
+    let candidates = AFFIX_CREATION_DEFINITIONS
         .iter()
+        .filter(|def| is_shop_affix_candidate(def, kind, rare_only, &item_types));
+    let mut pool: Vec<_> = candidates
+        .clone()
         .filter(|def| {
-            def.kind == kind
-                && def.spawnable
-                && (!rare_only || def.rare)
-                && !AFFIX_CREATION_REJECTIONS
-                    .iter()
-                    .any(|r| r.kind == kind && r.id == def.id)
-                && (def.include_types.is_empty()
-                    || def.include_types.iter().any(|t| item_types.contains(t)))
-                && !def.exclude_types.iter().any(|t| item_types.contains(t))
-                && def.level <= alvl_u32
-                && def.max_level.is_none_or(|m| m == 0 || alvl_u32 <= m)
+            def.level <= alvl_u32 && def.max_level.is_none_or(|m| m == 0 || alvl_u32 <= m)
         })
         .collect();
     if pool.is_empty() {
-        pool = AFFIX_CREATION_DEFINITIONS
-            .iter()
-            .filter(|def| {
-                def.kind == kind
-                    && def.spawnable
-                    && (!rare_only || def.rare)
-                    && !AFFIX_CREATION_REJECTIONS
-                        .iter()
-                        .any(|r| r.kind == kind && r.id == def.id)
-                    && (def.include_types.is_empty()
-                        || def.include_types.iter().any(|t| item_types.contains(t)))
-                    && !def.exclude_types.iter().any(|t| item_types.contains(t))
-            })
-            .collect();
+        pool = candidates.collect();
     }
     let mut picked = Vec::new();
     let mut attempts = 0usize;
@@ -716,14 +695,8 @@ fn pick_eligible_affix_ids(
         if def.group != 0 && used_groups.contains(&def.group) {
             continue;
         }
-        let mut probe = v3_plain_base(code, 0x1055, alvl.clamp(1, 99));
-        let choice = AffixChoice::new(def.id as u16, AffixRoll::Minimum);
-        let ok = if kind == "prefix" {
-            probe.generated_magic_affixes(Some(choice), None).is_ok()
-        } else {
-            probe.generated_magic_affixes(None, Some(choice)).is_ok()
-        };
-        if ok {
+        let probe = v3_plain_base(code, 0x1055, alvl.clamp(1, 99));
+        if can_generate_shop_affix(probe, def) {
             if def.group != 0 {
                 used_groups.insert(def.group);
             }
