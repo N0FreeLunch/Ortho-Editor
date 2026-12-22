@@ -646,8 +646,8 @@ struct ItemForgeDraft {
     item_index: i32,
     item: Item,
     dirty: bool,
-    undo_stack: Vec<(Item, bool)>,
-    redo_stack: Vec<(Item, bool)>,
+    undo_stack: SnapshotQueue<(Item, bool)>,
+    redo_stack: SnapshotQueue<(Item, bool)>,
 }
 
 /// Structured property detail projected for the Item Studio Inspector.
@@ -1422,8 +1422,8 @@ pub struct EditorSession {
     shop_ilvl_max: i32,
     shop_rolled_offers: Vec<(ShopRolledOfferView, Item)>,
     shop_reroll_prefetch: Arc<Mutex<HashMap<(ItemQualityKind, i32, i32), VecDeque<Vec<(ShopRolledOfferView, Item)>>>>>,
-    undo_stack: SnapshotQueue,
-    redo_stack: SnapshotQueue,
+    undo_stack: SnapshotQueue<SessionSnapshot>,
+    redo_stack: SnapshotQueue<SessionSnapshot>,
 }
 
 /// Default maximum number of snapshots retained in each Undo/Redo history queue.
@@ -1434,20 +1434,20 @@ const DEFAULT_MAX_HISTORY_SNAPSHOTS: usize = 100;
 /// Acts as a LIFO stack for Undo/Redo (`push` / `pop`) while garbage-collecting
 /// the oldest snapshot from the front (`pop_front`) once `max_entries` is reached.
 #[derive(Debug, Clone)]
-struct SnapshotQueue {
-    entries: VecDeque<SessionSnapshot>,
+struct SnapshotQueue<T> {
+    entries: VecDeque<T>,
     max_entries: usize,
 }
 
-impl SnapshotQueue {
+impl<T> SnapshotQueue<T> {
     fn new(max_entries: usize) -> Self {
         Self {
-            entries: VecDeque::with_capacity(max_entries),
+            entries: VecDeque::new(),
             max_entries,
         }
     }
 
-    fn push(&mut self, snapshot: SessionSnapshot) {
+    fn push(&mut self, snapshot: T) {
         if self.max_entries == 0 {
             return;
         }
@@ -1457,7 +1457,7 @@ impl SnapshotQueue {
         self.entries.push_back(snapshot);
     }
 
-    fn pop(&mut self) -> Option<SessionSnapshot> {
+    fn pop(&mut self) -> Option<T> {
         self.entries.pop_back()
     }
 
@@ -3925,9 +3925,6 @@ impl EditorSession {
             if let Some(aux) = draft.item.body.d2r_v3_auxiliary.as_mut() {
                 aux.alignment_padding = None;
             }
-            if draft.undo_stack.len() >= DEFAULT_MAX_HISTORY_SNAPSHOTS {
-                draft.undo_stack.remove(0);
-            }
             draft.undo_stack.push(prev_snapshot);
             draft.redo_stack.clear();
             draft.dirty = true;
@@ -4853,8 +4850,8 @@ impl EditorSession {
             item_index,
             item,
             dirty: false,
-            undo_stack: Vec::new(),
-            redo_stack: Vec::new(),
+            undo_stack: SnapshotQueue::new(DEFAULT_MAX_HISTORY_SNAPSHOTS),
+            redo_stack: SnapshotQueue::new(DEFAULT_MAX_HISTORY_SNAPSHOTS),
         });
         Ok(())
     }
