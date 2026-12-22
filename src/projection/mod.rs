@@ -2399,7 +2399,8 @@ impl EditorSession {
             )
             && !matches!(
                 intent,
-                UiIntent::ApplyItemForgeDraft if self.active_item_draft.is_none()
+                UiIntent::ApplyItemForgeDraft
+                    if self.active_item_draft.as_ref().is_none_or(|d| !d.dirty)
             )
             && !matches!(
                 intent,
@@ -2418,7 +2419,11 @@ impl EditorSession {
             )
             && !matches!(intent, UiIntent::AdjustSkillRank { delta: 0, .. })
             && !matches!(intent, UiIntent::SetQuestsBatch { ref keys, .. } if keys.is_empty())
-            && !matches!(intent, UiIntent::SetWaypointsBatch { ref bits, .. } if bits.is_empty());
+            && !matches!(intent, UiIntent::SetWaypointsBatch { ref bits, .. } if bits.is_empty())
+            && !matches!(
+                intent,
+                UiIntent::ClearTempInventory if !self.has_temp_inventory_items()
+            );
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
         } else {
@@ -3284,6 +3289,9 @@ impl EditorSession {
                 Ok(())
             }
             UiIntent::ClearTempInventory => {
+                if !self.has_temp_inventory_items() {
+                    return Ok(());
+                }
                 self.temp_items.clear();
                 if self.remove_player_items(|card| card.container == ContainerKind::TempInventory) {
                     self.has_item_edits = true;
@@ -3935,11 +3943,35 @@ impl EditorSession {
         Ok(())
     }
 
+    fn has_temp_inventory_items(&self) -> bool {
+        !self.temp_items.is_empty()
+            || self
+                .item_cards
+                .iter()
+                .any(|c| c.container == ContainerKind::TempInventory)
+    }
+
+    fn guard_forge_item_container(&self, idx: usize, item_index: i32) -> Result<(), ActionRejection> {
+        let container =
+            self.effective_container_kind(idx, self.player_items_with_container[idx].1);
+        if matches!(container, ContainerKind::Cursor | ContainerKind::MercReplaced) {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "invalid_forge_item_container",
+                "Items staged in Cursor or Replaced Mercenary Staging cannot be edited in Item Forge.",
+            )
+            .with_target(format!("item_{item_index}"))
+            .with_recovery(SuggestedRecovery::SuggestUndo));
+        }
+        Ok(())
+    }
+
     fn mutate_forge_item<F>(&mut self, item_index: i32, f: F) -> Result<(), ActionRejection>
     where
         F: FnOnce(&mut Item) -> Result<(), ActionRejection>,
     {
         let idx = self.validate_player_item_idx(item_index)?;
+        self.guard_forge_item_container(idx, item_index)?;
         if let Some(draft) = self
             .active_item_draft
             .as_mut()
@@ -4871,6 +4903,7 @@ impl EditorSession {
 
     fn apply_open_item_forge_draft(&mut self, item_index: i32) -> Result<(), ActionRejection> {
         let idx = self.validate_player_item_idx(item_index)?;
+        self.guard_forge_item_container(idx, item_index)?;
         let item = self.player_items_with_container[idx].0.clone();
         self.active_item_draft = Some(ItemForgeDraft {
             item_index,
@@ -8845,5 +8878,43 @@ mod tests {
             projected_active.iter().all(|&bit| bit < 30),
             "projected Classic waypoints must exclude Act 5 bits: {projected_active:?}"
         );
+    }
+
+    #[test]
+    fn forge_draft_and_item_mutations_reject_cursor_and_merc_replaced_containers() {
+        let mut session = load_test_session();
+        let idx = session
+            .player_items_with_container
+            .iter()
+            .position(|(item, _)| !item.is_compact && !item.header.is_compact)
+            .expect("at least one non-compact item");
+        let item_index = idx as i32;
+        let orig_container = session.item_cards[idx].container;
+
+        for bad in [ContainerKind::Cursor, ContainerKind::MercReplaced] {
+            session.item_cards[idx].container = bad;
+            let open_err = session.apply_intent(UiIntent::OpenItemForgeDraft { item_index });
+            assert!(!open_err.ok, "expected OpenItemForgeDraft reject for {bad:?}");
+            assert_eq!(
+                open_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+                Some("invalid_forge_item_container")
+            );
+            assert!(session.active_item_draft.is_none());
+            assert!(!session.project().dirty);
+            assert!(!session.project().can_undo);
+
+            let sock_err = session.apply_intent(UiIntent::SetItemSockets {
+                item_index,
+                sockets: 1,
+            });
+            assert!(!sock_err.ok, "expected SetItemSockets reject for {bad:?}");
+            assert_eq!(
+                sock_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+                Some("invalid_forge_item_container")
+            );
+            assert!(!session.project().dirty);
+            assert!(!session.project().can_undo);
+        }
+        session.item_cards[idx].container = orig_container;
     }
 }

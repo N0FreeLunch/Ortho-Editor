@@ -5455,3 +5455,107 @@ fn legit_reset_stats_overflow_and_empty_batch_noop_history_symmetry() {
         after_undo_bytes
     );
 }
+
+#[test]
+fn clean_forge_draft_apply_and_empty_temp_clear_preserve_history_and_selection_symmetry() {
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    let target_idx = session
+        .project()
+        .items
+        .into_iter()
+        .find(|c| {
+            c.edit_policy != d2r_core::projection::ItemEditPolicy::ImmutableCompact
+                && !matches!(c.container, ContainerKind::Cursor | ContainerKind::MercReplaced)
+        })
+        .expect("editable non-compact item")
+        .index;
+
+    // Make two real edits then Undo once so both can_undo and can_redo are true.
+    assert!(
+        session
+            .apply_intent(UiIntent::ToggleQuest {
+                difficulty: DifficultyMode::Normal,
+                key: "a1q1".to_string(),
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::ToggleQuest {
+                difficulty: DifficultyMode::Normal,
+                key: "a1q2".to_string(),
+            })
+            .ok
+    );
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    let after_undo_bytes = session.to_save_bytes().expect("after undo bytes");
+    let before_noop = session.project();
+    assert!(before_noop.can_undo);
+    assert!(before_noop.can_redo);
+
+    // Clean ApplyItemForgeDraft (unmodified draft) must preserve undo/redo history and bytes.
+    let open_env = session.apply_intent(UiIntent::OpenItemForgeDraft {
+        item_index: target_idx,
+    });
+    assert!(open_env.ok, "open draft failed: {:?}", open_env.rejection);
+    let apply_clean = session.apply_intent(UiIntent::ApplyItemForgeDraft);
+    assert!(
+        apply_clean.ok,
+        "clean draft apply failed: {:?}",
+        apply_clean.rejection
+    );
+    let after_clean = apply_clean.session.unwrap();
+    assert!(after_clean.active_item_draft.is_none());
+    assert_eq!(after_clean.can_undo, before_noop.can_undo);
+    assert_eq!(after_clean.can_redo, before_noop.can_redo);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after clean draft apply"),
+        after_undo_bytes
+    );
+
+    // Empty ClearTempInventory must preserve undo/redo history, selected move item, and bytes.
+    let sel_env = session.apply_intent(UiIntent::SelectItemForMove {
+        item_index: Some(target_idx),
+    });
+    assert!(sel_env.ok, "select item failed: {:?}", sel_env.rejection);
+    assert_eq!(
+        sel_env.session.unwrap().selected_move_item_index,
+        Some(target_idx)
+    );
+    let clear_noop = session.apply_intent(UiIntent::ClearTempInventory);
+    assert!(
+        clear_noop.ok,
+        "empty clear temp failed: {:?}",
+        clear_noop.rejection
+    );
+    let after_clear = clear_noop.session.unwrap();
+    assert_eq!(after_clear.can_undo, before_noop.can_undo);
+    assert_eq!(after_clear.can_redo, before_noop.can_redo);
+    assert_eq!(after_clear.selected_move_item_index, Some(target_idx));
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after empty temp clear"),
+        after_undo_bytes
+    );
+
+    // Redo restores the second quest edit, reparses cleanly, writes witness, and Undo restores 0-diff.
+    assert!(session.apply_intent(UiIntent::Redo).ok);
+    let redone_bytes = session.to_save_bytes().expect("redone bytes");
+    assert!(EditorSession::from_bytes(&redone_bytes, "reparse-cycle180.d2s").is_ok());
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE180_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_forge_draft_noop_symmetry.d2s"),
+            &redone_bytes,
+        )
+        .expect("write cycle 180 witness");
+    }
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("restored bytes after undo"),
+        after_undo_bytes
+    );
+}
