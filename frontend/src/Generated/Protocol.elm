@@ -423,6 +423,9 @@ type UiIntent
     | QuickMoveItem { itemIndex : Int, targetContainer : ContainerKind }
     | DuplicateItem { itemIndex : Int }
     | DeleteItem { itemIndex : Int }
+    | SocketHeldItemInto { sourceItemIndex : Int, targetItemIndex : Int, applyRuneword : Bool, runewordVersion : Maybe (String) }
+    | ApplyRunewordToItem { itemIndex : Int, runewordId : Int, freeMode : Bool, runewordVersion : Maybe (String) }
+    | DetachRunewordFromItem { itemIndex : Int }
 
 
 uiIntentEncoder : UiIntent -> Json.Encode.Value
@@ -550,6 +553,12 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "DuplicateItem", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ) ] ) ]
         DeleteItem { itemIndex } ->
             Json.Encode.object [ ( "DeleteItem", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ) ] ) ]
+        SocketHeldItemInto { sourceItemIndex, targetItemIndex, applyRuneword, runewordVersion } ->
+            Json.Encode.object [ ( "SocketHeldItemInto", Json.Encode.object [ ( "source_item_index", (Json.Encode.int) sourceItemIndex ), ( "target_item_index", (Json.Encode.int) targetItemIndex ), ( "apply_runeword", (Json.Encode.bool) applyRuneword ), ( "runeword_version", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.string)) runewordVersion ) ] ) ]
+        ApplyRunewordToItem { itemIndex, runewordId, freeMode, runewordVersion } ->
+            Json.Encode.object [ ( "ApplyRunewordToItem", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "runeword_id", (Json.Encode.int) runewordId ), ( "free_mode", (Json.Encode.bool) freeMode ), ( "runeword_version", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.string)) runewordVersion ) ] ) ]
+        DetachRunewordFromItem { itemIndex } ->
+            Json.Encode.object [ ( "DetachRunewordFromItem", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ) ] ) ]
 
 difficultyModeDecoder : Json.Decode.Decoder DifficultyMode
 difficultyModeDecoder = 
@@ -1532,6 +1541,29 @@ uniqueCatalogEntryViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "version" (Json.Decode.string)))
 
 
+type alias RunewordCatalogEntryView =
+    { id : Int
+    , nameEn : String
+    , nameKo : String
+    , runes : List (String)
+    , allowedTypes : List (String)
+    , excludedTypes : List (String)
+    , availableVersions : List (String)
+    }
+
+
+runewordCatalogEntryViewDecoder : Json.Decode.Decoder RunewordCatalogEntryView
+runewordCatalogEntryViewDecoder =
+    Json.Decode.succeed RunewordCatalogEntryView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "id" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_en" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name_ko" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "runes" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "allowed_types" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "excluded_types" (Json.Decode.list (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "available_versions" (Json.Decode.list (Json.Decode.string))))
+
+
 type alias ItemUniqueEffectView =
     { statId : Int
     , param : Int
@@ -1604,6 +1636,11 @@ type alias ItemCardView =
     , editPolicy : ItemEditPolicy
     , allowedQualityTargets : List (ItemQualityKind)
     , allowedFreeQualityTargets : List (ItemQualityKind)
+    , isSocketableInsert : Bool
+    , matchedRunewordId : Maybe (Int)
+    , matchedRunewordNameEn : Maybe (String)
+    , matchedRunewordNameKo : Maybe (String)
+    , isRunewordUnapplied : Bool
     }
 
 
@@ -1656,6 +1693,11 @@ itemCardViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "edit_policy" (itemEditPolicyDecoder)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "allowed_quality_targets" (Json.Decode.list (itemQualityKindDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "allowed_free_quality_targets" (Json.Decode.list (itemQualityKindDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_socketable_insert" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "matched_runeword_id" (Json.Decode.nullable (Json.Decode.int))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "matched_runeword_name_en" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "matched_runeword_name_ko" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_runeword_unapplied" (Json.Decode.bool)))
 
 
 type alias AllowedMoveTargetView =
@@ -2058,6 +2100,7 @@ type alias SessionView =
     , rareNameCatalog : List (RareNameCatalogEntryView)
     , runeCatalog : List (RuneCatalogEntryView)
     , uniqueCatalog : List (UniqueCatalogEntryView)
+    , runewordCatalog : List (RunewordCatalogEntryView)
     , activeItemDraft : Maybe (ItemForgeDraftView)
     , shopIlvlMin : Int
     , shopIlvlMax : Int
@@ -2110,6 +2153,7 @@ sessionViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rare_name_catalog" (Json.Decode.list (rareNameCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "rune_catalog" (Json.Decode.list (runeCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "unique_catalog" (Json.Decode.list (uniqueCatalogEntryViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "runeword_catalog" (Json.Decode.list (runewordCatalogEntryViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "active_item_draft" (Json.Decode.nullable (itemForgeDraftViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_ilvl_min" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_ilvl_max" (Json.Decode.int)))

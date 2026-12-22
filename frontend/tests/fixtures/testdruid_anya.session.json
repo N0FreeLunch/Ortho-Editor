@@ -1514,7 +1514,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 1,
@@ -1672,7 +1677,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 2,
@@ -1784,7 +1794,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 3,
@@ -1976,7 +1991,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 4,
@@ -2083,7 +2103,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": true,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 5,
@@ -2343,7 +2368,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": true,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 6,
@@ -2453,7 +2483,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 7,
@@ -2563,7 +2598,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 8,
@@ -2619,7 +2659,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 9,
@@ -2675,7 +2720,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 10,
@@ -2787,7 +2837,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 11,
@@ -2897,7 +2952,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 12,
@@ -3174,7 +3234,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 13,
@@ -3311,7 +3376,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 14,
@@ -3530,7 +3600,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 15,
@@ -3667,7 +3742,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 16,
@@ -3946,7 +4026,12 @@
         "QualityMagic",
         "QualityRare",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 17,
@@ -4301,7 +4386,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 18,
@@ -4553,7 +4643,12 @@
         "QualityMagic",
         "QualityRare",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 19,
@@ -4609,7 +4704,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 20,
@@ -4665,7 +4765,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 21,
@@ -4721,7 +4826,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 22,
@@ -4777,7 +4887,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 23,
@@ -4835,7 +4950,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 24,
@@ -5165,7 +5285,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 25,
@@ -5445,7 +5570,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 26,
@@ -5503,7 +5633,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 27,
@@ -5555,7 +5690,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 28,
@@ -5610,7 +5750,12 @@
       "rare_name_2": null,
       "edit_policy": "QuantityOnly",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 29,
@@ -5696,7 +5841,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 30,
@@ -5752,7 +5902,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 31,
@@ -5808,7 +5963,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 32,
@@ -5864,7 +6024,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 33,
@@ -5920,7 +6085,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 34,
@@ -5976,7 +6146,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 35,
@@ -6026,7 +6201,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableQuest",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 36,
@@ -6084,7 +6264,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 37,
@@ -6142,7 +6327,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 38,
@@ -6200,7 +6390,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 39,
@@ -6256,7 +6451,12 @@
       "rare_name_2": null,
       "edit_policy": "ImmutableCompact",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 40,
@@ -6311,7 +6511,12 @@
       "rare_name_2": null,
       "edit_policy": "QuantityOnly",
       "allowed_quality_targets": [],
-      "allowed_free_quality_targets": []
+      "allowed_free_quality_targets": [],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 41,
@@ -6639,7 +6844,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 42,
@@ -6922,7 +7132,12 @@
         "QualityMagic",
         "QualityRare",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     }
   ],
   "merc_items": [
@@ -7044,7 +7259,12 @@
         "QualityMagic",
         "QualityRare",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 44,
@@ -7121,7 +7341,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     },
     {
       "index": 45,
@@ -7354,7 +7579,12 @@
         "QualityRare",
         "QualityCrafted",
         "QualityUnique"
-      ]
+      ],
+      "is_socketable_insert": false,
+      "matched_runeword_id": null,
+      "matched_runeword_name_en": null,
+      "matched_runeword_name_ko": null,
+      "is_runeword_unapplied": false
     }
   ],
   "merc_replaced_items": [],
@@ -73767,6 +73997,1758 @@
       "qlvl": 45,
       "level_req": 37,
       "version": "d2r-v105"
+    }
+  ],
+  "runeword_catalog": [
+    {
+      "id": 0,
+      "name_en": "Ancients' Pledge",
+      "name_ko": "고대인의 서약",
+      "runes": [
+        "r08",
+        "r09",
+        "r07"
+      ],
+      "allowed_types": [
+        "shld"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 2,
+      "name_en": "Authority",
+      "name_ko": "권위",
+      "runes": [
+        "r15",
+        "r13",
+        "r08"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 3,
+      "name_en": "Beast",
+      "name_ko": "야수",
+      "runes": [
+        "r30",
+        "r03",
+        "r22",
+        "r23",
+        "r17"
+      ],
+      "allowed_types": [
+        "axe",
+        "scep",
+        "hamm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 5,
+      "name_en": "Black",
+      "name_ko": "블랙",
+      "runes": [
+        "r10",
+        "r16",
+        "r04"
+      ],
+      "allowed_types": [
+        "club",
+        "hamm",
+        "mace"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 7,
+      "name_en": "Bone",
+      "name_ko": "본",
+      "runes": [
+        "r12",
+        "r22",
+        "r22"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 8,
+      "name_en": "Bramble",
+      "name_ko": "검은딸기",
+      "runes": [
+        "r08",
+        "r27",
+        "r29",
+        "r05"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 9,
+      "name_en": "Brand",
+      "name_ko": "인두",
+      "runes": [
+        "r31",
+        "r28",
+        "r23",
+        "r25"
+      ],
+      "allowed_types": [
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 10,
+      "name_en": "Breath of the Dying",
+      "name_ko": "죽음의 숨결",
+      "runes": [
+        "r26",
+        "r15",
+        "r01",
+        "r02",
+        "r33",
+        "r05"
+      ],
+      "allowed_types": [
+        "weap"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 177,
+      "name_en": "Bulwark",
+      "name_ko": "Bulwark",
+      "runes": [
+        "r13",
+        "r16",
+        "r12"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 12,
+      "name_en": "Call to Arms",
+      "name_ko": "콜 투 암스",
+      "runes": [
+        "r11",
+        "r08",
+        "r23",
+        "r24",
+        "r27"
+      ],
+      "allowed_types": [
+        "weap"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 13,
+      "name_en": "Chains of Honor",
+      "name_ko": "명예의 굴레",
+      "runes": [
+        "r14",
+        "r22",
+        "r30",
+        "r24"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 15,
+      "name_en": "Chaos",
+      "name_ko": "혼돈",
+      "runes": [
+        "r19",
+        "r27",
+        "r22"
+      ],
+      "allowed_types": [
+        "h2h"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 178,
+      "name_en": "Coven",
+      "name_ko": "Coven",
+      "runes": [
+        "r24",
+        "r08",
+        "r16"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 16,
+      "name_en": "Crescent Moon",
+      "name_ko": "초승달",
+      "runes": [
+        "r13",
+        "r22",
+        "r03"
+      ],
+      "allowed_types": [
+        "axe",
+        "swor",
+        "pole"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 176,
+      "name_en": "Cure",
+      "name_ko": "Cure",
+      "runes": [
+        "r13",
+        "r16",
+        "r07"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 19,
+      "name_en": "Death",
+      "name_ko": "죽음",
+      "runes": [
+        "r15",
+        "r01",
+        "r26",
+        "r09",
+        "r25"
+      ],
+      "allowed_types": [
+        "swor",
+        "axe"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 21,
+      "name_en": "Delirium",
+      "name_ko": "대표위원",
+      "runes": [
+        "r20",
+        "r24",
+        "r16"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 24,
+      "name_en": "Destruction",
+      "name_ko": "파괴",
+      "runes": [
+        "r26",
+        "r28",
+        "r30",
+        "r31",
+        "r18"
+      ],
+      "allowed_types": [
+        "pole",
+        "swor"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 25,
+      "name_en": "Doom",
+      "name_ko": "파멸",
+      "runes": [
+        "r15",
+        "r27",
+        "r22",
+        "r28",
+        "r32"
+      ],
+      "allowed_types": [
+        "axe",
+        "pole",
+        "hamm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 26,
+      "name_en": "Dragon",
+      "name_ko": "드레곤",
+      "runes": [
+        "r29",
+        "r28",
+        "r12"
+      ],
+      "allowed_types": [
+        "tors",
+        "shld"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 28,
+      "name_en": "Dream",
+      "name_ko": "꿈",
+      "runes": [
+        "r16",
+        "r31",
+        "r21"
+      ],
+      "allowed_types": [
+        "helm",
+        "shld"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 29,
+      "name_en": "Duress",
+      "name_ko": "협박",
+      "runes": [
+        "r13",
+        "r22",
+        "r10"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 30,
+      "name_en": "Edge",
+      "name_ko": "모서리",
+      "runes": [
+        "r03",
+        "r07",
+        "r11"
+      ],
+      "allowed_types": [
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 32,
+      "name_en": "Enigma",
+      "name_ko": "수수께끼",
+      "runes": [
+        "r31",
+        "r06",
+        "r30"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 33,
+      "name_en": "Enlightenment",
+      "name_ko": "계몽",
+      "runes": [
+        "r21",
+        "r08",
+        "r12"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 35,
+      "name_en": "Eternity",
+      "name_ko": "불멸",
+      "runes": [
+        "r11",
+        "r30",
+        "r24",
+        "r12",
+        "r29"
+      ],
+      "allowed_types": [
+        "mele"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 36,
+      "name_en": "Exile",
+      "name_ko": "망명",
+      "runes": [
+        "r26",
+        "r27",
+        "r24",
+        "r14"
+      ],
+      "allowed_types": [
+        "pala"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 37,
+      "name_en": "Faith",
+      "name_ko": "신뢰",
+      "runes": [
+        "r27",
+        "r31",
+        "r20",
+        "r02"
+      ],
+      "allowed_types": [
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 39,
+      "name_en": "Flickering Flame",
+      "name_ko": "불꽃",
+      "runes": [
+        "r04",
+        "r21",
+        "r26"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 40,
+      "name_en": "Fortitude",
+      "name_ko": "인내",
+      "runes": [
+        "r01",
+        "r12",
+        "r14",
+        "r28"
+      ],
+      "allowed_types": [
+        "weap",
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 43,
+      "name_en": "Fury",
+      "name_ko": "원한",
+      "runes": [
+        "r31",
+        "r25",
+        "r05"
+      ],
+      "allowed_types": [
+        "mele"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 44,
+      "name_en": "Gloom",
+      "name_ko": "우울",
+      "runes": [
+        "r19",
+        "r22",
+        "r21"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 46,
+      "name_en": "Grief",
+      "name_ko": "깊은 고뇌",
+      "runes": [
+        "r05",
+        "r03",
+        "r28",
+        "r23",
+        "r08"
+      ],
+      "allowed_types": [
+        "swor",
+        "axe"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 173,
+      "name_en": "Ground",
+      "name_ko": "Ground",
+      "runes": [
+        "r13",
+        "r16",
+        "r09"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 47,
+      "name_en": "Hand of Justice",
+      "name_ko": "정의의 손길",
+      "runes": [
+        "r29",
+        "r32",
+        "r11",
+        "r28"
+      ],
+      "allowed_types": [
+        "weap"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 48,
+      "name_en": "Harmony",
+      "name_ko": "조화",
+      "runes": [
+        "r03",
+        "r06",
+        "r12",
+        "r18"
+      ],
+      "allowed_types": [
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 50,
+      "name_en": "Heart of the Oak",
+      "name_ko": "오크의 심장",
+      "runes": [
+        "r18",
+        "r26",
+        "r21",
+        "r10"
+      ],
+      "allowed_types": [
+        "staf",
+        "mace"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 175,
+      "name_en": "Hearth",
+      "name_ko": "Hearth",
+      "runes": [
+        "r13",
+        "r16",
+        "r10"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 53,
+      "name_en": "Holy Thunder",
+      "name_ko": "신성한 번개",
+      "runes": [
+        "r05",
+        "r08",
+        "r09",
+        "r07"
+      ],
+      "allowed_types": [
+        "scep"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 54,
+      "name_en": "Honor",
+      "name_ko": "명예",
+      "runes": [
+        "r11",
+        "r01",
+        "r06",
+        "r03",
+        "r12"
+      ],
+      "allowed_types": [
+        "mele"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 169,
+      "name_en": "Hustle (armor)",
+      "name_ko": "Hustle (armor)",
+      "runes": [
+        "r13",
+        "r18",
+        "r02"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 170,
+      "name_en": "Hustle (weapon)",
+      "name_ko": "Hustle (weapon)",
+      "runes": [
+        "r13",
+        "r18",
+        "r02"
+      ],
+      "allowed_types": [
+        "weap"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 58,
+      "name_en": "Ice",
+      "name_ko": "얼음",
+      "runes": [
+        "r11",
+        "r13",
+        "r31",
+        "r28"
+      ],
+      "allowed_types": [
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 59,
+      "name_en": "Infinity",
+      "name_ko": "무한의 공간",
+      "runes": [
+        "r30",
+        "r23",
+        "r30",
+        "r24"
+      ],
+      "allowed_types": [
+        "pole",
+        "spea"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 61,
+      "name_en": "Insight",
+      "name_ko": "통찰력",
+      "runes": [
+        "r08",
+        "r03",
+        "r07",
+        "r12"
+      ],
+      "allowed_types": [
+        "pole",
+        "staf",
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 64,
+      "name_en": "King's Grace",
+      "name_ko": "왕의 자비",
+      "runes": [
+        "r11",
+        "r08",
+        "r10"
+      ],
+      "allowed_types": [
+        "swor",
+        "scep"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 65,
+      "name_en": "Kingslayer",
+      "name_ko": "킹슬레이어",
+      "runes": [
+        "r23",
+        "r22",
+        "r25",
+        "r19"
+      ],
+      "allowed_types": [
+        "swor",
+        "axe"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 68,
+      "name_en": "Last Wish",
+      "name_ko": "마지막 소원",
+      "runes": [
+        "r31",
+        "r23",
+        "r31",
+        "r29",
+        "r31",
+        "r30"
+      ],
+      "allowed_types": [
+        "swor",
+        "hamm",
+        "axe"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 70,
+      "name_en": "Lawbringer",
+      "name_ko": "법률위반",
+      "runes": [
+        "r11",
+        "r20",
+        "r18"
+      ],
+      "allowed_types": [
+        "swor",
+        "hamm",
+        "scep"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 71,
+      "name_en": "Leaf",
+      "name_ko": "꽃잎",
+      "runes": [
+        "r03",
+        "r08"
+      ],
+      "allowed_types": [
+        "staf"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 73,
+      "name_en": "Lionheart",
+      "name_ko": "용맹한자",
+      "runes": [
+        "r15",
+        "r17",
+        "r19"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 74,
+      "name_en": "Lore",
+      "name_ko": "학식",
+      "runes": [
+        "r09",
+        "r12"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 79,
+      "name_en": "Malice",
+      "name_ko": "원환",
+      "runes": [
+        "r06",
+        "r01",
+        "r05"
+      ],
+      "allowed_types": [
+        "mele"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 80,
+      "name_en": "Melody",
+      "name_ko": "멜로디",
+      "runes": [
+        "r13",
+        "r18",
+        "r04"
+      ],
+      "allowed_types": [
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 81,
+      "name_en": "Memory",
+      "name_ko": "기억",
+      "runes": [
+        "r17",
+        "r16",
+        "r12",
+        "r05"
+      ],
+      "allowed_types": [
+        "staf"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 172,
+      "name_en": "Metamorphosis",
+      "name_ko": "Metamorphosis",
+      "runes": [
+        "r16",
+        "r32",
+        "r19"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 82,
+      "name_en": "Mist",
+      "name_ko": "엷은 안개",
+      "runes": [
+        "r32",
+        "r13",
+        "r25",
+        "r10",
+        "r06"
+      ],
+      "allowed_types": [
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 171,
+      "name_en": "Mosaic",
+      "name_ko": "Mosaic",
+      "runes": [
+        "r23",
+        "r25",
+        "r11"
+      ],
+      "allowed_types": [
+        "h2h"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 85,
+      "name_en": "Myth",
+      "name_ko": "신화",
+      "runes": [
+        "r15",
+        "r11",
+        "r04"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 86,
+      "name_en": "Nadir",
+      "name_ko": "천저",
+      "runes": [
+        "r04",
+        "r03"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 89,
+      "name_en": "Oath",
+      "name_ko": "서약",
+      "runes": [
+        "r13",
+        "r21",
+        "r23",
+        "r17"
+      ],
+      "allowed_types": [
+        "swor",
+        "axe",
+        "mace"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 90,
+      "name_en": "Obedience",
+      "name_ko": "순종",
+      "runes": [
+        "r15",
+        "r18",
+        "r10",
+        "r05",
+        "r19"
+      ],
+      "allowed_types": [
+        "pole",
+        "spea"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 92,
+      "name_en": "Obsession",
+      "name_ko": "집념",
+      "runes": [
+        "r33",
+        "r24",
+        "r20",
+        "r17",
+        "r16",
+        "r04"
+      ],
+      "allowed_types": [
+        "staf"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 93,
+      "name_en": "Passion",
+      "name_ko": "열정",
+      "runes": [
+        "r14",
+        "r09",
+        "r02",
+        "r20"
+      ],
+      "allowed_types": [
+        "weap"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 95,
+      "name_en": "Pattern",
+      "name_ko": "은어",
+      "runes": [
+        "r07",
+        "r09",
+        "r10"
+      ],
+      "allowed_types": [
+        "h2h"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 96,
+      "name_en": "Peace",
+      "name_ko": "평화",
+      "runes": [
+        "r13",
+        "r10",
+        "r11"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 101,
+      "name_en": "Phoenix",
+      "name_ko": "불사조",
+      "runes": [
+        "r26",
+        "r26",
+        "r28",
+        "r31"
+      ],
+      "allowed_types": [
+        "weap",
+        "shld"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 104,
+      "name_en": "Plague",
+      "name_ko": "페스트",
+      "runes": [
+        "r32",
+        "r13",
+        "r22"
+      ],
+      "allowed_types": [
+        "swor",
+        "knif",
+        "h2h"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 107,
+      "name_en": "Pride",
+      "name_ko": "자존심",
+      "runes": [
+        "r32",
+        "r29",
+        "r16",
+        "r28"
+      ],
+      "allowed_types": [
+        "pole",
+        "spea"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 108,
+      "name_en": "Principle",
+      "name_ko": "원리원칙",
+      "runes": [
+        "r08",
+        "r25",
+        "r02"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 110,
+      "name_en": "Prudence",
+      "name_ko": "현명",
+      "runes": [
+        "r23",
+        "r03"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 114,
+      "name_en": "Radiance",
+      "name_ko": "찬란한 빛",
+      "runes": [
+        "r04",
+        "r12",
+        "r06"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 115,
+      "name_en": "Rain",
+      "name_ko": "비",
+      "runes": [
+        "r09",
+        "r23",
+        "r06"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 118,
+      "name_en": "Rhyme",
+      "name_ko": "제왕 운시",
+      "runes": [
+        "r13",
+        "r05"
+      ],
+      "allowed_types": [
+        "shld"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 119,
+      "name_en": "Rift",
+      "name_ko": "균열",
+      "runes": [
+        "r15",
+        "r18",
+        "r20",
+        "r25"
+      ],
+      "allowed_types": [
+        "pole",
+        "scep"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 180,
+      "name_en": "Ritual",
+      "name_ko": "Ritual",
+      "runes": [
+        "r11",
+        "r13",
+        "r27"
+      ],
+      "allowed_types": [
+        "knif"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 120,
+      "name_en": "Sanctuary",
+      "name_ko": "성역",
+      "runes": [
+        "r18",
+        "r18",
+        "r23"
+      ],
+      "allowed_types": [
+        "shld"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 124,
+      "name_en": "Silence",
+      "name_ko": "침묵",
+      "runes": [
+        "r14",
+        "r02",
+        "r15",
+        "r24",
+        "r03",
+        "r26"
+      ],
+      "allowed_types": [
+        "weap"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 126,
+      "name_en": "Smoke",
+      "name_ko": "연기",
+      "runes": [
+        "r04",
+        "r17"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 128,
+      "name_en": "Spirit",
+      "name_ko": "스피리트",
+      "runes": [
+        "r07",
+        "r10",
+        "r09",
+        "r11"
+      ],
+      "allowed_types": [
+        "swor",
+        "shld"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 129,
+      "name_en": "Splendor",
+      "name_ko": "스플렌더",
+      "runes": [
+        "r05",
+        "r17"
+      ],
+      "allowed_types": [
+        "shld"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 131,
+      "name_en": "Stealth",
+      "name_ko": "스텔스",
+      "runes": [
+        "r07",
+        "r05"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 132,
+      "name_en": "Steel",
+      "name_ko": "스틸",
+      "runes": [
+        "r03",
+        "r01"
+      ],
+      "allowed_types": [
+        "swor",
+        "axe",
+        "mace"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 135,
+      "name_en": "Stone",
+      "name_ko": "스톤",
+      "runes": [
+        "r13",
+        "r22",
+        "r21",
+        "r17"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 137,
+      "name_en": "Strength",
+      "name_ko": "스트랭쓰",
+      "runes": [
+        "r11",
+        "r03"
+      ],
+      "allowed_types": [
+        "mele"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 174,
+      "name_en": "Temper",
+      "name_ko": "Temper",
+      "runes": [
+        "r13",
+        "r16",
+        "r08"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 146,
+      "name_en": "Treachery",
+      "name_ko": "트랫셔리",
+      "runes": [
+        "r13",
+        "r10",
+        "r20"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 149,
+      "name_en": "Unbending Will",
+      "name_ko": "언벤딩 윌",
+      "runes": [
+        "r19",
+        "r16",
+        "r06",
+        "r02",
+        "r01",
+        "r15"
+      ],
+      "allowed_types": [
+        "swor"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 152,
+      "name_en": "Venom",
+      "name_ko": "베넘",
+      "runes": [
+        "r07",
+        "r14",
+        "r23"
+      ],
+      "allowed_types": [
+        "weap"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 179,
+      "name_en": "Vigilance",
+      "name_ko": "Vigilance",
+      "runes": [
+        "r14",
+        "r25"
+      ],
+      "allowed_types": [
+        "grim",
+        "shld",
+        "head",
+        "ashd"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 97,
+      "name_en": "Voice of Reason",
+      "name_ko": "이유있는 항변",
+      "runes": [
+        "r20",
+        "r18",
+        "r01",
+        "r02"
+      ],
+      "allowed_types": [
+        "swor",
+        "mace"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 155,
+      "name_en": "Void",
+      "name_ko": "보이드",
+      "runes": [
+        "r10",
+        "r33",
+        "r24"
+      ],
+      "allowed_types": [
+        "knif"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 158,
+      "name_en": "Wealth",
+      "name_ko": "웰쓰",
+      "runes": [
+        "r20",
+        "r18",
+        "r03"
+      ],
+      "allowed_types": [
+        "tors"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 160,
+      "name_en": "White",
+      "name_ko": "화이트",
+      "runes": [
+        "r14",
+        "r16"
+      ],
+      "allowed_types": [
+        "wand"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 161,
+      "name_en": "Wind",
+      "name_ko": "윈드",
+      "runes": [
+        "r29",
+        "r01"
+      ],
+      "allowed_types": [
+        "mele"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 163,
+      "name_en": "Wisdom",
+      "name_ko": "위즈덤",
+      "runes": [
+        "r21",
+        "r06",
+        "r02"
+      ],
+      "allowed_types": [
+        "helm"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 166,
+      "name_en": "Wrath",
+      "name_ko": "래쓰",
+      "runes": [
+        "r21",
+        "r17",
+        "r30",
+        "r23"
+      ],
+      "allowed_types": [
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
+    },
+    {
+      "id": 168,
+      "name_en": "Zephyr",
+      "name_ko": "제퍼",
+      "runes": [
+        "r09",
+        "r05"
+      ],
+      "allowed_types": [
+        "miss"
+      ],
+      "excluded_types": [],
+      "available_versions": [
+        "d2r-v105"
+      ]
     }
   ],
   "active_item_draft": null,

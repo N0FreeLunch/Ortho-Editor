@@ -228,6 +228,11 @@ fn intents_mutate_state_and_reject_invalid_merc_level() {
         edit_policy: d2r_core::projection::ItemEditPolicy::ImmutableCompact,
         allowed_quality_targets: vec![],
         allowed_free_quality_targets: vec![],
+        is_socketable_insert: true,
+        matched_runeword_id: None,
+        matched_runeword_name_en: None,
+        matched_runeword_name_ko: None,
+        is_runeword_unapplied: false,
     });
     let projected = session.project();
     assert!(
@@ -4368,4 +4373,387 @@ fn accessory_quality_conversion_respects_legit_vs_free_mode_and_roundtrips() {
         assert_eq!((reloaded_card.x, reloaded_card.y), (cm1_card.x, cm1_card.y));
         assert_eq!(reloaded_card.quality, target);
     }
+}
+
+#[test]
+fn socket_held_item_into_moves_rune_gem_and_affixed_jewel_with_atomic_undo() {
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
+    };
+
+    let bytes = fixture_bytes("tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "socket-3types.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+
+    let host_card = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".into(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: Some(3),
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+            graphics: None,
+        },
+    );
+    assert!(!host_card.is_socketable_insert);
+
+    let view = session.project();
+    let gem_catalog_id = view
+        .shop_catalog
+        .iter()
+        .find(|entry| entry.category == "runes_gems" && !entry.code.starts_with('r'))
+        .map(|entry| entry.catalog_id.clone())
+        .expect("gem entry in shop catalog");
+
+    let rune_env = session.apply_intent(UiIntent::SpawnShopItem {
+        catalog_id: "base:r08".to_string(),
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(rune_env.ok, "spawn rune failed: {:?}", rune_env.rejection);
+    let rune_idx = rune_env.session.unwrap().items.last().unwrap().index;
+
+    let gem_env = session.apply_intent(UiIntent::SpawnShopItem {
+        catalog_id: gem_catalog_id,
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(gem_env.ok, "spawn gem failed: {:?}", gem_env.rejection);
+    let gem_idx = gem_env.session.unwrap().items.last().unwrap().index;
+
+    let jewel_card = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "jew".into(),
+            kind: ManufactureKind::ManufactureMagic {
+                prefix_id: Some(415),
+                suffix_id: Some(232),
+            },
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(15),
+            quantity: None,
+            ethereal: false,
+            sockets: None,
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+            graphics: None,
+        },
+    );
+    assert!(jewel_card.is_socketable_insert);
+    assert!(!jewel_card.properties.is_empty());
+
+    let view_before = session.project();
+    assert!(view_before.items.iter().find(|c| c.index == rune_idx).unwrap().is_socketable_insert);
+    assert!(view_before.items.iter().find(|c| c.index == gem_idx).unwrap().is_socketable_insert);
+    let item_count_before = view_before.items.len();
+
+    // Insert in descending index order so remaining source indices stay stable.
+    let mut indices = vec![
+        ("jewel", jewel_card.index),
+        ("gem", gem_idx),
+        ("rune", rune_idx),
+    ];
+    indices.sort_by(|a, b| b.1.cmp(&a.1));
+    assert!(indices.iter().all(|(_, idx)| *idx > host_card.index));
+
+    for (label, src_idx) in indices {
+        let env = session.apply_intent(UiIntent::SocketHeldItemInto {
+            source_item_index: src_idx,
+            target_item_index: host_card.index,
+            apply_runeword: false,
+            runeword_version: None,
+        });
+        assert!(env.ok, "socketing {label} failed: {:?}", env.rejection);
+    }
+
+    let after_all = session.project();
+    assert_eq!(after_all.items.len(), item_count_before - 3);
+    let updated_host = after_all
+        .items
+        .iter()
+        .find(|c| c.index == host_card.index)
+        .expect("host armor");
+    assert_eq!(updated_host.socketed_items.len(), 3);
+    let socketed_jewel = updated_host
+        .socketed_items
+        .iter()
+        .find(|c| c.code == "jew")
+        .expect("socketed jewel child");
+    assert_eq!(socketed_jewel.quality, ItemQualityKind::QualityMagic);
+    assert!(!socketed_jewel.properties.is_empty());
+
+    let saved = session.to_save_bytes().expect("save 3-socket mixed host");
+    let reloaded = EditorSession::from_bytes(&saved, "reloaded-mixed.d2s")
+        .expect("reload 3-socket mixed host");
+    let reloaded_host = reloaded
+        .project()
+        .items
+        .into_iter()
+        .find(|c| c.code == "xrs" && c.socketed_items.len() == 3)
+        .expect("reloaded mixed host");
+    assert!(reloaded_host.socketed_items.iter().any(|c| c.code == "jew"));
+
+    // One Undo restores both the last consumed child and the host's previous socket list.
+    let undo_env = session.apply_intent(UiIntent::Undo);
+    assert!(undo_env.ok, "undo failed: {:?}", undo_env.rejection);
+    let after_undo = undo_env.session.unwrap();
+    assert_eq!(after_undo.items.len(), item_count_before - 2);
+    let host_after_undo = after_undo
+        .items
+        .iter()
+        .find(|c| c.index == host_card.index)
+        .expect("host after undo");
+    assert_eq!(host_after_undo.socketed_items.len(), 2);
+}
+
+#[test]
+fn socket_held_item_completes_runeword_or_marks_unapplied_based_on_flag() {
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
+    };
+
+    let bytes = fixture_bytes("tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "runeword-unapplied.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+
+    let catalog = session.project().runeword_catalog;
+    let authority = catalog
+        .iter()
+        .find(|rw| rw.id == 2)
+        .expect("Authority in runeword_catalog");
+    assert_eq!(authority.name_en, "Authority");
+    assert_eq!(authority.available_versions, vec!["d2r-v105".to_string()]);
+
+    let host_card = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".into(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: Some(3),
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+            graphics: None,
+        },
+    );
+
+    // Authority recipe: r15 (Thul), r13 (Shael), r08 (Ral)
+    let mut rune_indices = Vec::new();
+    for code in ["r15", "r13", "r08"] {
+        let env = session.apply_intent(UiIntent::SpawnShopItem {
+            catalog_id: format!("base:{code}"),
+            target_container: ShopSpawnTarget::SpawnAuto,
+        });
+        assert!(env.ok, "spawn {code} failed: {:?}", env.rejection);
+        rune_indices.push(env.session.unwrap().items.last().unwrap().index);
+    }
+
+    // Socket first two runes, then final rune with apply_runeword = false.
+    // Note: each removal shifts higher indices down by 1, so always compute or insert in order
+    // keeping track of the current index of the remaining runes.
+    for step in 0..3 {
+        let current_items = session.project().items;
+        let expected_code = ["r15", "r13", "r08"][step];
+        let src_idx = current_items
+            .iter()
+            .rfind(|c| c.code == expected_code)
+            .expect("remaining rune")
+            .index;
+        let env = session.apply_intent(UiIntent::SocketHeldItemInto {
+            source_item_index: src_idx,
+            target_item_index: host_card.index,
+            apply_runeword: false,
+            runeword_version: None,
+        });
+        assert!(env.ok, "socket step {step} failed: {:?}", env.rejection);
+    }
+
+    let unapplied_host = session
+        .project()
+        .items
+        .into_iter()
+        .find(|c| c.index == host_card.index)
+        .expect("unapplied host");
+    assert_eq!(unapplied_host.quality, ItemQualityKind::QualityNormal);
+    assert!(unapplied_host.is_runeword_unapplied);
+    assert_eq!(unapplied_host.matched_runeword_id, Some(2));
+    assert_eq!(
+        unapplied_host.matched_runeword_name_en.as_deref(),
+        Some("Authority")
+    );
+    assert_eq!(unapplied_host.socketed_items.len(), 3);
+    assert!(session.to_save_bytes().is_ok());
+
+    // Undo last rune, then re-socket it with apply_runeword = true.
+    let undo_env = session.apply_intent(UiIntent::Undo);
+    assert!(undo_env.ok);
+    let r08_idx = undo_env
+        .session
+        .unwrap()
+        .items
+        .iter()
+        .rfind(|c| c.code == "r08")
+        .expect("restored r08")
+        .index;
+
+    let complete_env = session.apply_intent(UiIntent::SocketHeldItemInto {
+        source_item_index: r08_idx,
+        target_item_index: host_card.index,
+        apply_runeword: true,
+        runeword_version: Some("d2r-v105".to_string()),
+    });
+    assert!(
+        complete_env.ok,
+        "runeword completion failed: {:?}",
+        complete_env.rejection
+    );
+    let rw_host = complete_env
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == host_card.index)
+        .expect("completed runeword host");
+    assert_eq!(rw_host.quality, ItemQualityKind::QualityRuneword);
+    assert!(!rw_host.is_runeword_unapplied);
+    assert_eq!(rw_host.matched_runeword_id, Some(2));
+    assert_eq!(rw_host.socketed_items.len(), 3);
+    let saved = session.to_save_bytes().expect("save completed runeword");
+    assert!(EditorSession::from_bytes(&saved, "rw-completed.d2s").is_ok());
+}
+
+#[test]
+fn runeword_strict_and_free_apply_and_detach_preserve_socketed_children() {
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
+    };
+
+    let bytes = fixture_bytes("tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "runeword-strict-free.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+
+    let host_card = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".into(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: Some(3),
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+            graphics: None,
+        },
+    );
+
+    for code in ["r15", "r13", "r08"] {
+        let spawn = session.apply_intent(UiIntent::SpawnShopItem {
+            catalog_id: format!("base:{code}"),
+            target_container: ShopSpawnTarget::SpawnAuto,
+        });
+        assert!(spawn.ok);
+        let src_idx = spawn.session.unwrap().items.last().unwrap().index;
+        let sock = session.apply_intent(UiIntent::SocketHeldItemInto {
+            source_item_index: src_idx,
+            target_item_index: host_card.index,
+            apply_runeword: true,
+            runeword_version: Some("d2r-v105".to_string()),
+        });
+        assert!(sock.ok, "socketing {code} failed: {:?}", sock.rejection);
+    }
+
+    // Strict mode cannot replace an already-applied runeword without detaching first.
+    let strict_replace = session.apply_intent(UiIntent::ApplyRunewordToItem {
+        item_index: host_card.index,
+        runeword_id: 7,
+        free_mode: false,
+        runeword_version: Some("d2r-v105".to_string()),
+    });
+    assert!(!strict_replace.ok);
+    assert_eq!(
+        strict_replace.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("runeword_already_applied_strict")
+    );
+
+    // Free mode can apply a different runeword while keeping socketed runes untouched.
+    let free_replace = session.apply_intent(UiIntent::ApplyRunewordToItem {
+        item_index: host_card.index,
+        runeword_id: 7,
+        free_mode: true,
+        runeword_version: Some("d2r-v105".to_string()),
+    });
+    assert!(free_replace.ok, "free replace failed: {:?}", free_replace.rejection);
+    let free_card = free_replace
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == host_card.index)
+        .expect("free replaced card");
+    assert_eq!(free_card.quality, ItemQualityKind::QualityRuneword);
+    assert_eq!(
+        free_card.socketed_items.iter().map(|c| c.code.as_str()).collect::<Vec<_>>(),
+        vec!["r15", "r13", "r08"]
+    );
+    assert!(session.to_save_bytes().is_ok());
+
+    // Detach removes runeword state while preserving socketed runes.
+    let detach_env = session.apply_intent(UiIntent::DetachRunewordFromItem {
+        item_index: host_card.index,
+    });
+    assert!(detach_env.ok, "detach failed: {:?}", detach_env.rejection);
+    let detached_card = detach_env
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == host_card.index)
+        .expect("detached card");
+    assert_eq!(detached_card.quality, ItemQualityKind::QualityNormal);
+    assert!(detached_card.is_runeword_unapplied);
+    assert_eq!(detached_card.matched_runeword_id, Some(2));
+    assert_eq!(
+        detached_card.socketed_items.iter().map(|c| c.code.as_str()).collect::<Vec<_>>(),
+        vec!["r15", "r13", "r08"]
+    );
+    assert!(session.to_save_bytes().is_ok());
+
+    // After detach, Strict rejects mismatched recipe (7) and accepts matching recipe (2).
+    let strict_mismatch = session.apply_intent(UiIntent::ApplyRunewordToItem {
+        item_index: host_card.index,
+        runeword_id: 7,
+        free_mode: false,
+        runeword_version: Some("d2r-v105".to_string()),
+    });
+    assert!(!strict_mismatch.ok);
+    assert_eq!(
+        strict_mismatch.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("runeword_recipe_mismatch")
+    );
+
+    let strict_match = session.apply_intent(UiIntent::ApplyRunewordToItem {
+        item_index: host_card.index,
+        runeword_id: 2,
+        free_mode: false,
+        runeword_version: Some("d2r-v105".to_string()),
+    });
+    assert!(strict_match.ok, "strict re-apply failed: {:?}", strict_match.rejection);
+    let reapplied = strict_match
+        .session
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|c| c.index == host_card.index)
+        .expect("reapplied card");
+    assert_eq!(reapplied.quality, ItemQualityKind::QualityRuneword);
+    assert!(!reapplied.is_runeword_unapplied);
+    assert!(session.to_save_bytes().is_ok());
 }

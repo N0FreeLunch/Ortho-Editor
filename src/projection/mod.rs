@@ -773,6 +773,17 @@ pub struct UniqueCatalogEntryView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct RunewordCatalogEntryView {
+    pub id: i32,
+    pub name_en: String,
+    pub name_ko: String,
+    pub runes: Vec<String>,
+    pub allowed_types: Vec<String>,
+    pub excluded_types: Vec<String>,
+    pub available_versions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub struct ItemUniqueEffectView {
     pub stat_id: i32,
     pub param: i32,
@@ -877,6 +888,16 @@ pub struct ItemCardView {
     pub allowed_quality_targets: Vec<ItemQualityKind>,
     #[serde(default)]
     pub allowed_free_quality_targets: Vec<ItemQualityKind>,
+    #[serde(default)]
+    pub is_socketable_insert: bool,
+    #[serde(default)]
+    pub matched_runeword_id: Option<i32>,
+    #[serde(default)]
+    pub matched_runeword_name_en: Option<String>,
+    #[serde(default)]
+    pub matched_runeword_name_ko: Option<String>,
+    #[serde(default)]
+    pub is_runeword_unapplied: bool,
 }
 
 /// Valid placement slot projected by Rust for the currently selected move item.
@@ -1004,6 +1025,8 @@ pub struct SessionView {
     pub rune_catalog: Vec<RuneCatalogEntryView>,
     #[serde(default)]
     pub unique_catalog: Vec<UniqueCatalogEntryView>,
+    #[serde(default)]
+    pub runeword_catalog: Vec<RunewordCatalogEntryView>,
     #[serde(default)]
     pub active_item_draft: Option<ItemForgeDraftView>,
     #[serde(default)]
@@ -1248,6 +1271,21 @@ pub enum UiIntent {
         item_index: i32,
     },
     DeleteItem {
+        item_index: i32,
+    },
+    SocketHeldItemInto {
+        source_item_index: i32,
+        target_item_index: i32,
+        apply_runeword: bool,
+        runeword_version: Option<String>,
+    },
+    ApplyRunewordToItem {
+        item_index: i32,
+        runeword_id: i32,
+        free_mode: bool,
+        runeword_version: Option<String>,
+    },
+    DetachRunewordFromItem {
         item_index: i32,
     },
 }
@@ -2069,6 +2107,11 @@ impl EditorSession {
             } else {
                 Vec::new()
             },
+            runeword_catalog: if include_catalog {
+                cached_runeword_catalog().to_vec()
+            } else {
+                Vec::new()
+            },
             active_item_draft: self.active_item_draft.as_ref().and_then(|draft| {
                 let idx = usize::try_from(draft.item_index).ok()?;
                 let (_, container) = self.player_items_with_container.get(idx)?;
@@ -2271,7 +2314,9 @@ impl EditorSession {
             | UiIntent::SetItemQuality { item_index, .. }
             | UiIntent::ConvertItemQuality { item_index, .. }
             | UiIntent::ConvertItemToUnique { item_index, .. }
-            | UiIntent::RestoreUniqueEffect { item_index, .. } => {
+            | UiIntent::RestoreUniqueEffect { item_index, .. }
+            | UiIntent::ApplyRunewordToItem { item_index, .. }
+            | UiIntent::DetachRunewordFromItem { item_index } => {
                 draft_item_idx == Some(*item_index)
             }
             _ => false,
@@ -2328,6 +2373,9 @@ impl EditorSession {
                     | UiIntent::QuickMoveItem { .. }
                     | UiIntent::DuplicateItem { .. }
                     | UiIntent::DeleteItem { .. }
+                    | UiIntent::SocketHeldItemInto { .. }
+                    | UiIntent::ApplyRunewordToItem { .. }
+                    | UiIntent::DetachRunewordFromItem { .. }
             )
             && !matches!(
                 intent,
@@ -3315,6 +3363,31 @@ impl EditorSession {
             } => self.apply_quick_move_item(item_index, target_container),
             UiIntent::DuplicateItem { item_index } => self.apply_duplicate_item(item_index),
             UiIntent::DeleteItem { item_index } => self.dispose_item_by_index(item_index),
+            UiIntent::SocketHeldItemInto {
+                source_item_index,
+                target_item_index,
+                apply_runeword,
+                runeword_version,
+            } => self.apply_socket_held_item_into(
+                source_item_index,
+                target_item_index,
+                apply_runeword,
+                runeword_version.as_deref(),
+            ),
+            UiIntent::ApplyRunewordToItem {
+                item_index,
+                runeword_id,
+                free_mode,
+                runeword_version,
+            } => self.apply_runeword_to_item(
+                item_index,
+                runeword_id,
+                free_mode,
+                runeword_version.as_deref(),
+            ),
+            UiIntent::DetachRunewordFromItem { item_index } => {
+                self.apply_detach_runeword_from_item(item_index)
+            }
         }
     }
 
@@ -4111,6 +4184,254 @@ impl EditorSession {
                 )
                 .with_target(format!("item_{item_index}"))
             })?;
+            *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn validate_runeword_version(version: Option<&str>) -> Result<(), ActionRejection> {
+        if let Some(ver) = version {
+            if ver.trim() != "d2r-v105" {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "invalid_runeword_version",
+                    format!("Unsupported runeword version '{ver}'; expected 'd2r-v105'."),
+                )
+                .with_target("runeword_version"));
+            }
+        }
+        Ok(())
+    }
+
+    fn apply_socket_held_item_into(
+        &mut self,
+        source_item_index: i32,
+        target_item_index: i32,
+        apply_runeword: bool,
+        runeword_version: Option<&str>,
+    ) -> Result<(), ActionRejection> {
+        if source_item_index == target_item_index {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "cannot_socket_into_self",
+                "Cannot socket an item into itself.",
+            )
+            .with_target(format!("item_{target_item_index}")));
+        }
+        if apply_runeword {
+            Self::validate_runeword_version(runeword_version)?;
+        }
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        let src_idx = self.validate_player_item_idx(source_item_index)?;
+        let tgt_idx = self.validate_player_item_idx(target_item_index)?;
+
+        let source_item = self.player_items_with_container[src_idx].0.clone();
+        let target_item = self.player_items_with_container[tgt_idx].0.clone();
+
+        if !manufacture::is_socketable_insert_item(&source_item) {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "not_socketable_insert",
+                format!(
+                    "Item '{}' is not a rune, gem, or jewel.",
+                    source_item.code.trim()
+                ),
+            )
+            .with_target(format!("item_{source_item_index}")));
+        }
+        if !source_item.is_compact
+            && !source_item.header.is_compact
+            && !(source_item.is_identified || source_item.header.is_identified)
+        {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "unidentified_socketable_insert",
+                "Unidentified jewels cannot be socketed before identification.",
+            )
+            .with_target(format!("item_{source_item_index}")));
+        }
+        if target_item.is_compact || target_item.header.is_compact {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "compact_item_immutable",
+                "Compact items cannot accept socketed items.",
+            )
+            .with_target(format!("item_{target_item_index}")));
+        }
+        Self::guard_identified_v3_property_edit(&target_item, target_item_index)?;
+        if target_item.header.is_runeword || target_item.is_runeword {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "runeword_sockets_immutable",
+                "Cannot insert socketed items into a completed runeword.",
+            )
+            .with_target(format!("item_{target_item_index}")));
+        }
+        let total = target_item.sockets.unwrap_or(0) as usize;
+        let filled = target_item.socketed_items.len();
+        if total == 0 || filled >= total {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "no_empty_socket",
+                format!("No empty socket available ({filled} / {total})."),
+            )
+            .with_target(format!("item_{target_item_index}"))
+            .with_recovery(SuggestedRecovery::SuggestClearSlot));
+        }
+
+        let mut child = ItemBuilder::with_item(Self::forge_edit_candidate(&source_item))
+            .placement(
+                crate::data::affix_creation_policy::V3_RUNE_SOCKET_CHILD_MODE,
+                0,
+                filled as u8,
+                0,
+                0,
+            )
+            .build();
+        let child_is_compact = child.is_compact || child.header.is_compact;
+        if let Some(aux) = child.body.d2r_v3_auxiliary.as_mut() {
+            aux.stored_in = Some(0);
+            aux.alignment_padding = None;
+            aux.advanced_stash_quantity = if child_is_compact { Some(0) } else { None };
+        }
+        child.bits.clear();
+
+        let mut candidate = Self::forge_edit_candidate(&target_item);
+        candidate.edit().add_socketed_item(child).commit();
+        if apply_runeword {
+            if let Some((rw_id, _, _)) = manufacture::match_runeword_recipe_for_item(&candidate) {
+                manufacture::apply_runeword_effects_to_existing_host(&mut candidate, rw_id)?;
+            }
+        }
+        Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
+            ActionRejection::new(
+                RejectionCode::RejectionOpaqueBitstreamViolation,
+                "v3_socket_insert_rejected",
+                format!("Socket insertion rejected by V3 serializer: {e}"),
+            )
+            .with_target(format!("item_{target_item_index}"))
+        })?;
+
+        self.player_items_with_container[tgt_idx].0 = candidate;
+        self.rebuild_player_item_card_at(tgt_idx);
+        self.remove_player_items(|card| card.index == source_item_index);
+        self.has_item_edits = true;
+        self.dirty = true;
+        Ok(())
+    }
+
+    fn apply_runeword_to_item(
+        &mut self,
+        item_index: i32,
+        runeword_id: i32,
+        free_mode: bool,
+        runeword_version: Option<&str>,
+    ) -> Result<(), ActionRejection> {
+        Self::validate_runeword_version(runeword_version)?;
+        let rw_id = u32::try_from(runeword_id).map_err(|_| {
+            ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "unknown_runeword_template",
+                format!("Runeword ID {runeword_id} is invalid."),
+            )
+            .with_target(format!("item_{item_index}"))
+        })?;
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        self.mutate_forge_item(item_index, |item| {
+            if item.is_compact || item.header.is_compact {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "compact_item_immutable",
+                    "Compact items cannot carry runewords.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            if !free_mode {
+                if item.header.is_runeword || item.is_runeword {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "runeword_already_applied_strict",
+                        "Strict mode requires detaching the existing runeword before applying another.",
+                    )
+                    .with_target(format!("item_{item_index}")));
+                }
+                let matched = manufacture::match_runeword_recipe_for_item(item);
+                if matched.as_ref().map(|(id, _, _)| *id) != Some(rw_id) {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "runeword_recipe_mismatch",
+                        "Host item sockets, quality, or base type do not match the requested runeword.",
+                    )
+                    .with_target(format!("item_{item_index}")));
+                }
+            } else if item.socketed_items.is_empty() {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "runeword_requires_socketed_item",
+                    "Runeword requires at least one socketed child item for V3 save encoding.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+
+            let mut candidate = Self::forge_edit_candidate(item);
+            manufacture::apply_runeword_effects_to_existing_host(&mut candidate, rw_id)?;
+            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(
+                |e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_runeword_apply_rejected",
+                        format!("Runeword application rejected by V3 serializer: {e}"),
+                    )
+                    .with_target(format!("item_{item_index}"))
+                },
+            )?;
+            *item = candidate;
+            Ok(())
+        })
+    }
+
+    fn apply_detach_runeword_from_item(&mut self, item_index: i32) -> Result<(), ActionRejection> {
+        let is_v3_session = self.item_dialect == "d2r-v3";
+        self.mutate_forge_item(item_index, |item| {
+            if item.is_compact || item.header.is_compact {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "compact_item_immutable",
+                    "Compact items do not carry runewords.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            Self::guard_identified_v3_property_edit(item, item_index)?;
+            if !(item.header.is_runeword || item.is_runeword) {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "item_not_runeword",
+                    "Item does not have an active runeword to detach.",
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+
+            let mut candidate = Self::forge_edit_candidate(item);
+            candidate.header.is_runeword = false;
+            candidate.header.flags &=
+                !crate::data::generated::layout_policy::D2rV3ItemHeaderFlags::RUNEWORD;
+            candidate.is_runeword = false;
+            candidate.runeword_id = None;
+            candidate.runeword_level = None;
+            candidate.runeword_attributes.clear();
+            candidate.stats.runeword_attributes.clear();
+            candidate.bits.clear();
+            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(
+                |e| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionOpaqueBitstreamViolation,
+                        "v3_runeword_detach_rejected",
+                        format!("Runeword detachment rejected by V3 serializer: {e}"),
+                    )
+                    .with_target(format!("item_{item_index}"))
+                },
+            )?;
             *item = candidate;
             Ok(())
         })
@@ -6753,6 +7074,15 @@ fn build_item_card(
         .collect();
 
     let affix_level = compute_item_affix_level(&item.code, i32::from(en.level));
+    let is_socketable_insert = manufacture::is_socketable_insert_item(item);
+    let matched_runeword = manufacture::match_runeword_recipe_for_item(item);
+    let is_runeword_active = item.header.is_runeword || item.is_runeword;
+    let is_runeword_unapplied = !is_runeword_active && matched_runeword.is_some();
+    let (matched_runeword_id, matched_runeword_name_en, matched_runeword_name_ko) =
+        match matched_runeword {
+            Some((id, name_en, name_ko)) => (Some(id as i32), Some(name_en), Some(name_ko)),
+            None => (None, None, None),
+        };
 
     ItemCardView {
         index,
@@ -6821,6 +7151,11 @@ fn build_item_card(
             item,
             item_edit_policy(item),
         ),
+        is_socketable_insert,
+        matched_runeword_id,
+        matched_runeword_name_en,
+        matched_runeword_name_ko,
+        is_runeword_unapplied,
     }
 }
 
@@ -7623,6 +7958,11 @@ fn cached_unique_catalog() -> &'static [UniqueCatalogEntryView] {
     UNIQUE_CATALOG.get_or_init(manufacture::build_unique_catalog)
 }
 
+fn cached_runeword_catalog() -> &'static [RunewordCatalogEntryView] {
+    static RUNEWORD_CATALOG: OnceLock<Vec<RunewordCatalogEntryView>> = OnceLock::new();
+    RUNEWORD_CATALOG.get_or_init(manufacture::build_runeword_catalog)
+}
+
 fn collect_saved_item_ids(item: &Item, occupied_ids: &mut BTreeSet<u32>) {
     occupied_ids.extend(item.header.id);
     for child in &item.socketed_items {
@@ -7749,6 +8089,7 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             RareNameCatalogEntryView,
             RuneCatalogEntryView,
             UniqueCatalogEntryView,
+            RunewordCatalogEntryView,
             ItemUniqueEffectView,
             ItemCardView,
             AllowedMoveTargetView,

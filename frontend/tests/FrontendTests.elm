@@ -209,7 +209,12 @@ sampleSessionJson =
             "edit_policy": "Editable",
             "allowed_quality_targets": [],
             "allowed_free_quality_targets": [],
-            "max_quantity": null
+            "max_quantity": null,
+            "is_socketable_insert": false,
+            "matched_runeword_id": null,
+            "matched_runeword_name_en": null,
+            "matched_runeword_name_ko": null,
+            "is_runeword_unapplied": false
           }
         ],
         "merc_items": [
@@ -251,7 +256,12 @@ sampleSessionJson =
             "edit_policy": "Editable",
             "allowed_quality_targets": [],
             "allowed_free_quality_targets": [],
-            "max_quantity": null
+            "max_quantity": null,
+            "is_socketable_insert": false,
+            "matched_runeword_id": null,
+            "matched_runeword_name_en": null,
+            "matched_runeword_name_ko": null,
+            "is_runeword_unapplied": false
           }
         ],
         "merc_replaced_items": [],
@@ -289,7 +299,12 @@ sampleSessionJson =
             "edit_policy": "Editable",
             "allowed_quality_targets": [],
             "allowed_free_quality_targets": [],
-            "max_quantity": null
+            "max_quantity": null,
+            "is_socketable_insert": true,
+            "matched_runeword_id": null,
+            "matched_runeword_name_en": null,
+            "matched_runeword_name_ko": null,
+            "is_runeword_unapplied": false
           }
         ],
         "selected_move_item_index": null,
@@ -441,6 +456,7 @@ sampleSessionJson =
             { "id": 129, "base_code": "rin", "name_en": "Nagelring", "name_ko": "나겔링", "qlvl": 10, "level_req": 7, "version": "d2r-v105" },
             { "id": 248, "base_code": "uap", "name_en": "Harlequin Crest", "name_ko": "할리퀸 관모", "qlvl": 69, "level_req": 62, "version": "d2r-v105" }
         ],
+        "runeword_catalog": [],
         "active_item_draft": null,
         "shop_grid": { "width": 10, "height": 6, "cell_px": 40 },
         "shop_ilvl_min": 70,
@@ -1288,7 +1304,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing
+                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing, isSocketableInsert = False, matchedRunewordId = Nothing, matchedRunewordNameEn = Nothing, matchedRunewordNameKo = Nothing, isRunewordUnapplied = False
                         }
 
                     viewAModel =
@@ -1447,7 +1463,7 @@ suite =
                                 , isIdentified = True
                                 , maxSockets = 0
                                 , itemTypes = []
-                                , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing
+                                , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing, isSocketableInsert = False, matchedRunewordId = Nothing, matchedRunewordNameEn = Nothing, matchedRunewordNameKo = Nothing, isRunewordUnapplied = False
                                 }
                         in
                         { base
@@ -1653,7 +1669,7 @@ suite =
                         , isIdentified = True
                         , maxSockets = 0
                         , itemTypes = []
-                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing
+                        , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing, isSocketableInsert = False, matchedRunewordId = Nothing, matchedRunewordNameEn = Nothing, matchedRunewordNameKo = Nothing, isRunewordUnapplied = False
                         }
 
                     baseViewA =
@@ -1806,7 +1822,7 @@ suite =
                             |> (\s ->
                                     case String.indexes "\"shop_catalog\": [" s of
                                         idx :: _ ->
-                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"unique_catalog\": [], \"active_item_draft\": null, \"shop_grid\": { \"width\": 10, \"height\": 6, \"cell_px\": 40 }, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
+                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"unique_catalog\": [], \"runeword_catalog\": [], \"active_item_draft\": null, \"shop_grid\": { \"width\": 10, \"height\": 6, \"cell_px\": 40 }, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
 
                                         _ ->
                                             s
@@ -2003,7 +2019,7 @@ suite =
                                                     , isIdentified = True
                                                     , maxSockets = 0
                                                     , itemTypes = []
-                                                    , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing
+                                                    , affixSlots = [], uniqueVersion = Nothing, uniqueEffects = [], rareName1 = Nothing, rareName2 = Nothing, editPolicy = Editable, allowedQualityTargets = [], allowedFreeQualityTargets = [], maxQuantity = Nothing, isSocketableInsert = False, matchedRunewordId = Nothing, matchedRunewordNameEn = Nothing, matchedRunewordNameKo = Nothing, isRunewordUnapplied = False
                                                     , detailedProperties = []
                                                     }
                                             in
