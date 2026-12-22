@@ -4242,6 +4242,42 @@ impl EditorSession {
         let src_idx = self.validate_player_item_idx(source_item_index)?;
         let tgt_idx = self.validate_player_item_idx(target_item_index)?;
 
+        if let Some(draft) = self.active_item_draft.as_ref()
+            && (draft.item_index == source_item_index || draft.item_index == target_item_index)
+        {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "forge_draft_active_on_socket_item",
+                "Save or discard the active Item Forge draft before socketing this item.",
+            )
+            .with_target(format!("item_{target_item_index}"))
+            .with_recovery(SuggestedRecovery::SuggestUndo));
+        }
+
+        let source_container =
+            self.effective_container_kind(src_idx, self.player_items_with_container[src_idx].1);
+        if source_container == ContainerKind::MercReplaced {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "invalid_socket_source_container",
+                "Items staged in Replaced Mercenary Staging cannot be socketed directly.",
+            )
+            .with_target(format!("item_{source_item_index}")));
+        }
+        let target_container =
+            self.effective_container_kind(tgt_idx, self.player_items_with_container[tgt_idx].1);
+        if matches!(
+            target_container,
+            ContainerKind::Cursor | ContainerKind::MercReplaced | ContainerKind::Belt
+        ) {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "invalid_socket_target_container",
+                "Target items in Cursor, Belt, or Replaced Mercenary Staging cannot accept sockets directly.",
+            )
+            .with_target(format!("item_{target_item_index}")));
+        }
+
         let source_item = self.player_items_with_container[src_idx].0.clone();
         let target_item = self.player_items_with_container[tgt_idx].0.clone();
 
@@ -8393,5 +8429,52 @@ mod tests {
                 .any(|k| k == "a1q1"),
             !prev_completed
         );
+    }
+
+    #[test]
+    fn socket_held_item_rejects_cursor_belt_and_merc_replaced_containers() {
+        let mut session = load_test_session();
+        assert!(session.item_cards.len() >= 2);
+        let orig_count = session.player_items_with_container.len();
+        let orig_src = session.item_cards[0].container;
+        let orig_tgt = session.item_cards[1].container;
+
+        // Replaced Mercenary Staging source must be rejected.
+        session.item_cards[0].container = ContainerKind::MercReplaced;
+        let src_err = session.apply_intent(UiIntent::SocketHeldItemInto {
+            source_item_index: 0,
+            target_item_index: 1,
+            apply_runeword: false,
+            runeword_version: None,
+        });
+        assert!(!src_err.ok);
+        assert_eq!(
+            src_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+            Some("invalid_socket_source_container")
+        );
+        session.item_cards[0].container = orig_src;
+
+        // Cursor, MercReplaced, and Belt targets must all be rejected.
+        for bad_tgt in [
+            ContainerKind::Cursor,
+            ContainerKind::MercReplaced,
+            ContainerKind::Belt,
+        ] {
+            session.item_cards[1].container = bad_tgt;
+            let tgt_err = session.apply_intent(UiIntent::SocketHeldItemInto {
+                source_item_index: 0,
+                target_item_index: 1,
+                apply_runeword: false,
+                runeword_version: None,
+            });
+            assert!(!tgt_err.ok, "expected rejection for target {bad_tgt:?}");
+            assert_eq!(
+                tgt_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+                Some("invalid_socket_target_container")
+            );
+        }
+        session.item_cards[1].container = orig_tgt;
+        assert_eq!(session.player_items_with_container.len(), orig_count);
+        assert!(!session.project().dirty);
     }
 }

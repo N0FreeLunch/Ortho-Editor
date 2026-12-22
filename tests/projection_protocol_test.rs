@@ -4757,3 +4757,295 @@ fn runeword_strict_and_free_apply_and_detach_preserve_socketed_children() {
     assert!(!reapplied.is_runeword_unapplied);
     assert!(session.to_save_bytes().is_ok());
 }
+
+#[test]
+fn socket_held_item_rejects_active_forge_draft() {
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
+    };
+
+    let bytes = fixture_bytes("tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "socket-draft-guard.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+
+    let host_card = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".into(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: Some(3),
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+            graphics: None,
+        },
+    );
+    let spawn = session.apply_intent(UiIntent::SpawnShopItem {
+        catalog_id: "base:r15".into(),
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(spawn.ok, "spawn r15 failed: {:?}", spawn.rejection);
+    let rune_idx = spawn.session.unwrap().items.last().unwrap().index;
+    let baseline = session.to_save_bytes().expect("baseline bytes");
+
+    // Active Forge draft on target host must block socketing.
+    let open_host = session.apply_intent(UiIntent::OpenItemForgeDraft {
+        item_index: host_card.index,
+    });
+    assert!(open_host.ok);
+    let host_err = session.apply_intent(UiIntent::SocketHeldItemInto {
+        source_item_index: rune_idx,
+        target_item_index: host_card.index,
+        apply_runeword: false,
+        runeword_version: None,
+    });
+    assert!(!host_err.ok);
+    assert_eq!(
+        host_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_socket_item")
+    );
+    assert!(session.apply_intent(UiIntent::DiscardItemForgeDraft).ok);
+
+    // Active Forge draft on source rune must also block socketing.
+    let open_src = session.apply_intent(UiIntent::OpenItemForgeDraft {
+        item_index: rune_idx,
+    });
+    assert!(open_src.ok);
+    let src_err = session.apply_intent(UiIntent::SocketHeldItemInto {
+        source_item_index: rune_idx,
+        target_item_index: host_card.index,
+        apply_runeword: false,
+        runeword_version: None,
+    });
+    assert!(!src_err.ok);
+    assert_eq!(
+        src_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_socket_item")
+    );
+    assert!(session.apply_intent(UiIntent::DiscardItemForgeDraft).ok);
+
+    let after = session.project();
+    let host_after = after
+        .items
+        .iter()
+        .find(|c| c.index == host_card.index)
+        .expect("host remains");
+    assert!(host_after.socketed_items.is_empty());
+    assert!(after.items.iter().any(|c| c.index == rune_idx && c.code == "r15"));
+    assert_eq!(session.to_save_bytes().expect("after bytes"), baseline);
+}
+
+#[test]
+fn runeword_strict_free_and_detach_full_d2s_reparse_and_undo_symmetry() {
+    use d2r_core::domain::item::stream::PlayerItemStream;
+    use d2r_core::item::HuffmanTree;
+    use d2r_core::projection::manufacture::{
+        ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy,
+    };
+
+    let bytes = fixture_bytes("tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "rw-full-symmetry.d2s")
+        .expect("parse amazon_10_scrolls.d2s");
+    let huffman = HuffmanTree::new();
+
+    let host_card = manufacture_and_stash(
+        &mut session,
+        ManufactureItemSpec {
+            code: "xrs".into(),
+            kind: ManufactureKind::ManufactureNormal,
+            roll: ManufactureRollPolicy::RollMinimum,
+            item_level: Some(85),
+            quantity: None,
+            ethereal: false,
+            sockets: Some(3),
+            staffmods: Vec::new(),
+            automagic_row_id: None,
+            graphics: None,
+        },
+    );
+    for code in ["r15", "r13", "r08"] {
+        let spawn = session.apply_intent(UiIntent::SpawnShopItem {
+            catalog_id: format!("base:{code}"),
+            target_container: ShopSpawnTarget::SpawnAuto,
+        });
+        assert!(spawn.ok);
+        let src_idx = spawn.session.unwrap().items.last().unwrap().index;
+        let sock = session.apply_intent(UiIntent::SocketHeldItemInto {
+            source_item_index: src_idx,
+            target_item_index: host_card.index,
+            apply_runeword: true,
+            runeword_version: Some("d2r-v105".to_string()),
+        });
+        assert!(sock.ok, "socketing {code} failed: {:?}", sock.rejection);
+    }
+
+    // 1. Initial completed runeword (Authority id=2, saved_id=20509) reparses cleanly.
+    let initial_rw_bytes = session.to_save_bytes().expect("save initial runeword");
+    let initial_reparsed = EditorSession::from_bytes(&initial_rw_bytes, "reparse-init.d2s")
+        .expect("reparse initial runeword")
+        .project();
+    let init_card = initial_reparsed
+        .items
+        .iter()
+        .find(|c| c.code == "xrs" && c.socket_count == 3)
+        .expect("reparsed initial host");
+    assert_eq!(init_card.quality, ItemQualityKind::QualityRuneword);
+    assert_eq!(init_card.matched_runeword_id, Some(2));
+    assert!(!init_card.is_runeword_unapplied);
+    assert_eq!(
+        init_card
+            .socketed_items
+            .iter()
+            .map(|c| c.code.as_str())
+            .collect::<Vec<_>>(),
+        vec!["r15", "r13", "r08"]
+    );
+    let init_stream = PlayerItemStream::read(&initial_rw_bytes, &huffman).expect("stream init");
+    let init_raw = init_stream
+        .items
+        .iter()
+        .find(|i| i.code.trim() == "xrs" && i.sockets == Some(3))
+        .expect("raw init host");
+    assert!(init_raw.header.is_runeword);
+    assert!(!init_raw.runeword_attributes.is_empty());
+
+    // 2. Free-mode replace (runeword_id=7) reparses cleanly and Undo/Redo are 0-diff.
+    let free_res = session.apply_intent(UiIntent::ApplyRunewordToItem {
+        item_index: host_card.index,
+        runeword_id: 7,
+        free_mode: true,
+        runeword_version: Some("d2r-v105".to_string()),
+    });
+    assert!(free_res.ok, "free replace failed: {:?}", free_res.rejection);
+    let free_bytes = session.to_save_bytes().expect("save free runeword");
+    let free_reparsed = EditorSession::from_bytes(&free_bytes, "reparse-free.d2s")
+        .expect("reparse free runeword")
+        .project();
+    let free_card = free_reparsed
+        .items
+        .iter()
+        .find(|c| c.code == "xrs" && c.socket_count == 3)
+        .expect("reparsed free host");
+    assert_eq!(free_card.quality, ItemQualityKind::QualityRuneword);
+    assert_eq!(
+        free_card
+            .socketed_items
+            .iter()
+            .map(|c| c.code.as_str())
+            .collect::<Vec<_>>(),
+        vec!["r15", "r13", "r08"]
+    );
+    let free_stream = PlayerItemStream::read(&free_bytes, &huffman).expect("stream free");
+    let free_raw = free_stream
+        .items
+        .iter()
+        .find(|i| i.code.trim() == "xrs" && i.sockets == Some(3))
+        .expect("raw free host");
+    assert!(free_raw.header.is_runeword);
+    assert_ne!(free_raw.runeword_id, init_raw.runeword_id);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("undo free bytes"),
+        initial_rw_bytes
+    );
+    assert!(session.apply_intent(UiIntent::Redo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("redo free bytes"),
+        free_bytes
+    );
+
+    // 3. Detach removes runeword state, preserves socketed runes, and Undo/Redo are 0-diff.
+    let detach_res = session.apply_intent(UiIntent::DetachRunewordFromItem {
+        item_index: host_card.index,
+    });
+    assert!(detach_res.ok, "detach failed: {:?}", detach_res.rejection);
+    let detached_bytes = session.to_save_bytes().expect("save detached runeword");
+    let detached_reparsed = EditorSession::from_bytes(&detached_bytes, "reparse-detached.d2s")
+        .expect("reparse detached runeword")
+        .project();
+    let detached_card = detached_reparsed
+        .items
+        .iter()
+        .find(|c| c.code == "xrs" && c.socket_count == 3)
+        .expect("reparsed detached host");
+    assert_eq!(detached_card.quality, ItemQualityKind::QualityNormal);
+    assert!(detached_card.is_runeword_unapplied);
+    assert_eq!(detached_card.matched_runeword_id, Some(2));
+    assert_eq!(
+        detached_card
+            .socketed_items
+            .iter()
+            .map(|c| c.code.as_str())
+            .collect::<Vec<_>>(),
+        vec!["r15", "r13", "r08"]
+    );
+    let det_stream = PlayerItemStream::read(&detached_bytes, &huffman).expect("stream detached");
+    let det_raw = det_stream
+        .items
+        .iter()
+        .find(|i| i.code.trim() == "xrs" && i.sockets == Some(3))
+        .expect("raw detached host");
+    assert!(!det_raw.header.is_runeword);
+    assert!(det_raw.runeword_id.is_none());
+    assert!(det_raw.runeword_attributes.is_empty());
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("undo detach bytes"),
+        free_bytes
+    );
+    assert!(session.apply_intent(UiIntent::Redo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("redo detach bytes"),
+        detached_bytes
+    );
+
+    // 4. Re-apply Strict Authority (id=2) and verify full reparse.
+    let reapply_res = session.apply_intent(UiIntent::ApplyRunewordToItem {
+        item_index: host_card.index,
+        runeword_id: 2,
+        free_mode: false,
+        runeword_version: Some("d2r-v105".to_string()),
+    });
+    assert!(
+        reapply_res.ok,
+        "strict reapply failed: {:?}",
+        reapply_res.rejection
+    );
+    let reapplied_bytes = session.to_save_bytes().expect("save reapplied runeword");
+    let reapplied_reparsed = EditorSession::from_bytes(&reapplied_bytes, "reparse-reapplied.d2s")
+        .expect("reparse reapplied runeword")
+        .project();
+    let reapplied_card = reapplied_reparsed
+        .items
+        .iter()
+        .find(|c| c.code == "xrs" && c.socket_count == 3)
+        .expect("reparsed reapplied host");
+    assert_eq!(reapplied_card.quality, ItemQualityKind::QualityRuneword);
+    assert!(!reapplied_card.is_runeword_unapplied);
+    assert_eq!(reapplied_card.matched_runeword_id, Some(2));
+    assert_eq!(
+        reapplied_card
+            .socketed_items
+            .iter()
+            .map(|c| c.code.as_str())
+            .collect::<Vec<_>>(),
+        vec!["r15", "r13", "r08"]
+    );
+
+    if let Some(dir) = std::env::var_os("ORTHO_RUNEWORD_DROP_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_runeword_strict_free_detach_symmetry.d2s"),
+            &reapplied_bytes,
+        )
+        .expect("write reapplied witness");
+        std::fs::write(
+            std::path::Path::new(&dir).join("02_runeword_detached_unapplied_symmetry.d2s"),
+            &detached_bytes,
+        )
+        .expect("write detached witness");
+    }
+}
