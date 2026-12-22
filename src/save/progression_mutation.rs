@@ -4,6 +4,7 @@
 use std::io;
 
 use crate::domain::character::skills::SKILL_SECTION_LEN;
+use crate::domain::contracts::DifficultyLevel;
 use crate::domain::header::axiom::{read_save_version, try_read_save_class};
 use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
@@ -40,15 +41,16 @@ pub fn try_apply_waypoint_mutation(
 
     let mut working = bytes.to_vec();
 
-    let difficulties: Vec<u8> = match contract.target_difficulty {
-        Some(diff) => vec![diff.to_u8()],
-        None => vec![0, 1, 2], // Normal, Nightmare, Hell
-    };
-
-    for &diff in &difficulties {
+    for diff in DifficultyLevel::all() {
+        if contract
+            .target_difficulty
+            .is_some_and(|target| target != diff)
+        {
+            continue;
+        }
         let mut wp_set = crate::domain::progression::WaypointSet::from_section_bytes(
             &working[ws_pos..w4_pos],
-            diff,
+            diff.to_u8(),
             is_expansion,
         );
 
@@ -59,21 +61,7 @@ pub fn try_apply_waypoint_mutation(
         }
 
         for target_name in &contract.activate_waypoints {
-            let mut activated_act = None;
-            if let Some(wp) = wp_set.waypoints_mut().iter_mut().find(|w| w.name() == target_name) {
-                wp.set_active(true);
-                if wp.index() != 0 {
-                    activated_act = Some(wp.act());
-                }
-            }
-            if let Some(act) = activated_act
-                && let Some(town_wp) = wp_set
-                    .waypoints_mut()
-                    .iter_mut()
-                    .find(|w| w.act() == act && w.index() == 0)
-            {
-                town_wp.set_active(true);
-            }
+            wp_set.activate_with_town(target_name);
         }
 
         wp_set.sync_to_section_bytes(&mut working[ws_pos..w4_pos]);

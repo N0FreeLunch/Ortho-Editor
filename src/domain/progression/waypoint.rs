@@ -209,6 +209,25 @@ impl WaypointSet {
         self.is_expansion
     }
 
+    /// Selective save edits also unlock the town in the requested waypoint's act.
+    pub(crate) fn activate_with_town(&mut self, name: &str) {
+        let Some(target) = self.waypoints.iter_mut().find(|wp| wp.name() == name) else {
+            return;
+        };
+        target.set_active(true);
+        if target.index() == 0 {
+            return;
+        }
+        let act = target.act();
+        if let Some(town) = self
+            .waypoints
+            .iter_mut()
+            .find(|wp| wp.act() == act && wp.index() == 0)
+        {
+            town.set_active(true);
+        }
+    }
+
     pub fn find_by_name(&self, name: &str) -> Option<Waypoint> {
         self.waypoints.iter().find(|w| w.name() == name).copied()
     }
