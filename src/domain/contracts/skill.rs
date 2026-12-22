@@ -137,6 +137,16 @@ impl SkillBoundaryValidator {
     pub const MIN_SKILL_POINTS: u8 = 0;
     pub const MAX_SKILL_POINTS: u8 = 255;
 
+    /// Refund the original hard points before applying explicit post-respec edits.
+    pub(crate) fn refunded_skill_points(current: u32, skills: Option<&SkillSection>) -> u8 {
+        let spent = skills.map_or(0, |section| {
+            section.as_slice().iter().copied().map(u32::from).sum()
+        });
+        current
+            .saturating_add(spent)
+            .min(u32::from(Self::MAX_SKILL_POINTS)) as u8
+    }
+
     /// Validates an inbound skill wire DTO against class restrictions and current skills state.
     pub fn validate(
         dto: &SkillWireDto,
@@ -164,9 +174,6 @@ impl SkillBoundaryValidator {
         let max_class_skill_id = base_id + (SKILL_SECTION_LEN as u32) - 1;
         let class_code = class_id_to_code(class_id);
         let respec = dto.respec.unwrap_or(false);
-        let total_spent: u32 = current_skills
-            .map(|s| s.iter_skills(base_id).map(|sl| sl.level as u32).sum())
-            .unwrap_or(0);
 
         let mut evaluated_skills = Vec::new();
         let mut running_levels: HashMap<u32, u8> = HashMap::new();
@@ -267,8 +274,7 @@ impl SkillBoundaryValidator {
 
         // 3. Unspent skill points evaluation against post-respec pool (8-bit wire cap = 255)
         let effective_skill_points: u8 = if respec {
-            (u32::from(current_skill_points) + total_spent)
-                .min(u32::from(Self::MAX_SKILL_POINTS)) as u8
+            Self::refunded_skill_points(u32::from(current_skill_points), current_skills)
         } else {
             current_skill_points
         };

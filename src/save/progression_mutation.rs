@@ -3,8 +3,7 @@
 
 use std::io;
 
-use crate::domain::character::skills::SKILL_SECTION_LEN;
-use crate::domain::contracts::DifficultyLevel;
+use crate::domain::contracts::{DifficultyLevel, SkillBoundaryValidator};
 use crate::domain::header::axiom::{read_save_version, try_read_save_class};
 use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
@@ -111,22 +110,13 @@ pub fn try_apply_skill_mutation(
     })?;
 
     if contract.respec {
-        // Sum all allocated hard points across 30 class skills
-        let total_spent: u32 = skills_section
-            .iter_skills(base_skill_id)
-            .map(|sl| sl.level as u32)
-            .sum();
-
-        // Zero out 30 skills in SkillSection
-        for idx in 0..SKILL_SECTION_LEN {
-            skills_section.0[idx] = 0;
-        }
-
-        // Refund points to stat 5 (newskills), clamped to the 8-bit wire cap (255).
         let current_unspent = attrs.actual_value(5, is_alpha).unwrap_or(0).max(0) as u32;
-        let refunded_unspent = (current_unspent + total_spent)
-            .min(u32::from(crate::domain::contracts::SkillBoundaryValidator::MAX_SKILL_POINTS));
-        attrs.set_actual_value(5, refunded_unspent as i32, is_alpha);
+        let refunded = SkillBoundaryValidator::refunded_skill_points(
+            current_unspent,
+            Some(&skills_section),
+        );
+        skills_section.0.fill(0);
+        attrs.set_actual_value(5, i32::from(refunded), is_alpha);
     }
 
     // Apply explicit skill level assignments
