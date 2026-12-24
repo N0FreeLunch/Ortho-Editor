@@ -1,5 +1,7 @@
 //! Ordered writeback of an editor session to a checksummed save.
 
+use std::cell::LazyCell;
+
 use super::{ContainerKind, EditorSession, export_unsupported_reason};
 use crate::domain::contracts::skill::SkillMutationContract;
 use crate::domain::progression::axiom::{PROG_START_FILE, V105_WAYPOINT_OFFSET, V105WaypointAxiom};
@@ -21,25 +23,27 @@ impl EditorSession {
             return Err("Source save buffer is too small for progression writeback".to_string());
         }
 
-        let mut working = self.export_character_and_skills()?;
+        let huffman: LazyCell<HuffmanTree> = LazyCell::new(HuffmanTree::new);
+        let mut working = self.export_character_and_skills(&huffman)?;
         self.write_progression(&mut working);
-        working = self.write_item_sections(working)?;
+        working = self.write_item_sections(working, &huffman)?;
         crate::save::finalize_save_bytes(&mut working, false)
             .map_err(|e| format!("Failed to finalize exported save checksum: {e}"))?;
         Ok(working)
     }
 
-    fn export_character_and_skills(&self) -> Result<Vec<u8>, String> {
+    fn export_character_and_skills(
+        &self,
+        huffman: &LazyCell<HuffmanTree>,
+    ) -> Result<Vec<u8>, String> {
         let mut working = if self.has_char_edits {
-            let huffman = HuffmanTree::new();
-            try_apply_character_mutation(&self.source_bytes, &self.char_edits, &huffman)
+            try_apply_character_mutation(&self.source_bytes, &self.char_edits, huffman)
                 .map_err(|e| format!("Failed to write character mutations: {e}"))?
         } else {
             self.source_bytes.clone()
         };
         if self.has_skill_edits {
             if let Some(base_id) = class_skill_base_id(self.char_class_id) {
-                let huffman = HuffmanTree::new();
                 let alpha = self.save_version == 105;
                 let unspent = self
                     .attributes
@@ -56,7 +60,7 @@ impl EditorSession {
                     skill_points: Some(unspent),
                     respec: false,
                 };
-                working = try_apply_skill_mutation(&working, &contract, &huffman)
+                working = try_apply_skill_mutation(&working, &contract, huffman)
                     .map_err(|e| format!("Failed to write skill mutations: {e}"))?;
             }
         }
@@ -92,9 +96,12 @@ impl EditorSession {
             .collect()
     }
 
-    fn write_item_sections(&self, mut working: Vec<u8>) -> Result<Vec<u8>, String> {
+    fn write_item_sections(
+        &self,
+        mut working: Vec<u8>,
+        huffman: &LazyCell<HuffmanTree>,
+    ) -> Result<Vec<u8>, String> {
         if self.has_item_edits {
-            let huffman = HuffmanTree::new();
             let items = self.export_items(|container| {
                 !matches!(
                     container,
@@ -105,11 +112,10 @@ impl EditorSession {
                 )
             });
             let alpha = self.item_dialect == "alpha";
-            working = crate::save::rebuild_item_section(&working, &items, &huffman, alpha)
+            working = crate::save::rebuild_item_section(&working, &items, huffman, alpha)
                 .map_err(|e| format!("Failed to write item mutations: {e}"))?;
         }
         if self.has_merc_edits || self.has_item_edits {
-            let huffman = HuffmanTree::new();
             let merc_items =
                 self.export_items(|container| container == ContainerKind::MercEquipment);
             let alpha = self.item_dialect == "alpha";
@@ -118,7 +124,7 @@ impl EditorSession {
                 &self.merc_state,
                 &merc_items,
                 self.merc_hired,
-                &huffman,
+                huffman,
                 alpha,
             )
             .map_err(|e| format!("Failed to write mercenary mutations: {e}"))?;
