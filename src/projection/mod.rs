@@ -1410,7 +1410,6 @@ pub struct EditorSession {
     dismissed_merc: Option<(MercenaryState, i32, i32)>,
     skill_section: SkillSection,
     has_skill_edits: bool,
-    active_skill_count: i32,
     active_weapon_set: i32,
     char_edits: CharacterMutationContract,
     has_char_edits: bool,
@@ -1498,7 +1497,6 @@ struct SessionSnapshot {
     dismissed_merc: Option<(MercenaryState, i32, i32)>,
     skill_section: SkillSection,
     has_skill_edits: bool,
-    active_skill_count: i32,
     active_weapon_set: i32,
     char_edits: CharacterMutationContract,
     has_char_edits: bool,
@@ -1520,15 +1518,8 @@ impl EditorSession {
         let char_level = get_stat(12).clamp(1, 99) as u8;
         let experience = attributes.raw_value(13).unwrap_or(0);
 
-        let mut active_skill_count = 0;
         let skill_section = parse_skill_section(bytes, map.if_pos, map.jm_positions.first().copied())
             .unwrap_or(SkillSection([0u8; SKILL_SECTION_LEN]));
-        if let Some(base_id) = class_skill_base_id(save.header.char_class) {
-            active_skill_count = skill_section
-                .iter_skills(base_id)
-                .filter(|skill| skill.level > 0)
-                .count() as i32;
-        }
 
         let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
 
@@ -1678,7 +1669,6 @@ impl EditorSession {
             dismissed_merc: None,
             skill_section,
             has_skill_edits: false,
-            active_skill_count,
             active_weapon_set: 1,
             char_edits: CharacterMutationContract::default(),
             has_char_edits: false,
@@ -1849,6 +1839,7 @@ impl EditorSession {
         let effective_max_stamina = (stamina_pure + stamina_bonus).max(1);
         let current_stamina = (get_stat(10) / 256).clamp(0, effective_max_stamina);
 
+        let skills = self.project_skills(&skill_bonuses);
         let stats = CharacterStatsView {
             strength_base: sheet.strength.base,
             strength_bonus: sheet.strength.bonus,
@@ -1868,7 +1859,7 @@ impl EditorSession {
             unspent_skill_points: sheet.unspent_skill_points as i32,
             gold_inventory: get_stat(14),
             gold_stash: get_stat(15),
-            active_skill_count: self.active_skill_count,
+            active_skill_count: skills.iter().filter(|skill| skill.level > 0).count() as i32,
             fcr: sheet.fcr,
             fhr: sheet.fhr,
             frw,
@@ -1908,8 +1899,6 @@ impl EditorSession {
                 _ => counts.unknown += 1,
             }
         }
-
-        let skills = self.project_skills(&skill_bonuses);
 
         let progression = ProgressionSummaryView {
             is_expansion: self.is_expansion,
@@ -2185,7 +2174,6 @@ impl EditorSession {
             dismissed_merc: self.dismissed_merc.clone(),
             skill_section: self.skill_section.clone(),
             has_skill_edits: self.has_skill_edits,
-            active_skill_count: self.active_skill_count,
             active_weapon_set: self.active_weapon_set,
             char_edits: self.char_edits.clone(),
             has_char_edits: self.has_char_edits,
@@ -2218,7 +2206,6 @@ impl EditorSession {
         swap(&mut self.dismissed_merc, &mut snap.dismissed_merc);
         swap(&mut self.skill_section, &mut snap.skill_section);
         swap(&mut self.has_skill_edits, &mut snap.has_skill_edits);
-        swap(&mut self.active_skill_count, &mut snap.active_skill_count);
         swap(&mut self.active_weapon_set, &mut snap.active_weapon_set);
         swap(&mut self.char_edits, &mut snap.char_edits);
         swap(&mut self.has_char_edits, &mut snap.has_char_edits);
@@ -5793,11 +5780,6 @@ impl EditorSession {
             self.attributes.set_value(5, next_unspent, save_add);
         }
         self.skill_section.0[slot] = next as u8;
-        self.active_skill_count = self
-            .skill_section
-            .iter_skills(base_id)
-            .filter(|s| s.level > 0)
-            .count() as i32;
         self.has_skill_edits = true;
         self.dirty = true;
         Ok(())
@@ -5905,7 +5887,6 @@ impl EditorSession {
         self.skill_section = SkillSection([0u8; SKILL_SECTION_LEN]);
         self.attributes
             .set_value(5, raw_next_unspent.clamp(0, max_unspent), save_add);
-        self.active_skill_count = 0;
         self.has_skill_edits = true;
         self.dirty = true;
         Ok(())
