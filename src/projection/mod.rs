@@ -3468,7 +3468,7 @@ impl EditorSession {
             return Vec::new();
         };
         let mut nodes = Vec::with_capacity(SKILL_SECTION_LEN);
-        for slot in 0..SKILL_SECTION_LEN {
+        for (slot, links) in class_skill_links(base_id).into_iter().enumerate() {
             let sid = base_id + slot as u32;
             let level = i32::from(self.skill_section.0[slot]);
             let (name_en, name_ko, req_level) = crate::data::skills::SKILLS
@@ -3482,7 +3482,7 @@ impl EditorSession {
                     )
                 })
                 .unwrap_or_else(|| (format!("Skill #{sid}"), format!("Skill #{sid}"), 1));
-            let meta = crate::data::skill_tree_meta::skill_tree_meta(sid);
+            let meta = links.meta;
             let single_bonus = bonuses.single_skills.get(&sid).copied().unwrap_or(0);
             let tab_bonus = meta
                 .and_then(|m| bonuses.tab_skills.get(usize::from(m.tree_index)).copied())
@@ -3515,14 +3515,6 @@ impl EditorSession {
                 ),
                 None => (String::new(), String::new(), Vec::new(), Vec::new(), None),
             };
-            let unlock_ids: Vec<i32> = (0..SKILL_SECTION_LEN)
-                .filter_map(|other_slot| {
-                    let other_sid = base_id + other_slot as u32;
-                    crate::data::skill_tree_meta::skill_tree_meta(other_sid)
-                        .filter(|m| m.prereqs.contains(&sid))
-                        .map(|_| other_sid as i32)
-                })
-                .collect();
             let within = (slot % 10) as i32;
             nodes.push(SkillNodeView {
                 skill_id: sid as i32,
@@ -3539,12 +3531,42 @@ impl EditorSession {
                 desc_ko,
                 prereq_ids,
                 synergy_ids,
-                unlock_ids,
+                unlock_ids: links.unlock_ids,
                 damage,
             });
         }
         nodes
     }
+}
+
+#[derive(Default)]
+struct SkillLinks {
+    meta: Option<&'static crate::data::skill_tree_meta::SkillTreeMeta>,
+    unlock_ids: Vec<i32>,
+}
+
+fn class_skill_links(base_id: u32) -> [SkillLinks; SKILL_SECTION_LEN] {
+    let mut links = std::array::from_fn(|_| SkillLinks::default());
+    for slot in 0..SKILL_SECTION_LEN {
+        let sid = base_id + slot as u32;
+        let Some(meta) = crate::data::skill_tree_meta::skill_tree_meta(sid) else {
+            continue;
+        };
+        links[slot].meta = Some(meta);
+        for &prereq in meta.prereqs {
+            let Some(parent) = prereq
+                .checked_sub(base_id)
+                .and_then(|index| links.get_mut(index as usize))
+            else {
+                continue;
+            };
+            // Each dependent appears once, in class slot order, even for repeated prerequisites.
+            if parent.unlock_ids.last() != Some(&(sid as i32)) {
+                parent.unlock_ids.push(sid as i32);
+            }
+        }
+    }
+    links
 }
 
 fn format_skill_desc(raw: &str, reverse_lines: bool) -> String {
@@ -5741,24 +5763,21 @@ impl EditorSession {
                 }
             }
             if delta < 0 && next == 0 {
-                for other_slot in 0..SKILL_SECTION_LEN {
-                    if self.skill_section.0[other_slot] > 0 {
-                        let other_sid = base_id + other_slot as u32;
-                        if let Some(meta) = crate::data::skill_tree_meta::skill_tree_meta(other_sid)
-                        {
-                            if meta.prereqs.contains(&sid) {
-                                return Err(ActionRejection::new(
-                                    RejectionCode::RejectionSkillPrerequisiteNotMet,
-                                    "skill_prereq_required_by_dependent",
-                                    format!(
-                                        "Cannot reduce skill ID {sid} to 0 while dependent skill ID {other_sid} has points invested."
-                                    ),
-                                )
-                                .with_target(format!("skill_{sid}"))
-                                .with_recovery(SuggestedRecovery::SuggestAdjustValue));
-                            }
-                        }
-                    }
+                let links = class_skill_links(base_id);
+                if let Some(other_sid) = links[slot]
+                    .unlock_ids
+                    .iter()
+                    .find(|&&id| self.skill_section.get_level(base_id, id as u32) > 0)
+                {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionSkillPrerequisiteNotMet,
+                        "skill_prereq_required_by_dependent",
+                        format!(
+                            "Cannot reduce skill ID {sid} to 0 while dependent skill ID {other_sid} has points invested."
+                        ),
+                    )
+                    .with_target(format!("skill_{sid}"))
+                    .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 }
             }
             let max_unspent = char_stat_max_value(5, alpha);
