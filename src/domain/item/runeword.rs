@@ -1,6 +1,7 @@
 //! Resolve source runeword identity and recipe metadata independently of warnings.
 
 use crate::data::item_specs::Runeword;
+use crate::data::runeword_construction::RunewordCreationTemplate;
 use crate::data::{runes, runewords};
 use crate::domain::item::type_hierarchy::get_all_item_types;
 use crate::item::Item;
@@ -76,6 +77,12 @@ pub enum RunewordMatchSource {
 pub struct ResolvedRuneword {
     pub template: &'static Runeword,
     pub source: RunewordMatchSource,
+}
+
+/// Creation templates carry explicit type lists. A matching exclusion always wins.
+pub(crate) fn creation_host_matches(recipe: &RunewordCreationTemplate, types: &[&str]) -> bool {
+    recipe.allowed_types.iter().any(|ty| types.contains(ty))
+        && !recipe.excluded_types.iter().any(|ty| types.contains(ty))
 }
 
 fn runeword_recipe_type_matches(
@@ -161,6 +168,21 @@ pub fn resolve_runeword(item: &Item) -> Option<ResolvedRuneword> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[d2r_macros::settled_contract_test]
+    fn creation_host_requires_an_allowed_type_without_exclusions() {
+        let recipe = RunewordCreationTemplate {
+            id: 0,
+            runes: &[],
+            allowed_types: &["tors", "weap"],
+            excluded_types: &["bow"],
+            effects: &[],
+        };
+        assert!(creation_host_matches(&recipe, &["swor", "weap"]));
+        assert!(!creation_host_matches(&recipe, &["bow", "weap"]));
+        assert!(!creation_host_matches(&recipe, &["helm"]));
+        assert!(!creation_host_matches(&recipe, &[]));
+    }
 
     #[d2r_macros::settled_contract_test]
     fn private_candidate_qualification_preserves_existing_contract() {

@@ -79,9 +79,7 @@ impl ItemBuilder {
                 "Expected a normal host with empty sockets and no prior bonus owner",
             ));
         }
-        if !source.allowed_types.iter().any(|ty| types.contains(ty))
-            || source.excluded_types.iter().any(|ty| types.contains(ty))
-        {
+        if !crate::domain::item::runeword::creation_host_matches(source, &types) {
             return Err(error("ineligible_runeword_host", &item.body.code));
         }
         let count = u8::try_from(source.runes.len())

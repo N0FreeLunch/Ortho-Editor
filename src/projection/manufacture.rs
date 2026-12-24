@@ -37,6 +37,7 @@ use crate::domain::item::builder::{
     StaffmodChoice, SuperiorPhysicalRoll, property_terminator,
 };
 use crate::domain::item::entity::D2rV3AuxiliaryData;
+use crate::domain::item::runeword::creation_host_matches;
 use crate::domain::item::stream::{ItemContainer, ItemStreamDialect};
 use crate::domain::item::{
     Item, ItemBuilder, ItemEditorExt, ItemHeader, ItemQuality, socket_policy, type_hierarchy,
@@ -4337,14 +4338,7 @@ pub(crate) fn match_runeword_recipe_for_item(item: &Item) -> Option<(u32, String
             .iter()
             .any(|(id, _)| *id == tmpl.id)
             && tmpl.runes == actual_codes.as_slice()
-            && tmpl
-                .allowed_types
-                .iter()
-                .any(|ty| host_types.contains(ty))
-            && !tmpl
-                .excluded_types
-                .iter()
-                .any(|ty| host_types.contains(ty))
+            && creation_host_matches(tmpl, &host_types)
     })?;
     let (name_en, name_ko) = resolve_runeword_names(matched.id);
     Some((matched.id, name_en, name_ko))
@@ -4357,8 +4351,7 @@ fn find_synthetic_runeword_host_code(
     let needed = tmpl.runes.len();
     let is_eligible = |code: &str| {
         let types = type_hierarchy::get_all_item_types(code);
-        tmpl.allowed_types.iter().any(|ty| types.contains(ty))
-            && !tmpl.excluded_types.iter().any(|ty| types.contains(ty))
+        creation_host_matches(tmpl, &types)
             && socket_policy::v3_socket_limit(code, types, 85)
                 .is_some_and(|max| usize::from(max) >= needed)
     };
