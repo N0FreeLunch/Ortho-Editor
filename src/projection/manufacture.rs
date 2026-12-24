@@ -2850,59 +2850,18 @@ fn affix_def_stat_keys(
     keys
 }
 
-fn remove_replaced_affix_effects(
-    candidate: &mut Item,
-    is_magic: bool,
-    slot_index: i32,
-    old_id: u16,
-) {
+fn remove_replaced_affix_effects(candidate: &mut Item, slot: usize, selected: &[Option<u16>; 6]) {
     let structural = uses_v3_affix_effects(candidate);
-    let old_kind = if is_magic {
-        if slot_index == 0 { "prefix" } else { "suffix" }
-    } else if slot_index % 2 == 0 {
-        "prefix"
-    } else {
-        "suffix"
-    };
-    let Some(old_def) = AFFIX_CREATION_DEFINITIONS
-        .iter()
-        .find(|d| d.kind == old_kind && d.id == u32::from(old_id))
-    else {
-        return;
-    };
-    let old_keys = affix_def_stat_keys(old_def.modifiers, structural);
+    let old_keys = affix_def_stat_keys(slot_stat_modifiers(slot, selected[slot]), structural);
     if old_keys.is_empty() {
         return;
     }
 
     let mut other_owned_keys = Vec::new();
-    if is_magic {
-        let (other_kind, other_id) = if slot_index == 0 {
-            ("suffix", candidate.magic_suffix)
-        } else {
-            ("prefix", candidate.magic_prefix)
-        };
-        if let Some(oid) = other_id.filter(|&v| v > 0)
-            && let Some(odef) = AFFIX_CREATION_DEFINITIONS
-                .iter()
-                .find(|d| d.kind == other_kind && d.id == u32::from(oid))
-        {
-            other_owned_keys.extend(affix_def_stat_keys(odef.modifiers, structural));
-        }
-    } else {
-        for (idx, maybe_id) in candidate.rare_affixes.iter().enumerate() {
-            if idx == slot_index as usize {
-                continue;
-            }
-            if let Some(oid) = maybe_id.filter(|&v| v > 0) {
-                let kind = if idx % 2 == 0 { "prefix" } else { "suffix" };
-                if let Some(odef) = AFFIX_CREATION_DEFINITIONS
-                    .iter()
-                    .find(|d| d.kind == kind && d.id == u32::from(oid))
-                {
-                    other_owned_keys.extend(affix_def_stat_keys(odef.modifiers, structural));
-                }
-            }
+    for (index, &id) in selected.iter().enumerate() {
+        if index != slot {
+            let modifiers = slot_stat_modifiers(index, id);
+            other_owned_keys.extend(affix_def_stat_keys(modifiers, structural));
         }
     }
 
@@ -2920,6 +2879,49 @@ fn remove_replaced_affix_effects(
         .stats
         .properties
         .retain(|p| !keys_to_remove.contains(&(p.stat_id, p.param)));
+}
+
+/// The caller has validated the quality, slot index and replacement ID.
+fn replace_affix_slot(candidate: &mut Item, slot: usize, next: Option<u16>, apply_effects: bool) {
+    if apply_effects {
+        let selected = selected_affix_ids(candidate);
+        if selected[slot].is_some_and(|old| old > 0 && Some(old) != next) {
+            remove_replaced_affix_effects(candidate, slot, &selected);
+        }
+    }
+
+    if candidate.header.quality == Some(ItemQuality::Magic) {
+        // Magic slots encode absence as zero, including an empty peer.
+        let (target, peer) = if slot == 0 {
+            (&mut candidate.magic_prefix, &mut candidate.magic_suffix)
+        } else {
+            (&mut candidate.magic_suffix, &mut candidate.magic_prefix)
+        };
+        *target = Some(next.unwrap_or(0));
+        peer.get_or_insert(0);
+    } else {
+        candidate.rare_affixes[slot] = next;
+    }
+}
+
+#[cfg(test)]
+#[d2r_macros::settled_contract_test]
+fn affix_slot_replacement_preserves_quality_specific_empty_ids() {
+    let mut magic = ItemBuilder::new().quality(ItemQuality::Magic).build();
+    replace_affix_slot(&mut magic, 1, Some(313), false);
+    assert_eq!((magic.magic_prefix, magic.magic_suffix), (Some(0), Some(313)));
+    replace_affix_slot(&mut magic, 0, Some(304), false);
+    replace_affix_slot(&mut magic, 1, None, false);
+    assert_eq!((magic.magic_prefix, magic.magic_suffix), (Some(304), Some(0)));
+
+    for quality in [ItemQuality::Rare, ItemQuality::Crafted] {
+        let mut item = ItemBuilder::new().quality(quality).build();
+        replace_affix_slot(&mut item, 4, Some(304), false);
+        replace_affix_slot(&mut item, 5, Some(740), false);
+        replace_affix_slot(&mut item, 4, None, false);
+        assert_eq!(item.rare_affixes, [None, None, None, None, None, Some(740)]);
+        assert_eq!((item.magic_prefix, item.magic_suffix), (None, None));
+    }
 }
 
 fn insert_property_by_key(properties: &mut Vec<ItemProperty>, property: ItemProperty) {
@@ -3152,34 +3154,7 @@ pub(crate) fn apply_affix_slot_to_item(
             }
         }
 
-        let prev_affix_id = if is_magic {
-            if is_prefix {
-                candidate.magic_prefix
-            } else {
-                candidate.magic_suffix
-            }
-        } else {
-            candidate.rare_affixes[slot_index as usize]
-        };
-        if apply_effects && let Some(old_id) = prev_affix_id.filter(|&id| id > 0 && id != uid) {
-            remove_replaced_affix_effects(candidate, is_magic, slot_index, old_id);
-        }
-
-        if is_magic {
-            if is_prefix {
-                candidate.magic_prefix = Some(uid);
-                if candidate.magic_suffix.is_none() {
-                    candidate.magic_suffix = Some(0);
-                }
-            } else {
-                candidate.magic_suffix = Some(uid);
-                if candidate.magic_prefix.is_none() {
-                    candidate.magic_prefix = Some(0);
-                }
-            }
-        } else {
-            candidate.rare_affixes[slot_index as usize] = Some(uid);
-        }
+        replace_affix_slot(candidate, slot_index as usize, Some(uid), apply_effects);
 
         if apply_effects {
             for modifier in def
@@ -3236,32 +3211,8 @@ pub(crate) fn apply_affix_slot_to_item(
                 }
             }
         }
-    } else if is_magic {
-        let prev_id = if is_prefix {
-            candidate.magic_prefix
-        } else {
-            candidate.magic_suffix
-        };
-        if apply_effects && let Some(old_id) = prev_id.filter(|&id| id > 0) {
-            remove_replaced_affix_effects(candidate, true, slot_index, old_id);
-        }
-        if is_prefix {
-            candidate.magic_prefix = Some(0);
-            if candidate.magic_suffix.is_none() {
-                candidate.magic_suffix = Some(0);
-            }
-        } else {
-            candidate.magic_suffix = Some(0);
-            if candidate.magic_prefix.is_none() {
-                candidate.magic_prefix = Some(0);
-            }
-        }
     } else {
-        let prev_id = candidate.rare_affixes[slot_index as usize];
-        if apply_effects && let Some(old_id) = prev_id.filter(|&id| id > 0) {
-            remove_replaced_affix_effects(candidate, false, slot_index, old_id);
-        }
-        candidate.rare_affixes[slot_index as usize] = None;
+        replace_affix_slot(candidate, slot_index as usize, None, apply_effects);
     }
 
     Ok(())
