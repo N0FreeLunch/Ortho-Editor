@@ -8,9 +8,10 @@ use crate::item::{HuffmanTree, Item};
 
 use super::{finalize_save_bytes, map_core_sections};
 
-fn append_jm_header(bytes: &mut Vec<u8>, count: u16) {
-    bytes.extend_from_slice(&V105JmMarkerAxiom::MARKER.to_le_bytes());
-    bytes.extend_from_slice(&count.to_le_bytes());
+fn jm_header(count: u16) -> [u8; 4] {
+    let [j, m] = V105JmMarkerAxiom::MARKER.to_le_bytes();
+    let [low, high] = count.to_le_bytes();
+    [j, m, low, high]
 }
 
 fn section_item_count(items: &[Item]) -> u16 {
@@ -73,7 +74,7 @@ pub fn rebuild_item_section(
         Vec::with_capacity(bytes.len() - original_section_len + final_section_len);
     rebuilt.extend_from_slice(&bytes[..jm1]);
 
-    append_jm_header(&mut rebuilt, count_u16);
+    rebuilt.extend_from_slice(&jm_header(count_u16));
     rebuilt.extend_from_slice(&serialized_section);
     rebuilt.extend_from_slice(&bytes[section_end..]);
 
@@ -111,17 +112,16 @@ pub fn rebuild_mercenary_section(
         ));
     }
 
-    let mut rebuilt = Vec::with_capacity(working.len() + 128);
-    rebuilt.extend_from_slice(&working[..jf + 2]);
+    let payload = jf + 2..kf;
     if hired || !merc_items.is_empty() {
         let serialized = Item::serialize_section(merc_items, huffman, alpha_mode)?;
-        let count = section_item_count(merc_items);
-        append_jm_header(&mut rebuilt, count);
-        rebuilt.extend_from_slice(&serialized);
+        let header = jm_header(section_item_count(merc_items));
+        working.splice(payload, header.into_iter().chain(serialized));
+    } else {
+        working.drain(payload);
     }
-    rebuilt.extend_from_slice(&working[kf..]);
-    finalize_save_bytes(&mut rebuilt, false)?;
-    Ok(rebuilt)
+    finalize_save_bytes(&mut working, false)?;
+    Ok(working)
 }
 
 #[cfg(test)]
