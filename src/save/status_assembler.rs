@@ -82,14 +82,11 @@ pub(super) fn rebuild_status_and_player_items_with_item_mode(
     let map = map_core_sections(bytes)?;
     let mut result = Vec::with_capacity(bytes.len() + 64);
 
-    // 1. Prefix: Header up to 'gf' marker
-    let mut header_bytes = bytes[..map.gf_pos].to_vec();
-
-    // Detect version from header_bytes
-    let version = read_save_version(&header_bytes);
-
+    // Keep the write plan bounded to the prefix before the GF section.
+    result.extend_from_slice(&bytes[..map.gf_pos]);
+    let header_bytes = result.as_mut_slice();
     let section_axiom = V105SectionMarkerAxiom::default();
-    let is_alpha = version == 105;
+    let is_alpha = read_save_version(header_bytes) == 105;
 
     if is_alpha {
         let attr_level = attributes.and_then(|a| a.actual_value(12, true)).map(|v| v as u8);
@@ -103,7 +100,7 @@ pub(super) fn rebuild_status_and_player_items_with_item_mode(
             attr_level,
             CHAR_LEVEL_OFFSET,
         );
-        plan.execute(&mut header_bytes).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+        plan.execute(header_bytes).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
     } else {
         // Synchronize Header Level with Stat Section (id 12) for Retail
         if let Some(attr) = attributes {
@@ -114,8 +111,6 @@ pub(super) fn rebuild_status_and_player_items_with_item_mode(
             }
         }
     }
-
-    result.extend_from_slice(&header_bytes);
 
     // 2. GF Section
     if let Some(attr) = attributes {
