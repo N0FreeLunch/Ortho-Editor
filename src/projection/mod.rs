@@ -3954,7 +3954,7 @@ impl EditorSession {
     ) -> Result<(), ActionRejection> {
         let is_v3_session = self.item_dialect == "d2r-v3";
         self.mutate_forge_item(item_index, |item| {
-            if item.is_compact || item.header.is_compact {
+            if item.header.is_compact {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     "compact_item_immutable",
@@ -3963,7 +3963,7 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}")));
             }
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            if item.header.is_runeword || item.is_runeword {
+            if item.header.is_runeword {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     "runeword_sockets_immutable",
@@ -4013,7 +4013,7 @@ impl EditorSession {
         let is_v3_session = self.item_dialect == "d2r-v3";
         let rune_trimmed = rune_code.trim().to_string();
         self.mutate_forge_item(item_index, |item| {
-            if item.is_compact || item.header.is_compact {
+            if item.header.is_compact {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     "compact_item_immutable",
@@ -4022,7 +4022,7 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}")));
             }
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            if item.header.is_runeword || item.is_runeword {
+            if item.header.is_runeword {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     "runeword_sockets_immutable",
@@ -4138,10 +4138,7 @@ impl EditorSession {
             )
             .with_target(format!("item_{source_item_index}")));
         }
-        if !source_item.is_compact
-            && !source_item.header.is_compact
-            && !(source_item.is_identified || source_item.header.is_identified)
-        {
+        if !source_item.header.is_compact && !source_item.header.is_identified {
             return Err(ActionRejection::new(
                 RejectionCode::RejectionInvalidPlacement,
                 "unidentified_socketable_insert",
@@ -4149,7 +4146,7 @@ impl EditorSession {
             )
             .with_target(format!("item_{source_item_index}")));
         }
-        if target_item.is_compact || target_item.header.is_compact {
+        if target_item.header.is_compact {
             return Err(ActionRejection::new(
                 RejectionCode::RejectionInvalidPlacement,
                 "compact_item_immutable",
@@ -4158,7 +4155,7 @@ impl EditorSession {
             .with_target(format!("item_{target_item_index}")));
         }
         Self::guard_identified_v3_property_edit(&target_item, target_item_index)?;
-        if target_item.header.is_runeword || target_item.is_runeword {
+        if target_item.header.is_runeword {
             return Err(ActionRejection::new(
                 RejectionCode::RejectionInvalidPlacement,
                 "runeword_sockets_immutable",
@@ -4187,7 +4184,7 @@ impl EditorSession {
                 0,
             )
             .build();
-        let child_is_compact = child.is_compact || child.header.is_compact;
+        let child_is_compact = child.header.is_compact;
         if let Some(aux) = child.body.d2r_v3_auxiliary.as_mut() {
             aux.stored_in = Some(0);
             aux.alignment_padding = None;
@@ -4233,7 +4230,7 @@ impl EditorSession {
         })?;
         let is_v3_session = self.item_dialect == "d2r-v3";
         self.mutate_forge_item(item_index, |item| {
-            if item.is_compact || item.header.is_compact {
+            if item.header.is_compact {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     "compact_item_immutable",
@@ -4243,7 +4240,7 @@ impl EditorSession {
             }
             Self::guard_identified_v3_property_edit(item, item_index)?;
             if !free_mode {
-                if item.header.is_runeword || item.is_runeword {
+                if item.header.is_runeword {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionInvalidPlacement,
                         "runeword_already_applied_strict",
@@ -4278,7 +4275,7 @@ impl EditorSession {
     fn apply_detach_runeword_from_item(&mut self, item_index: i32) -> Result<(), ActionRejection> {
         let is_v3_session = self.item_dialect == "d2r-v3";
         self.mutate_forge_item(item_index, |item| {
-            if item.is_compact || item.header.is_compact {
+            if item.header.is_compact {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     "compact_item_immutable",
@@ -4287,7 +4284,7 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}")));
             }
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            if !(item.header.is_runeword || item.is_runeword) {
+            if !item.header.is_runeword {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     "item_not_runeword",
@@ -4300,7 +4297,6 @@ impl EditorSession {
             candidate.header.is_runeword = false;
             candidate.header.flags &=
                 !crate::data::generated::layout_policy::D2rV3ItemHeaderFlags::RUNEWORD;
-            candidate.is_runeword = false;
             candidate.runeword_id = None;
             candidate.runeword_level = None;
             candidate.runeword_attributes.clear();
@@ -4313,7 +4309,7 @@ impl EditorSession {
     fn apply_clear_socketed_items(&mut self, item_index: i32) -> Result<(), ActionRejection> {
         let is_v3_session = self.item_dialect == "d2r-v3";
         self.mutate_forge_item(item_index, |item| {
-            if item.is_compact || item.header.is_compact {
+            if item.header.is_compact {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     "compact_item_immutable",
@@ -4322,7 +4318,7 @@ impl EditorSession {
                 .with_target(format!("item_{item_index}")));
             }
             Self::guard_identified_v3_property_edit(item, item_index)?;
-            if item.header.is_runeword || item.is_runeword {
+            if item.header.is_runeword {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
                     "runeword_sockets_immutable",
@@ -6908,7 +6904,7 @@ fn build_item_card(
     let affix_level = compute_item_affix_level(&item.code, i32::from(en.level));
     let is_socketable_insert = manufacture::is_socketable_insert_item(item);
     let matched_runeword = manufacture::match_runeword_recipe_for_item(item);
-    let is_runeword_active = item.header.is_runeword || item.is_runeword;
+    let is_runeword_active = item.header.is_runeword;
     let is_runeword_unapplied = !is_runeword_active && matched_runeword.is_some();
     let (matched_runeword_id, matched_runeword_name_en, matched_runeword_name_ko) =
         match matched_runeword {
@@ -6959,7 +6955,7 @@ fn build_item_card(
         socketed_items,
         image_url: resolve_item_image_url(item),
         is_belt_consumable: is_belt_consumable(&item.code),
-        is_identified: item.header.is_identified || item.is_compact || item.header.is_compact,
+        is_identified: item.header.is_identified || item.header.is_compact,
         max_sockets: compute_item_max_sockets(item),
         item_types: crate::domain::item::type_hierarchy::get_all_item_types(item.code.trim())
             .into_iter()
@@ -6992,7 +6988,7 @@ fn build_item_card(
 }
 
 fn item_edit_policy(item: &Item) -> ItemEditPolicy {
-    if item.is_compact || item.header.is_compact {
+    if item.header.is_compact {
         return ItemEditPolicy::ImmutableCompact;
     }
     let types = crate::domain::item::type_hierarchy::get_all_item_types(item.code.trim());

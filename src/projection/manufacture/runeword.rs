@@ -53,10 +53,7 @@ pub fn build_runeword_catalog() -> Vec<RunewordCatalogEntryView> {
 }
 
 pub(crate) fn match_runeword_recipe_for_item(item: &Item) -> Option<(u32, String, String)> {
-    if item.is_compact
-        || item.header.is_compact
-        || !(item.is_identified || item.header.is_identified)
-    {
+    if item.header.is_compact || !item.header.is_identified {
         return None;
     }
     if !matches!(
