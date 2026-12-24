@@ -8,9 +8,8 @@ use crate::domain::header::axiom::{read_save_version, try_read_save_class};
 use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
 
-use super::item_mutation::resolve_item_alpha_mode;
-use super::status_assembler::{StatusEdits, rebuild_status_and_player_items_with_item_mode};
-use super::{finalize_save_bytes, map_core_sections, read_mutation_player_items};
+use super::status_assembler::StatusEdits;
+use super::{finalize_save_bytes, map_core_sections};
 
 /// Result of attempting to apply a waypoint mutation.
 /// Either the modified save bytes or a structured domain ProgressionContractError.
@@ -129,22 +128,12 @@ pub fn try_apply_skill_mutation(
         attrs.set_actual_value(5, pts as i32, is_alpha);
     }
 
-    let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
-        crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to read player items: {}", e))
-    })?;
-    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
-
-    rebuild_status_and_player_items_with_item_mode(
-        bytes,
-        StatusEdits {
-            attributes: Some(&attrs),
-            skills: Some(&skills_section),
-            ..Default::default()
-        },
-        &items,
-        huffman,
-        item_alpha_mode,
-    ).map_err(|e| {
-        crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to rebuild save: {}", e))
+    StatusEdits {
+        attributes: Some(&attrs),
+        skills: Some(&skills_section),
+        ..Default::default()
+    }
+    .rebuild_preserving_player_items(bytes, huffman, is_alpha, |stage, error| {
+        crate::domain::contracts::SkillContractError::ValidationFailed(format!("{stage}: {error}"))
     })
 }

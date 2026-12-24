@@ -8,9 +8,8 @@ use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
 
 use super::header_writer::write_nul_padded_field;
-use super::item_mutation::resolve_item_alpha_mode;
-use super::status_assembler::{StatusEdits, rebuild_status_and_player_items_with_item_mode};
-use super::{finalize_save_bytes, map_core_sections, read_mutation_player_items};
+use super::status_assembler::StatusEdits;
+use super::{finalize_save_bytes, map_core_sections};
 
 pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Result<Vec<u8>> {
     let map = map_core_sections(bytes)?;
@@ -21,19 +20,11 @@ pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Re
 
     let version = read_save_version(bytes);
     let is_alpha = version == 105;
-    // Synchronize header CHAR_LEVEL_OFFSET (byte 27)
-    let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)?;
-    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
-    let mut working = rebuild_status_and_player_items_with_item_mode(
-        bytes,
-        StatusEdits {
-            attributes: Some(&attrs),
-            ..Default::default()
-        },
-        &items,
-        huffman,
-        item_alpha_mode,
-    )?;
+    let mut working = StatusEdits {
+        attributes: Some(&attrs),
+        ..Default::default()
+    }
+    .rebuild_preserving_player_items(bytes, huffman, is_alpha, |_, error| error)?;
     working[CHAR_LEVEL_OFFSET] = new_level;
     finalize_save_bytes(&mut working, false)?;
     Ok(working)
@@ -93,21 +84,13 @@ pub fn try_apply_character_mutation(
         attrs.set_actual_value(15, evaluated.gold_stash as i32, is_alpha);
     }
 
-    // Rebuild sections
-    let (player_items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)
-        .map_err(|e| crate::domain::contracts::ContractError::ValidationFailed(format!("Failed to read player items: {}", e)))?;
-    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
-
-    let mut working = rebuild_status_and_player_items_with_item_mode(
-        bytes,
-        StatusEdits {
-            attributes: Some(&attrs),
-            ..Default::default()
-        },
-        &player_items,
-        huffman,
-        item_alpha_mode,
-    ).map_err(|e| crate::domain::contracts::ContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))?;
+    let mut working = StatusEdits {
+        attributes: Some(&attrs),
+        ..Default::default()
+    }
+    .rebuild_preserving_player_items(bytes, huffman, is_alpha, |stage, error| {
+        crate::domain::contracts::ContractError::ValidationFailed(format!("{stage}: {error}"))
+    })?;
 
     // Synchronize header level
     if let Some(lvl) = final_level {

@@ -10,7 +10,8 @@ use crate::domain::progression::{QuestSection, WaypointSection};
 use crate::domain::stats::AttributeSection;
 use crate::item::{HuffmanTree, Item};
 
-use super::{ExpansionSection, map_core_sections, rebuild_item_section};
+use super::item_mutation::resolve_item_alpha_mode;
+use super::{ExpansionSection, map_core_sections, read_mutation_player_items, rebuild_item_section};
 
 #[derive(Default)]
 pub(super) struct StatusEdits<'a> {
@@ -19,6 +20,23 @@ pub(super) struct StatusEdits<'a> {
     pub(super) quests: Option<&'a QuestSection>,
     pub(super) waypoints: Option<&'a WaypointSection>,
     pub(super) expansion: Option<&'a ExpansionSection>,
+}
+
+impl StatusEdits<'_> {
+    /// Preserve the detected item dialect when rewriting non-item sections.
+    pub(super) fn rebuild_preserving_player_items<E>(
+        self,
+        bytes: &[u8],
+        huffman: &HuffmanTree,
+        is_alpha: bool,
+        map_error: impl Fn(&'static str, io::Error) -> E,
+    ) -> Result<Vec<u8>, E> {
+        let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)
+            .map_err(|e| map_error("Failed to read player items", e))?;
+        let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
+        rebuild_status_and_player_items_with_item_mode(bytes, self, &items, huffman, item_alpha_mode)
+            .map_err(|e| map_error("Failed to rebuild save", e))
+    }
 }
 
 pub fn rebuild_status_and_player_items(
