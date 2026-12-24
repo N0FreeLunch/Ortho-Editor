@@ -5,7 +5,7 @@ use d2r_core::domain::item::HuffmanTree;
 use d2r_core::domain::item::stream::{ItemStreamDialect, PlayerItemStream};
 use d2r_core::engine::checksum::recalculate_checksum;
 use d2r_core::engine::mercenary_items::collect_mercenary_items;
-use d2r_core::projection::{EditorSession, RejectionCode, SessionEnvelope, UiIntent};
+use d2r_core::projection::{EditMode, EditorSession, RejectionCode, SessionEnvelope, UiIntent};
 use d2r_core::save::{map_core_sections, try_apply_skill_mutation};
 use std::path::{Path, PathBuf};
 
@@ -313,8 +313,29 @@ fn skill_reset_and_unspent_wire_cap_symmetry() {
     apply(&mut session, UiIntent::Redo);
     assert_eq!(session.to_save_bytes().unwrap(), reset_bytes);
 
-    // Wire-cap parity (stat 5 is 8-bit max = 255):
-    // 1) High unspent (250) + spent skills -> ResetSkills must clamp both memory and disk to 255.
+    // Legit rejects an overflowing refund without changing the character or its save.
+    let assert_overflow = |session: &mut EditorSession, intent: UiIntent, original: &[u8]| {
+        let before = session.project();
+        assert_eq!(before.skill_mode, EditMode::Legit);
+        let result = session.apply_intent(intent);
+        assert!(!result.ok);
+        let rejection = result.rejection.expect("expected a skill refund rejection");
+        assert_eq!(rejection.code, RejectionCode::RejectionStatOutOfRange);
+        assert_eq!(rejection.raw_code, "skill_points_overflow");
+        assert_eq!(rejection.target_id.as_deref(), Some("skill_points"));
+        let after = session.project();
+        assert!(!after.dirty);
+        assert_eq!(after.can_undo, before.can_undo);
+        assert_eq!(after.can_redo, before.can_redo);
+        assert_eq!(after.stats.unspent_skill_points, before.stats.unspent_skill_points);
+        assert!(after
+            .skills
+            .iter()
+            .map(|s| s.level)
+            .eq(before.skills.iter().map(|s| s.level)));
+        assert_eq!(session.to_save_bytes().unwrap(), original);
+    };
+    assert!(250 + total_spent > 255);
     let huffman = HuffmanTree::new();
     let high_unspent_bytes = try_apply_skill_mutation(
         &input,
@@ -327,6 +348,11 @@ fn skill_reset_and_unspent_wire_cap_symmetry() {
     )
     .unwrap();
     let mut cap_session = EditorSession::from_bytes(&high_unspent_bytes, "cap_reset.d2s").unwrap();
+    assert_overflow(&mut cap_session, UiIntent::ResetSkills, &high_unspent_bytes);
+    assert_eq!(cap_session.project().stats.unspent_skill_points, 250);
+
+    // Free reset caps the refunded pool at the eight-bit limit.
+    apply(&mut cap_session, UiIntent::SelectSkillMode { mode: EditMode::Free });
     let cap_mem = apply(&mut cap_session, UiIntent::ResetSkills)
         .session
         .unwrap();
@@ -340,7 +366,7 @@ fn skill_reset_and_unspent_wire_cap_symmetry() {
         .project();
     assert_eq!(cap_reloaded.stats.unspent_skill_points, 255);
 
-    // 2) Legit AdjustSkillRank decrement when unspent is already 255 must keep memory == 255.
+    // Keep a rank invested so the prerequisite guard cannot mask the refund check.
     let max_unspent_bytes = try_apply_skill_mutation(
         &input,
         &SkillMutationContract {
@@ -356,27 +382,35 @@ fn skill_reset_and_unspent_wire_cap_symmetry() {
         .project()
         .skills
         .iter()
-        .find(|s| s.level > 0)
-        .expect("spent skill in native Druid NM")
+        .find(|s| s.level > 1)
+        .expect("multi-rank skill in native Druid NM")
         .skill_id;
-    let dec_mem = apply(
-        &mut dec_session,
-        UiIntent::AdjustSkillRank {
-            skill_id: spent_skill_id,
-            delta: -1,
-        },
-    )
-    .session
-    .unwrap();
+    let decrement = || UiIntent::AdjustSkillRank {
+        skill_id: spent_skill_id,
+        delta: -1,
+    };
+    assert_overflow(&mut dec_session, decrement(), &max_unspent_bytes);
+    apply(&mut dec_session, UiIntent::SelectSkillMode { mode: EditMode::Free });
+    let rank = |view: &d2r_core::projection::SessionView| {
+        view.skills
+            .iter()
+            .find(|s| s.skill_id == spent_skill_id)
+            .unwrap()
+            .level
+    };
+    let previous_rank = rank(&dec_session.project());
+    let dec_mem = apply(&mut dec_session, decrement()).session.unwrap();
+    assert_eq!(rank(&dec_mem), previous_rank - 1);
     assert_eq!(
         dec_mem.stats.unspent_skill_points, 255,
-        "AdjustSkillRank decrement must clamp in-memory unspent skill points to wire max 255"
+        "A Free rank edit must leave the unspent pool unchanged"
     );
     let dec_saved = dec_session.to_save_bytes().unwrap();
     let dec_reloaded = EditorSession::from_bytes(&dec_saved, "cap_dec_reload.d2s")
         .unwrap()
         .project();
     assert_eq!(dec_reloaded.stats.unspent_skill_points, 255);
+    assert_eq!(rank(&dec_reloaded), previous_rank - 1);
 }
 
 #[test]
