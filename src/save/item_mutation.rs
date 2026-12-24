@@ -110,6 +110,40 @@ fn edit_player_items(
         .map_err(|e| ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))
 }
 
+fn batch_socket_target(item: &Item, requested: Option<u8>) -> Option<u8> {
+    use crate::domain::item::ItemQuality;
+
+    let count = requested.filter(|&count| count > 0)?;
+    if item.sockets.unwrap_or(0) != 0 || item.header.is_runeword || item.header.is_compact {
+        return None;
+    }
+    let template = crate::data::repository::legacy_item_template(item.code.trim())?;
+    if !(template.is_weapon || (template.is_armor && template.has_durability)) {
+        return None;
+    }
+    if item.body.d2r_v3_auxiliary.is_some()
+        && !matches!(
+            item.header.quality,
+            Some(
+                ItemQuality::Low
+                    | ItemQuality::Normal
+                    | ItemQuality::High
+                    | ItemQuality::Magic
+                    | ItemQuality::Rare
+                    | ItemQuality::Crafted
+                    | ItemQuality::Unique
+                    | ItemQuality::Set
+            )
+        )
+    {
+        return None;
+    }
+    let ilvl = item.header.level.unwrap_or(99);
+    crate::domain::item::socket_policy::item_socket_limit(item, ilvl)
+        .filter(|&limit| limit > 0)
+        .map(|limit| count.min(limit))
+}
+
 fn apply_batch_edits(items: &mut [Item], contract: &crate::domain::contracts::BatchItemContract) {
     for item in items {
         let mut editor = crate::domain::item::editor::ItemEditor::new(item);
@@ -136,43 +170,13 @@ fn apply_batch_edits(items: &mut [Item], contract: &crate::domain::contracts::Ba
         // Identify All
         if contract.identify_all
             && !editor.item().header.is_identified
-            && !(editor.item().is_compact || editor.item().header.is_compact)
+            && !editor.item().header.is_compact
         {
             editor.set_identified(true);
         }
 
-        // Socket All
-        if let Some(target_sockets) = contract.socket_all.filter(|&count| count > 0)
-            && editor.item().sockets.unwrap_or(0) == 0
-            && !(editor.item().is_runeword || editor.item().header.is_runeword)
-        {
-            let item = editor.item();
-            let is_compact = item.is_compact || item.header.is_compact;
-            let is_v3 = item.body.d2r_v3_auxiliary.is_some();
-            let template = crate::data::repository::legacy_item_template(item.code.trim());
-            let socketable_kind =
-                template.is_some_and(|t| t.is_weapon || (t.is_armor && t.has_durability));
-            let supported_quality = !is_v3
-                || matches!(
-                    item.header.quality,
-                    Some(
-                        crate::domain::item::ItemQuality::Low
-                            | crate::domain::item::ItemQuality::Normal
-                            | crate::domain::item::ItemQuality::High
-                            | crate::domain::item::ItemQuality::Magic
-                            | crate::domain::item::ItemQuality::Rare
-                            | crate::domain::item::ItemQuality::Crafted
-                            | crate::domain::item::ItemQuality::Unique
-                            | crate::domain::item::ItemQuality::Set
-                    )
-                );
-            if !is_compact && socketable_kind && supported_quality {
-                let ilvl = item.header.level.unwrap_or(99);
-                let limit = crate::domain::item::socket_policy::item_socket_limit(item, ilvl);
-                if let Some(max_sockets) = limit.filter(|&limit| limit > 0) {
-                    editor.set_sockets(target_sockets.min(max_sockets));
-                }
-            }
+        if let Some(count) = batch_socket_target(editor.item(), contract.socket_all) {
+            editor.set_sockets(count);
         }
 
         editor.commit();
