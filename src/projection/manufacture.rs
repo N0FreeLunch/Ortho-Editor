@@ -317,21 +317,8 @@ pub struct ManufactureItemSpec {
     pub graphics: Option<i32>,
 }
 
-/// Synchronizes legacy top-level mirror fields with `item.header` and recurses into children.
+/// Refreshes the stored child count throughout the tree without changing socket capacity or flags.
 pub(crate) fn sync_item_legacy_mirrors(item: &mut Item) {
-    item.is_compact = item.header.is_compact;
-    item.is_identified = item.header.is_identified;
-    item.is_ethereal = item.header.is_ethereal;
-    item.is_runeword = item.header.is_runeword;
-    item.is_socketed = item.header.is_socketed;
-    item.quality = item.header.quality;
-    item.level = item.header.level;
-    item.id = item.header.id;
-    item.mode = item.header.mode;
-    item.location = item.header.location;
-    item.x = item.header.x;
-    item.y = item.header.y;
-    item.page = item.header.page;
     item.num_socketed_items = item.socketed_items.len() as u8;
     for child in &mut item.socketed_items {
         sync_item_legacy_mirrors(child);
