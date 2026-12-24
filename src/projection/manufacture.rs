@@ -2536,26 +2536,13 @@ pub(super) fn reconcile_affix_overlaps(
 
 /// Keeps unrelated roles on the existing path and withholds unmatched typed keys.
 fn registered_unique_skill_range(
-    unique_id: u32,
+    sources: &[AffixCreationModifier],
     stat_id: u32,
     param: u32,
 ) -> Option<Option<(i32, i32)>> {
-    let template = UNIQUE_CREATION_TEMPLATES
-        .iter()
-        .find(|t| t.id == unique_id)?;
     let mut owns_stat = false;
     let mut bounds = None;
-    for source in template.primary {
-        let modifier = AffixCreationModifier {
-            slot: source.slot,
-            code: source.code,
-            source_min: source.source_min,
-            source_max: source.source_max,
-            source_param: source.source_param,
-            resolved_parameter: source.resolved_parameter,
-            stats: source.stats,
-            property_functions: source.property_functions,
-        };
+    for modifier in sources {
         if let Some(role) = policy::SELECTED_KEY_SKILL_PROPERTIES
             .iter()
             .find(|role| role.code == modifier.code)
@@ -2568,7 +2555,7 @@ fn registered_unique_skill_range(
                 return Some(None);
             };
             let selected = match ItemBuilder::selected_registered_skill_bonus_property(
-                &modifier,
+                modifier,
                 &AffixRoll::Values(vec![(modifier.slot, key)]),
             ) {
                 Ok(Some(property)) if (property.stat_id, property.param) == (stat_id, param) => {
@@ -2583,10 +2570,10 @@ fn registered_unique_skill_range(
             continue;
         }
         let select = |roll: &AffixRoll| {
-            if is_trigger_modifier(&modifier) {
-                ItemBuilder::selected_trigger_property(&modifier, roll)
+            if is_trigger_modifier(modifier) {
+                ItemBuilder::selected_trigger_property(modifier, roll)
             } else {
-                ItemBuilder::selected_registered_skill_bonus_property(&modifier, roll)
+                ItemBuilder::selected_registered_skill_bonus_property(modifier, roll)
             }
         };
         let minimum = match select(&AffixRoll::Minimum) {
@@ -2648,15 +2635,63 @@ fn grouped_damage_source_range(
     Some(bounds())
 }
 
-fn grouped_unique_damage_range(
-    unique_id: u32,
+fn unique_property_affix_info(
+    item: &Item,
     stat_id: u32,
     param: u32,
-) -> Option<Option<(i32, i32)>> {
-    let template = UNIQUE_CREATION_TEMPLATES
+) -> Option<(String, i32, i32)> {
+    let uid = u32::from(item.unique_id?);
+    let entry = crate::data::unique_items::UNIQUE_ITEMS
         .iter()
-        .find(|t| t.id == unique_id)?;
-    grouped_damage_source_range(template.primary, stat_id, param)
+        .find(|u| u.id == uid)?;
+    let (minimum, maximum) = if uses_v3_affix_effects(item) {
+        ItemBuilder::unique_effect_plan(item, None)
+            .ok()?
+            .property_edit_bounds(stat_id, param)?
+    } else if let Some(bounds) = UNIQUE_CREATION_TEMPLATES
+        .iter()
+        .find(|template| template.id == uid)
+        .and_then(|template| {
+            grouped_damage_source_range(template.primary, stat_id, param)
+                .or_else(|| registered_unique_skill_range(template.primary, stat_id, param))
+        })
+    {
+        // A claimed stat with no exact bounds must not fall through to scalar ranges.
+        bounds?
+    } else {
+        let mut minimum = 0i32;
+        let mut maximum = 0i32;
+        let mut matched = false;
+        for row in entry.stats {
+            if row.stat_id != stat_id {
+                continue;
+            }
+            let Some((key, low, high)) = normalized_unique_stat_range(row) else {
+                continue;
+            };
+            if key == 0 || key == param {
+                matched = true;
+                minimum = minimum.saturating_add(low);
+                maximum = maximum.saturating_add(high);
+            }
+        }
+        matched.then_some((minimum, maximum))?
+    };
+    let name = get_loc(entry.index, "en");
+    Some((format!("Unique #{uid} {name}"), minimum, maximum))
+}
+
+#[cfg(test)]
+#[d2r_macros::settled_contract_test]
+fn legacy_unique_bounds_respect_claimed_keys_before_scalar_ranges() {
+    let mut item = ItemBuilder::new().quality(ItemQuality::Unique).build();
+    item.unique_id = Some(301);
+    assert!(!uses_v3_affix_effects(&item));
+    let bounds = |stat, key| resolve_property_affix_info(&item, stat, key).map(|(_, a, b)| (a, b));
+    assert_eq!(bounds(52, 0), Some((250, 250)));
+    assert_eq!(bounds(52, 1), None);
+    assert_eq!(bounds(0, 0), Some((5, 10)));
+    assert_eq!(bounds(151, 119), Some((10, 13)));
 }
 
 /// Resolves which attached Magic/Rare/Crafted affix explains a projected property and its `(min, max)` bounds.
@@ -2672,56 +2707,7 @@ pub(crate) fn resolve_property_affix_info(
         Some(ItemQuality::Magic | ItemQuality::Rare | ItemQuality::Crafted) => {
             selected_affix_ids(item)
         }
-        Some(ItemQuality::Unique) => {
-            let Some(uid) = item.unique_id else {
-                return None;
-            };
-            let Some(u_entry) = crate::data::unique_items::UNIQUE_ITEMS
-                .iter()
-                .find(|u| u.id == u32::from(uid))
-            else {
-                return None;
-            };
-            if uses_v3_affix_effects(item) {
-                let plan = ItemBuilder::unique_effect_plan(item, None).ok()?;
-                let (minimum, maximum) = plan.property_edit_bounds(stat_id, param)?;
-                let name_en = crate::localization::get_loc(u_entry.index, "en");
-                return Some((
-                    format!("Unique #{} {}", u_entry.id, name_en),
-                    minimum,
-                    maximum,
-                ));
-            }
-            if let Some(bounds) = grouped_unique_damage_range(u32::from(uid), stat_id, param)
-                .or_else(|| registered_unique_skill_range(u32::from(uid), stat_id, param))
-            {
-                return bounds.map(|(min, max)| {
-                    let name_en = crate::localization::get_loc(u_entry.index, "en");
-                    (format!("Unique #{} {}", u_entry.id, name_en), min, max)
-                });
-            }
-            let mut sum_min: i32 = 0;
-            let mut sum_max: i32 = 0;
-            let mut matched = false;
-            for sr in u_entry.stats {
-                if sr.stat_id != stat_id {
-                    continue;
-                }
-                let Some((eff_param, a_min, a_max)) = normalized_unique_stat_range(sr) else {
-                    continue;
-                };
-                if eff_param == 0 || eff_param == param {
-                    matched = true;
-                    sum_min = sum_min.saturating_add(a_min);
-                    sum_max = sum_max.saturating_add(a_max);
-                }
-            }
-            if matched {
-                let name_en = crate::localization::get_loc(u_entry.index, "en");
-                return Some((format!("Unique #{} {}", u_entry.id, name_en), sum_min, sum_max));
-            }
-            return None;
-        }
+        Some(ItemQuality::Unique) => return unique_property_affix_info(item, stat_id, param),
         _ => return None,
     };
     let structural = uses_v3_affix_effects(item);
