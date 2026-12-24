@@ -3170,16 +3170,44 @@ pub fn build_rune_catalog() -> Vec<RuneCatalogEntryView> {
     entries
 }
 
-/// Computes the allowed quality conversion targets for an editable white item.
-pub fn allowed_white_quality_targets(
-    item: &Item,
-    policy: super::ItemEditPolicy,
-) -> Vec<ItemQualityKind> {
+enum QualityTargets {
+    Standard(Vec<ItemQualityKind>),
+    Charm,
+    Jewel,
+}
+
+impl QualityTargets {
+    fn for_mode(&self, free: bool) -> &[ItemQualityKind] {
+        use ItemQualityKind::*;
+
+        match self {
+            Self::Standard(targets) => targets,
+            Self::Charm | Self::Jewel if free => &[
+                QualityNormal,
+                QualityMagic,
+                QualityRare,
+                QualityCrafted,
+                QualityUnique,
+            ],
+            Self::Charm => &[QualityMagic, QualityUnique],
+            Self::Jewel => &[QualityMagic, QualityRare, QualityUnique],
+        }
+    }
+
+    fn into_vec(self, free: bool) -> Vec<ItemQualityKind> {
+        match self {
+            Self::Standard(targets) => targets,
+            _ => self.for_mode(free).to_vec(),
+        }
+    }
+}
+
+fn quality_targets(item: &Item, policy: super::ItemEditPolicy) -> QualityTargets {
     if policy != super::ItemEditPolicy::Editable {
-        return Vec::new();
+        return QualityTargets::Standard(Vec::new());
     }
     if item.header.is_compact || item.header.is_runeword {
-        return Vec::new();
+        return QualityTargets::Standard(Vec::new());
     }
     let current = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
     if !matches!(
@@ -3193,7 +3221,7 @@ pub fn allowed_white_quality_targets(
             | ItemQualityKind::QualityUnique
             | ItemQualityKind::QualitySet
     ) {
-        return Vec::new();
+        return QualityTargets::Standard(Vec::new());
     }
 
     let base = item.code.trim();
@@ -3202,14 +3230,10 @@ pub fn allowed_white_quality_targets(
         .iter()
         .any(|t| matches!(*t, "char" | "scha" | "mcha" | "lcha"))
     {
-        return vec![ItemQualityKind::QualityMagic, ItemQualityKind::QualityUnique];
+        return QualityTargets::Charm;
     }
     if types.contains(&"jewl") {
-        return vec![
-            ItemQualityKind::QualityMagic,
-            ItemQualityKind::QualityRare,
-            ItemQualityKind::QualityUnique,
-        ];
+        return QualityTargets::Jewel;
     }
     let is_gear = types.iter().any(|t| *t == "weap" || *t == "armo");
 
@@ -3234,7 +3258,15 @@ pub fn allowed_white_quality_targets(
         targets.push(ItemQualityKind::QualityCrafted);
     }
     targets.push(ItemQualityKind::QualityUnique);
-    targets
+    QualityTargets::Standard(targets)
+}
+
+/// Computes the allowed quality conversion targets for an editable white item.
+pub fn allowed_white_quality_targets(
+    item: &Item,
+    policy: super::ItemEditPolicy,
+) -> Vec<ItemQualityKind> {
+    quality_targets(item, policy).into_vec(false)
 }
 
 /// Returns quality conversion targets permitted when Free mode is enabled for the quality field.
@@ -3244,24 +3276,7 @@ pub fn allowed_free_quality_targets(
     item: &Item,
     policy: super::ItemEditPolicy,
 ) -> Vec<ItemQualityKind> {
-    let legit = allowed_white_quality_targets(item, policy);
-    if legit.is_empty() {
-        return legit;
-    }
-    let types = type_hierarchy::get_all_item_types(item.code.trim());
-    if types
-        .iter()
-        .any(|t| matches!(*t, "char" | "scha" | "mcha" | "lcha" | "jewl"))
-    {
-        return vec![
-            ItemQualityKind::QualityNormal,
-            ItemQualityKind::QualityMagic,
-            ItemQualityKind::QualityRare,
-            ItemQualityKind::QualityCrafted,
-            ItemQualityKind::QualityUnique,
-        ];
-    }
-    legit
+    quality_targets(item, policy).into_vec(true)
 }
 
 fn preserve_conversion_wear(source: &Item, converted: &mut Item) -> Result<(), ActionRejection> {
@@ -3553,15 +3568,9 @@ pub fn convert_item_quality(
     item_index: i32,
 ) -> Result<Item, ActionRejection> {
     let policy = super::item_edit_policy(item);
-    let allowed = if allow_free_quality {
-        allowed_free_quality_targets(item, policy)
-    } else {
-        allowed_white_quality_targets(item, policy)
-    };
-    if !allowed.contains(&target_quality) {
-        let free_hint = if !allow_free_quality
-            && allowed_free_quality_targets(item, policy).contains(&target_quality)
-        {
+    let targets = quality_targets(item, policy);
+    if !targets.for_mode(allow_free_quality).contains(&target_quality) {
+        let free_hint = if !allow_free_quality && targets.for_mode(true).contains(&target_quality) {
             " Enable Free mode to override."
         } else {
             ""
@@ -3583,7 +3592,6 @@ pub fn convert_item_quality(
     }
 
     let base = item.code.trim();
-    let types = type_hierarchy::get_all_item_types(base);
     let mut override_crafted_quality = false;
 
     let kind = match target_quality {
@@ -3605,6 +3613,7 @@ pub fn convert_item_quality(
             }
         }
         ItemQualityKind::QualityCrafted => {
+            let types = type_hierarchy::get_all_item_types(base);
             if let Some(recipe) = CRAFTED_CREATION_TEMPLATES.iter().find(|r| {
                 r.allowed_type.map_or_else(
                     || r.allowed_codes.contains(&base),
