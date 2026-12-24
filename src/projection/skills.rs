@@ -86,6 +86,34 @@ impl EditorSession {
         nodes
     }
 
+    fn skill_edit_base_id(&self) -> Result<u32, ActionRejection> {
+        class_skill_base_id(self.char_class_id).ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "invalid_skill_mutation",
+                "Character class does not have a valid skill table.",
+            )
+        })
+    }
+
+    fn checked_skill_points(
+        &self,
+        requested: i32,
+        overflow_message: impl FnOnce(i32) -> String,
+    ) -> Result<i32, ActionRejection> {
+        let max_unspent = char_stat_max_value(5, self.save_version == 105);
+        if self.skill_mode == EditMode::Legit && requested > max_unspent {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "skill_points_overflow",
+                overflow_message(max_unspent),
+            )
+            .with_target("skill_points")
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+        }
+        Ok(requested.clamp(0, max_unspent))
+    }
+
     pub(super) fn apply_adjust_skill_rank(
         &mut self,
         skill_id: i32,
@@ -94,13 +122,7 @@ impl EditorSession {
         if delta == 0 {
             return Ok(());
         }
-        let base_id = class_skill_base_id(self.char_class_id).ok_or_else(|| {
-            ActionRejection::new(
-                RejectionCode::RejectionStatOutOfRange,
-                "invalid_skill_mutation",
-                "Character class does not have a valid skill table.",
-            )
-        })?;
+        let base_id = self.skill_edit_base_id()?;
         let sid = u32::try_from(skill_id).map_err(|_| {
             ActionRejection::new(
                 RejectionCode::RejectionStatOutOfRange,
@@ -201,23 +223,13 @@ impl EditorSession {
                     .with_recovery(SuggestedRecovery::SuggestAdjustValue));
                 }
             }
-            let max_unspent = char_stat_max_value(5, alpha);
-            let raw_next_unspent = unspent - delta;
-            if raw_next_unspent > max_unspent {
-                return Err(ActionRejection::new(
-                    RejectionCode::RejectionStatOutOfRange,
-                    "skill_points_overflow",
-                    format!(
-                        "Refunding {} skill point(s) would exceed the maximum unspent skill points ({max_unspent}).",
-                        -delta
-                    ),
+            let next_unspent = self.checked_skill_points(unspent - delta, |max_unspent| {
+                format!(
+                    "Refunding {} skill point(s) would exceed the maximum unspent skill points ({max_unspent}).",
+                    -delta
                 )
-                .with_target("skill_points")
-                .with_recovery(SuggestedRecovery::SuggestAdjustValue));
-            }
-            let next_unspent = raw_next_unspent.max(0);
-            let save_add = crate::domain::stats::attribute::char_stat_save_add(5, alpha);
-            self.attributes.set_value(5, next_unspent, save_add);
+            })?;
+            self.attributes.set_actual_value(5, next_unspent, alpha);
         }
         self.skill_section.0[slot] = next as u8;
         self.has_skill_edits = true;
@@ -226,13 +238,7 @@ impl EditorSession {
     }
 
     pub(super) fn apply_reset_skills(&mut self) -> Result<(), ActionRejection> {
-        let Some(base_id) = class_skill_base_id(self.char_class_id) else {
-            return Err(ActionRejection::new(
-                RejectionCode::RejectionStatOutOfRange,
-                "invalid_skill_mutation",
-                "Character class does not have a valid skill table.",
-            ));
-        };
+        let base_id = self.skill_edit_base_id()?;
         let total_spent: i32 = self
             .skill_section
             .iter_skills(base_id)
@@ -240,23 +246,13 @@ impl EditorSession {
             .sum();
         let alpha = self.save_version == 105;
         let current_unspent = self.attributes.actual_value(5, alpha).unwrap_or(0).max(0);
-        let save_add = crate::domain::stats::attribute::char_stat_save_add(5, alpha);
-        let max_unspent = char_stat_max_value(5, alpha);
-        let raw_next_unspent = current_unspent + total_spent;
-        if self.skill_mode == EditMode::Legit && raw_next_unspent > max_unspent {
-            return Err(ActionRejection::new(
-                RejectionCode::RejectionStatOutOfRange,
-                "skill_points_overflow",
-                format!(
-                    "Resetting skills would refund {total_spent} skill point(s) and exceed the maximum unspent skill points ({max_unspent})."
-                ),
+        let next_unspent = self.checked_skill_points(current_unspent + total_spent, |max_unspent| {
+            format!(
+                "Resetting skills would refund {total_spent} skill point(s) and exceed the maximum unspent skill points ({max_unspent})."
             )
-            .with_target("skill_points")
-            .with_recovery(SuggestedRecovery::SuggestAdjustValue));
-        }
+        })?;
         self.skill_section = SkillSection([0u8; SKILL_SECTION_LEN]);
-        self.attributes
-            .set_value(5, raw_next_unspent.clamp(0, max_unspent), save_add);
+        self.attributes.set_actual_value(5, next_unspent, alpha);
         self.has_skill_edits = true;
         self.dirty = true;
         Ok(())
