@@ -3263,6 +3263,34 @@ pub fn allowed_free_quality_targets(
     quality_targets(item, policy).into_vec(true)
 }
 
+fn conversion_saved_id(item: &Item, item_level: u8, item_index: i32) -> u32 {
+    item.header
+        .id
+        .unwrap_or_else(|| u32::from(item_level).wrapping_add(item_index.max(0) as u32))
+}
+
+fn preserve_conversion_placement_and_children(source: &Item, converted: &mut Item) {
+    converted.header.x = source.header.x;
+    converted.header.y = source.header.y;
+    converted.header.page = source.header.page;
+    converted.header.location = source.header.location;
+    converted.header.mode = source.header.mode;
+    converted.body.x = source.body.x;
+    converted.body.y = source.body.y;
+    converted.body.page = source.body.page;
+    converted.body.location = source.body.location;
+    converted.body.mode = source.body.mode;
+    if let Some(aux) = converted.body.d2r_v3_auxiliary.as_mut() {
+        aux.stored_in = source
+            .body
+            .d2r_v3_auxiliary
+            .as_ref()
+            .and_then(|a| a.stored_in);
+        aux.alignment_padding = None;
+    }
+    converted.socketed_items = source.socketed_items.clone();
+}
+
 fn preserve_conversion_wear(source: &Item, converted: &mut Item) -> Result<(), ActionRejection> {
     let (Some(source_base @ 1..), Some(current), Some(target_base @ 1..)) = (
         source.body.max_durability,
@@ -3399,9 +3427,7 @@ pub fn convert_item_to_unique(
     }
 
     let item_level = item.level.unwrap_or(85).clamp(1, 99);
-    let saved_id = item.header.id.or(item.id).unwrap_or_else(|| {
-        u32::from(item_level).wrapping_add(item_index.max(0) as u32)
-    });
+    let saved_id = conversion_saved_id(item, item_level, item_index);
     let roll = ManufactureRollPolicy::RollMinimum.to_affix_roll();
     let template = DataRepository::get_item_template(base).ok_or_else(|| {
         spawn_rejection(
@@ -3484,30 +3510,7 @@ pub fn convert_item_to_unique(
     converted.set_id(Some(saved_id));
     converted.has_multiple_graphics = item.multi_graphics_bits.is_some();
     converted.multi_graphics_bits = item.multi_graphics_bits;
-    converted.x = item.x;
-    converted.y = item.y;
-    converted.page = item.page;
-    converted.location = item.location;
-    converted.mode = item.mode;
-    converted.header.x = item.header.x;
-    converted.header.y = item.header.y;
-    converted.header.page = item.header.page;
-    converted.header.location = item.header.location;
-    converted.header.mode = item.header.mode;
-    converted.body.x = item.body.x;
-    converted.body.y = item.body.y;
-    converted.body.page = item.body.page;
-    converted.body.location = item.body.location;
-    converted.body.mode = item.body.mode;
-    if let Some(aux) = converted.body.d2r_v3_auxiliary.as_mut() {
-        aux.stored_in = item
-            .body
-            .d2r_v3_auxiliary
-            .as_ref()
-            .and_then(|a| a.stored_in);
-        aux.alignment_padding = None;
-    }
-    converted.socketed_items = item.socketed_items.clone();
+    preserve_conversion_placement_and_children(item, &mut converted);
     converted.sync_socket_payload();
     sync_item_legacy_mirrors(&mut converted);
     preserve_conversion_wear(item, &mut converted)?;
@@ -3648,37 +3651,12 @@ pub fn convert_item_quality(
         roll: ManufactureRollPolicy::RollMinimum,
     };
 
-    let saved_id = item.header.id.or(item.id).unwrap_or_else(|| {
-        u32::from(item_level).wrapping_add(item_index.max(0) as u32)
-    });
+    let saved_id = conversion_saved_id(item, item_level, item_index);
     let mut converted = manufacture_v3_item(&spec, saved_id)?;
     if override_crafted_quality {
         converted.header.quality = Some(ItemQuality::Crafted);
     }
-    converted.x = item.x;
-    converted.y = item.y;
-    converted.page = item.page;
-    converted.location = item.location;
-    converted.mode = item.mode;
-    converted.header.x = item.header.x;
-    converted.header.y = item.header.y;
-    converted.header.page = item.header.page;
-    converted.header.location = item.header.location;
-    converted.header.mode = item.header.mode;
-    converted.body.x = item.body.x;
-    converted.body.y = item.body.y;
-    converted.body.page = item.body.page;
-    converted.body.location = item.body.location;
-    converted.body.mode = item.body.mode;
-    if let Some(aux) = converted.body.d2r_v3_auxiliary.as_mut() {
-        aux.stored_in = item
-            .body
-            .d2r_v3_auxiliary
-            .as_ref()
-            .and_then(|a| a.stored_in);
-        aux.alignment_padding = None;
-    }
-    converted.socketed_items = item.socketed_items.clone();
+    preserve_conversion_placement_and_children(item, &mut converted);
     if preserve_options {
         match target_quality {
             ItemQualityKind::QualityMagic => {
