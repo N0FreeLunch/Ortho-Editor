@@ -32,13 +32,13 @@ use crate::data::affix_construction::{
     AffixCreationModifier, AffixCreationStat,
 };
 use crate::data::affix_creation_policy as policy;
-use crate::data::crafted_construction::CRAFTED_CREATION_TEMPLATES;
 use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
 use crate::data::item_codes::ItemTemplate;
 use crate::data::item_specs::get_base_item_spec;
 use crate::data::rare_names::{RARE_PREFIXES, RARE_SUFFIXES};
 use crate::data::set_construction::SET_CREATION_TEMPLATES;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
+use crate::domain::item::affix_catalog::matching_crafted_recipes;
 use crate::domain::item::builder::{
     AffixChoice, AffixDamageGroup, AffixGenerationError, AffixRoll, FlatDamageAffix,
     LowQualityDurability, LowQualityPhysicalFields, PROPERTY_TERMINATOR_ID, SetTemplateRoll,
@@ -1328,12 +1328,7 @@ fn crafted_recipe_bounds(
     let mut compatible = Vec::new();
     let mut relevant = false;
     let mut has_eligible_recipe = false;
-    for recipe in CRAFTED_CREATION_TEMPLATES.iter().filter(|recipe| {
-        recipe.allowed_type.map_or_else(
-            || recipe.allowed_codes.contains(&base),
-            |kind| types.contains(&kind),
-        )
-    }) {
+    for recipe in matching_crafted_recipes(base, &types) {
         has_eligible_recipe = true;
         let touches_edited = recipe
             .effects
@@ -2156,12 +2151,7 @@ fn compatible_crafted_recipe_uses(
     }
     let code = item.code.trim();
     let types = type_hierarchy::get_all_item_types(code);
-    CRAFTED_CREATION_TEMPLATES.iter().any(|recipe| {
-        recipe
-            .allowed_type
-            .map_or_else(|| recipe.allowed_codes.contains(&code), |kind| types.contains(&kind))
-            && recipe.effects.iter().any(&uses_effect)
-    })
+    matching_crafted_recipes(code, &types).any(|recipe| recipe.effects.iter().any(&uses_effect))
 }
 
 fn reconcile_affix_damage_group(
@@ -3248,13 +3238,7 @@ fn quality_targets(item: &Item, policy: super::ItemEditPolicy) -> QualityTargets
     targets.push(ItemQualityKind::QualityMagic);
     targets.push(ItemQualityKind::QualityRare);
 
-    let has_crafted_recipe = CRAFTED_CREATION_TEMPLATES.iter().any(|recipe| {
-        recipe.allowed_type.map_or_else(
-            || recipe.allowed_codes.contains(&base),
-            |kind| types.contains(&kind),
-        )
-    });
-    if has_crafted_recipe {
+    if matching_crafted_recipes(base, &types).next().is_some() {
         targets.push(ItemQualityKind::QualityCrafted);
     }
     targets.push(ItemQualityKind::QualityUnique);
@@ -3614,12 +3598,7 @@ pub fn convert_item_quality(
         }
         ItemQualityKind::QualityCrafted => {
             let types = type_hierarchy::get_all_item_types(base);
-            if let Some(recipe) = CRAFTED_CREATION_TEMPLATES.iter().find(|r| {
-                r.allowed_type.map_or_else(
-                    || r.allowed_codes.contains(&base),
-                    |k| types.contains(&k),
-                )
-            }) {
+            if let Some(recipe) = matching_crafted_recipes(base, &types).next() {
                 let (prefixes, suffixes) = deterministic_affix_pair(base, true);
                 ManufactureKind::ManufactureCrafted {
                     recipe_id: recipe.id as i32,

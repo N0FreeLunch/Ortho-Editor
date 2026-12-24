@@ -5,6 +5,7 @@ use super::{
 use crate::data::generated::crafted_construction::{
     CRAFTED_CREATION_REJECTIONS, CRAFTED_CREATION_TEMPLATES,
 };
+use crate::domain::item::affix_catalog::crafted_recipe_accepts;
 
 impl ItemBuilder {
     /// Builds a selected Craft recipe outcome on an explicitly configured base.
@@ -38,11 +39,7 @@ impl ItemBuilder {
                 }
             })?;
         let code = self.item.body.code.trim();
-        let eligible = match recipe.allowed_type {
-            Some(item_type) => types.contains(&item_type),
-            None => recipe.allowed_codes.contains(&code),
-        };
-        if !eligible {
+        if !crafted_recipe_accepts(recipe, code, &types) {
             return Err(error(
                 "ineligible_crafted_base",
                 format!("{recipe_id}:{code}"),
