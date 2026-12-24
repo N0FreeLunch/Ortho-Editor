@@ -28,7 +28,7 @@ use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
 use crate::data::item_codes::ItemTemplate;
 use crate::data::item_specs::get_base_item_spec;
 use crate::data::rare_names::{RARE_PREFIXES, RARE_SUFFIXES};
-use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
+use crate::data::runeword_construction::{RUNEWORD_CREATION_TEMPLATES, RunewordCreationTemplate};
 use crate::data::set_construction::SET_CREATION_TEMPLATES;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
 use crate::domain::item::builder::{
@@ -4346,7 +4346,7 @@ pub(crate) fn match_runeword_recipe_for_item(item: &Item) -> Option<(u32, String
 
 fn find_synthetic_runeword_host_code(
     preferred_code: &str,
-    tmpl: &crate::data::runeword_construction::RunewordCreationTemplate,
+    tmpl: &RunewordCreationTemplate,
 ) -> Option<&'static str> {
     let needed = tmpl.runes.len();
     let is_eligible = |code: &str| {
@@ -4369,10 +4369,9 @@ fn find_synthetic_runeword_host_code(
         .map(|t| t.code)
 }
 
-pub(crate) fn apply_runeword_effects_to_existing_host(
-    item: &mut Item,
+fn existing_host_runeword_template(
     source_id: u32,
-) -> Result<(), ActionRejection> {
+) -> Result<&'static RunewordCreationTemplate, ActionRejection> {
     if let Some((_, reason)) = crate::data::runeword_construction::RUNEWORD_CREATION_REJECTIONS
         .iter()
         .find(|(id, _)| *id == source_id)
@@ -4384,7 +4383,7 @@ pub(crate) fn apply_runeword_effects_to_existing_host(
         )
         .with_target("runeword"));
     }
-    let tmpl = RUNEWORD_CREATION_TEMPLATES
+    RUNEWORD_CREATION_TEMPLATES
         .iter()
         .find(|row| row.id == source_id)
         .ok_or_else(|| {
@@ -4394,95 +4393,128 @@ pub(crate) fn apply_runeword_effects_to_existing_host(
                 format!("Runeword ID {source_id} was not found."),
             )
             .with_target("runeword")
-        })?;
+        })
+}
 
+fn existing_host_runeword_saved_id(source_id: u32) -> Result<u16, ActionRejection> {
     // Witnessed V3 wire IDs take precedence; unwitnessed recipes use their canonical template ID.
-    let saved_id = if let Some(&(_, wire)) = policy::RUNEWORD_SAVED_ID_WITNESSES
+    if let Some(&(_, wire)) = policy::RUNEWORD_SAVED_ID_WITNESSES
         .iter()
         .find(|&&(src, _)| src == source_id)
     {
-        wire
-    } else {
-        let candidate = u16::try_from(source_id).map_err(|_| {
-            ActionRejection::new(
-                RejectionCode::RejectionInvalidPlacement,
-                "runeword_id_out_of_range",
-                format!("Runeword ID {source_id} exceeds 16-bit wire range."),
-            )
-            .with_target("runeword")
-        })?;
-        if policy::RUNEWORD_SAVED_ID_WITNESSES
-            .iter()
-            .any(|&(_, wire)| wire == candidate)
-        {
-            return Err(ActionRejection::new(
-                RejectionCode::RejectionInvalidPlacement,
-                "runeword_saved_id_collision",
-                format!("Runeword ID {source_id} collides with a witnessed wire ID."),
-            )
-            .with_target("runeword"));
-        }
-        candidate
-    };
+        return Ok(wire);
+    }
 
-    let mut rolled_props = None;
-    if let Some(syn_code) = find_synthetic_runeword_host_code(item.code.trim(), tmpl) {
-        if let Ok(built) = v3_plain_base(syn_code, 1, 85).generated_runeword_template(
+    let candidate = u16::try_from(source_id).map_err(|_| {
+        ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "runeword_id_out_of_range",
+            format!("Runeword ID {source_id} exceeds 16-bit wire range."),
+        )
+        .with_target("runeword")
+    })?;
+    if policy::RUNEWORD_SAVED_ID_WITNESSES
+        .iter()
+        .any(|&(_, wire)| wire == candidate)
+    {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "runeword_saved_id_collision",
+            format!("Runeword ID {source_id} collides with a witnessed wire ID."),
+        )
+        .with_target("runeword"));
+    }
+    Ok(candidate)
+}
+
+fn existing_host_runeword_properties(
+    preferred_code: &str,
+    template: &RunewordCreationTemplate,
+    saved_id: u16,
+) -> Result<Vec<ItemProperty>, ActionRejection> {
+    let source_id = template.id;
+    if let Some(code) = find_synthetic_runeword_host_code(preferred_code, template) {
+        if let Ok(built) = v3_plain_base(code, 1, 85).generated_runeword_template(
             source_id,
             saved_id,
             &AffixRoll::Minimum,
         ) {
-            rolled_props = Some(built.build().runeword_attributes);
+            return Ok(built.build().runeword_attributes);
         }
     }
 
-    let props = match rolled_props {
-        Some(p) => p,
-        None => {
-            let rw_spec = crate::data::runewords::RUNEWORDS
+    // Keep the source stat fallback for recipes without a usable synthetic roll.
+    let rw_spec = crate::data::runewords::RUNEWORDS
+        .iter()
+        .find(|r| r.id == source_id)
+        .ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "unknown_runeword_template",
+                format!("Runeword specification {source_id} could not be rolled."),
+            )
+            .with_target("runeword")
+        })?;
+    let mut list: Vec<ItemProperty> = rw_spec
+        .stats
+        .iter()
+        .filter_map(|sr| {
+            let sc = crate::data::stat_costs::STAT_COSTS
                 .iter()
-                .find(|r| r.id == source_id)
-                .ok_or_else(|| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionInvalidPlacement,
-                        "unknown_runeword_template",
-                        format!("Runeword specification {source_id} could not be rolled."),
-                    )
-                    .with_target("runeword")
-                })?;
-            let mut list: Vec<ItemProperty> = rw_spec
-                .stats
-                .iter()
-                .filter_map(|sr| {
-                    let sc = crate::data::stat_costs::STAT_COSTS
-                        .iter()
-                        .find(|s| s.id == sr.stat_id)?;
-                    let raw_val = if sr.max >= sr.min { sr.min } else { sr.max };
-                    let effective_val =
-                        if sc.save_param_bits == 0 && raw_val == 0 && sr.param > 0 {
-                            sr.param as i32
-                        } else {
-                            raw_val
-                        };
-                    let effective_param = if sc.save_param_bits == 0 { 0 } else { sr.param };
-                    super::shop_make_property(sr.stat_id, effective_val, effective_param)
-                })
-                .collect();
-            list.sort_by_key(|p| p.stat_id);
-            list.push(property_terminator());
-            list
-        }
-    };
+                .find(|s| s.id == sr.stat_id)?;
+            let raw_val = sr.min.min(sr.max);
+            let effective_val = if sc.save_param_bits == 0 && raw_val == 0 && sr.param > 0 {
+                sr.param as i32
+            } else {
+                raw_val
+            };
+            let effective_param = if sc.save_param_bits == 0 { 0 } else { sr.param };
+            super::shop_make_property(sr.stat_id, effective_val, effective_param)
+        })
+        .collect();
+    list.sort_by_key(|p| p.stat_id);
+    list.push(property_terminator());
+    Ok(list)
+}
+
+pub(crate) fn apply_runeword_effects_to_existing_host(
+    item: &mut Item,
+    source_id: u32,
+) -> Result<(), ActionRejection> {
+    let template = existing_host_runeword_template(source_id)?;
+    let saved_id = existing_host_runeword_saved_id(source_id)?;
+    let props = existing_host_runeword_properties(item.code.trim(), template, saved_id)?;
 
     item.header.is_runeword = true;
     item.header.flags |= D2rV3ItemHeaderFlags::RUNEWORD;
-    item.is_runeword = true;
     item.runeword_id = Some(saved_id);
     item.runeword_level = None;
     item.stats.runeword_attributes = props.clone();
     item.runeword_attributes = props;
     item.bits.clear();
     Ok(())
+}
+
+#[cfg(test)]
+mod existing_host_runeword_tests {
+    use super::*;
+
+    #[d2r_macros::settled_contract_test]
+    fn existing_host_wire_ids_preserve_witnesses_and_reject_collisions() {
+        let (source, wire) = policy::RUNEWORD_SAVED_ID_WITNESSES[0];
+        assert_eq!(existing_host_runeword_saved_id(source).unwrap(), wire);
+        assert_eq!(existing_host_runeword_saved_id(7).unwrap(), 7);
+        assert_eq!(
+            existing_host_runeword_saved_id(u32::from(wire))
+                .unwrap_err()
+                .raw_code,
+            "runeword_saved_id_collision"
+        );
+        assert_eq!(
+            existing_host_runeword_saved_id(65536).unwrap_err().raw_code,
+            "runeword_id_out_of_range"
+        );
+    }
 }
 
 #[cfg(test)]
