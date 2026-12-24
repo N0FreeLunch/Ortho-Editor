@@ -3465,6 +3465,54 @@ impl EditorSession {
     }
 }
 
+enum SocketEdit {
+    SetCount(i32),
+    Insert,
+    Clear,
+    ApplyRuneword,
+    DetachRuneword,
+}
+
+impl SocketEdit {
+    fn commit(
+        self,
+        item: &mut Item,
+        mut candidate: Item,
+        is_v3_session: bool,
+        item_index: i32,
+    ) -> Result<(), ActionRejection> {
+        EditorSession::sync_and_validate_forge_candidate(&mut candidate, is_v3_session)
+            .map_err(|e| {
+                let (code, message) = match self {
+                    Self::SetCount(sockets) => (
+                        "v3_socket_serialize_rejected",
+                        format!("Socket count {sockets} rejected by V3 serializer: {e}"),
+                    ),
+                    Self::Insert => (
+                        "v3_socket_insert_rejected",
+                        format!("Socket insertion rejected by V3 serializer: {e}"),
+                    ),
+                    Self::Clear => (
+                        "v3_socket_clear_rejected",
+                        format!("Clearing sockets rejected by V3 serializer: {e}"),
+                    ),
+                    Self::ApplyRuneword => (
+                        "v3_runeword_apply_rejected",
+                        format!("Runeword application rejected by V3 serializer: {e}"),
+                    ),
+                    Self::DetachRuneword => (
+                        "v3_runeword_detach_rejected",
+                        format!("Runeword detachment rejected by V3 serializer: {e}"),
+                    ),
+                };
+                ActionRejection::new(RejectionCode::RejectionOpaqueBitstreamViolation, code, message)
+                    .with_target(format!("item_{item_index}"))
+            })?;
+        *item = candidate;
+        Ok(())
+    }
+}
+
 #[derive(Debug, Default, Clone)]
 struct SkillBonusAggregate {
     all_skills: i32,
@@ -3953,16 +4001,7 @@ impl EditorSession {
             }
             let mut candidate = Self::forge_edit_candidate(item);
             candidate.edit().set_sockets(sockets as u8).commit();
-            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
-                ActionRejection::new(
-                    RejectionCode::RejectionOpaqueBitstreamViolation,
-                    "v3_socket_serialize_rejected",
-                    format!("Socket count {sockets} rejected by V3 serializer: {e}"),
-                )
-                .with_target(format!("item_{item_index}"))
-            })?;
-            *item = candidate;
-            Ok(())
+            SocketEdit::SetCount(sockets).commit(item, candidate, is_v3_session, item_index)
         })
     }
 
@@ -4009,16 +4048,7 @@ impl EditorSession {
             )?;
             let mut candidate = Self::forge_edit_candidate(item);
             candidate.edit().add_socketed_item(rune).commit();
-            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
-                ActionRejection::new(
-                    RejectionCode::RejectionOpaqueBitstreamViolation,
-                    "v3_socket_insert_rejected",
-                    format!("Socket insertion rejected by V3 serializer: {e}"),
-                )
-                .with_target(format!("item_{item_index}"))
-            })?;
-            *item = candidate;
-            Ok(())
+            SocketEdit::Insert.commit(item, candidate, is_v3_session, item_index)
         })
     }
 
@@ -4172,16 +4202,12 @@ impl EditorSession {
                 manufacture::apply_runeword_effects_to_existing_host(&mut candidate, rw_id)?;
             }
         }
-        Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
-            ActionRejection::new(
-                RejectionCode::RejectionOpaqueBitstreamViolation,
-                "v3_socket_insert_rejected",
-                format!("Socket insertion rejected by V3 serializer: {e}"),
-            )
-            .with_target(format!("item_{target_item_index}"))
-        })?;
-
-        self.player_items_with_container[tgt_idx].0 = candidate;
+        SocketEdit::Insert.commit(
+            &mut self.player_items_with_container[tgt_idx].0,
+            candidate,
+            is_v3_session,
+            target_item_index,
+        )?;
         self.rebuild_player_item_card_at(tgt_idx);
         self.remove_player_items(|card| card.index == source_item_index);
         self.has_item_edits = true;
@@ -4245,18 +4271,7 @@ impl EditorSession {
 
             let mut candidate = Self::forge_edit_candidate(item);
             manufacture::apply_runeword_effects_to_existing_host(&mut candidate, rw_id)?;
-            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(
-                |e| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionOpaqueBitstreamViolation,
-                        "v3_runeword_apply_rejected",
-                        format!("Runeword application rejected by V3 serializer: {e}"),
-                    )
-                    .with_target(format!("item_{item_index}"))
-                },
-            )?;
-            *item = candidate;
-            Ok(())
+            SocketEdit::ApplyRuneword.commit(item, candidate, is_v3_session, item_index)
         })
     }
 
@@ -4291,18 +4306,7 @@ impl EditorSession {
             candidate.runeword_attributes.clear();
             candidate.stats.runeword_attributes.clear();
             candidate.bits.clear();
-            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(
-                |e| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionOpaqueBitstreamViolation,
-                        "v3_runeword_detach_rejected",
-                        format!("Runeword detachment rejected by V3 serializer: {e}"),
-                    )
-                    .with_target(format!("item_{item_index}"))
-                },
-            )?;
-            *item = candidate;
-            Ok(())
+            SocketEdit::DetachRuneword.commit(item, candidate, is_v3_session, item_index)
         })
     }
 
@@ -4340,16 +4344,7 @@ impl EditorSession {
                 let _removed = editor.remove_socketed_items();
                 editor.commit();
             }
-            Self::sync_and_validate_forge_candidate(&mut candidate, is_v3_session).map_err(|e| {
-                ActionRejection::new(
-                    RejectionCode::RejectionOpaqueBitstreamViolation,
-                    "v3_socket_clear_rejected",
-                    format!("Clearing sockets rejected by V3 serializer: {e}"),
-                )
-                .with_target(format!("item_{item_index}"))
-            })?;
-            *item = candidate;
-            Ok(())
+            SocketEdit::Clear.commit(item, candidate, is_v3_session, item_index)
         })
     }
 
