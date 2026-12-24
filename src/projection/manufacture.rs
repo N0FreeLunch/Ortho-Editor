@@ -334,7 +334,7 @@ pub(crate) fn sync_item_legacy_mirrors(item: &mut Item) {
 
 /// Returns the physical socket limit or zero for an unsupported host.
 pub(crate) fn compute_item_max_sockets(item: &Item) -> i32 {
-    if item.is_compact || item.header.is_compact {
+    if item.header.is_compact {
         return 0;
     }
     let code = item.code.trim();
@@ -2665,15 +2665,12 @@ pub(crate) fn resolve_property_affix_info(
     stat_id: u32,
     param: u32,
 ) -> Option<(String, i32, i32)> {
-    if item.is_compact || item.header.is_compact {
+    if item.header.is_compact {
         return None;
     }
-    let slots: Vec<(bool, Option<u16>)> = match item.header.quality {
-        Some(ItemQuality::Magic) => {
-            vec![(true, item.magic_prefix), (false, item.magic_suffix)]
-        }
-        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted) => {
-            (0..6).map(|i| (i % 2 == 0, item.rare_affixes[i])).collect()
+    let slots = match item.header.quality {
+        Some(ItemQuality::Magic | ItemQuality::Rare | ItemQuality::Crafted) => {
+            selected_affix_ids(item)
         }
         Some(ItemQuality::Unique) => {
             let Some(uid) = item.unique_id else {
@@ -2731,10 +2728,11 @@ pub(crate) fn resolve_property_affix_info(
     let mut matched_label: Option<String> = None;
     let mut sum_min: i32 = 0;
     let mut sum_max: i32 = 0;
-    for (is_prefix, id_opt) in slots {
+    for (slot, id_opt) in slots.into_iter().enumerate() {
         let Some(uid) = id_opt.filter(|&v| v > 0) else {
             continue;
         };
+        let is_prefix = slot.is_multiple_of(2);
         let kind = if is_prefix { "prefix" } else { "suffix" };
         let Some(def) = AFFIX_CREATION_DEFINITIONS
             .iter()
@@ -2793,7 +2791,7 @@ fn selected_affix_ids(item: &Item) -> [Option<u16>; 6] {
 
 /// Projects current Magic/Rare/Crafted prefix and suffix slots for an item card.
 pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
-    if item.is_compact || item.header.is_compact {
+    if item.header.is_compact {
         return Vec::new();
     }
     let count: usize = match item.header.quality {
@@ -2953,7 +2951,7 @@ pub(crate) fn apply_affix_slot_to_item(
     apply_effects: bool,
     item_index: i32,
 ) -> Result<(), ActionRejection> {
-    if candidate.is_compact || candidate.header.is_compact {
+    if candidate.header.is_compact {
         return Err(ActionRejection::new(
             RejectionCode::RejectionInvalidPlacement,
             "compact_item_immutable",
@@ -3307,7 +3305,7 @@ pub(crate) fn apply_rare_name_to_item(
     rare_name_2: i32,
     item_index: i32,
 ) -> Result<(), ActionRejection> {
-    if candidate.is_compact || candidate.header.is_compact {
+    if candidate.header.is_compact {
         return Err(ActionRejection::new(
             RejectionCode::RejectionInvalidPlacement,
             "compact_item_has_no_rare_name",
@@ -3397,7 +3395,7 @@ pub fn allowed_white_quality_targets(
     if policy != super::ItemEditPolicy::Editable {
         return Vec::new();
     }
-    if item.is_compact || item.header.is_compact || item.header.is_runeword {
+    if item.header.is_compact || item.header.is_runeword {
         return Vec::new();
     }
     let current = ItemQualityKind::from_item(item.header.quality, item.header.is_runeword);
