@@ -11,7 +11,10 @@ use crate::domain::stats::AttributeSection;
 use crate::item::{HuffmanTree, Item};
 
 use super::item_mutation::resolve_item_alpha_mode;
-use super::{ExpansionSection, map_core_sections, read_mutation_player_items, rebuild_item_section};
+use super::{
+    ExpansionSection, SaveSectionMap, map_core_sections, read_mutation_player_items,
+    rebuild_item_section,
+};
 
 #[derive(Default)]
 pub(super) struct StatusEdits<'a> {
@@ -27,6 +30,7 @@ impl StatusEdits<'_> {
     pub(super) fn rebuild_preserving_player_items<E>(
         self,
         bytes: &[u8],
+        map: &SaveSectionMap,
         huffman: &HuffmanTree,
         is_alpha: bool,
         map_error: impl Fn(&'static str, io::Error) -> E,
@@ -34,7 +38,7 @@ impl StatusEdits<'_> {
         let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha)
             .map_err(|e| map_error("Failed to read player items", e))?;
         let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
-        rebuild_status_and_player_items_with_item_mode(bytes, self, &items, huffman, item_alpha_mode)
+        assemble_mapped_status(bytes, map, self, &items, huffman, item_alpha_mode)
             .map_err(|e| map_error("Failed to rebuild save", e))
     }
 }
@@ -50,8 +54,10 @@ pub fn rebuild_status_and_player_items(
     huffman: &HuffmanTree,
 ) -> io::Result<Vec<u8>> {
     let item_alpha_mode = read_save_version(bytes) == 105;
-    rebuild_status_and_player_items_with_item_mode(
+    let map = map_core_sections(bytes)?;
+    assemble_mapped_status(
         bytes,
+        &map,
         StatusEdits {
             attributes,
             skills,
@@ -65,8 +71,10 @@ pub fn rebuild_status_and_player_items(
     )
 }
 
-pub(super) fn rebuild_status_and_player_items_with_item_mode(
+// The map describes the original bytes only. Rebuilt sections can move subsequent markers.
+fn assemble_mapped_status(
     bytes: &[u8],
+    map: &SaveSectionMap,
     edits: StatusEdits<'_>,
     items: &[Item],
     huffman: &HuffmanTree,
@@ -79,7 +87,6 @@ pub(super) fn rebuild_status_and_player_items_with_item_mode(
         waypoints,
         expansion,
     } = edits;
-    let map = map_core_sections(bytes)?;
     let mut result = Vec::with_capacity(bytes.len() + 64);
 
     // Keep the write plan bounded to the prefix before the GF section.

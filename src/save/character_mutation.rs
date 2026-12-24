@@ -24,7 +24,7 @@ pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Re
         attributes: Some(&attrs),
         ..Default::default()
     }
-    .rebuild_preserving_player_items(bytes, huffman, is_alpha, |_, error| error)?;
+    .rebuild_preserving_player_items(bytes, &map, huffman, is_alpha, |_, error| error)?;
     working[CHAR_LEVEL_OFFSET] = new_level;
     finalize_save_bytes(&mut working, false)?;
     Ok(working)
@@ -88,7 +88,7 @@ pub fn try_apply_character_mutation(
         attributes: Some(&attrs),
         ..Default::default()
     }
-    .rebuild_preserving_player_items(bytes, huffman, is_alpha, |stage, error| {
+    .rebuild_preserving_player_items(bytes, &map, huffman, is_alpha, |stage, error| {
         crate::domain::contracts::ContractError::ValidationFailed(format!("{stage}: {error}"))
     })?;
 

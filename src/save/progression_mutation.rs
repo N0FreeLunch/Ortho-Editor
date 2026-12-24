@@ -133,7 +133,7 @@ pub fn try_apply_skill_mutation(
         skills: Some(&skills_section),
         ..Default::default()
     }
-    .rebuild_preserving_player_items(bytes, huffman, is_alpha, |stage, error| {
+    .rebuild_preserving_player_items(bytes, &map, huffman, is_alpha, |stage, error| {
         crate::domain::contracts::SkillContractError::ValidationFailed(format!("{stage}: {error}"))
     })
 }
