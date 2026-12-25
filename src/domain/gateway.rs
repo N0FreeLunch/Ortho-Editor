@@ -13,17 +13,6 @@ mod v3_placement;
 /// d2r-core://import/item?data=<hex_payload>
 pub struct ItemGateway;
 
-fn build_inventory_occupancy_grid(items: &[Item]) -> InventoryGrid {
-    let mut grid = InventoryGrid::new_inventory();
-    let inventory_items: Vec<Item> = items
-        .iter()
-        .filter(|item| item.location == 0)
-        .cloned()
-        .collect();
-    grid.scan_items(&inventory_items);
-    grid
-}
-
 impl ItemGateway {
     /// Safe entry point for importing an item from a hex-encoded bitstream.
     /// This uses the VO-guarded parsing logic and returns a DiagnosticError
@@ -67,7 +56,7 @@ impl ItemGateway {
             return v3_placement::inventory(item, x, y, current_items);
         }
         let placement = Self::verify_placement(item, x, y)?;
-        let occupancy = build_inventory_occupancy_grid(current_items);
+        let occupancy = InventoryGrid::from_legacy_inventory(current_items);
 
         if matches!(
             occupancy.bitboard_collision_u64(
@@ -164,16 +153,11 @@ mod tests {
     #[test]
     fn verify_placement_rejects_occupied_inventory_cells() {
         let items = load_fixture_items();
-        let inventory_items: Vec<Item> = items
-            .iter()
-            .filter(|item| item.location == 0)
-            .cloned()
-            .collect();
-        let occupancy = build_inventory_occupancy_grid(&inventory_items);
+        let occupancy = InventoryGrid::from_legacy_inventory(&items);
         let (free_x, free_y) = occupancy
             .find_free_slot(1, 1)
             .expect("fixture should leave at least one free inventory cell");
-        let occupied_item = inventory_items
+        let occupied_item = items
             .iter()
             .find(|item| item.location == 0)
             .expect("fixture should contain at least one inventory item");

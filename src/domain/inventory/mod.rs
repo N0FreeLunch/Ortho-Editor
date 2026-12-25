@@ -431,34 +431,41 @@ impl InventoryGrid {
     pub fn from_save_bytes(bytes: &[u8], huffman: &crate::item::HuffmanTree) -> Self {
         use crate::domain::item::stream::{ItemContainer, ItemStreamDialect, PlayerItemStream};
 
+        let Ok(stream) = PlayerItemStream::read(bytes, huffman) else {
+            return Self::new_inventory();
+        };
+        if stream.dialect != ItemStreamDialect::D2rV3 {
+            return Self::from_legacy_inventory(&stream.items);
+        }
+
         let mut grid = Self::new_inventory();
-        if let Ok(stream) = PlayerItemStream::read(bytes, huffman) {
-            for item in &stream.items {
-                let (x, y) = if stream.dialect == ItemStreamDialect::D2rV3 {
-                    let placement = stream.placement(item);
-                    if placement.container != ItemContainer::Inventory {
-                        continue;
-                    }
-                    (placement.x, placement.y)
-                } else {
-                    // Preserve legacy projection until Alpha placement has independent authority.
-                    if item.location != 0 {
-                        continue;
-                    }
-                    (item.x, item.y)
-                };
-                let (width, height) = get_item_size(&item.code);
-                grid.occupy(x, y, width, height);
+        for item in &stream.items {
+            let placement = stream.placement(item);
+            if placement.container == ItemContainer::Inventory {
+                grid.occupy_item_at(item, placement.x, placement.y);
             }
         }
         grid
     }
 
+    // Preserve legacy projection until Alpha placement has independent authority.
+    pub(crate) fn from_legacy_inventory(items: &[Item]) -> Self {
+        let mut grid = Self::new_inventory();
+        for item in items.iter().filter(|item| item.location == 0) {
+            grid.occupy_item_at(item, item.x, item.y);
+        }
+        grid
+    }
+
+    fn occupy_item_at(&mut self, item: &Item, x: u8, y: u8) {
+        let (width, height) = get_item_size(&item.code);
+        self.occupy(x, y, width, height);
+    }
+
     /// Auto-fills the grid from a collection of items.
     pub fn scan_items(&mut self, items: &[Item]) {
-        for it in items {
-            let (w, h) = get_item_size(&it.code);
-            self.occupy(it.x, it.y, w, h);
+        for item in items {
+            self.occupy_item_at(item, item.x, item.y);
         }
     }
 
