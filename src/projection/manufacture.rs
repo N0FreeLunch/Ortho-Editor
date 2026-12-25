@@ -143,9 +143,12 @@ impl ManufactureRollPolicy {
         }
     }
 
-    fn selected_superior_roll(&self) -> AffixRoll {
+    // validate_selection has already matched these explicit values to the template family.
+    fn selected_template_roll(&self) -> AffixRoll {
         match self {
-            Self::RollSuperior { values } => AffixRoll::Values(values.clone()),
+            Self::RollSuperior { values }
+            | Self::RollUnique { values }
+            | Self::RollRuneword { values } => AffixRoll::Values(values.clone()),
             _ => self.to_affix_roll(),
         }
     }
@@ -631,7 +634,6 @@ pub fn manufacture_v3_item(
     }
 
     let level = spec.item_level.unwrap_or(85).clamp(1, 99) as u8;
-    let roll = spec.roll.to_affix_roll();
     let mut builder = v3_plain_base(&code, seed, level);
 
     let needs_plain_physical = !matches!(
@@ -699,7 +701,7 @@ pub fn manufacture_v3_item(
                 quantity: qty_opt,
                 ..Default::default()
             };
-            let superior_roll = spec.roll.selected_superior_roll();
+            let superior_roll = spec.roll.selected_template_roll();
             builder
                 .generated_superior(sub, &superior_roll, phys)
                 .map_err(|e| affix_err_to_rejection(e, target))?
@@ -810,10 +812,7 @@ pub fn manufacture_v3_item(
                     target,
                 )
             })?;
-            let unique_roll = match &spec.roll {
-                ManufactureRollPolicy::RollUnique { values } => AffixRoll::Values(values.clone()),
-                _ => roll.clone(),
-            };
+            let unique_roll = spec.roll.selected_template_roll();
             builder
                 .generated_unique_template(uid, &unique_roll)
                 .map_err(|e| affix_err_to_rejection(e, target))?
@@ -826,26 +825,20 @@ pub fn manufacture_v3_item(
                     target,
                 )
             })?;
-            let rw_roll = match &spec.roll {
-                ManufactureRollPolicy::RollRuneword { values } => {
-                    AffixRoll::Values(values.clone())
-                }
-                _ => roll.clone(),
-            };
+            let rw_roll = spec.roll.selected_template_roll();
             builder
                 .generated_runeword(rw_id, &rw_roll)
                 .map_err(|e| affix_err_to_rejection(e, target))?
         }
     };
 
-    let item = build_extended_item(builder, spec, &roll, target)?;
+    let item = build_extended_item(builder, spec, target)?;
     finish_manufactured_item(item, target)
 }
 
 fn build_extended_item(
     mut builder: ItemBuilder,
     spec: &ManufactureItemSpec,
-    roll: &AffixRoll,
     target: &str,
 ) -> Result<Item, ActionRejection> {
     if !spec.staffmods.is_empty() {
@@ -881,7 +874,7 @@ fn build_extended_item(
             )
         })?;
         builder = builder
-            .generated_automagic(rid, roll)
+            .generated_automagic(rid, &spec.roll.to_affix_roll())
             .map_err(|e| affix_err_to_rejection(e, target))?;
     }
 
