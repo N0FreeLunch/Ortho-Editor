@@ -192,7 +192,7 @@ pub(crate) use item_mutation::read_mutation_player_items;
 pub use progression_mutation::{apply_waypoint_mutation, try_apply_skill_mutation, try_apply_waypoint_mutation};
 pub use character_mutation::{apply_character_mutation, patch_level, try_apply_character_mutation};
 pub use item_section_writer::{rebuild_item_section, rebuild_mercenary_section};
-pub(crate) use item_section_writer::rebuild_mercenary_section_owned;
+pub(crate) use item_section_writer::{rebuild_mercenary_section_owned, rebuild_player_section};
 pub use player_placement::{
     apply_save_side_coordinated_relocation, classify_item_slot, collect_player_slots,
     try_apply_save_side_coordinated_relocation,

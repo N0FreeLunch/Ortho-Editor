@@ -112,7 +112,7 @@ impl EditorSession {
                 )
             });
             let alpha = self.item_dialect == "alpha";
-            working = crate::save::rebuild_item_section(&working, &items, huffman, alpha)
+            working = crate::save::rebuild_player_section(working.into(), &items, huffman, alpha)
                 .map_err(|e| format!("Failed to write item mutations: {e}"))?;
         }
         if self.has_merc_edits || self.has_item_edits {

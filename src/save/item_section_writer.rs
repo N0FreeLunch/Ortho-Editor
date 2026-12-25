@@ -1,6 +1,7 @@
 // This software is licensed under the PolyForm Noncommercial License 1.0.0.
 // Required Notice: Copyright 2026 N0FreeLunch (https://github.com/N0FreeLunch/d2r-core)
 
+use std::borrow::Cow;
 use std::io;
 
 use crate::domain::forensic::v105::V105JmMarkerAxiom;
@@ -41,6 +42,16 @@ pub fn rebuild_item_section(
     huffman: &HuffmanTree,
     alpha_mode: bool,
 ) -> io::Result<Vec<u8>> {
+    rebuild_player_section(Cow::Borrowed(bytes), items, huffman, alpha_mode)
+}
+
+pub(crate) fn rebuild_player_section(
+    source: Cow<'_, [u8]>,
+    items: &[Item],
+    huffman: &HuffmanTree,
+    alpha_mode: bool,
+) -> io::Result<Vec<u8>> {
+    let bytes = source.as_ref();
     let jm_axiom = V105JmMarkerAxiom;
     let jm_positions = jm_axiom.scan(bytes);
     if jm_positions.len() < 2 {
@@ -60,23 +71,24 @@ pub fn rebuild_item_section(
 
     let section_start = jm1 + jm_axiom.header_len();
     let original_section_len = section_end - section_start;
-    let _original_section = &bytes[section_start..section_end];
-    // Research Hack: Allow serialized section to differ from original.
-    /*
-    if serialized_section != original_section {
-        let mut fallback = bytes.to_vec();
-        finalize_save_bytes(&mut fallback, false)?;
-        return Ok(fallback);
-    }
-    */
-    let final_section_len = serialized_section.len();
-    let mut rebuilt =
-        Vec::with_capacity(bytes.len() - original_section_len + final_section_len);
-    rebuilt.extend_from_slice(&bytes[..jm1]);
-
-    rebuilt.extend_from_slice(&jm_header(count_u16));
-    rebuilt.extend_from_slice(&serialized_section);
-    rebuilt.extend_from_slice(&bytes[section_end..]);
+    // Preserve the payload bounds check before replacing the header and body.
+    let _ = &bytes[section_start..section_end];
+    let header = jm_header(count_u16);
+    let mut rebuilt = match source {
+        Cow::Borrowed(bytes) => {
+            let mut output =
+                Vec::with_capacity(bytes.len() - original_section_len + serialized_section.len());
+            output.extend_from_slice(&bytes[..jm1]);
+            output.extend_from_slice(&header);
+            output.extend_from_slice(&serialized_section);
+            output.extend_from_slice(&bytes[section_end..]);
+            output
+        }
+        Cow::Owned(mut working) => {
+            working.splice(jm1..section_end, header.into_iter().chain(serialized_section));
+            working
+        }
+    };
 
     finalize_save_bytes(&mut rebuilt, false)?;
     Ok(rebuilt)

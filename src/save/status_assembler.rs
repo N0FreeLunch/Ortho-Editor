@@ -13,7 +13,7 @@ use crate::item::{HuffmanTree, Item};
 use super::item_mutation::resolve_item_alpha_mode;
 use super::{
     ExpansionSection, SaveSectionMap, map_core_sections, read_mutation_player_items,
-    rebuild_item_section,
+    rebuild_player_section,
 };
 
 #[derive(Default)]
@@ -147,5 +147,5 @@ fn assemble_mapped_status(
     // 5. Item Sections (Player, Corpse, etc.)
     result.extend_from_slice(&bytes[jm0..]);
 
-    rebuild_item_section(&result, items, huffman, item_alpha_mode)
+    rebuild_player_section(result.into(), items, huffman, item_alpha_mode)
 }
