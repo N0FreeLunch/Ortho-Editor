@@ -6,6 +6,7 @@ use super::{
 use crate::data::generated::automagic_construction::AUTOMAGIC_CREATION_EFFECTS;
 use crate::data::generated::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
 use crate::data::generated::layout_policy::{D2R_V3_PAIRED_STAT_IDS, ItemPayloadFieldWidths};
+use crate::domain::item::affix_catalog::is_affix_eligible_for;
 use std::collections::BTreeMap;
 
 pub(super) fn apply_special(
@@ -87,9 +88,7 @@ impl ItemBuilder {
             || !affix.spawnable
             || source.class_code.is_some()
             || (matches!(quality, ItemQuality::Rare | ItemQuality::Crafted) && !affix.is_rare)
-            || (!affix.include_types.is_empty()
-                && !affix.include_types.iter().any(|t| types.contains(t)))
-            || affix.exclude_types.iter().any(|t| types.contains(t))
+            || !is_affix_eligible_for(affix, &types)
         {
             return Err(error(
                 "ineligible_automagic_recipe",

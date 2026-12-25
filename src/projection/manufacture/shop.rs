@@ -15,6 +15,7 @@ use crate::data::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
 use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
 use crate::data::skills::SKILLS;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
+use crate::domain::item::affix_catalog::is_affix_eligible_for;
 use crate::domain::item::{Item, type_hierarchy};
 use crate::engine::formatter::format_item;
 use crate::inventory::get_item_size;
@@ -790,9 +791,7 @@ fn roll_eligible_automagic_row_candidates(
             && affix.spawnable
             && source.class_code.is_none()
             && (!rare_only || affix.is_rare)
-            && (affix.include_types.is_empty()
-                || affix.include_types.iter().any(|t| item_types.contains(t)))
-            && !affix.exclude_types.iter().any(|t| item_types.contains(t))
+            && is_affix_eligible_for(affix, &item_types)
             && AUTOMAGIC_CREATION_EFFECTS
                 .iter()
                 .any(|(id, _)| *id == source.source_row_id)
