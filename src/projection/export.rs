@@ -1,5 +1,6 @@
 //! Ordered writeback of an editor session to a checksummed save.
 
+use std::borrow::Cow;
 use std::cell::LazyCell;
 
 use super::{ContainerKind, EditorSession, export_unsupported_reason};
@@ -36,35 +37,37 @@ impl EditorSession {
         &self,
         huffman: &LazyCell<HuffmanTree>,
     ) -> Result<Vec<u8>, String> {
-        let mut working = if self.has_char_edits {
-            try_apply_character_mutation(&self.source_bytes, &self.char_edits, huffman)
-                .map_err(|e| format!("Failed to write character mutations: {e}"))?
+        let input = if self.has_char_edits {
+            Cow::Owned(
+                try_apply_character_mutation(&self.source_bytes, &self.char_edits, huffman)
+                    .map_err(|e| format!("Failed to write character mutations: {e}"))?,
+            )
         } else {
-            self.source_bytes.clone()
+            Cow::Borrowed(self.source_bytes.as_slice())
         };
-        if self.has_skill_edits {
-            if let Some(base_id) = class_skill_base_id(self.char_class_id) {
-                let alpha = self.save_version == 105;
-                let unspent = self
-                    .attributes
-                    .actual_value(5, alpha)
-                    .unwrap_or(0)
-                    .clamp(0, 255) as u8;
-                let skills: Vec<(u32, u8)> = self
-                    .skill_section
-                    .iter_skills(base_id)
-                    .map(|s| (s.skill_id, s.level))
-                    .collect();
-                let contract = SkillMutationContract {
-                    skills,
-                    skill_points: Some(unspent),
-                    respec: false,
-                };
-                working = try_apply_skill_mutation(&working, &contract, huffman)
-                    .map_err(|e| format!("Failed to write skill mutations: {e}"))?;
-            }
+        if self.has_skill_edits
+            && let Some(base_id) = class_skill_base_id(self.char_class_id)
+        {
+            let alpha = self.save_version == 105;
+            let unspent = self
+                .attributes
+                .actual_value(5, alpha)
+                .unwrap_or(0)
+                .clamp(0, 255) as u8;
+            let skills: Vec<(u32, u8)> = self
+                .skill_section
+                .iter_skills(base_id)
+                .map(|s| (s.skill_id, s.level))
+                .collect();
+            let contract = SkillMutationContract {
+                skills,
+                skill_points: Some(unspent),
+                respec: false,
+            };
+            return try_apply_skill_mutation(&input, &contract, huffman)
+                .map_err(|e| format!("Failed to write skill mutations: {e}"));
         }
-        Ok(working)
+        Ok(input.into_owned())
     }
 
     fn write_progression(&self, working: &mut [u8]) {
