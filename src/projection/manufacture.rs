@@ -634,8 +634,19 @@ pub fn manufacture_v3_item(
         return finish_manufactured_item(v3_compact_base(target), target);
     }
 
+    let builder = extended_quality_builder(spec, seed, template, target)?;
+    let item = build_extended_item(builder, spec, target)?;
+    finish_manufactured_item(item, target)
+}
+
+fn extended_quality_builder(
+    spec: &ManufactureItemSpec,
+    seed: u32,
+    template: &ItemTemplate,
+    target: &str,
+) -> Result<ItemBuilder, ActionRejection> {
     let level = spec.item_level.unwrap_or(85).clamp(1, 99) as u8;
-    let mut builder = v3_plain_base(&code, seed, level);
+    let mut builder = v3_plain_base(target, seed, level);
 
     let needs_plain_physical = !matches!(
         spec.kind,
@@ -666,12 +677,12 @@ pub fn manufacture_v3_item(
         builder = with_plain_physical_fields(builder, template, is_eth, qty_opt, target)?;
     }
 
-    builder = match &spec.kind {
+    match &spec.kind {
         ManufactureKind::ManufactureNormal | ManufactureKind::ManufactureEthereal => {
             let is_noncompact_accessory_normal =
                 matches!(spec.kind, ManufactureKind::ManufactureNormal)
                     && !is_eth
-                    && type_hierarchy::get_all_item_types(code.trim())
+                    && type_hierarchy::get_all_item_types(target.trim())
                         .iter()
                         .any(|t| {
                             matches!(
@@ -682,13 +693,13 @@ pub fn manufacture_v3_item(
             if !template.is_armor && !template.is_weapon && !is_noncompact_accessory_normal {
                 return Err(spawn_rejection(
                     "unsupported_normal_base",
-                    format!("Non-gear code '{code}' cannot be authored as Normal/Ethereal extended equipment."),
+                    format!("Non-gear code '{target}' cannot be authored as Normal/Ethereal extended equipment."),
                     target,
                 ));
             }
-            builder
+            Ok(builder
                 .properties(vec![property_terminator()])
-                .properties_complete(true)
+                .properties_complete(true))
         }
         ManufactureKind::ManufactureSuperior { subtype } => {
             let sub = u8::try_from(*subtype).map_err(|_| {
@@ -703,9 +714,7 @@ pub fn manufacture_v3_item(
                 ..Default::default()
             };
             let superior_roll = spec.roll.selected_template_roll();
-            builder
-                .generated_superior(sub, &superior_roll, phys)
-                .map_err(|e| affix_err_to_rejection(e, target))?
+            builder.generated_superior(sub, &superior_roll, phys)
         }
         ManufactureKind::ManufactureLowQuality { subtype } => {
             let sub = u8::try_from(*subtype).map_err(|_| {
@@ -715,10 +724,10 @@ pub fn manufacture_v3_item(
                     target,
                 )
             })?;
-            let base = get_base_item_spec(&code).ok_or_else(|| {
+            let base = get_base_item_spec(target).ok_or_else(|| {
                 spawn_rejection(
                     "missing_base_physical_source",
-                    format!("Missing base physical spec for '{code}'."),
+                    format!("Missing base physical spec for '{target}'."),
                     target,
                 )
             })?;
@@ -728,16 +737,14 @@ pub fn manufacture_v3_item(
                 current: base_dur,
                 maximum: base_dur,
             });
-            builder
-                .generated_low_quality(
-                    sub,
-                    LowQualityPhysicalFields {
-                        defense,
-                        durability,
-                        quantity: qty_opt,
-                    },
-                )
-                .map_err(|e| affix_err_to_rejection(e, target))?
+            builder.generated_low_quality(
+                sub,
+                LowQualityPhysicalFields {
+                    defense,
+                    durability,
+                    quantity: qty_opt,
+                },
+            )
         }
         ManufactureKind::ManufactureMagic {
             prefix_id,
@@ -761,18 +768,14 @@ pub fn manufacture_v3_item(
                         })
                 })
                 .transpose()?;
-            builder
-                .generated_magic_affixes(p_choice, s_choice)
-                .map_err(|e| affix_err_to_rejection(e, target))?
+            builder.generated_magic_affixes(p_choice, s_choice)
         }
         ManufactureKind::ManufactureRare {
             prefix_ids,
             suffix_ids,
         } => {
             let choices = affix_slots_from_lists(prefix_ids, suffix_ids, &spec.roll)?;
-            builder
-                .generated_rare_affixes([168, 61], choices)
-                .map_err(|e| affix_err_to_rejection(e, target))?
+            builder.generated_rare_affixes([168, 61], choices)
         }
         ManufactureKind::ManufactureCrafted {
             recipe_id,
@@ -788,9 +791,7 @@ pub fn manufacture_v3_item(
             })?;
             let choices = affix_slots_from_lists(prefix_ids, suffix_ids, &spec.roll)?;
             let fixed_roll = spec.roll.selected_crafted_fixed_roll();
-            builder
-                .generated_crafted_template(rid, &fixed_roll, [168, 61], choices)
-                .map_err(|e| affix_err_to_rejection(e, target))?
+            builder.generated_crafted_template(rid, &fixed_roll, [168, 61], choices)
         }
         ManufactureKind::ManufactureSet { set_item_id } => {
             let sid = u16::try_from(*set_item_id).map_err(|_| {
@@ -801,9 +802,7 @@ pub fn manufacture_v3_item(
                 )
             })?;
             let set_roll = spec.roll.selected_set_roll()?;
-            builder
-                .generated_set_template(sid, &set_roll)
-                .map_err(|e| affix_err_to_rejection(e, target))?
+            builder.generated_set_template(sid, &set_roll)
         }
         ManufactureKind::ManufactureUnique { unique_id } => {
             let uid = u16::try_from(*unique_id).map_err(|_| {
@@ -814,9 +813,7 @@ pub fn manufacture_v3_item(
                 )
             })?;
             let unique_roll = spec.roll.selected_template_roll();
-            builder
-                .generated_unique_template(uid, &unique_roll)
-                .map_err(|e| affix_err_to_rejection(e, target))?
+            builder.generated_unique_template(uid, &unique_roll)
         }
         ManufactureKind::ManufactureRuneword { runeword_id } => {
             let rw_id = u32::try_from(*runeword_id).map_err(|_| {
@@ -827,14 +824,10 @@ pub fn manufacture_v3_item(
                 )
             })?;
             let rw_roll = spec.roll.selected_template_roll();
-            builder
-                .generated_runeword(rw_id, &rw_roll)
-                .map_err(|e| affix_err_to_rejection(e, target))?
+            builder.generated_runeword(rw_id, &rw_roll)
         }
-    };
-
-    let item = build_extended_item(builder, spec, target)?;
-    finish_manufactured_item(item, target)
+    }
+    .map_err(|e| affix_err_to_rejection(e, target))
 }
 
 fn build_extended_item(
