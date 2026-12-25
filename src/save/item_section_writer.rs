@@ -91,7 +91,24 @@ pub fn rebuild_mercenary_section(
     huffman: &HuffmanTree,
     alpha_mode: bool,
 ) -> io::Result<Vec<u8>> {
-    let mut working = bytes.to_vec();
+    rebuild_mercenary_section_owned(
+        bytes.to_vec(),
+        merc_state,
+        merc_items,
+        hired,
+        huffman,
+        alpha_mode,
+    )
+}
+
+pub(crate) fn rebuild_mercenary_section_owned(
+    mut working: Vec<u8>,
+    merc_state: &crate::domain::forensic::v105::mercenary::MercenaryState,
+    merc_items: &[Item],
+    hired: bool,
+    huffman: &HuffmanTree,
+    alpha_mode: bool,
+) -> io::Result<Vec<u8>> {
     merc_state.write_header_identity(&mut working, hired);
 
     let map = map_core_sections(&working)?;

@@ -119,8 +119,8 @@ impl EditorSession {
             let merc_items =
                 self.export_items(|container| container == ContainerKind::MercEquipment);
             let alpha = self.item_dialect == "alpha";
-            working = crate::save::rebuild_mercenary_section(
-                &working,
+            working = crate::save::rebuild_mercenary_section_owned(
+                working,
                 &self.merc_state,
                 &merc_items,
                 self.merc_hired,
