@@ -43,7 +43,7 @@ use crate::data::item_specs::get_base_item_spec;
 use crate::data::rare_names::{RARE_PREFIXES, RARE_SUFFIXES};
 use crate::data::set_construction::SET_CREATION_TEMPLATES;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
-use crate::domain::item::affix_catalog::matching_crafted_recipes;
+use crate::domain::item::affix_catalog::{creation_affix_matches_types, matching_crafted_recipes};
 use crate::domain::item::builder::{
     AffixChoice, AffixDamageGroup, AffixGenerationError, AffixRoll, FlatDamageAffix,
     LowQualityDurability, LowQualityPhysicalFields, PROPERTY_TERMINATOR_ID, SetTemplateRoll,
@@ -500,8 +500,7 @@ fn is_shop_affix_candidate(
         && !AFFIX_CREATION_REJECTIONS
             .iter()
             .any(|r| r.kind == kind && r.id == def.id)
-        && (def.include_types.is_empty() || def.include_types.iter().any(|t| types.contains(t)))
-        && !def.exclude_types.iter().any(|t| types.contains(t))
+        && creation_affix_matches_types(def, types)
 }
 
 fn can_generate_shop_affix(probe: ItemBuilder, def: &AffixCreationDefinition) -> bool {
@@ -2859,10 +2858,7 @@ pub(crate) fn apply_affix_slot_to_item(
             .with_target(format!("affix_slot_{slot_index}")));
         }
         let item_types = type_hierarchy::get_all_item_types(candidate.code.trim());
-        let type_ok = (def.include_types.is_empty()
-            || def.include_types.iter().any(|t| item_types.contains(t)))
-            && !def.exclude_types.iter().any(|t| item_types.contains(t));
-        if !type_ok {
+        if !creation_affix_matches_types(def, &item_types) {
             return Err(ActionRejection::new(
                 RejectionCode::RejectionInvalidPlacement,
                 "affix_ineligible_for_item_type",

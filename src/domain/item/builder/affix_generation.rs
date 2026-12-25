@@ -10,6 +10,7 @@ use crate::data::generated::set_construction::{SET_CREATION_REJECTIONS, SET_CREA
 use crate::data::generated::unique_construction::{
     UNIQUE_CREATION_REJECTIONS, UNIQUE_CREATION_TEMPLATES,
 };
+use crate::domain::item::affix_catalog::creation_affix_matches_types;
 use crate::domain::item::{
     Item, ItemEditorExt, ItemQuality, subdomains::affix::RareAffixSegment, type_hierarchy,
 };
@@ -1100,10 +1101,7 @@ impl ItemBuilder {
             if rare && !def.rare {
                 return Err(error("not_rare_eligible", format!("{kind}:{}", choice.id)));
             }
-            if (!def.include_types.is_empty()
-                && !def.include_types.iter().any(|t| types.contains(t)))
-                || def.exclude_types.iter().any(|t| types.contains(t))
-            {
+            if !creation_affix_matches_types(def, types) {
                 return Err(error(
                     "ineligible_item_type",
                     format!("{} {kind}:{}", self.item.body.code, choice.id),

@@ -1,5 +1,6 @@
 //! Look up affixes and crafted recipes and check their base requirements.
 
+use crate::data::affix_construction::AffixCreationDefinition;
 use crate::data::affixes::{PREFIXES, SUFFIXES};
 use crate::data::crafted_construction::{CRAFTED_CREATION_TEMPLATES, CraftedCreationTemplate};
 use crate::data::item_specs::Affix;
@@ -32,26 +33,29 @@ pub fn lookup_suffix(id: u16) -> Option<&'static Affix> {
     SUFFIXES.iter().find(|a| a.id == id as u32)
 }
 
+fn matches_affix_types(include: &[&str], exclude: &[&str], item_types: &[&str]) -> bool {
+    (include.is_empty() || include.iter().any(|kind| item_types.contains(kind)))
+        && !exclude.iter().any(|kind| item_types.contains(kind))
+}
+
 pub fn is_affix_eligible_for(affix: &Affix, item_types: &[&str]) -> bool {
-    // If include_types is empty, it's generally allowed on all types unless excluded
-    if !affix.include_types.is_empty() {
-        let has_included = affix
-            .include_types
-            .iter()
-            .any(|&inc| item_types.contains(&inc));
-        if !has_included {
-            return false;
-        }
-    }
+    matches_affix_types(affix.include_types, affix.exclude_types, item_types)
+}
 
-    // If any excluded type is in item_types, it's not eligible
-    let has_excluded = affix
-        .exclude_types
-        .iter()
-        .any(|&exc| item_types.contains(&exc));
-    if has_excluded {
-        return false;
-    }
+pub(crate) fn creation_affix_matches_types(
+    def: &AffixCreationDefinition,
+    item_types: &[&str],
+) -> bool {
+    matches_affix_types(def.include_types, def.exclude_types, item_types)
+}
 
-    true
+#[cfg(test)]
+#[d2r_macros::settled_contract_test]
+fn affix_exclusions_override_matching_or_empty_includes() {
+    let types = &["helm", "armo"];
+    assert!(matches_affix_types(&[], &[], types));
+    assert!(matches_affix_types(&["ring", "armo"], &["weap"], types));
+    assert!(!matches_affix_types(&["ring"], &[], types));
+    assert!(!matches_affix_types(&[], &["helm"], types));
+    assert!(!matches_affix_types(&["armo"], &["weap", "helm"], types));
 }
