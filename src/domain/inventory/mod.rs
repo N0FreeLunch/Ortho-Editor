@@ -1527,11 +1527,20 @@ mod inventory_loader_contract_tests {
     }
 
     #[settled_contract_test]
-    fn selected_alpha_retains_legacy_grid_projection() {
-        // Alpha potion placement remains unvalidated; retain the existing public mask.
-        let bytes = fixture("original/amazon_authority_runeword.d2s");
-        let stream = PlayerItemStream::read(&bytes, &HuffmanTree::new()).unwrap();
-        assert_eq!(stream.dialect, ItemStreamDialect::Alpha);
+    fn authority_grid_uses_v3_and_retains_legacy_mask_on_alpha_recovery() {
+        let mut bytes = fixture("original/amazon_authority_runeword.d2s");
+        let huffman = HuffmanTree::new();
+        let stream = PlayerItemStream::read(&bytes, &huffman).unwrap();
+        assert_eq!(stream.dialect, ItemStreamDialect::D2rV3);
+        // Two adjacent 2x3 armors occupy columns 0..4. Belt potions do not occupy cells.
+        assert_eq!(grid_mask(&bytes), 0x0000f03c0f);
+
+        // Break only the closing marker in memory to exercise the recovery projection.
+        let end = stream.items.last().unwrap().range.end as usize / 8;
+        assert_eq!(&bytes[end..end + 2], b"JM");
+        bytes[end] ^= 1;
+        let recovered = PlayerItemStream::read(&bytes, &huffman).unwrap();
+        assert_eq!(recovered.dialect, ItemStreamDialect::Alpha);
         assert_eq!(grid_mask(&bytes), 0x0006018071);
     }
 
