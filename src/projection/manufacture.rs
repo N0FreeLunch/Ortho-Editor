@@ -2595,16 +2595,23 @@ fn selected_affix_ids(item: &Item) -> [Option<u16>; 6] {
     }
 }
 
+fn affix_slot_count(quality: Option<ItemQuality>) -> usize {
+    match quality {
+        Some(ItemQuality::Magic) => 2,
+        Some(ItemQuality::Rare | ItemQuality::Crafted) => 6,
+        _ => 0,
+    }
+}
+
 /// Projects current Magic/Rare/Crafted prefix and suffix slots for an item card.
 pub(crate) fn build_item_affix_slots(item: &Item) -> Vec<ItemAffixSlotView> {
     if item.header.is_compact {
         return Vec::new();
     }
-    let count: usize = match item.header.quality {
-        Some(ItemQuality::Magic) => 2,
-        Some(ItemQuality::Rare | ItemQuality::Crafted) => 6,
-        _ => return Vec::new(),
-    };
+    let count = affix_slot_count(item.header.quality);
+    if count == 0 {
+        return Vec::new();
+    }
     let selected = selected_affix_ids(item).map(|id| id.filter(|&id| id > 0));
     let modifiers = std::array::from_fn(|slot| slot_stat_modifiers(slot, selected[slot]));
     // Every selected source must resolve before inferring retained peers or a recipe.
@@ -2768,39 +2775,30 @@ pub(crate) fn apply_affix_slot_to_item(
         .with_target(format!("item_{item_index}")));
     }
 
-    let quality = candidate.header.quality;
-    let (is_magic, is_prefix) = match quality {
-        Some(ItemQuality::Magic) => {
-            if slot_index != 0 && slot_index != 1 {
-                return Err(ActionRejection::new(
-                    RejectionCode::RejectionStatOutOfRange,
-                    "invalid_affix_slot",
-                    format!("Magic items only support affix slot 0 (Prefix) or 1 (Suffix), got {slot_index}."),
-                )
-                .with_target(format!("affix_slot_{slot_index}")));
-            }
-            (true, slot_index == 0)
-        }
-        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted) => {
-            if !(0..=5).contains(&slot_index) {
-                return Err(ActionRejection::new(
-                    RejectionCode::RejectionStatOutOfRange,
-                    "invalid_affix_slot",
-                    format!("Rare/Crafted items support affix slots 0..=5, got {slot_index}."),
-                )
-                .with_target(format!("affix_slot_{slot_index}")));
-            }
-            (false, slot_index % 2 == 0)
-        }
-        _ => {
-            return Err(ActionRejection::new(
-                RejectionCode::RejectionInvalidPlacement,
-                "affix_slots_not_applicable",
-                "Only Magic, Rare, and Crafted items support prefix/suffix affix slots.",
-            )
-            .with_target(format!("item_{item_index}")));
-        }
+    let count = affix_slot_count(candidate.header.quality);
+    if count == 0 {
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionInvalidPlacement,
+            "affix_slots_not_applicable",
+            "Only Magic, Rare, and Crafted items support prefix/suffix affix slots.",
+        )
+        .with_target(format!("item_{item_index}")));
+    }
+    let is_magic = candidate.header.quality == Some(ItemQuality::Magic);
+    let Some(slot) = usize::try_from(slot_index).ok().filter(|&i| i < count) else {
+        let message = if is_magic {
+            format!("Magic items only support affix slot 0 (Prefix) or 1 (Suffix), got {slot_index}.")
+        } else {
+            format!("Rare/Crafted items support affix slots 0..=5, got {slot_index}.")
+        };
+        return Err(ActionRejection::new(
+            RejectionCode::RejectionStatOutOfRange,
+            "invalid_affix_slot",
+            message,
+        )
+        .with_target(format!("affix_slot_{slot_index}")));
     };
+    let is_prefix = slot.is_multiple_of(2);
 
     let target_id = match affix_id {
         Some(v) if v > 0 => {
@@ -2898,7 +2896,7 @@ pub(crate) fn apply_affix_slot_to_item(
                     .iter()
                     .enumerate()
                     .any(|(index, id)| {
-                        index != slot_index as usize
+                        index != slot
                             && id.is_some_and(|id| {
                                 let kind = if index % 2 == 0 { "prefix" } else { "suffix" };
                                 AFFIX_CREATION_DEFINITIONS.iter().any(|def| {
@@ -2919,7 +2917,7 @@ pub(crate) fn apply_affix_slot_to_item(
                     )
                     .with_target(format!("affix_slot_{slot_index}")));
                 }
-                candidate.rare_affixes[slot_index as usize] == Some(uid)
+                candidate.rare_affixes[slot] == Some(uid)
             };
             ItemBuilder::apply_socket_affix_effect(candidate, &item_types, modifier, reapplying)
                 .map_err(|failure| {
@@ -2937,7 +2935,7 @@ pub(crate) fn apply_affix_slot_to_item(
 
         if structural && !is_magic && def.group != 0 {
             let duplicate = candidate.rare_affixes.iter().enumerate().any(|(index, id)| {
-                index != slot_index as usize
+                index != slot
                     && index.is_multiple_of(2) == is_prefix
                     && id.is_some_and(|id| {
                         AFFIX_CREATION_DEFINITIONS.iter().any(|peer| {
@@ -2960,7 +2958,7 @@ pub(crate) fn apply_affix_slot_to_item(
             }
         }
 
-        replace_affix_slot(candidate, slot_index as usize, Some(uid), apply_effects);
+        replace_affix_slot(candidate, slot, Some(uid), apply_effects);
 
         if apply_effects {
             for modifier in def
@@ -3018,7 +3016,7 @@ pub(crate) fn apply_affix_slot_to_item(
             }
         }
     } else {
-        replace_affix_slot(candidate, slot_index as usize, None, apply_effects);
+        replace_affix_slot(candidate, slot, None, apply_effects);
     }
 
     Ok(())
