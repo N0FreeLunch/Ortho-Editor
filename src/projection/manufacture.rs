@@ -425,7 +425,7 @@ fn with_plain_physical_fields(
 }
 
 fn v3_compact_base(code: &str) -> Item {
-    let mut item = ItemBuilder::new()
+    ItemBuilder::new()
         .header(ItemHeader {
             flags: D2rV3ItemHeaderFlags::COMPACT
                 | D2rV3ItemHeaderFlags::IDENTIFIED
@@ -445,9 +445,7 @@ fn v3_compact_base(code: &str) -> Item {
             alignment_padding: None,
             ..Default::default()
         })
-        .build();
-    sync_item_legacy_mirrors(&mut item);
-    item
+        .build()
 }
 
 fn affix_slots_from_lists(
@@ -629,12 +627,7 @@ pub fn manufacture_v3_item(
                 target,
             ));
         }
-        let compact = v3_compact_base(&code);
-        let huffman = HuffmanTree::new();
-        compact.to_bits_d2r_v3(&huffman).map_err(|e| {
-            spawn_rejection("v3_serialize_rejected", e.to_string(), target)
-        })?;
-        return Ok(compact);
+        return finish_manufactured_item(v3_compact_base(target), target);
     }
 
     let level = spec.item_level.unwrap_or(85).clamp(1, 99) as u8;
@@ -845,6 +838,16 @@ pub fn manufacture_v3_item(
         }
     };
 
+    let item = build_extended_item(builder, spec, &roll, target)?;
+    finish_manufactured_item(item, target)
+}
+
+fn build_extended_item(
+    mut builder: ItemBuilder,
+    spec: &ManufactureItemSpec,
+    roll: &AffixRoll,
+    target: &str,
+) -> Result<Item, ActionRejection> {
     if !spec.staffmods.is_empty() {
         let mut choices = Vec::with_capacity(spec.staffmods.len());
         for sm in &spec.staffmods {
@@ -878,7 +881,7 @@ pub fn manufacture_v3_item(
             )
         })?;
         builder = builder
-            .generated_automagic(rid, &roll)
+            .generated_automagic(rid, roll)
             .map_err(|e| affix_err_to_rejection(e, target))?;
     }
 
@@ -903,10 +906,10 @@ pub fn manufacture_v3_item(
             )
         })?;
         let max_sock = compute_item_max_sockets(&item);
-        if sock < 0 || sock > max_sock {
+        if sock > max_sock {
             return Err(spawn_rejection(
                 "sockets_out_of_range",
-                format!("Requested {sock} sockets exceeds limit ({max_sock}) for '{code}'."),
+                format!("Requested {sock} sockets exceeds limit ({max_sock}) for '{target}'."),
                 target,
             ));
         }
@@ -922,6 +925,10 @@ pub fn manufacture_v3_item(
         item.edit().set_sockets(count).commit();
     }
 
+    Ok(item)
+}
+
+fn finish_manufactured_item(mut item: Item, target: &str) -> Result<Item, ActionRejection> {
     sync_item_legacy_mirrors(&mut item);
     let huffman = HuffmanTree::new();
     item.to_bits_d2r_v3(&huffman)
