@@ -229,22 +229,23 @@ impl ManufactureRollPolicy {
             Self::RollAffixes { slots, .. } | Self::RollCrafted { slots, .. } => slots,
             _ => return Ok(()),
         };
-        let selected: Vec<u32> = match kind {
+        let (prefix_ids, suffix_ids): (&[i32], &[i32]) = match kind {
             ManufactureKind::ManufactureMagic { prefix_id, suffix_id } => {
-                [prefix_id.is_some(), suffix_id.is_some()]
-                    .into_iter().enumerate()
-                    .filter_map(|(i, exists)| exists.then_some(i as u32)).collect()
+                (prefix_id.as_slice(), suffix_id.as_slice())
             }
             ManufactureKind::ManufactureRare { prefix_ids, suffix_ids }
             | ManufactureKind::ManufactureCrafted { prefix_ids, suffix_ids, .. } => {
-                (0..prefix_ids.len()).map(|i| (i * 2) as u32)
-                    .chain((0..suffix_ids.len()).map(|i| (i * 2 + 1) as u32)).collect()
+                (prefix_ids, suffix_ids)
             }
             _ => return Err(spawn_rejection("affix_roll_quality",
                 "Explicit affix rolls require Magic, Rare or Crafted quality.", "manufacture_affixes")),
         };
         let mut seen = HashSet::new();
-        if slots.iter().any(|selection| !selected.contains(&selection.slot) || !seen.insert(selection.slot)) {
+        if slots.iter().any(|selection| {
+            !authored_affix_slots(prefix_ids, suffix_ids)
+                .any(|(slot, _)| slot as u32 == selection.slot)
+                || !seen.insert(selection.slot)
+        }) {
             return Err(spawn_rejection("invalid_affix_roll_slots",
                 "Affix roll slots must be unique and select an authored affix.", "manufacture_affixes"));
         }
@@ -451,6 +452,15 @@ fn v3_compact_base(code: &str) -> Item {
         .build()
 }
 
+// Visit all prefixes before suffixes to preserve invalid-ID error precedence.
+fn authored_affix_slots<'a>(
+    prefix_ids: &'a [i32],
+    suffix_ids: &'a [i32],
+) -> impl Iterator<Item = (usize, i32)> + 'a {
+    prefix_ids.iter().enumerate().map(|(i, &id)| (2 * i, id))
+        .chain(suffix_ids.iter().enumerate().map(|(i, &id)| (2 * i + 1, id)))
+}
+
 fn affix_slots_from_lists(
     prefix_ids: &[i32],
     suffix_ids: &[i32],
@@ -464,25 +474,16 @@ fn affix_slots_from_lists(
         ));
     }
     let mut slots: [Option<AffixChoice>; 6] = [None, None, None, None, None, None];
-    for (i, &pid) in prefix_ids.iter().enumerate() {
-        let id = u16::try_from(pid).map_err(|_| {
+    for (slot, raw_id) in authored_affix_slots(prefix_ids, suffix_ids) {
+        let id = u16::try_from(raw_id).map_err(|_| {
+            let kind = if slot % 2 == 0 { "Prefix" } else { "Suffix" };
             spawn_rejection(
                 "invalid_affix_id",
-                format!("Prefix ID {pid} is out of range."),
+                format!("{kind} ID {raw_id} is out of range."),
                 "manufacture_affixes",
             )
         })?;
-        slots[i * 2] = Some(AffixChoice::new(id, roll.selected_roll((i * 2) as u32)));
-    }
-    for (i, &sid) in suffix_ids.iter().enumerate() {
-        let id = u16::try_from(sid).map_err(|_| {
-            spawn_rejection(
-                "invalid_affix_id",
-                format!("Suffix ID {sid} is out of range."),
-                "manufacture_affixes",
-            )
-        })?;
-        slots[i * 2 + 1] = Some(AffixChoice::new(id, roll.selected_roll((i * 2 + 1) as u32)));
+        slots[slot] = Some(AffixChoice::new(id, roll.selected_roll(slot as u32)));
     }
     Ok(slots)
 }
