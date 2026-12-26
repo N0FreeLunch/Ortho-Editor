@@ -567,6 +567,16 @@ impl Item {
         read_counted_list_d2r_v3(bytes, section_offset, huffman, save_version)
     }
 
+    /// Reads a counted V3 item list with prefix preservation on failure.
+    pub fn read_counted_list_d2r_v3_diagnostic(
+        bytes: &[u8],
+        section_offset: usize,
+        huffman: &HuffmanTree,
+        save_version: u32,
+    ) -> ParsingResult<(u16, Vec<Item>, u64, Option<ParsingFailure>)> {
+        v3_counted::read_counted_list_d2r_v3_diagnostic(bytes, section_offset, huffman, save_version)
+    }
+
     pub fn read_section_ext(
         section_bytes: &[u8],
         section_bit_offset: u64,
@@ -3323,13 +3333,18 @@ impl Item {
         let supported_kind = match layout {
             D2rV3StoredLayout::StoredMisc => {
                 let code = self.body.code.trim();
+                let template = item_template(code);
                 let supported_quality = match code {
                     "key" | "tbk" | "ibk" | "box" | "ice" => quality == ItemQuality::Normal,
                     "vip" => quality == ItemQuality::Unique,
-                    _ => false,
+                    _ => template.is_some_and(|t| {
+                        t.item_type == Some("ques")
+                            && !t.has_quest_difficulty
+                            && quality == ItemQuality::Normal
+                    }),
                 };
                 supported_quality
-                    && item_template(code).is_some_and(|template| {
+                    && template.is_some_and(|template| {
                         !template.is_weapon
                         && !template.is_armor
                         && !template.has_durability

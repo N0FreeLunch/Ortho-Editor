@@ -186,3 +186,46 @@ pub fn read_counted_list_d2r_v3(
     }
     Ok(items)
 }
+
+/// Reads a counted V3 item list while preserving all successfully parsed prefix items
+/// if a later item fails. Returns `(parsed_items, consumed_bits_from_bytes_start, optional_failure)`.
+pub fn read_counted_list_d2r_v3_diagnostic(
+    bytes: &[u8],
+    section_offset: usize,
+    huffman: &HuffmanTree,
+    save_version: u32,
+) -> ParsingResult<(u16, Vec<Item>, u64, Option<ParsingFailure>)> {
+    let section_bit = (section_offset as u64).saturating_mul(8);
+    let header = section_offset
+        .checked_add(4)
+        .and_then(|end| bytes.get(section_offset..end))
+        .ok_or_else(|| {
+            d2r_v3_list_failure(
+                "D2R v3 counted list header",
+                section_bit,
+                "The owned list header is truncated",
+            )
+        })?;
+    if &header[..2] != b"JM" {
+        return Err(d2r_v3_list_failure(
+            "D2R v3 counted list marker",
+            section_bit,
+            "The owned section must begin with JM",
+        ));
+    }
+    let count = u16::from_le_bytes([header[2], header[3]]);
+    let mut items = Vec::with_capacity(count as usize);
+    let mut bit = section_bit + 32;
+    for idx in 0..count as usize {
+        match parse_item_at_d2r_v3(bytes, bit, huffman, idx, save_version) {
+            Ok((item, consumed)) => {
+                bit += consumed;
+                items.push(item);
+            }
+            Err(failure) => {
+                return Ok((count, items, bit, Some(failure)));
+            }
+        }
+    }
+    Ok((count, items, bit, None))
+}

@@ -109,6 +109,10 @@ name = "d2save_verify"
 path = "src/bin/verify/d2save_verify.rs"
 
 [[bin]]
+name = "d2stash_verify"
+path = "src/bin/verify/d2stash_verify.rs"
+
+[[bin]]
 name = "d2save_batch"
 path = "src/bin/verify/batch.rs"
 
