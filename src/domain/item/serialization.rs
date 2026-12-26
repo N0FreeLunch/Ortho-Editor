@@ -338,6 +338,32 @@ pub fn is_likely_jm_section_header(
     }
 }
 
+fn section_residue(
+    bits: Vec<bool>,
+    section_bit_offset: u64,
+    start_offset: u64,
+    residue_len: u64,
+    opaque: bool,
+) -> Item {
+    let mut residue = Item::default();
+    residue.expected_start_bit = start_offset;
+    residue.code = "    ".to_string();
+    let start = section_bit_offset + start_offset;
+    residue.bits.extend(bits.iter().enumerate().map(|(idx, &bit)| {
+        crate::domain::item::RecordedBit { bit, offset: start + idx as u64 }
+    }));
+    residue.modules.push(if opaque {
+        crate::domain::item::ItemModule::Opaque(bits)
+    } else {
+        crate::domain::item::ItemModule::Residue(bits)
+    });
+    // Preserve the declared span even when the recovery reader captured fewer bits.
+    residue.range.start = start;
+    residue.range.end = start + residue_len;
+    residue.total_bits = residue_len;
+    residue
+}
+
 pub fn read_player_items(
     bytes: &[u8],
     huffman: &HuffmanTree,
@@ -855,22 +881,9 @@ impl Item {
                                 prev_item.logical_width = Some(w + skip);
                             }
                         } else {
-                            let mut residue = Item::default();
-                            residue.expected_start_bit = start_offset;
-                            residue.code = "    ".to_string();
-                            residue
-                                .modules
-                                .push(crate::domain::item::ItemModule::Opaque(bits_vec.clone()));
-                            for (idx, b) in bits_vec.iter().enumerate() {
-                                residue.bits.push(crate::domain::item::RecordedBit {
-                                    bit: *b,
-                                    offset: section_bit_offset + start_offset + idx as u64,
-                                });
-                            }
-                            residue.range.start = section_bit_offset + start_offset;
-                            residue.range.end = section_bit_offset + start_offset + skip;
-                            residue.total_bits = skip;
-                            items.push(residue);
+                            items.push(section_residue(
+                                bits_vec, section_bit_offset, start_offset, skip, true,
+                            ));
                         }
                         start_offset += skip;
                     }
@@ -1023,37 +1036,22 @@ impl Item {
                         prev_item.logical_width = Some(w + residue_len);
                     }
                 } else {
-                    let mut residue = Item::default();
-                    residue.expected_start_bit = start_offset;
-                    residue.code = "    ".to_string();
+                    let mut residue = section_residue(
+                        bits, section_bit_offset, start_offset, residue_len, alpha_mode,
+                    );
                     if alpha_mode {
-                        residue
-                            .modules
-                            .push(crate::domain::item::ItemModule::Opaque(bits.clone()));
                         residue.forensic_audit.record(ForensicMetadata::new(
                             Confidence::Speculative,
                             Intentionality::Artifactual,
                             "Alpha v105 item preservation",
                         ));
                     } else {
-                        residue
-                            .modules
-                            .push(crate::domain::item::ItemModule::Residue(bits.clone()));
                         residue.forensic_audit.record(ForensicMetadata::new(
                             Confidence::Fragile,
                             Intentionality::Artifactual,
                             "Residue preservation",
                         ));
                     }
-                    for (idx, b) in bits.iter().enumerate() {
-                        residue.bits.push(crate::domain::item::RecordedBit {
-                            bit: *b,
-                            offset: section_bit_offset + start_offset + idx as u64,
-                        });
-                    }
-                    residue.range.start = section_bit_offset + start_offset;
-                    residue.range.end = section_bit_offset + start;
-                    residue.total_bits = residue_len;
                     items.push(residue);
                     if !alpha_mode
                         && !crate::domain::header::entity::IN_NESTED_RECOVERY.with(|v| v.get())
@@ -1796,40 +1794,14 @@ impl Item {
                         prev_item.logical_width = Some(w + residue_len);
                     }
                 } else {
-                    let mut residue = Item::default();
-                    residue.expected_start_bit = start_offset;
-                    residue.code = "    ".to_string();
-                    residue
-                        .modules
-                        .push(crate::domain::item::ItemModule::Opaque(bits.clone()));
-                    for (idx, b) in bits.iter().enumerate() {
-                        residue.bits.push(crate::domain::item::RecordedBit {
-                            bit: *b,
-                            offset: section_bit_offset + start_offset + idx as u64,
-                        });
-                    }
-                    residue.range.start = section_bit_offset + start_offset;
-                    residue.range.end = section_bit_offset + section_bits;
-                    residue.total_bits = residue_len;
-                    items.push(residue);
+                    items.push(section_residue(
+                        bits, section_bit_offset, start_offset, residue_len, true,
+                    ));
                 }
             } else {
-                let mut residue = Item::default();
-                residue.expected_start_bit = start_offset;
-                residue.code = "    ".to_string();
-                residue
-                    .modules
-                    .push(crate::domain::item::ItemModule::Residue(bits.clone()));
-                for (idx, b) in bits.iter().enumerate() {
-                    residue.bits.push(crate::domain::item::RecordedBit {
-                        bit: *b,
-                        offset: section_bit_offset + start_offset + idx as u64,
-                    });
-                }
-                residue.range.start = section_bit_offset + start_offset;
-                residue.range.end = section_bit_offset + section_bits;
-                residue.total_bits = residue_len;
-                items.push(residue);
+                items.push(section_residue(
+                    bits, section_bit_offset, start_offset, residue_len, false,
+                ));
                 item_count += 1;
             }
         }
@@ -4283,6 +4255,31 @@ pub use super::subdomains::payload::{read_player_name, write_player_name};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[d2r_macros::invariant_test]
+    fn section_residue_keeps_declared_span_and_only_captured_bits() {
+        use crate::domain::item::{ItemModule, RecordedBit};
+
+        for opaque in [false, true] {
+            let residue = section_residue(vec![true, false], 73, 35, 7, opaque);
+            assert_eq!(residue.expected_start_bit, 35);
+            assert_eq!((residue.range.start, residue.range.end), (108, 115));
+            assert_eq!(residue.total_bits, 7);
+            assert_eq!(
+                residue.bits,
+                [
+                    RecordedBit { bit: true, offset: 108 },
+                    RecordedBit { bit: false, offset: 109 },
+                ]
+            );
+            let captured = match residue.modules.as_slice() {
+                [ItemModule::Opaque(bits)] if opaque => bits,
+                [ItemModule::Residue(bits)] if !opaque => bits,
+                _ => panic!("unexpected residue module"),
+            };
+            assert_eq!(captured.as_slice(), &[true, false]);
+        }
+    }
 
     #[test]
     fn test_read_section_captures_opaque_on_failure() {
