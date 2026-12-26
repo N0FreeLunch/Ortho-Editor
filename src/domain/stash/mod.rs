@@ -363,6 +363,74 @@ impl SharedStashPage {
         out
     }
 
+    /// Reconstructs the `JM` item section body from typed item fields only
+    /// (never reading `item.bits` or `raw_body`), packing bits LSB-first.
+    pub fn reconstruct_jm_body_semantic(&self, huffman: &HuffmanTree) -> Result<Vec<u8>, String> {
+        let SharedStashPageBody::Items {
+            items,
+            trailing_bytes,
+            parse_error,
+            ..
+        } = &self.body
+        else {
+            return Err("Page body is not a JM item list".to_string());
+        };
+        if let Some(err) = parse_error {
+            return Err(format!(
+                "Cannot semantically serialize page with parse error: {err}"
+            ));
+        }
+        let item_count = u16::try_from(items.len())
+            .map_err(|_| format!("Item count {} exceeds u16::MAX", items.len()))?;
+
+        let mut out = Vec::new();
+        out.extend_from_slice(b"JM");
+        out.extend_from_slice(&item_count.to_le_bytes());
+
+        let mut cur_byte: u8 = 0;
+        let mut bit_in_byte: u8 = 0;
+        for (idx, item) in items.iter().enumerate() {
+            let bits = try_reconstruct_item_semantic_bits(item, huffman).ok_or_else(|| {
+                format!(
+                    "Item {idx} ({}) is unsupported for cache-free semantic serialization",
+                    item.code.trim()
+                )
+            })?;
+            for bit in bits {
+                if bit {
+                    cur_byte |= 1u8 << bit_in_byte;
+                }
+                bit_in_byte += 1;
+                if bit_in_byte == 8 {
+                    out.push(cur_byte);
+                    cur_byte = 0;
+                    bit_in_byte = 0;
+                }
+            }
+        }
+        if bit_in_byte != 0 {
+            out.push(cur_byte);
+        }
+        out.extend_from_slice(trailing_bytes);
+        Ok(out)
+    }
+
+    /// Serializes this page semantically without reading `raw_body` or `item.bits`
+    /// for `Items` pages, recomputing `page_len` in the 64-byte header.
+    pub fn to_bytes_semantic(&self, huffman: &HuffmanTree) -> Result<Vec<u8>, String> {
+        let body_bytes = match &self.body {
+            SharedStashPageBody::Items { .. } => self.reconstruct_jm_body_semantic(huffman)?,
+            SharedStashPageBody::Chronicle(chronicle) => chronicle.to_bytes(),
+            SharedStashPageBody::Opaque { raw_body, .. } => raw_body.clone(),
+        };
+        let total_len = u32::try_from(SHARED_STASH_HEADER_LEN + body_bytes.len())
+            .map_err(|_| "Serialized page length exceeds u32::MAX".to_string())?;
+        let mut out = Vec::with_capacity(total_len as usize);
+        out.extend_from_slice(&self.header.to_bytes(total_len));
+        out.extend_from_slice(&body_bytes);
+        Ok(out)
+    }
+
     /// Reconstructs the `JM` item section body from parsed items' captured bits
     /// to verify bit-level fidelity independently of `raw_body`.
     pub fn reconstruct_jm_body_from_recorded_bits(&self) -> Option<Vec<u8>> {
@@ -538,6 +606,19 @@ impl SharedStash {
         }
         out
     }
+
+    /// Serializes all pages using cache-free semantic reconstruction for `Items` pages
+    /// and typed serialization for `Chronicle` pages, preserving `Opaque` pages losslessly.
+    pub fn to_bytes_semantic(&self, huffman: &HuffmanTree) -> Result<Vec<u8>, String> {
+        let mut out = Vec::new();
+        for (idx, page) in self.pages.iter().enumerate() {
+            let page_bytes = page
+                .to_bytes_semantic(huffman)
+                .map_err(|err| format!("Page {idx}: {err}"))?;
+            out.extend_from_slice(&page_bytes);
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
@@ -677,5 +758,187 @@ mod tests {
         }
 
         assert_eq!(stash.to_bytes(), bytes, "container roundtrip must be 0-diff");
+    }
+
+    #[test]
+    fn modern_shared_stash_zero_cache_full_file_semantic_roundtrip_is_zero_diff() {
+        let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/gameplay/SharedStash/ModernSharedStashSoftCoreV2.d2i");
+        let bytes = std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
+        let huffman = HuffmanTree::new();
+        let mut stash =
+            SharedStash::from_bytes(&bytes, &huffman).expect("fixture must parse cleanly");
+
+        // Clear all cached raw bytes and per-item recorded bits to prove zero-cache reconstruction.
+        for page in &mut stash.pages {
+            if let SharedStashPageBody::Items {
+                raw_body, items, ..
+            } = &mut page.body
+            {
+                raw_body.clear();
+                for item in items {
+                    item.bits.clear();
+                }
+            }
+        }
+
+        let rebuilt = stash
+            .to_bytes_semantic(&huffman)
+            .expect("full-file cache-free semantic serialization must succeed");
+        assert_eq!(
+            rebuilt, bytes,
+            "zero-cache full-file semantic roundtrip must be 0-diff against original 4,737 bytes"
+        );
+    }
+
+    #[test]
+    fn modern_shared_stash_edit_symmetry_gold_move_and_stack_qty() {
+        let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/gameplay/SharedStash/ModernSharedStashSoftCoreV2.d2i");
+        let bytes = std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
+        let huffman = HuffmanTree::new();
+        let mut stash =
+            SharedStash::from_bytes(&bytes, &huffman).expect("fixture must parse cleanly");
+
+        // 1. Mutate P1 gold: 2_389_433 -> 1_000_000.
+        assert_eq!(stash.pages[0].header.gold, 2_389_433);
+        stash.pages[0].header.gold = 1_000_000;
+
+        // 2. Move last item from P1 to P2, updating declared counts.
+        let moved_item = match &mut stash.pages[0].body {
+            SharedStashPageBody::Items {
+                declared_count,
+                items,
+                ..
+            } => {
+                assert_eq!(*declared_count, 22);
+                let item = items.pop().expect("P1 must have items");
+                *declared_count = items.len() as u16;
+                item
+            }
+            other => panic!("expected Items on P1, got {other:?}"),
+        };
+        let moved_code = moved_item.code.trim().to_string();
+        match &mut stash.pages[1].body {
+            SharedStashPageBody::Items {
+                declared_count,
+                items,
+                ..
+            } => {
+                assert_eq!(*declared_count, 17);
+                items.push(moved_item);
+                *declared_count = items.len() as u16;
+            }
+            other => panic!("expected Items on P2, got {other:?}"),
+        }
+
+        // 3. Mutate advanced stash stack quantities on P6: gcr 37 -> 50, pk1 1 -> 3.
+        match &mut stash.pages[5].body {
+            SharedStashPageBody::Items { items, .. } => {
+                let gcr = items
+                    .iter_mut()
+                    .find(|it| it.code.trim() == "gcr")
+                    .expect("P6 must contain gcr");
+                let gcr_aux = gcr.body.d2r_v3_auxiliary.as_mut().expect("gcr auxiliary");
+                assert_eq!(gcr_aux.advanced_stash_quantity, Some(37));
+                gcr_aux.advanced_stash_quantity = Some(50);
+
+                let pk1 = items
+                    .iter_mut()
+                    .find(|it| it.code.trim() == "pk1")
+                    .expect("P6 must contain pk1");
+                let pk1_aux = pk1.body.d2r_v3_auxiliary.as_mut().expect("pk1 auxiliary");
+                assert_eq!(pk1_aux.advanced_stash_quantity, Some(1));
+                pk1_aux.advanced_stash_quantity = Some(3);
+            }
+            other => panic!("expected Items on P6, got {other:?}"),
+        }
+
+        let mutated_bytes = stash
+            .to_bytes_semantic(&huffman)
+            .expect("mutated stash must serialize semantically");
+        let reparsed =
+            SharedStash::from_bytes(&mutated_bytes, &huffman).expect("mutated stash must reparse");
+
+        assert_eq!(reparsed.pages.len(), 7);
+        assert_eq!(reparsed.pages[0].header.gold, 1_000_000);
+
+        match &reparsed.pages[0].body {
+            SharedStashPageBody::Items {
+                declared_count,
+                items,
+                raw_body,
+                parse_error,
+                ..
+            } => {
+                assert_eq!(*declared_count, 21);
+                assert_eq!(items.len(), 21);
+                assert!(parse_error.is_none());
+                assert_eq!(
+                    reparsed.pages[0].header.page_len as usize,
+                    SHARED_STASH_HEADER_LEN + raw_body.len()
+                );
+            }
+            other => panic!("expected Items on reparsed P1, got {other:?}"),
+        }
+
+        match &reparsed.pages[1].body {
+            SharedStashPageBody::Items {
+                declared_count,
+                items,
+                raw_body,
+                parse_error,
+                ..
+            } => {
+                assert_eq!(*declared_count, 18);
+                assert_eq!(items.len(), 18);
+                assert!(parse_error.is_none());
+                assert_eq!(items.last().expect("P2 last item").code.trim(), moved_code);
+                assert_eq!(
+                    reparsed.pages[1].header.page_len as usize,
+                    SHARED_STASH_HEADER_LEN + raw_body.len()
+                );
+            }
+            other => panic!("expected Items on reparsed P2, got {other:?}"),
+        }
+
+        match &reparsed.pages[5].body {
+            SharedStashPageBody::Items {
+                items,
+                parse_error,
+                ..
+            } => {
+                assert!(parse_error.is_none());
+                let gcr_qty = items
+                    .iter()
+                    .find(|it| it.code.trim() == "gcr")
+                    .and_then(|it| it.body.d2r_v3_auxiliary.as_ref())
+                    .and_then(|a| a.advanced_stash_quantity);
+                let pk1_qty = items
+                    .iter()
+                    .find(|it| it.code.trim() == "pk1")
+                    .and_then(|it| it.body.d2r_v3_auxiliary.as_ref())
+                    .and_then(|a| a.advanced_stash_quantity);
+                assert_eq!(gcr_qty, Some(50));
+                assert_eq!(pk1_qty, Some(3));
+            }
+            other => panic!("expected Items on reparsed P6, got {other:?}"),
+        }
+
+        match &reparsed.pages[6].body {
+            SharedStashPageBody::Chronicle(chronicle) => {
+                assert_eq!(chronicle.records.len(), 121);
+                assert_eq!(chronicle.trailing_bytes.len(), 60);
+            }
+            other => panic!("expected Chronicle on reparsed P7, got {other:?}"),
+        }
+
+        let reserialized = reparsed
+            .to_bytes_semantic(&huffman)
+            .expect("reparsed mutated stash must reserialize idempotently");
+        assert_eq!(
+            reserialized, mutated_bytes,
+            "semantic re-serialization of mutated stash must be idempotent 0-diff"
+        );
     }
 }

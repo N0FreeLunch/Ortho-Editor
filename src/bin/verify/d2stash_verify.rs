@@ -58,6 +58,9 @@ struct StashVerifyReport {
     page_count: usize,
     roundtrip_diff_bytes: usize,
     first_diff_offset: Option<usize>,
+    semantic_full_file_roundtrip_ok: bool,
+    semantic_full_file_roundtrip_diff_bytes: Option<usize>,
+    semantic_full_file_roundtrip_error: Option<String>,
     total_declared_items: usize,
     total_parsed_items: usize,
     total_opaque_items: usize,
@@ -133,6 +136,24 @@ fn main() {
             diff_bytes += 1;
         }
     }
+
+    let (
+        semantic_full_file_roundtrip_ok,
+        semantic_full_file_roundtrip_diff_bytes,
+        semantic_full_file_roundtrip_error,
+    ) = match stash.to_bytes_semantic(&huffman) {
+        Ok(semantic_bytes) => {
+            let sem_max = raw.len().max(semantic_bytes.len());
+            let mut sem_diff = 0usize;
+            for i in 0..sem_max {
+                if raw.get(i) != semantic_bytes.get(i) {
+                    sem_diff += 1;
+                }
+            }
+            (sem_diff == 0, Some(sem_diff), None)
+        }
+        Err(err) => (false, None, Some(err)),
+    };
 
     let mut total_declared_items = 0usize;
     let mut total_parsed_items = 0usize;
@@ -330,6 +351,9 @@ fn main() {
         page_count: stash.pages.len(),
         roundtrip_diff_bytes: diff_bytes,
         first_diff_offset,
+        semantic_full_file_roundtrip_ok,
+        semantic_full_file_roundtrip_diff_bytes,
+        semantic_full_file_roundtrip_error,
         total_declared_items,
         total_parsed_items,
         total_opaque_items,
@@ -341,11 +365,13 @@ fn main() {
         println!("{}", serde_json::to_string_pretty(&report).unwrap());
     } else {
         println!(
-            "SharedStash: {} ({} bytes, {} pages, roundtrip_diff={}, items={}/{}, opaque={}, semantic_0diff={}/{})",
+            "SharedStash: {} ({} bytes, {} pages, roundtrip_diff={}, sem_full_ok={}, sem_full_diff={:?}, items={}/{}, opaque={}, semantic_0diff={}/{})",
             report.fixture,
             report.file_bytes,
             report.page_count,
             report.roundtrip_diff_bytes,
+            report.semantic_full_file_roundtrip_ok,
+            report.semantic_full_file_roundtrip_diff_bytes,
             report.total_parsed_items,
             report.total_declared_items,
             report.total_opaque_items,
