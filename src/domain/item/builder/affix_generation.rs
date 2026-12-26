@@ -783,17 +783,6 @@ fn checked_template_id(id: u16) -> Result<u32, AffixGenerationError> {
     Ok(identity)
 }
 
-fn selected_named_affixes(choices: &[Option<AffixChoice>; 6]) -> Vec<(&'static str, &AffixChoice)> {
-    choices
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| {
-            a.as_ref()
-                .map(|a| (if i % 2 == 0 { "prefix" } else { "suffix" }, a))
-        })
-        .collect::<Vec<_>>()
-}
-
 fn generate_set_list(
     modifiers: &[AffixCreationModifier],
     owner: &str,
@@ -1081,18 +1070,22 @@ impl ItemBuilder {
         &mut self,
         output: &mut BTreeMap<(u32, u32), i32>,
         types: &[&str],
-        selected: &[(&str, &AffixChoice)],
+        choices: &[Option<AffixChoice>],
         rare: bool,
         fixed_enhanced_damage: Option<i32>,
     ) -> Result<u32, AffixGenerationError> {
-        if selected.is_empty() {
+        if choices.iter().all(Option::is_none) {
             return Err(error("empty_selection", "Select at least one affix"));
         }
         let mut groups = HashSet::new();
         let mut socket_roll = None;
         let mut armor_defense_applications = 0;
         let mut enhanced_damage = fixed_enhanced_damage;
-        for (kind, choice) in selected {
+        for (slot, choice) in choices.iter().enumerate() {
+            let Some(choice) = choice else {
+                continue;
+            };
+            let kind = if slot.is_multiple_of(2) { "prefix" } else { "suffix" };
             let def = definition(kind, choice.id)?;
             if !def.spawnable {
                 return Err(error("disabled_affix", format!("{kind}:{}", choice.id)));
@@ -1106,7 +1099,7 @@ impl ItemBuilder {
                     format!("{} {kind}:{}", self.item.body.code, choice.id),
                 ));
             }
-            if def.group != 0 && !groups.insert((*kind, def.group)) {
+            if def.group != 0 && !groups.insert((kind, def.group)) {
                 return Err(error(
                     "duplicate_affix_group",
                     format!("{kind}:{}", def.group),
@@ -1299,13 +1292,13 @@ impl ItemBuilder {
 
     fn generate_affix_properties(
         &mut self,
-        selected: &[(&str, &AffixChoice)],
+        choices: &[Option<AffixChoice>],
         rare: bool,
     ) -> Result<Vec<ItemProperty>, AffixGenerationError> {
         let types = self.affix_creation_context()?;
         let mut output = BTreeMap::new();
         let selected_defense =
-            self.add_selected_affixes(&mut output, &types, selected, rare, None)?;
+            self.add_selected_affixes(&mut output, &types, choices, rare, None)?;
         self.apply_generated_armor_defense(selected_defense, 0)?;
         finish_properties(output)
     }
@@ -1532,14 +1525,9 @@ impl ItemBuilder {
         prefix: Option<AffixChoice>,
         suffix: Option<AffixChoice>,
     ) -> Result<Self, AffixGenerationError> {
-        let mut selected = Vec::new();
-        if let Some(choice) = &prefix {
-            selected.push(("prefix", choice));
-        }
-        if let Some(choice) = &suffix {
-            selected.push(("suffix", choice));
-        }
-        let properties = self.generate_affix_properties(&selected, false)?;
+        let choices = [prefix, suffix];
+        let properties = self.generate_affix_properties(&choices, false)?;
+        let [prefix, suffix] = choices;
         Ok(self
             .quality(ItemQuality::Magic)
             .magic_affixes(
@@ -1558,8 +1546,7 @@ impl ItemBuilder {
         names: [u8; 2],
         choices: [Option<AffixChoice>; 6],
     ) -> Result<Self, AffixGenerationError> {
-        let selected = selected_named_affixes(&choices);
-        let properties = self.generate_affix_properties(&selected, true)?;
+        let properties = self.generate_affix_properties(&choices, true)?;
         Ok(self
             .quality(ItemQuality::Rare)
             .magic_affixes(None, None)

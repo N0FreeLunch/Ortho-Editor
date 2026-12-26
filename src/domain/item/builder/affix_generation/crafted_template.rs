@@ -1,6 +1,6 @@
 use super::{
     AffixChoice, AffixGenerationError, AffixRoll, BTreeMap, CreationFamily, ItemBuilder,
-    ItemQuality, add_effects, error, finish_properties, selected_named_affixes,
+    ItemQuality, add_effects, error, finish_properties,
 };
 use crate::data::generated::crafted_construction::{
     CRAFTED_CREATION_REJECTIONS, CRAFTED_CREATION_TEMPLATES,
@@ -18,9 +18,9 @@ impl ItemBuilder {
         choices: [Option<AffixChoice>; 6],
     ) -> Result<Self, AffixGenerationError> {
         let types = self.affix_creation_context()?;
-        let selected = selected_named_affixes(&choices);
-        if !(1..=4).contains(&selected.len()) {
-            return Err(error("crafted_affix_count", selected.len().to_string()));
+        let selected_count = choices.iter().flatten().count();
+        if !(1..=4).contains(&selected_count) {
+            return Err(error("crafted_affix_count", selected_count.to_string()));
         }
         if self.item.header.is_socketed || !self.item.socketed_items.is_empty() {
             return Err(error("crafted_socketed_base", &self.item.body.code));
@@ -58,7 +58,7 @@ impl ItemBuilder {
         let selected_defense = self.add_selected_affixes(
             &mut output,
             &types,
-            &selected,
+            &choices,
             true,
             fixed.enhanced_damage_roll,
         )?;
