@@ -829,6 +829,52 @@ fn manufacture_rolled_shop_item(
     manufacture_v3_item(spec, item_seed)
 }
 
+fn push_rolled_offer(
+    offers: &mut Vec<(ShopRolledOfferView, Item)>,
+    rng: &mut ShopRng,
+    seed: u64,
+    mut spec: ManufactureItemSpec,
+    automagic_candidates: &[i32],
+    ilvl: i32,
+) {
+    let offer_idx = offers.len();
+    let item_seed = (rng.next_u64() as u32) ^ (offer_idx as u32).wrapping_mul(0x9E37_79B9);
+    let Ok(item) = manufacture_rolled_shop_item(&mut spec, item_seed, automagic_candidates)
+    else {
+        return;
+    };
+    let Some(display) = shop_item_display(&item, ilvl as u8) else {
+        return;
+    };
+
+    let affix_names: Vec<String> = build_item_affix_slots(&item)
+        .into_iter()
+        .filter_map(|slot| slot.affix_name)
+        .collect();
+    let summary = if affix_names.is_empty() {
+        format!("iLvl {ilvl} · {}", display.code)
+    } else {
+        format!("iLvl {ilvl} · {}", affix_names.join(" + "))
+    };
+
+    let offer = ShopRolledOfferView {
+        offer_id: format!("roll:{seed:x}:{offer_idx}"),
+        code: display.code,
+        name_en: display.name_en,
+        name_ko: display.name_ko,
+        quality: display.quality,
+        category: display.category,
+        item_level: ilvl,
+        width: display.width,
+        height: display.height,
+        image_url: display.image_url,
+        summary,
+        properties: display.properties,
+        properties_ko: display.properties_ko,
+    };
+    offers.push((offer, item));
+}
+
 /// Generates a fresh, level-distributed batch of Shop offers for a single quality tier (without Runewords).
 pub fn roll_shop_offers_for_quality(
     seed: u64,
@@ -893,58 +939,11 @@ pub fn roll_shop_offers_for_quality(
         Vec::new()
     };
 
-    let mut push_rolled = |rng: &mut ShopRng,
-                           mut spec: ManufactureItemSpec,
-                           automagic_candidates: &[i32],
-                           ilvl: i32,
-                           offer_idx: usize|
-     -> bool {
-        let item_seed = (rng.next_u64() as u32) ^ (offer_idx as u32).wrapping_mul(0x9E37_79B9);
-        let Ok(item) = manufacture_rolled_shop_item(&mut spec, item_seed, automagic_candidates)
-        else {
-            return false;
-        };
-        let Some(display) = shop_item_display(&item, ilvl as u8) else {
-            return false;
-        };
-
-        let affix_names: Vec<String> = build_item_affix_slots(&item)
-            .into_iter()
-            .filter_map(|slot| slot.affix_name)
-            .collect();
-        let summary = if affix_names.is_empty() {
-            format!("iLvl {ilvl} · {}", display.code)
-        } else {
-            format!("iLvl {ilvl} · {}", affix_names.join(" + "))
-        };
-
-        let offer = ShopRolledOfferView {
-            offer_id: format!("roll:{seed:x}:{offer_idx}"),
-            code: display.code,
-            name_en: display.name_en,
-            name_ko: display.name_ko,
-            quality: display.quality,
-            category: display.category,
-            item_level: ilvl,
-            width: display.width,
-            height: display.height,
-            image_url: display.image_url,
-            summary,
-            properties: display.properties,
-            properties_ko: display.properties_ko,
-        };
-        offers.push((offer, item));
-        true
-    };
-
-    let mut offer_idx = 0usize;
-
     match quality {
         ItemQualityKind::QualityMagic => {
             // 1. Magic offers (10)
-            let mut magic_count = 0usize;
             for _ in 0..40 {
-                if magic_count >= 10 {
+                if offers.len() >= 10 {
                     break;
                 }
                 let Some(&code) = rng.pick(&equip_bases) else { break };
@@ -989,17 +988,13 @@ pub fn roll_shop_offers_for_quality(
                     automagic_row_id: None,
                     graphics: None,
                 };
-                if push_rolled(&mut rng, spec, &automagic_candidates, ilvl, offer_idx) {
-                    offer_idx += 1;
-                    magic_count += 1;
-                }
+                push_rolled_offer(&mut offers, &mut rng, seed, spec, &automagic_candidates, ilvl);
             }
         }
         ItemQualityKind::QualityRare => {
             // 2. Rare offers (10)
-            let mut rare_count = 0usize;
             for _ in 0..40 {
-                if rare_count >= 10 {
+                if offers.len() >= 10 {
                     break;
                 }
                 let Some(&code) = rng.pick(&equip_bases) else { break };
@@ -1032,10 +1027,7 @@ pub fn roll_shop_offers_for_quality(
                     automagic_row_id: None,
                     graphics: None,
                 };
-                if push_rolled(&mut rng, spec, &automagic_candidates, ilvl, offer_idx) {
-                    offer_idx += 1;
-                    rare_count += 1;
-                }
+                push_rolled_offer(&mut offers, &mut rng, seed, spec, &automagic_candidates, ilvl);
             }
         }
         ItemQualityKind::QualityCrafted => {
@@ -1072,20 +1064,16 @@ pub fn roll_shop_offers_for_quality(
                     automagic_row_id: None,
                     graphics: None,
                 };
-                if push_rolled(&mut rng, spec, &automagic_candidates, ilvl, offer_idx) {
-                    offer_idx += 1;
-                }
+                push_rolled_offer(&mut offers, &mut rng, seed, spec, &automagic_candidates, ilvl);
             }
         }
         ItemQualityKind::QualityUnique => {
             // 4. Unique offers (10)
-            let uniq_pool: Vec<_> = UNIQUE_CREATION_TEMPLATES.iter().collect();
-            let mut uniq_count = 0usize;
             for _ in 0..30 {
-                if uniq_count >= 10 {
+                if offers.len() >= 10 {
                     break;
                 }
-                let Some(u) = rng.pick(&uniq_pool) else { break };
+                let Some(u) = rng.pick(UNIQUE_CREATION_TEMPLATES) else { break };
                 let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
                 let spec = ManufactureItemSpec {
                     code: String::new(),
@@ -1103,10 +1091,7 @@ pub fn roll_shop_offers_for_quality(
                     automagic_row_id: None,
                     graphics: None,
                 };
-                if push_rolled(&mut rng, spec, &[], ilvl, offer_idx) {
-                    offer_idx += 1;
-                    uniq_count += 1;
-                }
+                push_rolled_offer(&mut offers, &mut rng, seed, spec, &[], ilvl);
             }
         }
         _ => {}
