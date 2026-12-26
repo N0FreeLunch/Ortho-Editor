@@ -31,11 +31,7 @@ pub(super) fn capacity_preview(
     }
     for (id, value) in stats {
         let already_present = item
-            .properties
-            .iter()
-            .chain(&item.stats.properties)
-            .chain(item.set_attributes.iter().flatten())
-            .chain(&item.runeword_attributes)
+            .properties_for_edit_lookup()
             .any(|property| property.stat_id == id);
         if already_present {
             editor.set_stat(id, value);

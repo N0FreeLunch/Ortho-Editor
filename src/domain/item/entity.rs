@@ -853,6 +853,15 @@ impl Item {
             .unwrap_or(current_raw_id)
     }
 
+    /// Include the primary mirror for edit lookup only. Callers choose the ID mapping.
+    pub(crate) fn properties_for_edit_lookup(&self) -> impl Iterator<Item = &ItemProperty> {
+        self.properties
+            .iter()
+            .chain(&self.stats.properties)
+            .chain(self.set_attributes.iter().flatten())
+            .chain(&self.runeword_attributes)
+    }
+
     pub fn set_property_value(
         &mut self,
         stat_id: u32,

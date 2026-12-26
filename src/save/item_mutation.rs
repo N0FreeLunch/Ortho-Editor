@@ -244,21 +244,20 @@ fn apply_single_edit(
         }
         let original_cur_durability = item.current_durability.unwrap_or(0);
         let original_max_durability = item.max_durability.unwrap_or(original_cur_durability);
-        let axiom = crate::domain::stats::axiom::StatsAxiom::new(
-            item.header.version,
-            item.header
-                .quality
-                .unwrap_or(crate::domain::item::ItemQuality::Normal),
-            item.header.save_is_alpha,
-        );
-        let existing_stats: Vec<u32> = item
-            .properties
-            .iter()
-            .chain(item.stats.properties.iter())
-            .chain(item.set_attributes.iter().flat_map(|list| list.iter()))
-            .chain(item.runeword_attributes.iter())
-            .map(|p| axiom.map_alpha_id(p.stat_id))
-            .collect();
+        let existing_stats: Vec<u32> = if contract.stats.is_empty() {
+            Vec::new()
+        } else {
+            let axiom = crate::domain::stats::axiom::StatsAxiom::new(
+                item.header.version,
+                item.header
+                    .quality
+                    .unwrap_or(crate::domain::item::ItemQuality::Normal),
+                item.header.save_is_alpha,
+            );
+            item.properties_for_edit_lookup()
+                .map(|p| axiom.map_alpha_id(p.stat_id))
+                .collect()
+        };
 
         let apply_stats = |editor: &mut ItemEditor<'_>| {
             for &(stat_id, value) in &contract.stats {
