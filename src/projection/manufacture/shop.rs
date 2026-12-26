@@ -657,6 +657,24 @@ impl ShopRng {
     }
 }
 
+// Keep source order and relax only the level check when it excludes every candidate.
+fn level_pool<T, U>(
+    candidates: impl Iterator<Item = T> + Clone,
+    in_range: impl Fn(&T) -> bool,
+    project: impl Fn(T) -> U,
+) -> Vec<U> {
+    let preferred: Vec<_> = candidates.clone().filter(in_range).map(&project).collect();
+    if preferred.is_empty() {
+        candidates.map(project).collect()
+    } else {
+        preferred
+    }
+}
+
+fn affix_level_matches(level: u32, minimum: u32, maximum: Option<u32>) -> bool {
+    minimum <= level && maximum.is_none_or(|max| max == 0 || level <= max)
+}
+
 fn pick_eligible_affix_ids(
     rng: &mut ShopRng,
     code: &str,
@@ -674,15 +692,11 @@ fn pick_eligible_affix_ids(
     let candidates = AFFIX_CREATION_DEFINITIONS
         .iter()
         .filter(|def| is_shop_affix_candidate(def, kind, rare_only, &item_types));
-    let mut pool: Vec<_> = candidates
-        .clone()
-        .filter(|def| {
-            def.level <= alvl_u32 && def.max_level.is_none_or(|m| m == 0 || alvl_u32 <= m)
-        })
-        .collect();
-    if pool.is_empty() {
-        pool = candidates.collect();
-    }
+    let mut pool = level_pool(
+        candidates,
+        |def| affix_level_matches(alvl_u32, def.level, def.max_level),
+        std::convert::identity,
+    );
     let mut picked = Vec::new();
     let mut attempts = 0usize;
     while picked.len() < count && !pool.is_empty() && attempts < pool.len().saturating_mul(2).max(8) {
@@ -722,18 +736,11 @@ fn roll_eligible_staffmods(rng: &mut ShopRng, code: &str, ilvl: i32) -> Vec<Manu
         return Vec::new();
     };
     let max_reqlevel = staffmod_max_reqlevel_for_ilvl(ilvl);
-    let mut pool: Vec<u32> = SKILLS
-        .iter()
-        .filter(|skill| skill.charclass == class && skill.reqlevel <= max_reqlevel)
-        .map(|skill| skill.id)
-        .collect();
-    if pool.is_empty() {
-        pool = SKILLS
-            .iter()
-            .filter(|skill| skill.charclass == class)
-            .map(|skill| skill.id)
-            .collect();
-    }
+    let mut pool = level_pool(
+        SKILLS.iter().filter(|skill| skill.charclass == class),
+        |skill| skill.reqlevel <= max_reqlevel,
+        |skill| skill.id,
+    );
     if pool.is_empty() {
         return Vec::new();
     }
@@ -792,24 +799,11 @@ fn roll_eligible_automagic_row_candidates(
                 .iter()
                 .any(|(id, _)| *id == source.source_row_id)
     };
-    let mut pool: Vec<i32> = AUTO_MAGIC_SOURCES
-        .iter()
-        .filter(|source| {
-            base_eligible(source)
-                && source.affix.level <= alvl_u32
-                && source
-                    .maximum_level
-                    .is_none_or(|m| m == 0 || alvl_u32 <= m)
-        })
-        .map(|source| source.source_row_id as i32)
-        .collect();
-    if pool.is_empty() {
-        pool = AUTO_MAGIC_SOURCES
-            .iter()
-            .filter(base_eligible)
-            .map(|source| source.source_row_id as i32)
-            .collect();
-    }
+    let mut pool = level_pool(
+        AUTO_MAGIC_SOURCES.iter().filter(base_eligible),
+        |source| affix_level_matches(alvl_u32, source.affix.level, source.maximum_level),
+        |source| source.source_row_id as i32,
+    );
     for i in (1..pool.len()).rev() {
         let j = rng.gen_range(0, i);
         pool.swap(i, j);
@@ -1134,6 +1128,18 @@ pub fn roll_shop_offers(seed: u64, ilvl_min: i32, ilvl_max: i32) -> Vec<(ShopRol
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[d2r_macros::settled_contract_test]
+    fn level_pool_preserves_order_and_relaxes_only_level_when_empty() {
+        let eligible = [5, 2, 7, 3].into_iter().filter(|&level| level != 2);
+        let pool = |limit| level_pool(eligible.clone(), |&level| level <= limit, |level| level * 10);
+        assert_eq!(pool(5), [50, 30]);
+        assert_eq!(pool(1), [50, 70, 30]);
+        assert!(affix_level_matches(5, 5, Some(5)));
+        assert!(affix_level_matches(5, 1, Some(0)));
+        assert!(!affix_level_matches(6, 1, Some(5)));
+        assert!(!affix_level_matches(4, 5, None));
+    }
 
     #[d2r_macros::settled_contract_test]
     fn shop_roll_order_and_static_tiers() {
