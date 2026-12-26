@@ -146,8 +146,8 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
 
     if let Some(code) = catalog_id.strip_prefix("magic:") {
         let (prefixes, suffixes) = deterministic_affix_pair(code, false);
-        let prefix_id = prefixes.first().copied().map(i32::from);
-        let suffix_id = suffixes.first().copied().map(i32::from);
+        let prefix_id = prefixes.first().copied();
+        let suffix_id = suffixes.first().copied();
         if prefix_id.is_none() && suffix_id.is_none() {
             return Err(spawn_rejection(
                 "no_eligible_magic_affix",
@@ -169,9 +169,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
     }
 
     if let Some(code) = catalog_id.strip_prefix("rare:") {
-        let (prefixes, suffixes) = deterministic_affix_pair(code, true);
-        let prefix_ids: Vec<i32> = prefixes.into_iter().map(i32::from).collect();
-        let suffix_ids: Vec<i32> = suffixes.into_iter().map(i32::from).collect();
+        let (prefix_ids, suffix_ids) = deterministic_affix_pair(code, true);
         if prefix_ids.is_empty() && suffix_ids.is_empty() {
             return Err(spawn_rejection(
                 "no_eligible_rare_affix",
@@ -215,9 +213,7 @@ pub fn build_v3_shop_item_by_id(catalog_id: &str) -> Result<Item, ActionRejectio
             .next()
             .filter(|c| !c.is_empty())
             .unwrap_or_else(|| crafted_default_code(recipe));
-        let (prefixes, suffixes) = deterministic_affix_pair(code, true);
-        let mut prefix_ids: Vec<i32> = prefixes.into_iter().map(i32::from).collect();
-        let mut suffix_ids: Vec<i32> = suffixes.into_iter().map(i32::from).collect();
+        let (mut prefix_ids, mut suffix_ids) = deterministic_affix_pair(code, true);
         if prefix_ids.len() + suffix_ids.len() == 0 {
             return Err(spawn_rejection(
                 "no_eligible_crafted_affix",

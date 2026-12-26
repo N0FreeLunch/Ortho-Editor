@@ -444,32 +444,32 @@ pub fn convert_item_quality(
         ItemQualityKind::QualityMagic => {
             let (prefixes, suffixes) = deterministic_affix_pair(base, false);
             ManufactureKind::ManufactureMagic {
-                prefix_id: prefixes.first().map(|&id| i32::from(id)),
-                suffix_id: suffixes.first().map(|&id| i32::from(id)),
+                prefix_id: prefixes.first().copied(),
+                suffix_id: suffixes.first().copied(),
             }
         }
         ItemQualityKind::QualityRare => {
-            let (prefixes, suffixes) = deterministic_affix_pair(base, true);
+            let (prefix_ids, suffix_ids) = deterministic_affix_pair(base, true);
             ManufactureKind::ManufactureRare {
-                prefix_ids: prefixes.into_iter().map(i32::from).collect(),
-                suffix_ids: suffixes.into_iter().map(i32::from).collect(),
+                prefix_ids,
+                suffix_ids,
             }
         }
         ItemQualityKind::QualityCrafted => {
             let types = type_hierarchy::get_all_item_types(base);
             if let Some(recipe) = matching_crafted_recipes(base, &types).next() {
-                let (prefixes, suffixes) = deterministic_affix_pair(base, true);
+                let (prefix_ids, suffix_ids) = deterministic_affix_pair(base, true);
                 ManufactureKind::ManufactureCrafted {
                     recipe_id: recipe.id as i32,
-                    prefix_ids: prefixes.into_iter().map(i32::from).collect(),
-                    suffix_ids: suffixes.into_iter().map(i32::from).collect(),
+                    prefix_ids,
+                    suffix_ids,
                 }
             } else if allow_free_quality {
-                let (prefixes, suffixes) = deterministic_affix_pair(base, true);
+                let (prefix_ids, suffix_ids) = deterministic_affix_pair(base, true);
                 override_crafted_quality = true;
                 ManufactureKind::ManufactureRare {
-                    prefix_ids: prefixes.into_iter().map(i32::from).collect(),
-                    suffix_ids: suffixes.into_iter().map(i32::from).collect(),
+                    prefix_ids,
+                    suffix_ids,
                 }
             } else {
                 return Err(ActionRejection::new(

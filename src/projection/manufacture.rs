@@ -512,12 +512,12 @@ fn can_generate_shop_affix(probe: ItemBuilder, def: &AffixCreationDefinition) ->
     }
 }
 
-fn deterministic_affix_pair(code: &str, rare: bool) -> (Vec<u16>, Vec<u16>) {
+fn deterministic_affix_pair(code: &str, rare: bool) -> (Vec<i32>, Vec<i32>) {
     let types = type_hierarchy::get_all_item_types(code);
     if types.is_empty() {
         return (Vec::new(), Vec::new());
     }
-    let pick = |kind: &str, limit: usize| -> Vec<u16> {
+    let pick = |kind: &str, limit: usize| -> Vec<i32> {
         let mut out = Vec::new();
         let mut groups = HashSet::new();
         for def in AFFIX_CREATION_DEFINITIONS {
@@ -529,7 +529,7 @@ fn deterministic_affix_pair(code: &str, rare: bool) -> (Vec<u16>, Vec<u16>) {
             }
             let probe = v3_plain_base(code, 0x1234_5678, 85);
             if can_generate_shop_affix(probe, def) {
-                out.push(def.id as u16);
+                out.push(i32::from(def.id as u16));
                 if out.len() >= limit {
                     break;
                 }
