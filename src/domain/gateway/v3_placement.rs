@@ -75,14 +75,15 @@ pub(super) fn relocation(
     if item.body.d2r_v3_auxiliary.is_none() {
         return Err("V3 relocation requires a typed current source item");
     }
-    // Replay is an optimization, not source identity. All typed fields, source
-    // ranges and child models still participate in the exact current match.
-    let mut expected = item.clone();
-    expected.bits.clear();
+    // Reuse one probe and align only the root replay cache. Derived equality
+    // still compares every typed field, source range and complete child model.
+    let mut probe = item.clone();
     let mut matches = items.iter().enumerate().filter_map(|(index, current)| {
-        let mut current = current.clone();
-        current.bits.clear();
-        (current == expected).then_some(index)
+        if current.range != probe.range || current.header != probe.header {
+            return None;
+        }
+        probe.bits.clone_from(&current.bits);
+        (current == &probe).then_some(index)
     });
     let source = matches
         .next()
@@ -93,9 +94,8 @@ pub(super) fn relocation(
     if bucket.1 != 0 || bucket.2 != 0 {
         return Err("V3 relocation destination must be a stored grid item");
     }
-    let mut destination = item.clone();
-    destination.set_owner_bucket(bucket.0, bucket.1, bucket.2);
-    let container = ItemStreamDialect::D2rV3.placement(&destination).container;
+    probe.set_owner_bucket(bucket.0, bucket.1, bucket.2);
+    let container = ItemStreamDialect::D2rV3.placement(&probe).container;
     validate(item, x, y, items, container, Some(source))
 }
 
