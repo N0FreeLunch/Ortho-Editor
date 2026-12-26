@@ -40,10 +40,11 @@ use crate::data::affix_creation_policy as policy;
 use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
 use crate::data::item_codes::ItemTemplate;
 use crate::data::item_specs::get_base_item_spec;
-use crate::data::rare_names::{RARE_PREFIXES, RARE_SUFFIXES};
 use crate::data::set_construction::SET_CREATION_TEMPLATES;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
-use crate::domain::item::affix_catalog::{creation_affix_matches_types, matching_crafted_recipes};
+use crate::domain::item::affix_catalog::{
+    creation_affix_matches_types, lookup_rare_name, matching_crafted_recipes, rare_names,
+};
 use crate::domain::item::builder::{
     AffixChoice, AffixDamageGroup, AffixGenerationError, AffixRoll, FlatDamageAffix,
     LowQualityDurability, LowQualityPhysicalFields, PROPERTY_TERMINATOR_ID, SetTemplateRoll,
@@ -3020,33 +3021,14 @@ pub(crate) fn apply_affix_slot_to_item(
 
 /// Builds the Rare/Crafted prefix/suffix name catalog (`rare_name_1` and `rare_name_2`).
 pub fn build_rare_name_catalog() -> Vec<RareNameCatalogEntryView> {
-    let mut entries = Vec::new();
-    let suffix_len = RARE_SUFFIXES.len();
-    for (idx, key) in RARE_SUFFIXES.iter().enumerate() {
-        if key.is_empty() {
-            continue;
-        }
-        let id = (idx + 1) as i32;
-        entries.push(RareNameCatalogEntryView {
-            id,
-            is_prefix: false,
-            name_en: crate::localization::get_loc(key, "en").to_string(),
-            name_ko: crate::localization::get_loc(key, "ko").to_string(),
-        });
-    }
-    for (idx, key) in RARE_PREFIXES.iter().enumerate() {
-        if key.is_empty() {
-            continue;
-        }
-        let id = (suffix_len + idx + 1) as i32;
-        entries.push(RareNameCatalogEntryView {
-            id,
-            is_prefix: true,
-            name_en: crate::localization::get_loc(key, "en").to_string(),
-            name_ko: crate::localization::get_loc(key, "ko").to_string(),
-        });
-    }
-    entries
+    rare_names()
+        .map(|row| RareNameCatalogEntryView {
+            id: row.id as i32,
+            is_prefix: row.is_prefix,
+            name_en: crate::localization::get_loc(row.key, "en").to_string(),
+            name_ko: crate::localization::get_loc(row.key, "ko").to_string(),
+        })
+        .collect()
 }
 
 /// Updates `rare_name_1` (prefix) and `rare_name_2` (suffix) on a Rare or Crafted item.
@@ -3075,39 +3057,29 @@ pub(crate) fn apply_rare_name_to_item(
         )
         .with_target("rare_name"));
     }
-    let suffix_len = RARE_SUFFIXES.len();
-    let total_len = suffix_len + RARE_PREFIXES.len();
-    let valid_prefix = usize::try_from(rare_name_1)
-        .ok()
-        .and_then(|id| id.checked_sub(suffix_len + 1))
-        .and_then(|idx| RARE_PREFIXES.get(idx))
-        .is_some_and(|k| !k.is_empty())
-        && rare_name_1 <= i32::from(u8::MAX)
-        && rare_name_1 <= total_len as i32;
-    if !valid_prefix {
+    let name_id = |raw: i32, prefix: bool| {
+        u8::try_from(raw).ok().filter(|&id| {
+            lookup_rare_name(usize::from(id)).is_some_and(|row| row.is_prefix == prefix)
+        })
+    };
+    let Some(prefix) = name_id(rare_name_1, true) else {
         return Err(ActionRejection::new(
             RejectionCode::RejectionStatOutOfRange,
             "invalid_rare_name_1",
             format!("Invalid rare prefix ID {rare_name_1}."),
         )
         .with_target("rare_name_1"));
-    }
-    let valid_suffix = usize::try_from(rare_name_2)
-        .ok()
-        .and_then(|id| id.checked_sub(1))
-        .and_then(|idx| RARE_SUFFIXES.get(idx))
-        .is_some_and(|k| !k.is_empty())
-        && rare_name_2 <= i32::from(u8::MAX);
-    if !valid_suffix {
+    };
+    let Some(suffix) = name_id(rare_name_2, false) else {
         return Err(ActionRejection::new(
             RejectionCode::RejectionStatOutOfRange,
             "invalid_rare_name_2",
             format!("Invalid rare suffix ID {rare_name_2}."),
         )
         .with_target("rare_name_2"));
-    }
-    candidate.rare_name_1 = Some(rare_name_1 as u8);
-    candidate.rare_name_2 = Some(rare_name_2 as u8);
+    };
+    candidate.rare_name_1 = Some(prefix);
+    candidate.rare_name_2 = Some(suffix);
     Ok(())
 }
 

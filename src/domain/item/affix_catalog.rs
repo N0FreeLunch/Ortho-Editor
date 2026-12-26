@@ -4,6 +4,29 @@ use crate::data::affix_construction::AffixCreationDefinition;
 use crate::data::affixes::{PREFIXES, SUFFIXES};
 use crate::data::crafted_construction::{CRAFTED_CREATION_TEMPLATES, CraftedCreationTemplate};
 use crate::data::item_specs::Affix;
+use crate::data::rare_names::{RARE_PREFIXES, RARE_SUFFIXES};
+
+pub(crate) struct RareName {
+    pub(crate) id: usize,
+    pub(crate) is_prefix: bool,
+    pub(crate) key: &'static str,
+}
+
+/// IDs are one-based and count empty rows in the suffix-first name pool.
+pub(crate) fn lookup_rare_name(id: usize) -> Option<RareName> {
+    let index = id.checked_sub(1)?;
+    let is_prefix = index >= RARE_SUFFIXES.len();
+    let &key = if is_prefix {
+        RARE_PREFIXES.get(index - RARE_SUFFIXES.len())
+    } else {
+        RARE_SUFFIXES.get(index)
+    }?;
+    (!key.is_empty()).then_some(RareName { id, is_prefix, key })
+}
+
+pub(crate) fn rare_names() -> impl Iterator<Item = RareName> {
+    (1..=RARE_SUFFIXES.len() + RARE_PREFIXES.len()).filter_map(lookup_rare_name)
+}
 
 pub(crate) fn crafted_recipe_accepts(
     recipe: &CraftedCreationTemplate,

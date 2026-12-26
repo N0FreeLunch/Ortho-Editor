@@ -8,23 +8,17 @@ use crate::data::item_codes::ITEM_NAME_SOURCES;
 use crate::data::item_codes::ITEM_TEMPLATES;
 use crate::data::DataRepository;
 use crate::data::localization::LOCALIZATIONS;
+#[cfg(test)]
 use crate::data::rare_names::{RARE_PREFIXES, RARE_SUFFIXES};
 use crate::domain::item::specification::{lookup_set_item, lookup_unique_item};
-use crate::domain::item::affix_catalog::{lookup_prefix, lookup_suffix};
+use crate::domain::item::affix_catalog::{lookup_prefix, lookup_rare_name, lookup_suffix};
 use crate::domain::item::runeword::{resolve_runeword, runeword_display_name};
 use crate::engine::is_explicit_v105;
 use crate::item::{Item, ItemQuality};
 use crate::localization::{get_loc, get_loc_optional};
 
 fn rare_name_key(raw_id: u8) -> Option<&'static str> {
-    let index = usize::from(raw_id).checked_sub(1)?;
-    // Rare names share a one-based pool with all suffix rows before prefix rows.
-    let key = if index < RARE_SUFFIXES.len() {
-        RARE_SUFFIXES.get(index)
-    } else {
-        RARE_PREFIXES.get(index - RARE_SUFFIXES.len())
-    }?;
-    (!key.is_empty()).then_some(*key)
+    lookup_rare_name(usize::from(raw_id)).map(|row| row.key)
 }
 
 fn magic_affix_name(item: &Item, kind: &str, id: u16) -> Option<&'static str> {
