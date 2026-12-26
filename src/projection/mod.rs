@@ -2289,6 +2289,212 @@ impl EditorSession {
         Ok(())
     }
 
+    fn is_noop_set_item_identified(
+        &self,
+        item_index: i32,
+        is_identified: bool,
+        lossy: bool,
+    ) -> bool {
+        let Some(idx) = usize::try_from(item_index)
+            .ok()
+            .filter(|&i| i < self.player_items_with_container.len())
+        else {
+            return false;
+        };
+        if self.guard_forge_item_container(idx, item_index).is_err() {
+            return false;
+        }
+        let container_kind = self.item_cards[idx].container;
+        let item = match self.active_item_draft.as_ref() {
+            Some(draft) if draft.item_index == item_index => &draft.item,
+            _ => &self.player_items_with_container[idx].0,
+        };
+        if ensure_item_editable(item, item_index, false).is_err() {
+            return false;
+        }
+        let is_v3_item = item
+            .body
+            .d2r_v3_auxiliary
+            .as_ref()
+            .is_some_and(|a| a.save_version == 0x69);
+        if is_v3_item
+            && (item.header.mode != 0
+                || !matches!(
+                    container_kind,
+                    ContainerKind::Inventory
+                        | ContainerKind::Stash
+                        | ContainerKind::Cube
+                        | ContainerKind::TempInventory
+                ))
+        {
+            return false;
+        }
+        if !is_identified && lossy {
+            let effective_quality = item.quality.or(item.header.quality);
+            let is_domain_identifiable_quality = matches!(
+                effective_quality,
+                Some(
+                    crate::domain::item::ItemQuality::Magic
+                        | crate::domain::item::ItemQuality::Set
+                        | crate::domain::item::ItemQuality::Rare
+                        | crate::domain::item::ItemQuality::Unique
+                        | crate::domain::item::ItemQuality::Crafted
+                )
+            );
+            if item.is_runeword
+                || item.header.is_runeword
+                || !is_domain_identifiable_quality
+                || !item.socketed_items.is_empty()
+                || item.header.is_personalized
+                || item.is_personalized
+            {
+                return false;
+            }
+        }
+        item.is_identified == is_identified && item.header.is_identified == is_identified
+    }
+
+    fn quest_set_completed_is_noop(
+        quest: &crate::domain::progression::quest::Quest,
+        completed: bool,
+    ) -> bool {
+        let mut simulated = quest.clone();
+        simulated.set_completed(completed);
+        simulated.state() == quest.state()
+    }
+
+    fn is_noop_set_quests_batch(
+        &self,
+        difficulty: DifficultyMode,
+        keys: &[String],
+        completed: bool,
+    ) -> bool {
+        if keys.is_empty() {
+            return true;
+        }
+        let diff = difficulty.as_index();
+        let max_act = if self.is_expansion { 5 } else { 4 };
+        let key_set: BTreeSet<&str> = keys.iter().map(String::as_str).collect();
+        if key_set.iter().any(|&key| {
+            !self.progression.quests.quests().iter().any(|quest| {
+                quest.difficulty() == diff
+                    && quest.act() <= max_act
+                    && quest_key(quest.act(), quest.index()) == key
+            })
+        }) {
+            return false;
+        }
+        self.progression
+            .quests
+            .quests()
+            .iter()
+            .filter(|q| {
+                q.difficulty() == diff
+                    && q.act() <= max_act
+                    && key_set.contains(quest_key(q.act(), q.index()).as_str())
+            })
+            .all(|q| Self::quest_set_completed_is_noop(q, completed))
+    }
+
+    fn is_noop_set_all_diff_quests(&self, completed: bool) -> bool {
+        let max_act = if self.is_expansion { 5 } else { 4 };
+        self.progression
+            .quests
+            .quests()
+            .iter()
+            .filter(|q| q.act() <= max_act)
+            .all(|q| Self::quest_set_completed_is_noop(q, completed))
+    }
+
+    fn is_noop_set_waypoints_batch(
+        &self,
+        difficulty: DifficultyMode,
+        bits: &[i32],
+        active: bool,
+    ) -> bool {
+        if bits.is_empty() {
+            return true;
+        }
+        let diff = difficulty.as_index() as usize;
+        let cap_bits = crate::domain::progression::waypoint::VersionalWaypointAxiom::resolve(
+            self.is_expansion,
+        )
+        .total_waypoints;
+        let max_bits = self.waypoints_by_diff[diff].waypoints().len().min(cap_bits);
+        if bits
+            .iter()
+            .any(|&bit| bit < 0 || (bit as usize) >= max_bits)
+        {
+            return false;
+        }
+        let wps = self.waypoints_by_diff[diff].waypoints();
+        bits.iter()
+            .all(|&bit| wps[bit as usize].is_active() == active)
+            && self
+                .validate_waypoint_candidate(&self.waypoints_by_diff)
+                .is_ok()
+    }
+
+    fn build_all_diff_waypoints_candidate(&self, active: bool) -> [WaypointSet; 3] {
+        let max_act = if self.is_expansion { 5u8 } else { 4u8 };
+        let mut candidate = self.waypoints_by_diff.clone();
+        for set in &mut candidate {
+            for wp in set.waypoints_mut().iter_mut() {
+                if wp.act() <= max_act {
+                    wp.set_active(active);
+                }
+            }
+        }
+        if !active {
+            let harness_mode = match self.waypoint_mode {
+                EditMode::Legit => {
+                    crate::domain::progression::waypoint::WaypointHarnessMode::Strict
+                }
+                EditMode::Free => crate::domain::progression::waypoint::WaypointHarnessMode::Free,
+            };
+            let missing_towns = crate::domain::progression::waypoint::verify_waypoint_invariants(
+                &candidate,
+                &self.progression.quests,
+                self.progression.difficulty,
+                self.active_act,
+                self.is_expansion,
+                harness_mode,
+            );
+            for violation in missing_towns {
+                if violation.kind
+                    == crate::domain::progression::waypoint::WaypointInvariantKind::MissingTownWaypoint
+                {
+                    if let Some(set) = candidate.get_mut(violation.difficulty as usize) {
+                        for wp in set.waypoints_mut().iter_mut() {
+                            if wp.act() == violation.act && wp.index() == 0 {
+                                wp.set_active(true);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        candidate
+    }
+
+    fn waypoints_active_eq(&self, other: &[WaypointSet; 3]) -> bool {
+        self.waypoints_by_diff
+            .iter()
+            .zip(other.iter())
+            .all(|(a, b)| {
+                a.waypoints()
+                    .iter()
+                    .zip(b.waypoints().iter())
+                    .all(|(wa, wb)| wa.is_active() == wb.is_active())
+            })
+    }
+
+    fn is_noop_set_all_diff_waypoints(&self, active: bool) -> bool {
+        let candidate = self.build_all_diff_waypoints_candidate(active);
+        self.waypoints_active_eq(&candidate)
+            && self.validate_waypoint_candidate(&candidate).is_ok()
+    }
+
     fn is_noop_character_field(&self, field: CharacterField, value: i32) -> bool {
         if self.stat_mode == EditMode::Legit && field == CharacterField::StatPoints {
             return false;
@@ -2647,8 +2853,40 @@ impl EditorSession {
                     if self.merc_hired && name_id == i32::from(self.merc_state.name_id)
             )
             && !matches!(intent, UiIntent::AdjustSkillRank { delta: 0, .. })
-            && !matches!(intent, UiIntent::SetQuestsBatch { ref keys, .. } if keys.is_empty())
-            && !matches!(intent, UiIntent::SetWaypointsBatch { ref bits, .. } if bits.is_empty())
+            && !matches!(
+                intent,
+                UiIntent::SetQuestsBatch {
+                    difficulty,
+                    ref keys,
+                    completed,
+                } if self.is_noop_set_quests_batch(difficulty, keys, completed)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetAllDiffQuests { completed }
+                    if self.is_noop_set_all_diff_quests(completed)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetWaypointsBatch {
+                    difficulty,
+                    ref bits,
+                    active,
+                } if self.is_noop_set_waypoints_batch(difficulty, bits, active)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetAllDiffWaypoints { active }
+                    if self.is_noop_set_all_diff_waypoints(active)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetItemIdentified {
+                    item_index,
+                    is_identified,
+                    lossy,
+                } if self.is_noop_set_item_identified(item_index, is_identified, lossy)
+            )
             && !matches!(
                 intent,
                 UiIntent::ClearTempInventory if !self.has_temp_inventory_items()
@@ -3155,6 +3393,9 @@ impl EditorSession {
                 keys,
                 completed,
             } => {
+                if self.is_noop_set_quests_batch(difficulty, &keys, completed) {
+                    return Ok(());
+                }
                 let diff = difficulty.as_index();
                 let max_act = if self.is_expansion { 5 } else { 4 };
                 let key_set: BTreeSet<String> = keys.into_iter().collect();
@@ -3197,6 +3438,9 @@ impl EditorSession {
                 Ok(())
             }
             UiIntent::SetAllDiffQuests { completed } => {
+                if self.is_noop_set_all_diff_quests(completed) {
+                    return Ok(());
+                }
                 let max_act = if self.is_expansion { 5 } else { 4 };
                 for quest in self.progression.quests.quests_mut().iter_mut() {
                     if quest.act() <= max_act {
@@ -3236,6 +3480,9 @@ impl EditorSession {
                 bits,
                 active,
             } => {
+                if self.is_noop_set_waypoints_batch(difficulty, &bits, active) {
+                    return Ok(());
+                }
                 let diff = difficulty.as_index() as usize;
                 let cap_bits = crate::domain::progression::waypoint::VersionalWaypointAxiom::resolve(
                     self.is_expansion,
@@ -3269,48 +3516,11 @@ impl EditorSession {
                 Ok(())
             }
             UiIntent::SetAllDiffWaypoints { active } => {
-                let max_act = if self.is_expansion { 5u8 } else { 4u8 };
-                let mut candidate = self.waypoints_by_diff.clone();
-                for set in &mut candidate {
-                    for wp in set.waypoints_mut().iter_mut() {
-                        if wp.act() <= max_act {
-                            wp.set_active(active);
-                        }
-                    }
-                }
-                if !active {
-                    let harness_mode = match self.waypoint_mode {
-                        EditMode::Legit => {
-                            crate::domain::progression::waypoint::WaypointHarnessMode::Strict
-                        }
-                        EditMode::Free => {
-                            crate::domain::progression::waypoint::WaypointHarnessMode::Free
-                        }
-                    };
-                    let missing_towns =
-                        crate::domain::progression::waypoint::verify_waypoint_invariants(
-                            &candidate,
-                            &self.progression.quests,
-                            self.progression.difficulty,
-                            self.active_act,
-                            self.is_expansion,
-                            harness_mode,
-                        );
-                    for violation in missing_towns {
-                        if violation.kind
-                            == crate::domain::progression::waypoint::WaypointInvariantKind::MissingTownWaypoint
-                        {
-                            if let Some(set) = candidate.get_mut(violation.difficulty as usize) {
-                                for wp in set.waypoints_mut().iter_mut() {
-                                    if wp.act() == violation.act && wp.index() == 0 {
-                                        wp.set_active(true);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                let candidate = self.build_all_diff_waypoints_candidate(active);
                 self.validate_waypoint_candidate(&candidate)?;
+                if self.waypoints_active_eq(&candidate) {
+                    return Ok(());
+                }
                 self.waypoints_by_diff = candidate;
                 self.dirty = true;
                 Ok(())
@@ -4165,6 +4375,9 @@ impl EditorSession {
         is_identified: bool,
         lossy: bool,
     ) -> Result<(), ActionRejection> {
+        if self.is_noop_set_item_identified(item_index, is_identified, lossy) {
+            return Ok(());
+        }
         let idx = self.validate_player_item_idx(item_index)?;
         let container_kind = self.item_cards[idx].container;
         let is_v3_session = self.item_dialect == "d2r-v3";

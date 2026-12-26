@@ -6217,3 +6217,125 @@ fn noop_char_field_quick_move_and_set_sockets_preserve_history_and_raw_bits_symm
         baseline_bytes
     );
 }
+
+#[test]
+fn noop_set_item_identified_and_progression_batches_preserve_history_and_raw_bits_symmetry() {
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectWaypointMode {
+                mode: EditMode::Free,
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::SetAllDiffQuests { completed: true })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::SetAllDiffWaypoints { active: true })
+            .ok
+    );
+    assert!(session.apply_intent(UiIntent::SetMercLevel { level: 30 }).ok);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+
+    let baseline_bytes = session.to_save_bytes().expect("baseline bytes");
+    let before = session.project();
+    assert!(before.can_undo);
+    assert!(before.can_redo);
+
+    let stored_item = before
+        .items
+        .iter()
+        .find(|c| {
+            matches!(
+                c.container,
+                ContainerKind::Inventory
+                    | ContainerKind::Stash
+                    | ContainerKind::Cube
+                    | ContainerKind::TempInventory
+            ) && c.is_identified
+                && c.edit_policy != d2r_core::projection::ItemEditPolicy::ImmutableCompact
+        })
+        .expect("stored identified editable item")
+        .clone();
+
+    // All 5 exact no-ops must preserve undo/redo history and exact raw save bytes.
+    for intent in [
+        UiIntent::SetAllDiffQuests { completed: true },
+        UiIntent::SetQuestsBatch {
+            difficulty: DifficultyMode::Normal,
+            keys: vec!["a1q1".to_string(), "a1q2".to_string()],
+            completed: true,
+        },
+        UiIntent::SetAllDiffWaypoints { active: true },
+        UiIntent::SetWaypointsBatch {
+            difficulty: DifficultyMode::Normal,
+            bits: vec![0, 1, 2],
+            active: true,
+        },
+        UiIntent::SetItemIdentified {
+            item_index: stored_item.index,
+            is_identified: true,
+            lossy: false,
+        },
+    ] {
+        let env = session.apply_intent(intent);
+        assert!(env.ok, "noop failed: {:?}", env.rejection);
+        let view = env.session.unwrap();
+        assert_eq!(view.can_undo, before.can_undo);
+        assert_eq!(view.can_redo, before.can_redo);
+    }
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after 5 noops"),
+        baseline_bytes
+    );
+
+    // Rejection precedence must still fire for invalid quest keys and waypoint bits.
+    let bad_quest = session.apply_intent(UiIntent::SetQuestsBatch {
+        difficulty: DifficultyMode::Normal,
+        keys: vec!["a9q9".to_string()],
+        completed: true,
+    });
+    assert!(!bad_quest.ok);
+    assert_eq!(
+        bad_quest.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("unknown_quest_batch")
+    );
+    let bad_wp = session.apply_intent(UiIntent::SetWaypointsBatch {
+        difficulty: DifficultyMode::Normal,
+        bits: vec![99],
+        active: true,
+    });
+    assert!(!bad_wp.ok);
+    assert_eq!(
+        bad_wp.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("waypoint_bit_out_of_range")
+    );
+
+    // Redo re-applies SetMercLevel(30), reparses cleanly, writes witness, and Undo restores 0-diff.
+    assert!(session.apply_intent(UiIntent::Redo).ok);
+    let redone_bytes = session.to_save_bytes().expect("redone bytes");
+    assert!(EditorSession::from_bytes(&redone_bytes, "reparse-cycle186.d2s").is_ok());
+
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE186_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_noop_identified_and_progression_symmetry.d2s"),
+            &redone_bytes,
+        )
+        .expect("write cycle 186 witness");
+    }
+
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("restored bytes after undo"),
+        baseline_bytes
+    );
+}
