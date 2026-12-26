@@ -6069,3 +6069,151 @@ fn noop_reset_stats_skills_sync_and_same_cell_move_preserve_history_symmetry() {
         baseline_bytes
     );
 }
+
+#[test]
+fn noop_char_field_quick_move_and_set_sockets_preserve_history_and_raw_bits_symmetry() {
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    // Two real edits then Undo once so both can_undo and can_redo are true.
+    assert!(session.apply_intent(UiIntent::SetMercLevel { level: 30 }).ok);
+    assert!(
+        session
+            .apply_intent(UiIntent::ToggleQuest {
+                difficulty: DifficultyMode::Normal,
+                key: "a1q1".to_string(),
+            })
+            .ok
+    );
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+
+    let baseline_bytes = session.to_save_bytes().expect("baseline bytes");
+    let before = session.project();
+    assert!(before.can_undo);
+    assert!(before.can_redo);
+
+    // 1. Exact no-op SetCharacterField calls must preserve history and bytes.
+    for (field, value) in [
+        (CharacterField::Level, before.char_level),
+        (CharacterField::Strength, before.stats.strength_base),
+        (CharacterField::GoldCharacter, before.stats.gold_inventory),
+    ] {
+        let env = session.apply_intent(UiIntent::SetCharacterField { field, value });
+        assert!(env.ok, "noop {field:?}={value} failed: {:?}", env.rejection);
+    }
+    // Legit StatPoints lock must take precedence over no-op equality.
+    let locked_stat_pts = session.apply_intent(UiIntent::SetCharacterField {
+        field: CharacterField::StatPoints,
+        value: before.stats.unspent_stat_points,
+    });
+    assert!(!locked_stat_pts.ok);
+    assert_eq!(
+        locked_stat_pts.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("stat_points_locked_in_legit_mode")
+    );
+
+    // 2. Same-container held QuickMoveItem no-op and active draft precedence.
+    let move_card = before
+        .items
+        .iter()
+        .find(|c| {
+            c.edit_policy != d2r_core::projection::ItemEditPolicy::ImmutableCompact
+                && matches!(c.container, ContainerKind::Inventory | ContainerKind::Stash)
+        })
+        .expect("editable item in Inventory or Stash")
+        .clone();
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectItemForMove {
+                item_index: Some(move_card.index),
+            })
+            .ok
+    );
+    let qmove_noop = session.apply_intent(UiIntent::QuickMoveItem {
+        item_index: move_card.index,
+        target_container: move_card.container,
+    });
+    assert!(qmove_noop.ok, "{:?}", qmove_noop.rejection);
+    let after_qmove = qmove_noop.session.unwrap();
+    assert_eq!(after_qmove.selected_move_item_index, None);
+    assert_eq!(after_qmove.can_undo, before.can_undo);
+    assert_eq!(after_qmove.can_redo, before.can_redo);
+
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft {
+                item_index: move_card.index,
+            })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectItemForMove {
+                item_index: Some(move_card.index),
+            })
+            .ok
+    );
+    let qmove_draft_err = session.apply_intent(UiIntent::QuickMoveItem {
+        item_index: move_card.index,
+        target_container: move_card.container,
+    });
+    assert!(!qmove_draft_err.ok);
+    assert_eq!(
+        qmove_draft_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_move_item")
+    );
+    assert!(session.apply_intent(UiIntent::DiscardItemForgeDraft).ok);
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectItemForMove { item_index: None })
+            .ok
+    );
+
+    // 3. Exact no-op SetItemSockets preserves history and exact raw bytes.
+    let sock_card = before
+        .items
+        .iter()
+        .find(|c| {
+            c.max_sockets > 0
+                && c.is_identified
+                && c.quality != ItemQualityKind::QualityRuneword
+                && c.edit_policy != d2r_core::projection::ItemEditPolicy::ImmutableCompact
+                && !matches!(c.container, ContainerKind::Cursor | ContainerKind::MercReplaced)
+        })
+        .expect("identified socketable non-runeword item")
+        .clone();
+    let sock_noop = session.apply_intent(UiIntent::SetItemSockets {
+        item_index: sock_card.index,
+        sockets: sock_card.socket_count,
+    });
+    assert!(sock_noop.ok, "{:?}", sock_noop.rejection);
+    let after_sock = sock_noop.session.unwrap();
+    assert_eq!(after_sock.can_undo, before.can_undo);
+    assert_eq!(after_sock.can_redo, before.can_redo);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after noops"),
+        baseline_bytes
+    );
+
+    // 4. Redo re-applies second edit, reparses cleanly, writes witness, and Undo restores 0-diff.
+    assert!(session.apply_intent(UiIntent::Redo).ok);
+    let redone_bytes = session.to_save_bytes().expect("redone bytes");
+    assert!(EditorSession::from_bytes(&redone_bytes, "reparse-cycle185.d2s").is_ok());
+
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE185_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_noop_field_qmove_sockets_symmetry.d2s"),
+            &redone_bytes,
+        )
+        .expect("write cycle 185 witness");
+    }
+
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("restored bytes after undo"),
+        baseline_bytes
+    );
+}

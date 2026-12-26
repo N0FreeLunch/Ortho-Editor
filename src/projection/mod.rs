@@ -2289,6 +2289,101 @@ impl EditorSession {
         Ok(())
     }
 
+    fn is_noop_character_field(&self, field: CharacterField, value: i32) -> bool {
+        if self.stat_mode == EditMode::Legit && field == CharacterField::StatPoints {
+            return false;
+        }
+        let alpha = self.save_version == 105;
+        match field {
+            CharacterField::Level => {
+                (1..=99).contains(&value)
+                    && value == i32::from(self.char_level)
+                    && {
+                        let (min_xp, max_xp) = char_xp_range_for_level(value as u8);
+                        self.experience >= min_xp && self.experience <= max_xp
+                    }
+            }
+            CharacterField::Strength => {
+                (1..=1023).contains(&value) && self.attributes.actual_value(0, alpha) == Some(value)
+            }
+            CharacterField::Energy => {
+                (1..=1023).contains(&value) && self.attributes.actual_value(1, alpha) == Some(value)
+            }
+            CharacterField::Dexterity => {
+                (1..=1023).contains(&value) && self.attributes.actual_value(2, alpha) == Some(value)
+            }
+            CharacterField::Vitality => {
+                (1..=1023).contains(&value) && self.attributes.actual_value(3, alpha) == Some(value)
+            }
+            CharacterField::StatPoints => {
+                (0..=1023).contains(&value)
+                    && self.attributes.actual_value(4, alpha).unwrap_or(0) == value
+            }
+            CharacterField::GoldCharacter => {
+                value >= 0
+                    && value <= i32::from(self.char_level.clamp(1, 99)) * 10_000
+                    && self.attributes.actual_value(14, alpha).unwrap_or(0) == value
+            }
+            CharacterField::GoldStash => {
+                value >= 0
+                    && value <= StashGoldValue::MAX_STASH_GOLD as i32
+                    && self.attributes.actual_value(15, alpha).unwrap_or(0) == value
+            }
+        }
+    }
+
+    fn is_noop_quick_move_same_container(
+        &self,
+        item_index: i32,
+        target_container: ContainerKind,
+    ) -> bool {
+        if self
+            .active_item_draft
+            .as_ref()
+            .is_some_and(|d| d.item_index == item_index)
+        {
+            return false;
+        }
+        self.selected_move_item_index == Some(item_index)
+            && usize::try_from(item_index)
+                .ok()
+                .and_then(|i| self.item_cards.get(i))
+                .is_some_and(|card| card.container == target_container)
+    }
+
+    fn is_noop_set_item_sockets(&self, item_index: i32, sockets: i32) -> bool {
+        let Some(idx) = usize::try_from(item_index)
+            .ok()
+            .filter(|&i| i < self.player_items_with_container.len())
+        else {
+            return false;
+        };
+        if self.guard_forge_item_container(idx, item_index).is_err() {
+            return false;
+        }
+        let item = match self.active_item_draft.as_ref() {
+            Some(draft) if draft.item_index == item_index => &draft.item,
+            _ => &self.player_items_with_container[idx].0,
+        };
+        if item.is_compact
+            || item.header.is_compact
+            || item.header.is_runeword
+            || item.is_runeword
+            || Self::guard_identified_v3_property_edit(item, item_index).is_err()
+        {
+            return false;
+        }
+        let max_sockets = compute_item_max_sockets(item);
+        if max_sockets == 0
+            || sockets < 0
+            || sockets > max_sockets
+            || sockets < item.socketed_items.len() as i32
+        {
+            return false;
+        }
+        i32::from(item.sockets.unwrap_or(0)) == sockets
+    }
+
     fn is_noop_reset_stats(&self) -> bool {
         let alpha = self.save_version == 105;
         let rule = crate::data::char_base_stats::class_base_rule(self.char_class_id);
@@ -2602,6 +2697,25 @@ impl EditorSession {
                     x,
                     y,
                 } if self.is_noop_same_cell_move(item_index, target_container, x, y)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetCharacterField { field, value }
+                    if self.is_noop_character_field(field, value)
+            )
+            && !matches!(
+                intent,
+                UiIntent::QuickMoveItem {
+                    item_index,
+                    target_container,
+                } if self.is_noop_quick_move_same_container(item_index, target_container)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetItemSockets {
+                    item_index,
+                    sockets,
+                } if self.is_noop_set_item_sockets(item_index, sockets)
             );
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
@@ -3202,6 +3316,9 @@ impl EditorSession {
                 Ok(())
             }
             UiIntent::SetCharacterField { field, value } => {
+                if self.is_noop_character_field(field, value) {
+                    return Ok(());
+                }
                 let mut legit_next_unspent: Option<u32> = None;
                 if self.stat_mode == EditMode::Legit {
                     let alpha = self.save_version == 105;
@@ -4169,6 +4286,9 @@ impl EditorSession {
         item_index: i32,
         sockets: i32,
     ) -> Result<(), ActionRejection> {
+        if self.is_noop_set_item_sockets(item_index, sockets) {
+            return Ok(());
+        }
         let is_v3_session = self.item_dialect == "d2r-v3";
         self.mutate_forge_item(item_index, |item| {
             if item.header.is_compact {
@@ -6218,6 +6338,19 @@ impl EditorSession {
                 )
                 .with_target(format!("item_{item_index}"))
             })?;
+        if self
+            .active_item_draft
+            .as_ref()
+            .is_some_and(|d| d.item_index == item_index)
+        {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "forge_draft_active_on_move_item",
+                "Apply or discard the active Item Forge draft on this item before moving it.",
+            )
+            .with_target(format!("item_{item_index}"))
+            .with_recovery(SuggestedRecovery::SuggestUndo));
+        }
         let (width, height) = {
             let card = &self.item_cards[idx];
             if card.container == target_container && self.selected_move_item_index == Some(item_index)
