@@ -24,6 +24,13 @@
     </div>
     <div class="host-toolbar-group">
       <span class="host-meta" id="host-active-file"></span>
+      <button class="host-btn host-deeplink-queue-btn" id="host-deeplink-queue-btn" type="button" title="Waiting deep-link items" hidden>
+        📥 딥링크 아이템 가져오기 (<span id="host-deeplink-queue-count">0</span>)
+      </button>
+      <button class="host-btn" id="host-deeplink-btn" type="button" title="ortho:// deep-link settings" hidden>
+        <span class="host-deeplink-dot" id="host-deeplink-dot"></span>
+        <span>ortho://</span>
+      </button>
       <button class="host-btn" id="host-save-overwrite-btn" type="button" title="Overwrite loaded save file">Save</button>
       <button class="host-btn" id="host-export-btn" type="button" title="Save As in loaded save folder">Save As...</button>
     </div>
@@ -66,6 +73,63 @@
       </div>
     </div>
   </div>
+  <div class="host-deeplink-banner" id="host-deeplink-banner" role="alert" hidden>
+    <span class="host-deeplink-banner-text" id="host-deeplink-banner-text">Another app is currently registered for ortho://</span>
+    <div class="host-deeplink-banner-actions">
+      <button class="host-btn host-btn-sm host-btn-accent" id="host-deeplink-banner-connect" type="button">Connect This App</button>
+      <button class="host-btn host-btn-sm" id="host-deeplink-banner-dismiss" type="button">Dismiss</button>
+    </div>
+  </div>
+  <div class="host-deeplink-toast" id="host-deeplink-toast" role="status" aria-live="polite" hidden>
+    <span id="host-deeplink-toast-text"></span>
+    <button class="host-btn host-btn-sm" id="host-deeplink-toast-settings" type="button" hidden>Settings</button>
+  </div>
+  <div class="host-browser-overlay" id="host-deeplink-settings-modal" hidden>
+    <div class="host-browser-dialog host-deeplink-modal" role="dialog" aria-modal="true" aria-labelledby="host-deeplink-settings-title">
+      <div class="host-browser-header">
+        <span class="host-browser-title" id="host-deeplink-settings-title">ortho:// Deep-Link Settings</span>
+        <button class="host-btn host-btn-sm" id="host-deeplink-settings-close" type="button">✕</button>
+      </div>
+      <div class="host-deeplink-body">
+        <div class="host-deeplink-row"><span class="host-deeplink-label">Scheme</span><code id="host-dl-scheme">ortho://</code></div>
+        <div class="host-deeplink-row"><span class="host-deeplink-label">Status</span><span id="host-dl-status">-</span></div>
+        <div class="host-deeplink-row"><span class="host-deeplink-label">Current App</span><code class="host-deeplink-path" id="host-dl-exe">-</code></div>
+        <div class="host-deeplink-row"><span class="host-deeplink-label">Registered Cmd</span><code class="host-deeplink-path" id="host-dl-cmd">-</code></div>
+        <div class="host-deeplink-error" id="host-dl-error" hidden></div>
+      </div>
+      <div class="host-browser-footer">
+        <div class="host-browser-actions">
+          <button class="host-btn host-btn-sm host-btn-accent" id="host-dl-register" type="button">Register</button>
+          <button class="host-btn host-btn-sm" id="host-dl-unregister" type="button">Unregister</button>
+          <button class="host-btn host-btn-sm" id="host-dl-test" type="button">Test ortho://ping</button>
+          <button class="host-btn host-btn-sm" id="host-dl-close-btn" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="host-browser-overlay" id="host-deeplink-import-modal" hidden>
+    <div class="host-browser-dialog host-deeplink-modal" role="dialog" aria-modal="true" aria-labelledby="host-deeplink-import-title">
+      <div class="host-browser-header">
+        <span class="host-browser-title" id="host-deeplink-import-title">Incoming ortho:// Transfer Preview</span>
+        <button class="host-btn host-btn-sm" id="host-deeplink-import-close" type="button">✕</button>
+      </div>
+      <div class="host-deeplink-body">
+        <div class="host-deeplink-warning" id="host-dl-imp-confirm" hidden>Confirmation required before modifying any save file. Review details below.</div>
+        <div class="host-deeplink-row"><span class="host-deeplink-label">Transport</span><span id="host-dl-imp-transport">-</span></div>
+        <div class="host-deeplink-row"><span class="host-deeplink-label">Game Version</span><span id="host-dl-imp-version">-</span></div>
+        <div class="host-deeplink-row"><span class="host-deeplink-label">Compatibility</span><span id="host-dl-imp-compat">-</span></div>
+        <div class="host-deeplink-row"><span class="host-deeplink-label">Items</span><span id="host-dl-imp-items">-</span></div>
+        <div class="host-deeplink-row"><span class="host-deeplink-label">Sample Codes</span><code class="host-deeplink-path" id="host-dl-imp-codes">-</code></div>
+      </div>
+      <div class="host-browser-footer">
+        <span class="host-meta">임시 보관함(9×4)에 배치되며, 가득 찬 경우 메모리에 보관됩니다.</span>
+        <div class="host-browser-actions">
+          <button class="host-btn host-btn-sm host-btn-accent" id="host-dl-imp-apply" type="button">임시 보관함으로 가져오기</button>
+          <button class="host-btn host-btn-sm" id="host-dl-imp-ok" type="button">닫기</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="ortho-root"></div>
   <script src="build/main.js"></script>
   <script>
@@ -77,6 +141,14 @@
 
       const app = window.Elm.Main.init({ node, flags: null });
       window.__orthoApp = app;
+
+      const smokeErrors = [];
+      window.addEventListener("error", (e) => {
+        smokeErrors.push(String((e && (e.message || e.error)) || "Unknown window error"));
+      });
+      window.addEventListener("unhandledrejection", (e) => {
+        smokeErrors.push(String((e && e.reason) || "Unhandled promise rejection"));
+      });
 
       (function wireMarqueeBridge() {
         let activeDrag = null;
@@ -575,7 +647,96 @@
         }
       }
 
-      bootstrapHostSession();
+      async function runSmokeCheckIfEnabled() {
+        if (!isTauriHost) return;
+        let cfg = null;
+        try {
+          cfg = await window.__TAURI_INTERNALS__.invoke("get_smoke_config", {});
+        } catch (_) {
+          return;
+        }
+        if (!cfg || !cfg.enabled) return;
+
+        await new Promise((r) => setTimeout(r, 150));
+        const elmMounted = Boolean(window.__orthoApp && node && node.childElementCount > 0);
+        const sessionLoaded = Boolean(
+          document.querySelector(".main-workspace") && !document.querySelector('[data-testid="empty-session"]')
+        );
+        const statusBannerEl = document.querySelector('[data-testid="status-banner"]');
+        const statusBanner = statusBannerEl ? statusBannerEl.textContent.trim() : null;
+        const activeFile = activeFileEl ? activeFileEl.textContent.trim() : null;
+        const loadingModalHidden = Boolean(loadingModal && loadingModal.hidden);
+        let ipcRoundtripOk = false;
+        let defaultDir = null;
+        let deeplinkStatus = null;
+        let deeplinkReceived = null;
+        let deeplinkPlanOk = null;
+        let deeplinkPlanItemCount = null;
+        try {
+          const def = await hostApi.getDefaultDir();
+          defaultDir = def && typeof def.dir === "string" ? def.dir : null;
+          const sess = await hostApi.getSession();
+          ipcRoundtripOk = Boolean(def && typeof def === "object" && sess && typeof sess === "object");
+          deeplinkStatus = await window.__TAURI_INTERNALS__.invoke("get_deeplink_status", {});
+          const pending = await window.__TAURI_INTERNALS__.invoke("consume_pending_deeplinks", {});
+          if (Array.isArray(pending) && pending.length > 0) {
+            deeplinkReceived = pending[0];
+          }
+          if (cfg.wait_deeplink && !deeplinkReceived) {
+            const deadline = Date.now() + 10000;
+            while (Date.now() < deadline && !deeplinkReceived) {
+              await new Promise((r) => setTimeout(r, 100));
+              const nextPending = await window.__TAURI_INTERNALS__.invoke("consume_pending_deeplinks", {});
+              if (Array.isArray(nextPending) && nextPending.length > 0) {
+                deeplinkReceived = nextPending[0];
+                break;
+              }
+            }
+          }
+          if (deeplinkReceived && /^ortho:\/\/(clipboard\/)?import\?/i.test(deeplinkReceived)) {
+            const planResp = await window.__TAURI_INTERNALS__.invoke("plan_deeplink_import", {
+              uri: deeplinkReceived,
+              clipboardJson: null,
+            });
+            deeplinkPlanOk = Boolean(planResp && planResp.ok === true && planResp.kind === "import_plan");
+            const summary = planResp && planResp.plan && planResp.plan.preview && planResp.plan.preview.summary;
+            deeplinkPlanItemCount = summary && typeof summary.item_count === "number" ? summary.item_count : null;
+          }
+        } catch (err) {
+          smokeErrors.push("IPC roundtrip failed: " + String(err));
+        }
+
+        const report = {
+          ok:
+            elmMounted &&
+            ipcRoundtripOk &&
+            smokeErrors.length === 0 &&
+            (!cfg.wait_deeplink || Boolean(deeplinkReceived)) &&
+            (deeplinkPlanOk === null || deeplinkPlanOk === true),
+          host_mode: hostApi.modeLabel,
+          elm_mounted: elmMounted,
+          ipc_roundtrip_ok: ipcRoundtripOk,
+          default_dir: defaultDir,
+          console_errors: smokeErrors,
+          deeplink_received: deeplinkReceived,
+          deeplink_status: deeplinkStatus,
+          deeplink_plan_ok: deeplinkPlanOk,
+          deeplink_plan_item_count: deeplinkPlanItemCount,
+          session_loaded: sessionLoaded,
+          status_banner: statusBanner,
+          active_file: activeFile,
+          loading_modal_hidden: loadingModalHidden,
+        };
+        try {
+          await window.__TAURI_INTERNALS__.invoke("report_smoke_result", { report });
+        } catch (err) {
+          console.error("Failed to report smoke result:", err);
+        }
+      }
+
+      bootstrapHostSession().finally(() => {
+        runSmokeCheckIfEnabled();
+      });
 
       if (app.ports && app.ports.sendIntent) {
         app.ports.sendIntent.subscribe((intent) => {
@@ -588,6 +749,22 @@
 
       if (app.ports && app.ports.receiveKeyShortcut) {
         window.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            const impModal = document.getElementById("host-deeplink-import-modal");
+            if (impModal && !impModal.hidden) {
+              e.preventDefault();
+              e.stopPropagation();
+              impModal.hidden = true;
+              return;
+            }
+            const setModal = document.getElementById("host-deeplink-settings-modal");
+            if (setModal && !setModal.hidden) {
+              e.preventDefault();
+              e.stopPropagation();
+              setModal.hidden = true;
+              return;
+            }
+          }
           if (isPathBrowserOpen()) {
             if (e.key === "Escape") {
               e.preventDefault();
@@ -1001,6 +1178,289 @@
           }
         });
       }
+
+      (function initDeepLinkHostUi() {
+        if (!isTauriHost) return;
+        const btn = document.getElementById("host-deeplink-btn");
+        const dot = document.getElementById("host-deeplink-dot");
+        const queueBtn = document.getElementById("host-deeplink-queue-btn");
+        const queueCountEl = document.getElementById("host-deeplink-queue-count");
+        const banner = document.getElementById("host-deeplink-banner");
+        const bannerConnect = document.getElementById("host-deeplink-banner-connect");
+        const bannerDismiss = document.getElementById("host-deeplink-banner-dismiss");
+        const toast = document.getElementById("host-deeplink-toast");
+        const toastText = document.getElementById("host-deeplink-toast-text");
+        const toastSettings = document.getElementById("host-deeplink-toast-settings");
+        const settingsModal = document.getElementById("host-deeplink-settings-modal");
+        const settingsClose = document.getElementById("host-deeplink-settings-close");
+        const settingsCloseBtn = document.getElementById("host-dl-close-btn");
+        const dlStatus = document.getElementById("host-dl-status");
+        const dlExe = document.getElementById("host-dl-exe");
+        const dlCmd = document.getElementById("host-dl-cmd");
+        const dlError = document.getElementById("host-dl-error");
+        const dlRegister = document.getElementById("host-dl-register");
+        const dlUnregister = document.getElementById("host-dl-unregister");
+        const dlTest = document.getElementById("host-dl-test");
+        const importModal = document.getElementById("host-deeplink-import-modal");
+        const importClose = document.getElementById("host-deeplink-import-close");
+        const importApply = document.getElementById("host-dl-imp-apply");
+        const importOk = document.getElementById("host-dl-imp-ok");
+        const impConfirm = document.getElementById("host-dl-imp-confirm");
+        const impTransport = document.getElementById("host-dl-imp-transport");
+        const impVersion = document.getElementById("host-dl-imp-version");
+        const impCompat = document.getElementById("host-dl-imp-compat");
+        const impItems = document.getElementById("host-dl-imp-items");
+        const impCodes = document.getElementById("host-dl-imp-codes");
+
+        let toastTimer = null;
+        let currentImportUri = null;
+
+        function updateQueueButton(count, codes) {
+          if (!queueBtn) return;
+          const n = Number(count) || 0;
+          if (queueCountEl) queueCountEl.textContent = String(n);
+          queueBtn.hidden = false;
+          queueBtn.disabled = n <= 0;
+          queueBtn.classList.toggle("is-has-items", n > 0);
+          if (n > 0) {
+            const label = Array.isArray(codes) && codes.length > 0 ? codes.join(", ") : "";
+            queueBtn.title = label
+              ? "대기 중인 딥링크 아이템: " + label
+              : "대기 중인 딥링크 아이템을 임시 보관함으로 가져옵니다.";
+          } else {
+            queueBtn.title = "대기 중인 딥링크 아이템이 없습니다. 임시 보관함이 가득 차면 여기에 보관됩니다.";
+          }
+        }
+        updateQueueButton(0, []);
+
+        function showToast(msg, showSettingsBtn, isError) {
+          if (!toast || !toastText) return;
+          toastText.textContent = msg;
+          toast.classList.toggle("is-error", Boolean(isError));
+          if (toastSettings) toastSettings.hidden = !showSettingsBtn;
+          toast.hidden = false;
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toast.hidden = true;
+          }, 5000);
+        }
+
+        function applyStatusView(st) {
+          if (!st) return;
+          if (btn) btn.hidden = false;
+          if (dot) {
+            dot.classList.remove("is-matched", "is-warn", "is-off");
+            if (st.status === "matched") dot.classList.add("is-matched");
+            else if (st.status === "conflict" || st.status === "failed") dot.classList.add("is-warn");
+            else dot.classList.add("is-off");
+          }
+          if (dlStatus) dlStatus.textContent = st.status || "-";
+          if (dlExe) dlExe.textContent = st.current_exe || "-";
+          if (dlCmd) dlCmd.textContent = st.registered_command || "(not registered)";
+          if (dlError) {
+            dlError.hidden = !st.error;
+            dlError.textContent = st.error || "";
+          }
+          if (banner) {
+            banner.hidden = st.startup_outcome !== "needs_user_confirm";
+          }
+        }
+
+        function openSettings() {
+          if (settingsModal) settingsModal.hidden = false;
+          window.__TAURI_INTERNALS__.invoke("get_deeplink_status", {}).then(applyStatusView).catch(() => {});
+        }
+
+        function formatVersionLabel(gv) {
+          if (typeof gv === "string") return gv;
+          if (gv && typeof gv === "object" && gv.Custom) {
+            return "Custom(" + gv.Custom.raw_version + ", alpha=" + gv.Custom.is_alpha + ")";
+          }
+          return JSON.stringify(gv || "Unknown");
+        }
+
+        async function handleIncomingDeepLink(uri) {
+          if (!uri) return;
+          try {
+            const res = await window.__TAURI_INTERNALS__.invoke("plan_deeplink_import", {
+              uri,
+              clipboardJson: null,
+            });
+            if (!res || !res.ok) {
+              showToast("ortho:// error: " + ((res && res.error) || "invalid URI"), true, true);
+              return;
+            }
+            if (res.kind === "ping") {
+              showToast("ortho:// deep-link connection verified.", false, false);
+              return;
+            }
+            if (res.kind === "import_plan" && res.plan && res.plan.preview) {
+              const p = res.plan;
+              const sum = p.preview.summary || {};
+              if (impConfirm) impConfirm.hidden = !p.requires_confirmation;
+              if (impTransport) impTransport.textContent = res.uses_clipboard ? "Clipboard (d2rcp)" : "Direct URI";
+              if (impVersion) impVersion.textContent = formatVersionLabel(sum.game_version);
+              if (impCompat) impCompat.textContent = typeof p.compatibility === "string" ? p.compatibility : JSON.stringify(p.compatibility);
+              if (impItems) {
+                impItems.textContent =
+                  (sum.item_count || 0) +
+                  " (compact: " + (sum.compact_count || 0) +
+                  ", ext: " + (sum.extended_count || 0) +
+                  ", opaque: " + (sum.opaque_stat_count || 0) + ")";
+              }
+              if (impCodes) {
+                impCodes.textContent = Array.isArray(sum.sample_codes) && sum.sample_codes.length > 0
+                  ? sum.sample_codes.join(", ")
+                  : "-";
+              }
+              currentImportUri = uri;
+              if (importModal) importModal.hidden = false;
+            }
+          } catch (err) {
+            showToast("ortho:// error: " + String(err), true, true);
+          }
+        }
+
+        async function drainPendingDeepLinks() {
+          try {
+            const list = await window.__TAURI_INTERNALS__.invoke("consume_pending_deeplinks", {});
+            if (Array.isArray(list)) {
+              for (const uri of list) {
+                await handleIncomingDeepLink(uri);
+              }
+            }
+          } catch (_) {}
+        }
+
+        if (btn) btn.addEventListener("click", openSettings);
+        if (toastSettings) toastSettings.addEventListener("click", openSettings);
+        if (settingsClose) settingsClose.addEventListener("click", () => { if (settingsModal) settingsModal.hidden = true; });
+        if (settingsCloseBtn) settingsCloseBtn.addEventListener("click", () => { if (settingsModal) settingsModal.hidden = true; });
+        if (settingsModal) {
+          settingsModal.addEventListener("click", (e) => {
+            if (e.target === settingsModal) settingsModal.hidden = true;
+          });
+        }
+        if (importClose) importClose.addEventListener("click", () => { if (importModal) importModal.hidden = true; });
+        if (importOk) importOk.addEventListener("click", () => { if (importModal) importModal.hidden = true; });
+        if (importApply) {
+          importApply.addEventListener("click", async () => {
+            if (!currentImportUri) return;
+            try {
+              const res = await window.__TAURI_INTERNALS__.invoke("apply_deeplink_import", {
+                uri: currentImportUri,
+                clipboardJson: null,
+              });
+              if (!res || !res.ok) {
+                showToast("가져오기 실패: " + ((res && res.error) || "unknown error"), true, true);
+                return;
+              }
+              if (res.placed_count > 0 && res.envelope) {
+                deliverEnvelope(res.envelope);
+              }
+              updateQueueButton(res.queued_total, res.queued_codes);
+              if (importModal) importModal.hidden = true;
+              if (res.queued_added > 0) {
+                showToast(
+                  res.placed_count > 0
+                    ? res.placed_count + "개 배치 완료, " + res.queued_added + "개는 임시 보관함이 가득 차 메모리에 저장되었습니다."
+                    : res.queued_added + "개 아이템이 메모리에 저장되었습니다. 상단 [딥링크 아이템 가져오기] 버튼으로 넣으세요.",
+                  false,
+                  true
+                );
+              } else {
+                showToast(res.placed_count + "개 아이템을 임시 보관함에 넣었습니다.", false, false);
+              }
+            } catch (err) {
+              showToast("가져오기 오류: " + String(err), true, true);
+            }
+          });
+        }
+        if (queueBtn) {
+          queueBtn.addEventListener("click", async () => {
+            try {
+              const res = await window.__TAURI_INTERNALS__.invoke("drain_queued_deeplink_items", {});
+              if (!res || !res.ok) {
+                showToast("대기 아이템 가져오기 실패: " + ((res && res.error) || "unknown error"), true, true);
+                return;
+              }
+              if (res.placed_count > 0 && res.envelope) {
+                deliverEnvelope(res.envelope);
+              }
+              updateQueueButton(res.remaining_count, res.queued_codes);
+              if (res.remaining_count > 0) {
+                showToast(
+                  res.placed_count + "개 배치 완료, 임시 보관함이 가득 차 " + res.remaining_count + "개 대기 중입니다.",
+                  false,
+                  true
+                );
+              } else if (res.placed_count > 0) {
+                showToast("대기 중인 " + res.placed_count + "개 아이템을 모두 임시 보관함에 넣었습니다.", false, false);
+              }
+            } catch (err) {
+              showToast("대기 아이템 오류: " + String(err), true, true);
+            }
+          });
+        }
+        if (importModal) {
+          importModal.addEventListener("click", (e) => {
+            if (e.target === importModal) importModal.hidden = true;
+          });
+        }
+        if (bannerDismiss) bannerDismiss.addEventListener("click", () => { if (banner) banner.hidden = true; });
+        if (bannerConnect) {
+          bannerConnect.addEventListener("click", async () => {
+            const st = await window.__TAURI_INTERNALS__.invoke("register_deeplink", {}).catch(() => null);
+            applyStatusView(st);
+            if (banner) banner.hidden = true;
+            if (st && st.status === "matched") showToast("ortho:// connected to this app.", false, false);
+          });
+        }
+        if (dlRegister) {
+          dlRegister.addEventListener("click", async () => {
+            const st = await window.__TAURI_INTERNALS__.invoke("register_deeplink", {}).catch(() => null);
+            applyStatusView(st);
+            if (st && st.status === "matched") showToast("ortho:// registered.", false, false);
+          });
+        }
+        if (dlUnregister) {
+          dlUnregister.addEventListener("click", async () => {
+            const st = await window.__TAURI_INTERNALS__.invoke("unregister_deeplink", {}).catch(() => null);
+            applyStatusView(st);
+            showToast("ortho:// unregistered.", false, false);
+          });
+        }
+        if (dlTest) {
+          dlTest.addEventListener("click", () => {
+            handleIncomingDeepLink("ortho://ping");
+          });
+        }
+
+        window.__TAURI_INTERNALS__.invoke("get_smoke_config", {}).then((smokeCfg) => {
+          const isSmoke = Boolean(smokeCfg && smokeCfg.enabled);
+          window.__TAURI_INTERNALS__.invoke("get_deeplink_status", {}).then((st) => {
+            applyStatusView(st);
+            if (!isSmoke && st) {
+              if (st.startup_outcome === "auto_registered") {
+                showToast("ortho:// deep-link registered automatically.", true, false);
+              } else if (st.startup_outcome === "auto_updated") {
+                showToast("ortho:// deep-link path updated to this app.", true, false);
+              } else if (st.startup_outcome === "error") {
+                showToast("ortho:// auto-registration failed.", true, true);
+              }
+            }
+          }).catch(() => {});
+
+          if (!isSmoke) {
+            window.__TAURI_INTERNALS__.invoke("get_queued_deeplink_items", {}).then((q) => {
+              if (q) updateQueueButton(q.count, q.codes);
+            }).catch(() => {});
+            drainPendingDeepLinks();
+            window.addEventListener("focus", drainPendingDeepLinks);
+            setInterval(drainPendingDeepLinks, 1000);
+          }
+        }).catch(() => {});
+      })();
     })();
   </script>
 </body>

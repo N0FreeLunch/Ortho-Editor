@@ -5241,6 +5241,108 @@ body.is-drag-painting * {
   color: var(--text-muted, #94a3b8);
 }
 
+/* Track B (Cycle 53): Tauri ortho:// deep-link host UI */
+.host-deeplink-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  margin-right: 5px;
+  background: var(--text-muted, #94a3b8);
+}
+.host-deeplink-dot.is-matched {
+  background: #34d399;
+}
+.host-deeplink-dot.is-warn {
+  background: #f59e0b;
+}
+.host-deeplink-dot.is-off {
+  background: #64748b;
+}
+.host-deeplink-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+  color: var(--text-main, #e2e8f0);
+  font-size: var(--font-sm, 12px);
+}
+.host-deeplink-banner-actions {
+  display: flex;
+  gap: 6px;
+}
+.host-deeplink-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 11000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--surface-raised, rgba(18, 17, 24, 0.96));
+  border: 1px solid var(--accent-gold, #c9a24a);
+  color: var(--text-main, #e2e8f0);
+  font-size: var(--font-sm, 12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+.host-deeplink-toast.is-error {
+  border-color: #ef4444;
+}
+.host-deeplink-modal {
+  max-width: 560px;
+}
+.host-deeplink-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.host-deeplink-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: var(--font-sm, 12px);
+}
+.host-deeplink-label {
+  flex: 0 0 112px;
+  color: var(--text-muted, #94a3b8);
+}
+.host-deeplink-path {
+  word-break: break-all;
+  color: var(--text-main, #e2e8f0);
+}
+.host-deeplink-warning {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+  font-size: var(--font-sm, 12px);
+}
+.host-deeplink-error {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  font-size: var(--font-sm, 12px);
+}
+.host-deeplink-queue-btn.is-has-items {
+  border-color: var(--accent-gold, #c9a24a);
+  color: var(--accent-gold, #c9a24a);
+  background: rgba(201, 162, 74, 0.14);
+  font-weight: 600;
+}
+.host-deeplink-queue-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 
 
 
