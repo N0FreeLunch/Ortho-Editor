@@ -244,6 +244,9 @@ impl EditorSession {
             .iter_skills(base_id)
             .map(|s| i32::from(s.level))
             .sum();
+        if total_spent == 0 {
+            return Ok(());
+        }
         let alpha = self.save_version == 105;
         let current_unspent = self.attributes.actual_value(5, alpha).unwrap_or(0).max(0);
         let next_unspent = self.checked_skill_points(current_unspent + total_spent, |max_unspent| {

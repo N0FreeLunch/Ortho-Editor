@@ -2289,6 +2289,77 @@ impl EditorSession {
         Ok(())
     }
 
+    fn is_noop_reset_stats(&self) -> bool {
+        let alpha = self.save_version == 105;
+        let rule = crate::data::char_base_stats::class_base_rule(self.char_class_id);
+        let cur_str = self.attributes.actual_value(0, alpha).unwrap_or(rule.base_str);
+        let cur_ene = self.attributes.actual_value(1, alpha).unwrap_or(rule.base_ene);
+        let cur_dex = self.attributes.actual_value(2, alpha).unwrap_or(rule.base_dex);
+        let cur_vit = self.attributes.actual_value(3, alpha).unwrap_or(rule.base_vit);
+        cur_str == rule.base_str.max(1)
+            && cur_ene == rule.base_ene.max(1)
+            && cur_dex == rule.base_dex.max(1)
+            && cur_vit == rule.base_vit.max(1)
+    }
+
+    fn is_noop_sync_stat_points_to_rules(&self) -> bool {
+        let alpha = self.save_version == 105;
+        let rule = crate::data::char_base_stats::class_base_rule(self.char_class_id);
+        let lam_esen_bonus =
+            crate::engine::character_sheet::count_lam_esen_bonuses(Some(&self.progression.quests));
+        let lvl = i32::from(self.char_level.clamp(1, 99));
+        let rule_cap =
+            (lvl - 1) * crate::data::char_base_stats::STAT_POINTS_PER_LEVEL + lam_esen_bonus;
+        let cur_str = self.attributes.actual_value(0, alpha).unwrap_or(rule.base_str);
+        let cur_ene = self.attributes.actual_value(1, alpha).unwrap_or(rule.base_ene);
+        let cur_dex = self.attributes.actual_value(2, alpha).unwrap_or(rule.base_dex);
+        let cur_vit = self.attributes.actual_value(3, alpha).unwrap_or(rule.base_vit);
+        let invested = (cur_str - rule.base_str).max(0)
+            + (cur_ene - rule.base_ene).max(0)
+            + (cur_dex - rule.base_dex).max(0)
+            + (cur_vit - rule.base_vit).max(0);
+        let next_unspent = (rule_cap - invested).clamp(0, 1023);
+        let current_unspent = self.attributes.actual_value(4, alpha).unwrap_or(0).max(0);
+        current_unspent == next_unspent
+    }
+
+    fn is_noop_reset_skills(&self) -> bool {
+        crate::save::class_skill_base_id(self.char_class_id).is_some()
+            && self.skill_section.0.iter().all(|&lvl| lvl == 0)
+    }
+
+    fn is_noop_same_cell_move(
+        &self,
+        item_index: i32,
+        target_container: ContainerKind,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        if self
+            .active_item_draft
+            .as_ref()
+            .is_some_and(|d| d.item_index == item_index)
+        {
+            return false;
+        }
+        if !matches!(
+            target_container,
+            ContainerKind::Inventory
+                | ContainerKind::Stash
+                | ContainerKind::Cube
+                | ContainerKind::Belt
+                | ContainerKind::TempInventory
+                | ContainerKind::MercEquipment
+                | ContainerKind::MercReplaced
+        ) {
+            return false;
+        }
+        usize::try_from(item_index)
+            .ok()
+            .and_then(|i| self.item_cards.get(i))
+            .is_some_and(|card| card.container == target_container && card.x == x && card.y == y)
+    }
+
     fn is_noop_character_experience(&self, experience: f64) -> bool {
         if !experience.is_finite()
             || experience.fract() != 0.0
@@ -2516,6 +2587,21 @@ impl EditorSession {
                     ref key,
                     status,
                 } if self.is_noop_quest_semantic_status(difficulty, key, status)
+            )
+            && !matches!(intent, UiIntent::ResetStats if self.is_noop_reset_stats())
+            && !matches!(
+                intent,
+                UiIntent::SyncStatPointsToRules if self.is_noop_sync_stat_points_to_rules()
+            )
+            && !matches!(intent, UiIntent::ResetSkills if self.is_noop_reset_skills())
+            && !matches!(
+                intent,
+                UiIntent::MoveItem {
+                    item_index,
+                    target_container,
+                    x,
+                    y,
+                } if self.is_noop_same_cell_move(item_index, target_container, x, y)
             );
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
@@ -5508,6 +5594,9 @@ impl EditorSession {
     }
 
     fn apply_reset_stats(&mut self) -> Result<(), ActionRejection> {
+        if self.is_noop_reset_stats() {
+            return Ok(());
+        }
         let alpha = self.save_version == 105;
         let rule = crate::data::char_base_stats::class_base_rule(self.char_class_id);
         let cur_str = self.attributes.actual_value(0, alpha).unwrap_or(rule.base_str);
@@ -5554,6 +5643,9 @@ impl EditorSession {
     }
 
     fn apply_sync_stat_points_to_rules(&mut self) -> Result<(), ActionRejection> {
+        if self.is_noop_sync_stat_points_to_rules() {
+            return Ok(());
+        }
         let alpha = self.save_version == 105;
         let rule = crate::data::char_base_stats::class_base_rule(self.char_class_id);
         let lam_esen_bonus =
@@ -5931,6 +6023,12 @@ impl EditorSession {
     ) -> Result<(), ActionRejection> {
         if target_container == ContainerKind::Shop {
             return self.dispose_item_by_index(item_index);
+        }
+        if self.is_noop_same_cell_move(item_index, target_container, x, y) {
+            if self.selected_move_item_index == Some(item_index) {
+                self.selected_move_item_index = None;
+            }
+            return Ok(());
         }
         let (idx, target, displaced_idx) =
             self.validate_move_target(item_index, target_container, x, y)?;

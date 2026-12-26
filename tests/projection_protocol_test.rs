@@ -5968,3 +5968,104 @@ fn merc_switch_blocks_active_forge_draft_and_noop_xp_quest_status_preserve_histo
         .expect("write cycle 183 witness");
     }
 }
+
+#[test]
+fn noop_reset_stats_skills_sync_and_same_cell_move_preserve_history_symmetry() {
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    // Put stats at class base, unspent points synced to rules, all skills at 0,
+    // then make one more real edit and Undo it so both can_undo and can_redo are true.
+    assert!(session.apply_intent(UiIntent::ResetStats).ok);
+    assert!(session.apply_intent(UiIntent::SyncStatPointsToRules).ok);
+    assert!(session.apply_intent(UiIntent::ResetSkills).ok);
+    assert!(session.apply_intent(UiIntent::SetMercLevel { level: 30 }).ok);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+
+    let baseline_bytes = session.to_save_bytes().expect("baseline bytes");
+    let before = session.project();
+    assert!(before.can_undo);
+    assert!(before.can_redo);
+
+    let card = before
+        .items
+        .iter()
+        .find(|c| {
+            c.edit_policy != d2r_core::projection::ItemEditPolicy::ImmutableCompact
+                && matches!(c.container, ContainerKind::Inventory | ContainerKind::Stash)
+        })
+        .expect("editable item in Inventory or Stash")
+        .clone();
+
+    assert!(
+        session
+            .apply_intent(UiIntent::SelectItemForMove {
+                item_index: Some(card.index),
+            })
+            .ok
+    );
+
+    // Apply all 4 exact no-ops.
+    assert!(session.apply_intent(UiIntent::ResetStats).ok);
+    assert!(session.apply_intent(UiIntent::SyncStatPointsToRules).ok);
+    assert!(session.apply_intent(UiIntent::ResetSkills).ok);
+    let drop_in_place = session.apply_intent(UiIntent::MoveItem {
+        item_index: card.index,
+        target_container: card.container,
+        x: card.x,
+        y: card.y,
+    });
+    assert!(drop_in_place.ok, "{:?}", drop_in_place.rejection);
+
+    let after_noops = drop_in_place.session.unwrap();
+    assert_eq!(after_noops.can_undo, before.can_undo);
+    assert_eq!(after_noops.can_redo, before.can_redo);
+    assert_eq!(after_noops.selected_move_item_index, None);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after noops"),
+        baseline_bytes
+    );
+
+    // Draft guard must take precedence over same-cell no-op.
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft {
+                item_index: card.index,
+            })
+            .ok
+    );
+    let draft_move_err = session.apply_intent(UiIntent::MoveItem {
+        item_index: card.index,
+        target_container: card.container,
+        x: card.x,
+        y: card.y,
+    });
+    assert!(!draft_move_err.ok);
+    assert_eq!(
+        draft_move_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_move_item")
+    );
+    assert!(session.apply_intent(UiIntent::DiscardItemForgeDraft).ok);
+
+    // Redo re-applies SetMercLevel(30), reparses cleanly, writes witness, and Undo restores 0-diff.
+    assert!(session.apply_intent(UiIntent::Redo).ok);
+    let redone_bytes = session.to_save_bytes().expect("redone bytes");
+    assert!(EditorSession::from_bytes(&redone_bytes, "reparse-cycle184.d2s").is_ok());
+
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE184_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_noop_reset_sync_move_symmetry.d2s"),
+            &redone_bytes,
+        )
+        .expect("write cycle 184 witness");
+    }
+
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("restored bytes after undo"),
+        baseline_bytes
+    );
+}
