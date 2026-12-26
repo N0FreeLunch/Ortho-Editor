@@ -1,6 +1,7 @@
 // This software is licensed under the PolyForm Noncommercial License 1.0.0.
 // Required Notice: Copyright 2026 N0FreeLunch (https://github.com/N0FreeLunch/d2r-core)
 
+use std::borrow::Cow;
 use std::io;
 
 use crate::domain::contracts::{DifficultyLevel, SkillBoundaryValidator};
@@ -17,6 +18,14 @@ pub fn try_apply_waypoint_mutation(
     bytes: &[u8],
     contract: &crate::domain::contracts::WaypointMutationContract,
 ) -> Result<Vec<u8>, crate::domain::contracts::ProgressionContractError> {
+    apply_waypoint_edits(Cow::Borrowed(bytes), contract)
+}
+
+pub(crate) fn apply_waypoint_edits(
+    source: Cow<'_, [u8]>,
+    contract: &crate::domain::contracts::WaypointMutationContract,
+) -> Result<Vec<u8>, crate::domain::contracts::ProgressionContractError> {
+    let bytes = source.as_ref();
     let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
     contract.validate_for_save(is_expansion)?;
 
@@ -37,7 +46,7 @@ pub fn try_apply_waypoint_mutation(
         ));
     }
 
-    let mut working = bytes.to_vec();
+    let mut working = source.into_owned();
 
     for diff in DifficultyLevel::all() {
         if contract

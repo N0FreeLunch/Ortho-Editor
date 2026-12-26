@@ -24,7 +24,7 @@ impl SaveMutationPipeline {
         // 2. Waypoints
         if let Some(ref wp_c) = contract.waypoints {
             current = Cow::Owned(
-                crate::save::try_apply_waypoint_mutation(&current, wp_c)
+                crate::save::apply_waypoint_edits(current, wp_c)
                     .map_err(ValidationErrorResponse::from)?,
             );
         }
