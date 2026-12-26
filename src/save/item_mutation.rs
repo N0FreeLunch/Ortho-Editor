@@ -55,6 +55,13 @@ pub(crate) fn read_mutation_player_items(
         .map_err(Into::into)
 }
 
+fn item_field_error(field: impl Into<String>, violation: FieldViolation) -> ItemContractError {
+    ItemContractError::FieldViolations(std::collections::HashMap::from([(
+        field.into(),
+        vec![violation],
+    )]))
+}
+
 /// Result of attempting to apply a batch item operation.
 /// Either the modified save bytes or a structured domain ItemContractError.
 pub fn try_apply_batch_item_mutation(
@@ -63,12 +70,7 @@ pub fn try_apply_batch_item_mutation(
     huffman: &HuffmanTree,
 ) -> Result<Vec<u8>, crate::domain::contracts::ItemContractError> {
     crate::domain::contracts::BatchItemContract::validate_socket_all(contract.socket_all)
-        .map_err(|violation| {
-            ItemContractError::FieldViolations(std::collections::HashMap::from([(
-                "batch_items.socket_all".into(),
-                vec![violation],
-            )]))
-        })?;
+        .map_err(|violation| item_field_error("batch_items.socket_all", violation))?;
 
     let mut edit = PlayerItemEdit::read(bytes, huffman)?;
     apply_batch_edits(&mut edit.items, contract);
@@ -225,17 +227,14 @@ fn apply_single_edit(
             && let Err(violation) =
                 ItemBoundaryValidator::validate_v3_property_edit(item, contract.is_identified)
         {
-            return Err(ItemContractError::FieldViolations(std::collections::HashMap::from([(
-                "item.stats".into(),
-                vec![violation],
-            )])));
+            return Err(item_field_error("item.stats", violation));
         }
         for (index, &(stat_id, _)) in contract.stats.iter().enumerate() {
             if let Err(violation) = ItemBoundaryValidator::validate_unambiguous_v3_stat(item, stat_id) {
-                return Err(ItemContractError::FieldViolations(std::collections::HashMap::from([(
+                return Err(item_field_error(
                     format!("item.stats[{index}].value"),
-                    vec![violation],
-                )])));
+                    violation,
+                ));
             }
         }
         if item.body.d2r_v3_auxiliary.is_some()
@@ -292,22 +291,23 @@ fn apply_single_edit(
                 None
             };
             resolve_v3_transition(item, preview.as_ref().unwrap_or(item), enabled, requested)
-                .map_err(|error| ItemContractError::FieldViolations(std::collections::HashMap::from([(
-                    format!("item.{}", error.field),
-                    vec![FieldViolation::new("ethereal_transition", error.message, "Check the item's resulting physical fields.")],
-                )])))?
+                .map_err(|error| {
+                    item_field_error(
+                        format!("item.{}", error.field),
+                        FieldViolation::new(
+                            "ethereal_transition",
+                            error.message,
+                            "Check the item's resulting physical fields.",
+                        ),
+                    )
+                })?
         } else {
             requested
         };
         let mut editor = ItemEditor::new(item);
 
         if let Some(operation) = &contract.personalization {
-            let reject = |violation| {
-                ItemContractError::FieldViolations(std::collections::HashMap::from([(
-                    "item.personalization".into(),
-                    vec![violation],
-                )]))
-            };
+            let reject = |violation| item_field_error("item.personalization", violation);
             ItemBoundaryValidator::validate_personalization(
                 Some(editor.item()),
                 operation,
@@ -350,10 +350,12 @@ fn apply_single_edit(
         for (index, change) in contract.keyed_stats.iter().enumerate() {
             editor
                 .set_primary_stat_value(change.stat_id, change.param, change.value)
-                .map_err(|message| ItemContractError::FieldViolations(std::collections::HashMap::from([(
-                    format!("item.keyed_stats[{index}].value"),
-                    vec![ItemBoundaryValidator::keyed_stat_violation(message)],
-                )])))?;
+                .map_err(|message| {
+                    item_field_error(
+                        format!("item.keyed_stats[{index}].value"),
+                        ItemBoundaryValidator::keyed_stat_violation(message),
+                    )
+                })?;
         }
 
         let updated = editor.commit();
@@ -361,11 +363,8 @@ fn apply_single_edit(
             id == crate::engine::quantity::EXTRA_STACK_STAT_ID
         });
         if let Some(quantity) = contract.quantity.or(updated.quantity.filter(|_| edits_stack_bonus)) {
-            ItemBoundaryValidator::validate_stack_quantity(updated, quantity).map_err(|violation| {
-                ItemContractError::FieldViolations(std::collections::HashMap::from([(
-                    "item.quantity".into(), vec![violation],
-                )]))
-            })?;
+            ItemBoundaryValidator::validate_stack_quantity(updated, quantity)
+                .map_err(|violation| item_field_error("item.quantity", violation))?;
         }
     }
 
