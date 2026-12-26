@@ -62,32 +62,13 @@ pub fn try_apply_batch_item_mutation(
     contract: &crate::domain::contracts::BatchItemContract,
     huffman: &HuffmanTree,
 ) -> Result<Vec<u8>, crate::domain::contracts::ItemContractError> {
-    if let Some(count) = contract.socket_all
-        && count > crate::domain::contracts::BatchItemContract::MAX_SOCKETS
-    {
-        return Err(ItemContractError::FieldViolations(std::collections::HashMap::from([(
-            "batch_items.socket_all".into(),
-            vec![
-                crate::domain::contracts::validation::FieldViolation::new(
-                    "invalid_range",
-                    format!(
-                        "Batch socket count {} exceeds maximum allowable of {}.",
-                        count,
-                        crate::domain::contracts::BatchItemContract::MAX_SOCKETS
-                    ),
-                    format!(
-                        "Batch socket count must be an integer between 0 and {}.",
-                        crate::domain::contracts::BatchItemContract::MAX_SOCKETS
-                    ),
-                )
-                .with_rejected_value(count)
-                .with_constraint(
-                    0,
-                    crate::domain::contracts::BatchItemContract::MAX_SOCKETS as u64,
-                ),
-            ],
-        )])));
-    }
+    crate::domain::contracts::BatchItemContract::validate_socket_all(contract.socket_all)
+        .map_err(|violation| {
+            ItemContractError::FieldViolations(std::collections::HashMap::from([(
+                "batch_items.socket_all".into(),
+                vec![violation],
+            )]))
+        })?;
 
     edit_player_items(bytes, huffman, |items, _| {
         apply_batch_edits(items, contract);

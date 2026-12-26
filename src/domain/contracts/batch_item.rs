@@ -45,7 +45,14 @@ impl BatchItemContract {
 
     /// Validates an inbound batch item wire DTO against socket bounds (0..=6).
     pub fn validate(dto: &BatchItemWireDto) -> Result<Self, super::validation::FieldViolation> {
-        if let Some(count) = dto.socket_all
+        Self::validate_socket_all(dto.socket_all)?;
+        Ok(Self::from(dto.clone()))
+    }
+
+    pub(crate) fn validate_socket_all(
+        socket_all: Option<u8>,
+    ) -> Result<(), super::validation::FieldViolation> {
+        if let Some(count) = socket_all
             && count > Self::MAX_SOCKETS
         {
             return Err(super::validation::FieldViolation::new(
@@ -63,7 +70,7 @@ impl BatchItemContract {
             .with_rejected_value(count)
             .with_constraint(0, Self::MAX_SOCKETS as u64));
         }
-        Ok(Self::from(dto.clone()))
+        Ok(())
     }
 }
 
