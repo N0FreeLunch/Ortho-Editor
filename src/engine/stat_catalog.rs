@@ -27,7 +27,7 @@ pub fn describe_stat_input_labels(stat_id: u32) -> (&'static str, &'static str, 
         14 => ("+Tab Skills", "Skill Tab", "skill_tab"),
         15 => ("Chance (%)", "Skill", "packed_skill"),
         16 => ("Aura Level", "Aura Skill", "skill"),
-        22 => ("Stat Value", "Monster Type ID", "raw"),
+        22 => ("Stat Value", "Monster Type", "monster_type"),
         23 => ("Chance (%)", "Monster ID", "raw"),
         24 => ("Charges ((max<<8)|cur)", "Skill", "packed_skill"),
         27 | 28 => ("Skill Level", "Skill", "skill"),
@@ -135,4 +135,55 @@ pub fn list_param_choices(
     skills.sort_by_key(|(id, _)| *id);
 
     (classes, elements, skill_tabs, skills)
+}
+
+/// Lists `(param_value, label)` choices for monster types (`descfunc == 22`).
+pub fn list_monster_type_choices(language: &str) -> Vec<(i32, String)> {
+    let mut monster_types: Vec<(i32, String)> = crate::data::monsters::MONSTER_TYPES
+        .iter()
+        .map(|m| {
+            (
+                m.id as i32,
+                format!("#{} {}", m.id, monster_type_name(m.id, language)),
+            )
+        })
+        .collect();
+    monster_types.sort_by_key(|(id, _)| *id);
+    monster_types
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monster_type_stats_expose_full_localized_catalog() {
+        assert_eq!(
+            describe_stat_input_labels(179),
+            ("Stat Value", "Monster Type", "monster_type")
+        );
+        assert_eq!(
+            describe_stat_input_labels(180),
+            ("Stat Value", "Monster Type", "monster_type")
+        );
+
+        let en = list_monster_type_choices("en");
+        let ko = list_monster_type_choices("ko");
+        assert_eq!(en.len(), crate::data::monsters::MONSTER_TYPES.len());
+        assert_eq!(ko.len(), crate::data::monsters::MONSTER_TYPES.len());
+        assert_eq!(
+            crate::data::monsters::MONSTER_TYPE_NAMES.len(),
+            crate::data::monsters::MONSTER_TYPES.len()
+        );
+        for m in crate::data::monsters::MONSTER_TYPES {
+            let entry = crate::data::monsters::MONSTER_TYPE_NAMES
+                .iter()
+                .find(|(id, _, _)| *id == m.id)
+                .unwrap_or_else(|| panic!("missing MONSTER_TYPE_NAMES entry for id {}", m.id));
+            assert!(en.iter().any(|(id, lbl)| *id == m.id as i32 && lbl == &format!("#{} {}", m.id, entry.1)));
+            assert!(ko.iter().any(|(id, lbl)| *id == m.id as i32 && lbl == &format!("#{} {}", m.id, entry.2)));
+        }
+        assert!(en.iter().any(|(id, lbl)| *id == 48 && lbl == "#48 Hell Bovines"));
+        assert!(en.iter().any(|(id, lbl)| *id == 58 && lbl == "#58 Putrid Defilers"));
+    }
 }

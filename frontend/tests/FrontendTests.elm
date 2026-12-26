@@ -447,6 +447,7 @@ sampleSessionJson =
           "elements": [ { "value": 0, "label": "#0 Fire", "label_ko": "#0 화염" } ],
           "skill_tabs": [ { "value": 8, "label": "#8 Fire Skills (Sorceress Only)", "label_ko": "#8 화염 스펠 (소서리스 전용)" } ],
           "skills": [ { "value": 54, "label": "#54 Teleport", "label_ko": "#54 텔레포트" } ],
+          "monster_types": [ { "value": 1, "label": "#1 Undead", "label_ko": "#1 언데드" }, { "value": 48, "label": "#48 Hell Bovines", "label_ko": "#48 지옥 소" } ],
           "packed_skill": { "stride": 64, "min_level": 1, "max_level": 63 }
         },
         "affix_catalog": [],
@@ -1822,7 +1823,7 @@ suite =
                             |> (\s ->
                                     case String.indexes "\"shop_catalog\": [" s of
                                         idx :: _ ->
-                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"unique_catalog\": [], \"runeword_catalog\": [], \"active_item_draft\": null, \"shop_grid\": { \"width\": 10, \"height\": 6, \"cell_px\": 40 }, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
+                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"monster_types\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"unique_catalog\": [], \"runeword_catalog\": [], \"active_item_draft\": null, \"shop_grid\": { \"width\": 10, \"height\": 6, \"cell_px\": 40 }, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
 
                                         _ ->
                                             s
@@ -3496,6 +3497,52 @@ suite =
                             |> Query.find [ testId "item-editor-inject-param-opt-59" ]
                             |> Event.simulate Event.click
                             |> Event.expect (SetItemEditorInjectParam "59")
+                    ]
+                    ()
+        , test "Item Forge searchable monster type parameter filters catalog.monsterTypes by EN/KO name or #id" <|
+            \_ ->
+                let
+                    montypeJson =
+                        sampleSessionJson
+                            |> String.replace
+                                "\"stat_catalog\": ["
+                                "\"stat_catalog\": [{ \"stat_id\": 180, \"name\": \"damage_vs_montype\", \"label_ko\": \"\", \"min_value\": 0, \"max_value\": 511, \"param_bits\": 10, \"value_label\": \"Stat Value\", \"param_label\": \"Monster Type\", \"param_kind\": \"ParamMonsterType\" },"
+
+                    montypeModel =
+                        case Json.Decode.decodeString Json.Decode.value montypeJson of
+                            Ok rawVal ->
+                                Update.init
+                                    |> Update.update (ReceiveSessionEnvelope rawVal)
+                                    |> Tuple.first
+                                    |> Update.update (SwitchView ViewA)
+                                    |> Tuple.first
+                                    |> Update.update (ContextEditItem 0)
+                                    |> Tuple.first
+                                    |> Update.update (SelectItemEditorInjectStat 180 50)
+                                    |> Tuple.first
+                                    |> Update.update (ToggleItemEditorSkillDropdown "item-editor-inject-param")
+                                    |> Tuple.first
+                                    |> Update.update (SetItemEditorSkillSearch "item-editor-inject-param" "지옥 소")
+                                    |> Tuple.first
+
+                            Err _ ->
+                                Update.init
+
+                    htmlQuery =
+                        Workspace.view montypeModel
+                            |> Query.fromHtml
+                in
+                Expect.all
+                    [ \_ ->
+                        htmlQuery
+                            |> Query.find [ testId "item-editor-inject-param-search" ]
+                            |> Event.simulate (Event.input "Undead")
+                            |> Event.expect (SetItemEditorSkillSearch "item-editor-inject-param" "Undead")
+                    , \_ ->
+                        htmlQuery
+                            |> Query.find [ testId "item-editor-inject-param-opt-48" ]
+                            |> Event.simulate Event.click
+                            |> Event.expect (SetItemEditorInjectParam "48")
                     ]
                     ()
         , test "2x2 grid drop anchor uses 4-quadrant sub-cell snapping to hold center anchor until crossing outer half" <|
@@ -5621,6 +5668,7 @@ suite =
                                                     [ { value = 54, label = "#54 Teleport", labelKo = "#54 텔레포트" }
                                                     , { value = 999, label = "#999 UntranslatedSkill", labelKo = "" }
                                                     ]
+                                                , monsterTypes = []
                                                 , packedSkill = s.paramCatalog.packedSkill
                                                 }
                                             , statCatalog =

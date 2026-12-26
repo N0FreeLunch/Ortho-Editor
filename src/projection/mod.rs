@@ -572,6 +572,7 @@ pub enum StatParamKind {
     ParamSkillTab,
     ParamSkill,
     ParamPackedSkill,
+    ParamMonsterType,
 }
 
 impl StatParamKind {
@@ -582,6 +583,7 @@ impl StatParamKind {
             "skill_tab" => Self::ParamSkillTab,
             "skill" => Self::ParamSkill,
             "packed_skill" => Self::ParamPackedSkill,
+            "monster_type" => Self::ParamMonsterType,
             "raw" => Self::ParamRaw,
             _ => Self::ParamNone,
         }
@@ -626,6 +628,8 @@ pub struct ParamCatalogView {
     pub skill_tabs: Vec<ParamOptionView>,
     #[serde(default)]
     pub skills: Vec<ParamOptionView>,
+    #[serde(default)]
+    pub monster_types: Vec<ParamOptionView>,
     #[serde(default)]
     pub packed_skill: PackedSkillSpecView,
 }
@@ -8727,6 +8731,8 @@ fn cached_param_catalog() -> &'static ParamCatalogView {
             crate::engine::stat_catalog::list_param_choices("en");
         let (classes_ko, elements_ko, skill_tabs_ko, skills_ko) =
             crate::engine::stat_catalog::list_param_choices("ko");
+        let monster_types_en = crate::engine::stat_catalog::list_monster_type_choices("en");
+        let monster_types_ko = crate::engine::stat_catalog::list_monster_type_choices("ko");
         let to_opts =
             |en_items: Vec<(i32, String)>, ko_items: Vec<(i32, String)>| -> Vec<ParamOptionView> {
                 let ko_map: std::collections::HashMap<i32, String> =
@@ -8752,6 +8758,7 @@ fn cached_param_catalog() -> &'static ParamCatalogView {
             elements: to_opts(elements_en, elements_ko),
             skill_tabs: to_opts(skill_tabs_en, skill_tabs_ko),
             skills: to_opts(skills_en, skills_ko),
+            monster_types: to_opts(monster_types_en, monster_types_ko),
             packed_skill: PackedSkillSpecView::default(),
         }
     })

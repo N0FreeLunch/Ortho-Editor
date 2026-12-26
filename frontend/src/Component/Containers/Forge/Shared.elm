@@ -43,7 +43,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                         optionsList
                     )
 
-        renderSearchableSkillSelect selectTid selectedVal optionsList onPick =
+        renderSearchableParamSelect searchPlaceholderKey emptyMsgKey i18nPrefix selectTid selectedVal optionsList onPick =
             if List.isEmpty optionsList then
                 fallbackInput
 
@@ -56,7 +56,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                         optionsList
                             |> List.filter (\opt -> opt.value == selectedVal)
                             |> List.head
-                            |> Maybe.map (\opt -> I18n.renderPair ui.languageMode ("param_skill:" ++ String.fromInt opt.value) opt.label opt.labelKo)
+                            |> Maybe.map (\opt -> I18n.renderPair ui.languageMode (i18nPrefix ++ String.fromInt opt.value) opt.label opt.labelKo)
                             |> Maybe.withDefault (text ("#" ++ String.fromInt selectedVal))
 
                     query =
@@ -102,7 +102,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                                     [ type_ "text"
                                     , class "item-editor-input skill-param-search-input"
                                     , attribute "data-testid" (selectTid ++ "-search")
-                                    , placeholder (I18n.uiStr ui.languageMode I18n.UiForgeSearchSkillPlaceholder)
+                                    , placeholder (I18n.uiStr ui.languageMode searchPlaceholderKey)
                                     , value query
                                     , onInput (SetItemEditorSkillSearch selectTid)
                                     ]
@@ -112,7 +112,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                                 ]
                             , div [ class "skill-combobox-list" ]
                                 (if List.isEmpty filtered then
-                                    [ div [ class "skill-combobox-empty" ] [ I18n.uiHtml ui.languageMode I18n.UiForgeNoMatchingSkills ] ]
+                                    [ div [ class "skill-combobox-empty" ] [ I18n.uiHtml ui.languageMode emptyMsgKey ] ]
 
                                  else
                                     List.map
@@ -126,7 +126,7 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                                                 , attribute "data-testid" (selectTid ++ "-opt-" ++ String.fromInt opt.value)
                                                 , onClick (onPick opt.value)
                                                 ]
-                                                [ I18n.renderPair ui.languageMode ("param_skill:" ++ String.fromInt opt.value) opt.label opt.labelKo ]
+                                                [ I18n.renderPair ui.languageMode (i18nPrefix ++ String.fromInt opt.value) opt.label opt.labelKo ]
                                         )
                                         filtered
                                 )
@@ -135,6 +135,12 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
                       else
                         text ""
                     ]
+
+        renderSearchableSkillSelect =
+            renderSearchableParamSelect I18n.UiForgeSearchSkillPlaceholder I18n.UiForgeNoMatchingSkills "param_skill:"
+
+        renderSearchableMonsterTypeSelect =
+            renderSearchableParamSelect I18n.UiForgeSearchMonsterTypePlaceholder I18n.UiForgeNoMatchingMonsterTypes "param_montype:"
 
         previewOrRange =
             case maybePreview of
@@ -165,6 +171,9 @@ viewParamRows ui catalog kind paramLabel maxParam currentParam lvlFieldKey tid o
 
         ParamSkill ->
             singleRow (renderSearchableSkillSelect tid currentParam catalog.skills onSelect)
+
+        ParamMonsterType ->
+            singleRow (renderSearchableMonsterTypeSelect tid currentParam catalog.monsterTypes onSelect)
 
         ParamPackedSkill ->
             if List.isEmpty catalog.skills then

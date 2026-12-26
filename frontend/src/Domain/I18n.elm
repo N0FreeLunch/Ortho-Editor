@@ -216,6 +216,8 @@ type UiKey
     | UiForgeFreeRangeHint
     | UiForgeSearchSkillPlaceholder
     | UiForgeNoMatchingSkills
+    | UiForgeSearchMonsterTypePlaceholder
+    | UiForgeNoMatchingMonsterTypes
     | UiForgeSkillLv
     | UiForgeNoticeTip
     | UiForgeSearchInject
@@ -977,6 +979,12 @@ uiEntry uiKey =
 
         UiForgeNoMatchingSkills ->
             { key = "ui.forge.noSkills", en = "No matching skills.", ko = Just "일치하는 스킬이 없습니다." }
+
+        UiForgeSearchMonsterTypePlaceholder ->
+            { key = "ui.forge.searchMonsterType", en = "🔍 Search monster type (name / #id)...", ko = Just "🔍 몬스터 유형 검색 (한/영 이름 / #id)..." }
+
+        UiForgeNoMatchingMonsterTypes ->
+            { key = "ui.forge.noMonsterTypes", en = "No matching monster types.", ko = Just "일치하는 몬스터 유형이 없습니다." }
 
         UiForgeSkillLv ->
             { key = "ui.forge.skillLv", en = "Skill Lv", ko = Just "스킬 레벨" }

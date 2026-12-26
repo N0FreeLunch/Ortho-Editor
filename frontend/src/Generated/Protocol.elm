@@ -1892,6 +1892,7 @@ type StatParamKind
     | ParamSkillTab
     | ParamSkill
     | ParamPackedSkill
+    | ParamMonsterType
 
 
 statParamKindDecoder : Json.Decode.Decoder StatParamKind
@@ -1960,6 +1961,15 @@ statParamKindDecoder =
                         unexpected ->
                             Json.Decode.fail <| "Unexpected variant " ++ unexpected
                 )
+        , Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "ParamMonsterType" ->
+                            Json.Decode.succeed ParamMonsterType
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
         ]
 
 type alias ParamOptionView =
@@ -1997,6 +2007,7 @@ type alias ParamCatalogView =
     , elements : List (ParamOptionView)
     , skillTabs : List (ParamOptionView)
     , skills : List (ParamOptionView)
+    , monsterTypes : List (ParamOptionView)
     , packedSkill : PackedSkillSpecView
     }
 
@@ -2008,6 +2019,7 @@ paramCatalogViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "elements" (Json.Decode.list (paramOptionViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skill_tabs" (Json.Decode.list (paramOptionViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "skills" (Json.Decode.list (paramOptionViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "monster_types" (Json.Decode.list (paramOptionViewDecoder))))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "packed_skill" (packedSkillSpecViewDecoder)))
 
 

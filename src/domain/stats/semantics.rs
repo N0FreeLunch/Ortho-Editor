@@ -1,5 +1,5 @@
 use crate::data::char_stats::CHAR_STATS;
-use crate::data::monsters::{MONSTERS, MONSTER_TYPES};
+use crate::data::monsters::{MONSTERS, MONSTER_TYPES, MONSTER_TYPE_NAMES};
 use crate::data::skills::SKILLS;
 use serde::{Deserialize, Serialize};
 
@@ -168,47 +168,20 @@ pub fn skill_name(skill_id: u32, language: &str) -> String {
 
 /// Retrieves human-readable name for monster type ID.
 pub fn monster_type_name(montype_id: u32, language: &str) -> String {
-    let (en, ko) = match montype_id {
-        1 => ("Undead", "언데드"),
-        2 => ("Demons", "악마"),
-        3 => ("Insects", "곤충"),
-        4 => ("Humans", "인간"),
-        5 => ("Constructs", "구조물"),
-        6 => ("Low Undead", "하급 언데드"),
-        7 => ("High Undead", "상급 언데드"),
-        8 => ("Skeletons", "해골"),
-        9 => ("Zombies", "좀비"),
-        10 => ("Big Heads", "빅헤드"),
-        11 => ("Foul Crows", "파울 크로우"),
-        12 => ("Fallens", "폴른"),
-        13 => ("Brutes", "브루트"),
-        14 => ("Sand Raiders", "샌드 레이더"),
-        15 => ("Wraiths", "레이스"),
-        16 => ("Corrupt Rogues", "타락한 로그"),
-        17 => ("Baboons", "바분"),
-        18 => ("Goatmen", "염소인간"),
-        19 => ("Quill Rats", "가시 쥐"),
-        20 => ("Sand Maggots", "모래 구더기"),
-        21 => ("Claw Vipers", "클로 바이퍼"),
-        22 => ("Sand Leapers", "샌드 리퍼"),
-        23 => ("Panther Women", "판서 우먼"),
-        24 => ("Swarms", "스웜"),
-        25 => ("Scarabs", "스카라브"),
-        _ => {
-            if let Some(m) = MONSTER_TYPES.iter().find(|m| m.id == montype_id) {
-                return m.key.to_string();
-            }
-            if language == "ko" {
-                return format!("몬스터 유형 #{}", montype_id);
-            } else {
-                return format!("Monster Type #{}", montype_id);
-            }
-        }
-    };
+    if let Some((_, en, ko)) = MONSTER_TYPE_NAMES.iter().find(|(id, _, _)| *id == montype_id) {
+        return if language == "ko" {
+            (*ko).to_string()
+        } else {
+            (*en).to_string()
+        };
+    }
+    if let Some(m) = MONSTER_TYPES.iter().find(|m| m.id == montype_id) {
+        return m.key.to_string();
+    }
     if language == "ko" {
-        ko.to_string()
+        format!("몬스터 유형 #{}", montype_id)
     } else {
-        en.to_string()
+        format!("Monster Type #{}", montype_id)
     }
 }
 
