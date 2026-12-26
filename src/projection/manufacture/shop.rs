@@ -876,6 +876,83 @@ fn push_rolled_offer(
     offers.push((offer, item));
 }
 
+fn equipment_bases(max_lvl: i32) -> Vec<&'static str> {
+    let mut bases: Vec<&str> = crate::data::item_specs::BASE_ITEM_SPECS
+        .iter()
+        .filter(|spec| {
+            let code = spec.code.trim();
+            if code.is_empty() || shop_is_compact_code(code) || i32::from(spec.qlvl) > max_lvl {
+                return false;
+            }
+            let types = type_hierarchy::get_all_item_types(code);
+            if types
+                .iter()
+                .any(|t| matches!(*t, "ques" | "tpot" | "bowq" | "xboq" | "book" | "key"))
+            {
+                return false;
+            }
+            types.iter().any(|t| {
+                matches!(
+                    *t,
+                    "weap" | "armo" | "ring" | "amul" | "scha" | "mcha" | "lcha" | "jewl"
+                )
+            })
+        })
+        .map(|spec| spec.code.trim())
+        .collect();
+    if bases.is_empty() {
+        bases = crate::data::item_specs::BASE_ITEM_SPECS
+            .iter()
+            .filter(|spec| {
+                let code = spec.code.trim();
+                if code.is_empty() || shop_is_compact_code(code) {
+                    return false;
+                }
+                let types = type_hierarchy::get_all_item_types(code);
+                !types.iter().any(|t| *t == "ques")
+                    && types.iter().any(|t| matches!(*t, "weap" | "armo" | "ring" | "amul"))
+            })
+            .map(|spec| spec.code.trim())
+            .collect();
+    }
+    bases
+}
+
+fn roll_equipment_kind(
+    rng: &mut ShopRng,
+    code: &str,
+    alvl: u8,
+    rare: bool,
+) -> Option<ManufactureKind> {
+    let mut used_groups = HashSet::new();
+    if rare {
+        let p_cnt = rng.gen_range(1, 3);
+        let s_cnt = rng.gen_range(1, 3);
+        let prefix_ids =
+            pick_eligible_affix_ids(rng, code, alvl, "prefix", true, p_cnt, &mut used_groups);
+        let suffix_ids =
+            pick_eligible_affix_ids(rng, code, alvl, "suffix", true, s_cnt, &mut used_groups);
+        if prefix_ids.is_empty() && suffix_ids.is_empty() {
+            return None;
+        }
+        Some(ManufactureKind::ManufactureRare { prefix_ids, suffix_ids })
+    } else {
+        let want_prefix = rng.gen_range(0, 2) > 0;
+        let want_suffix = !want_prefix || rng.gen_range(0, 2) > 0;
+        let mut pick = |kind| {
+            pick_eligible_affix_ids(rng, code, alvl, kind, false, 1, &mut used_groups)
+                .into_iter()
+                .next()
+        };
+        let prefix_id = if want_prefix { pick("prefix") } else { None };
+        let suffix_id = if want_suffix { pick("suffix") } else { None };
+        if prefix_id.is_none() && suffix_id.is_none() {
+            return None;
+        }
+        Some(ManufactureKind::ManufactureMagic { prefix_id, suffix_id })
+    }
+}
+
 /// Generates a fresh, level-distributed batch of Shop offers for a single quality tier (without Runewords).
 pub fn roll_shop_offers_for_quality(
     seed: u64,
@@ -892,57 +969,10 @@ pub fn roll_shop_offers_for_quality(
     let mut rng = ShopRng::new(seed);
     let mut offers: Vec<(ShopRolledOfferView, Item)> = Vec::new();
 
-    let needs_equip_bases = matches!(
-        quality,
-        ItemQualityKind::QualityMagic | ItemQualityKind::QualityRare
-    );
-    let equip_bases: Vec<&str> = if needs_equip_bases {
-        let mut bases: Vec<&str> = crate::data::item_specs::BASE_ITEM_SPECS
-            .iter()
-            .filter(|spec| {
-                let code = spec.code.trim();
-                if code.is_empty() || shop_is_compact_code(code) || i32::from(spec.qlvl) > max_lvl {
-                    return false;
-                }
-                let types = type_hierarchy::get_all_item_types(code);
-                if types
-                    .iter()
-                    .any(|t| matches!(*t, "ques" | "tpot" | "bowq" | "xboq" | "book" | "key"))
-                {
-                    return false;
-                }
-                types.iter().any(|t| {
-                    matches!(
-                        *t,
-                        "weap" | "armo" | "ring" | "amul" | "scha" | "mcha" | "lcha" | "jewl"
-                    )
-                })
-            })
-            .map(|spec| spec.code.trim())
-            .collect();
-        if bases.is_empty() {
-            bases = crate::data::item_specs::BASE_ITEM_SPECS
-                .iter()
-                .filter(|spec| {
-                    let code = spec.code.trim();
-                    if code.is_empty() || shop_is_compact_code(code) {
-                        return false;
-                    }
-                    let types = type_hierarchy::get_all_item_types(code);
-                    !types.iter().any(|t| *t == "ques")
-                        && types.iter().any(|t| matches!(*t, "weap" | "armo" | "ring" | "amul"))
-                })
-                .map(|spec| spec.code.trim())
-                .collect();
-        }
-        bases
-    } else {
-        Vec::new()
-    };
-
     match quality {
-        ItemQualityKind::QualityMagic => {
-            // 1. Magic offers (10)
+        ItemQualityKind::QualityMagic | ItemQualityKind::QualityRare => {
+            let rare = matches!(quality, ItemQualityKind::QualityRare);
+            let equip_bases = equipment_bases(max_lvl);
             for _ in 0..40 {
                 if offers.len() >= 10 {
                     break;
@@ -950,66 +980,13 @@ pub fn roll_shop_offers_for_quality(
                 let Some(&code) = rng.pick(&equip_bases) else { break };
                 let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
                 let alvl = compute_item_affix_level(code, ilvl).clamp(1, 99) as u8;
-                let mut used_groups = HashSet::new();
-                let want_prefix = rng.gen_range(0, 2) > 0;
-                let want_suffix = !want_prefix || rng.gen_range(0, 2) > 0;
-                let prefix_id = if want_prefix {
-                    pick_eligible_affix_ids(&mut rng, code, alvl, "prefix", false, 1, &mut used_groups)
-                        .into_iter()
-                        .next()
-                } else {
-                    None
-                };
-                let suffix_id = if want_suffix {
-                    pick_eligible_affix_ids(&mut rng, code, alvl, "suffix", false, 1, &mut used_groups)
-                        .into_iter()
-                        .next()
-                } else {
-                    None
-                };
-                if prefix_id.is_none() && suffix_id.is_none() {
+                let Some(kind) = roll_equipment_kind(&mut rng, code, alvl, rare) else {
                     continue;
-                }
+                };
                 let staffmods = roll_eligible_staffmods(&mut rng, code, ilvl);
                 let automagic_candidates =
-                    roll_eligible_automagic_row_candidates(&mut rng, code, alvl, false);
-                let spec = rolled_spec(
-                    &mut rng,
-                    code,
-                    ManufactureKind::ManufactureMagic { prefix_id, suffix_id },
-                    ilvl,
-                    staffmods,
-                );
-                push_rolled_offer(&mut offers, &mut rng, seed, spec, &automagic_candidates, ilvl);
-            }
-        }
-        ItemQualityKind::QualityRare => {
-            // 2. Rare offers (10)
-            for _ in 0..40 {
-                if offers.len() >= 10 {
-                    break;
-                }
-                let Some(&code) = rng.pick(&equip_bases) else { break };
-                let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
-                let alvl = compute_item_affix_level(code, ilvl).clamp(1, 99) as u8;
-                let mut used_groups = HashSet::new();
-                let p_cnt = rng.gen_range(1, 3);
-                let s_cnt = rng.gen_range(1, 3);
-                let prefix_ids = pick_eligible_affix_ids(&mut rng, code, alvl, "prefix", true, p_cnt, &mut used_groups);
-                let suffix_ids = pick_eligible_affix_ids(&mut rng, code, alvl, "suffix", true, s_cnt, &mut used_groups);
-                if prefix_ids.is_empty() && suffix_ids.is_empty() {
-                    continue;
-                }
-                let staffmods = roll_eligible_staffmods(&mut rng, code, ilvl);
-                let automagic_candidates =
-                    roll_eligible_automagic_row_candidates(&mut rng, code, alvl, true);
-                let spec = rolled_spec(
-                    &mut rng,
-                    code,
-                    ManufactureKind::ManufactureRare { prefix_ids, suffix_ids },
-                    ilvl,
-                    staffmods,
-                );
+                    roll_eligible_automagic_row_candidates(&mut rng, code, alvl, rare);
+                let spec = rolled_spec(&mut rng, code, kind, ilvl, staffmods);
                 push_rolled_offer(&mut offers, &mut rng, seed, spec, &automagic_candidates, ilvl);
             }
         }
