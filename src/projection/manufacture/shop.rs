@@ -58,23 +58,33 @@ fn runeword_default_code(
     }
 }
 
-fn catalog_spec(
+fn shop_spec(
     code: &str,
     kind: ManufactureKind,
     roll: ManufactureRollPolicy,
+    ilvl: i32,
+    staffmods: Vec<ManufactureStaffmodView>,
 ) -> ManufactureItemSpec {
     ManufactureItemSpec {
         code: code.to_string(),
         kind,
         roll,
-        item_level: Some(85),
+        item_level: Some(ilvl),
         quantity: None,
         ethereal: false,
         sockets: None,
-        staffmods: Vec::new(),
+        staffmods,
         automagic_row_id: None,
         graphics: None,
     }
+}
+
+fn catalog_spec(
+    code: &str,
+    kind: ManufactureKind,
+    roll: ManufactureRollPolicy,
+) -> ManufactureItemSpec {
+    shop_spec(code, kind, roll, 85, Vec::new())
 }
 
 /// Parses a shop catalog ID and builds its source-free V3 `Item`.
@@ -805,6 +815,21 @@ fn manufacture_rolled_shop_item(
     manufacture_v3_item(spec, item_seed)
 }
 
+fn rolled_spec(
+    rng: &mut ShopRng,
+    code: &str,
+    kind: ManufactureKind,
+    ilvl: i32,
+    staffmods: Vec<ManufactureStaffmodView>,
+) -> ManufactureItemSpec {
+    let roll = if rng.gen_range(0, 1) == 0 {
+        ManufactureRollPolicy::RollMinimum
+    } else {
+        ManufactureRollPolicy::RollMaximum
+    };
+    shop_spec(code, kind, roll, ilvl, staffmods)
+}
+
 fn push_rolled_offer(
     offers: &mut Vec<(ShopRolledOfferView, Item)>,
     rng: &mut ShopRng,
@@ -948,22 +973,13 @@ pub fn roll_shop_offers_for_quality(
                 let staffmods = roll_eligible_staffmods(&mut rng, code, ilvl);
                 let automagic_candidates =
                     roll_eligible_automagic_row_candidates(&mut rng, code, alvl, false);
-                let spec = ManufactureItemSpec {
-                    code: code.to_string(),
-                    kind: ManufactureKind::ManufactureMagic { prefix_id, suffix_id },
-                    roll: if rng.gen_range(0, 1) == 0 {
-                        ManufactureRollPolicy::RollMinimum
-                    } else {
-                        ManufactureRollPolicy::RollMaximum
-                    },
-                    item_level: Some(ilvl),
-                    ethereal: false,
-                    sockets: None,
-                    quantity: None,
+                let spec = rolled_spec(
+                    &mut rng,
+                    code,
+                    ManufactureKind::ManufactureMagic { prefix_id, suffix_id },
+                    ilvl,
                     staffmods,
-                    automagic_row_id: None,
-                    graphics: None,
-                };
+                );
                 push_rolled_offer(&mut offers, &mut rng, seed, spec, &automagic_candidates, ilvl);
             }
         }
@@ -987,22 +1003,13 @@ pub fn roll_shop_offers_for_quality(
                 let staffmods = roll_eligible_staffmods(&mut rng, code, ilvl);
                 let automagic_candidates =
                     roll_eligible_automagic_row_candidates(&mut rng, code, alvl, true);
-                let spec = ManufactureItemSpec {
-                    code: code.to_string(),
-                    kind: ManufactureKind::ManufactureRare { prefix_ids, suffix_ids },
-                    roll: if rng.gen_range(0, 1) == 0 {
-                        ManufactureRollPolicy::RollMinimum
-                    } else {
-                        ManufactureRollPolicy::RollMaximum
-                    },
-                    item_level: Some(ilvl),
-                    ethereal: false,
-                    sockets: None,
-                    quantity: None,
+                let spec = rolled_spec(
+                    &mut rng,
+                    code,
+                    ManufactureKind::ManufactureRare { prefix_ids, suffix_ids },
+                    ilvl,
                     staffmods,
-                    automagic_row_id: None,
-                    graphics: None,
-                };
+                );
                 push_rolled_offer(&mut offers, &mut rng, seed, spec, &automagic_candidates, ilvl);
             }
         }
@@ -1020,26 +1027,17 @@ pub fn roll_shop_offers_for_quality(
                 let suffix_ids = pick_eligible_affix_ids(&mut rng, code, alvl, "suffix", true, s_cnt, &mut used_groups);
                 let automagic_candidates =
                     roll_eligible_automagic_row_candidates(&mut rng, code, alvl, true);
-                let spec = ManufactureItemSpec {
-                    code: code.to_string(),
-                    kind: ManufactureKind::ManufactureCrafted {
+                let spec = rolled_spec(
+                    &mut rng,
+                    code,
+                    ManufactureKind::ManufactureCrafted {
                         recipe_id: recipe.id as i32,
                         prefix_ids,
                         suffix_ids,
                     },
-                    roll: if rng.gen_range(0, 1) == 0 {
-                        ManufactureRollPolicy::RollMinimum
-                    } else {
-                        ManufactureRollPolicy::RollMaximum
-                    },
-                    item_level: Some(ilvl),
-                    ethereal: false,
-                    sockets: None,
-                    quantity: None,
-                    staffmods: Vec::new(),
-                    automagic_row_id: None,
-                    graphics: None,
-                };
+                    ilvl,
+                    Vec::new(),
+                );
                 push_rolled_offer(&mut offers, &mut rng, seed, spec, &automagic_candidates, ilvl);
             }
         }
@@ -1051,22 +1049,13 @@ pub fn roll_shop_offers_for_quality(
                 }
                 let Some(u) = rng.pick(UNIQUE_CREATION_TEMPLATES) else { break };
                 let ilvl = rng.gen_range(min_lvl as usize, max_lvl as usize) as i32;
-                let spec = ManufactureItemSpec {
-                    code: String::new(),
-                    kind: ManufactureKind::ManufactureUnique { unique_id: u.id as i32 },
-                    roll: if rng.gen_range(0, 1) == 0 {
-                        ManufactureRollPolicy::RollMinimum
-                    } else {
-                        ManufactureRollPolicy::RollMaximum
-                    },
-                    item_level: Some(ilvl),
-                    ethereal: false,
-                    sockets: None,
-                    quantity: None,
-                    staffmods: Vec::new(),
-                    automagic_row_id: None,
-                    graphics: None,
-                };
+                let spec = rolled_spec(
+                    &mut rng,
+                    "",
+                    ManufactureKind::ManufactureUnique { unique_id: u.id as i32 },
+                    ilvl,
+                    Vec::new(),
+                );
                 push_rolled_offer(&mut offers, &mut rng, seed, spec, &[], ilvl);
             }
         }
