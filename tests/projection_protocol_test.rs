@@ -6339,3 +6339,335 @@ fn noop_set_item_identified_and_progression_batches_preserve_history_and_raw_bit
         baseline_bytes
     );
 }
+
+#[test]
+fn noop_item_forge_base_and_property_edits_preserve_history_draft_and_raw_bits_symmetry() {
+    use d2r_core::projection::{ItemEditPolicy, ItemPropertyEdit};
+
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    // Establish both undo and redo availability before baseline capture.
+    assert!(session.apply_intent(UiIntent::SetMercLevel { level: 29 }).ok);
+    assert!(session.apply_intent(UiIntent::SetMercLevel { level: 30 }).ok);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+
+    let initial_view = session.project();
+    let is_editable_identified = |c: &d2r_core::projection::ItemCardView| {
+        c.is_identified
+            && c.edit_policy == ItemEditPolicy::Editable
+            && !matches!(
+                c.container,
+                ContainerKind::Cursor | ContainerKind::MercReplaced
+            )
+    };
+
+    let base_item = initial_view
+        .items
+        .iter()
+        .find(|c| {
+            is_editable_identified(c)
+                && c.defense.is_some()
+                && c.detailed_properties.iter().any(|p| {
+                    p.param_bits == 0
+                        && p.stat_id != 17
+                        && p.stat_id != 18
+                        && p.stat_id != 511
+                        && p.value >= p.min_value
+                        && p.value <= p.max_value
+                        && p.affix_source.is_none()
+                })
+        })
+        .or_else(|| {
+            initial_view.items.iter().find(|c| {
+                is_editable_identified(c)
+                    && (c.defense.is_some() || c.max_durability.is_some())
+                    && c.detailed_properties.iter().any(|p| {
+                        p.param_bits == 0
+                            && p.stat_id != 17
+                            && p.stat_id != 18
+                            && p.stat_id != 511
+                            && p.value >= p.min_value
+                            && p.value <= p.max_value
+                    })
+            })
+        })
+        .expect("identified editable item with base field and non-param property")
+        .clone();
+
+    let non_param_prop = base_item
+        .detailed_properties
+        .iter()
+        .find(|p| {
+            p.param_bits == 0
+                && p.stat_id != 17
+                && p.stat_id != 18
+                && p.stat_id != 511
+                && p.value >= p.min_value
+                && p.value <= p.max_value
+                && p.affix_source.is_none()
+        })
+        .or_else(|| {
+            base_item.detailed_properties.iter().find(|p| {
+                p.param_bits == 0
+                    && p.stat_id != 17
+                    && p.stat_id != 18
+                    && p.stat_id != 511
+                    && p.value >= p.min_value
+                    && p.value <= p.max_value
+            })
+        })
+        .expect("writable non-param property")
+        .clone();
+
+    let natural_param_target = initial_view.items.iter().find_map(|c| {
+        if !is_editable_identified(c) {
+            return None;
+        }
+        c.detailed_properties.iter().find_map(|p| {
+            let count = c
+                .detailed_properties
+                .iter()
+                .filter(|other| other.stat_id == p.stat_id)
+                .count();
+            if p.param_bits > 0
+                && p.stat_id != 511
+                && count == 1
+                && p.value >= p.min_value
+                && p.value <= p.max_value
+            {
+                Some((c.index, p.stat_id, p.param))
+            } else {
+                None
+            }
+        })
+    });
+
+    let (param_item_index, param_stat_id, param_value) = if let Some(found) = natural_param_target
+    {
+        found
+    } else {
+        // Fallback: attach a single-skill property (stat 107) before baseline capture.
+        let env = session.apply_intent(UiIntent::AddItemProperty {
+            item_index: base_item.index,
+            stat_id: 107,
+            value: 1,
+            param: 221,
+        });
+        assert!(env.ok, "add fallback param stat failed: {:?}", env.rejection);
+        assert!(session.apply_intent(UiIntent::SetMercLevel { level: 30 }).ok);
+        assert!(session.apply_intent(UiIntent::Undo).ok);
+        (base_item.index, 107, 221)
+    };
+
+    let baseline_bytes = session.to_save_bytes().expect("baseline bytes");
+    let before = session.project();
+    assert!(before.can_undo);
+    assert!(before.can_redo);
+
+    // 1. Direct session exact no-ops preserve undo/redo and exact raw save bytes.
+    for intent in [
+        UiIntent::MutateItemBase {
+            item_index: base_item.index,
+            defense: None,
+            current_durability: None,
+            max_durability: None,
+            quantity: None,
+            is_ethereal: None,
+        },
+        UiIntent::MutateItemBase {
+            item_index: base_item.index,
+            defense: base_item.defense,
+            current_durability: base_item.current_durability,
+            max_durability: base_item.max_durability,
+            quantity: base_item.quantity,
+            is_ethereal: Some(base_item.is_ethereal),
+        },
+        UiIntent::MutateItemProperty {
+            item_index: base_item.index,
+            stat_id: non_param_prop.stat_id,
+            delta: 0,
+        },
+        UiIntent::SetItemPropertyParam {
+            item_index: param_item_index,
+            stat_id: param_stat_id,
+            param: param_value,
+        },
+        UiIntent::EditItemProperty {
+            item_index: param_item_index,
+            stat_id: param_stat_id,
+            param: param_value,
+            edit: ItemPropertyEdit::AdjustPropertyValue { delta: 0 },
+        },
+        UiIntent::EditItemProperty {
+            item_index: param_item_index,
+            stat_id: param_stat_id,
+            param: param_value,
+            edit: ItemPropertyEdit::ChangePropertyParam {
+                new_param: param_value,
+            },
+        },
+    ] {
+        let env = session.apply_intent(intent);
+        assert!(env.ok, "direct noop failed: {:?}", env.rejection);
+        let view = env.session.unwrap();
+        assert_eq!(view.can_undo, before.can_undo);
+        assert_eq!(view.can_redo, before.can_redo);
+    }
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after direct noops"),
+        baseline_bytes
+    );
+
+    // 2. Active Item Forge draft exact no-ops keep draft clean and preserve outer history/bytes.
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft {
+                item_index: base_item.index,
+            })
+            .ok
+    );
+    for intent in [
+        UiIntent::MutateItemBase {
+            item_index: base_item.index,
+            defense: base_item.defense,
+            current_durability: base_item.current_durability,
+            max_durability: base_item.max_durability,
+            quantity: base_item.quantity,
+            is_ethereal: Some(base_item.is_ethereal),
+        },
+        UiIntent::MutateItemProperty {
+            item_index: base_item.index,
+            stat_id: non_param_prop.stat_id,
+            delta: 0,
+        },
+    ] {
+        let env = session.apply_intent(intent);
+        assert!(env.ok, "draft noop on base_item failed: {:?}", env.rejection);
+        let draft = env
+            .session
+            .unwrap()
+            .active_item_draft
+            .expect("draft still open");
+        assert!(!draft.dirty);
+        assert!(!draft.can_undo);
+    }
+    let applied = session.apply_intent(UiIntent::ApplyItemForgeDraft);
+    assert!(applied.ok, "apply clean draft failed: {:?}", applied.rejection);
+    let after_base_draft = applied.session.unwrap();
+    assert!(after_base_draft.active_item_draft.is_none());
+    assert_eq!(after_base_draft.can_undo, before.can_undo);
+    assert_eq!(after_base_draft.can_redo, before.can_redo);
+
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft {
+                item_index: param_item_index,
+            })
+            .ok
+    );
+    for intent in [
+        UiIntent::SetItemPropertyParam {
+            item_index: param_item_index,
+            stat_id: param_stat_id,
+            param: param_value,
+        },
+        UiIntent::EditItemProperty {
+            item_index: param_item_index,
+            stat_id: param_stat_id,
+            param: param_value,
+            edit: ItemPropertyEdit::AdjustPropertyValue { delta: 0 },
+        },
+        UiIntent::EditItemProperty {
+            item_index: param_item_index,
+            stat_id: param_stat_id,
+            param: param_value,
+            edit: ItemPropertyEdit::ChangePropertyParam {
+                new_param: param_value,
+            },
+        },
+    ] {
+        let env = session.apply_intent(intent);
+        assert!(env.ok, "draft noop on param_item failed: {:?}", env.rejection);
+        let draft = env
+            .session
+            .unwrap()
+            .active_item_draft
+            .expect("param draft still open");
+        assert!(!draft.dirty);
+        assert!(!draft.can_undo);
+    }
+    let applied_param = session.apply_intent(UiIntent::ApplyItemForgeDraft);
+    assert!(
+        applied_param.ok,
+        "apply clean param draft failed: {:?}",
+        applied_param.rejection
+    );
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after draft noops"),
+        baseline_bytes
+    );
+
+    // 3. Rejection precedence negative controls must still reject.
+    if base_item.defense.is_some() {
+        let bad_def = session.apply_intent(UiIntent::MutateItemBase {
+            item_index: base_item.index,
+            defense: Some(-1),
+            current_durability: None,
+            max_durability: None,
+            quantity: None,
+            is_ethereal: None,
+        });
+        assert!(!bad_def.ok);
+        assert_eq!(
+            bad_def.rejection.as_ref().map(|r| r.raw_code.as_str()),
+            Some("defense_out_of_range")
+        );
+    }
+    let missing_stat_id = [127i32, 99, 93, 105]
+        .into_iter()
+        .find(|sid| !base_item.detailed_properties.iter().any(|p| p.stat_id == *sid))
+        .expect("missing stat id");
+    let bad_prop = session.apply_intent(UiIntent::MutateItemProperty {
+        item_index: base_item.index,
+        stat_id: missing_stat_id,
+        delta: 0,
+    });
+    assert!(!bad_prop.ok);
+    assert_eq!(
+        bad_prop.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("stat_not_found_on_item")
+    );
+    let bad_param = session.apply_intent(UiIntent::SetItemPropertyParam {
+        item_index: base_item.index,
+        stat_id: non_param_prop.stat_id,
+        param: 0,
+    });
+    assert!(!bad_param.ok);
+    assert_eq!(
+        bad_param.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("stat_param_not_applicable")
+    );
+
+    // 4. Redo re-applies SetMercLevel(30), reparses cleanly, writes witness, and Undo restores 0-diff.
+    assert!(session.apply_intent(UiIntent::Redo).ok);
+    let redone_bytes = session.to_save_bytes().expect("redone bytes");
+    assert!(EditorSession::from_bytes(&redone_bytes, "reparse-cycle187.d2s").is_ok());
+
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE187_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_noop_forge_base_and_prop_symmetry.d2s"),
+            &redone_bytes,
+        )
+        .expect("write cycle 187 witness");
+    }
+
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("restored bytes after undo"),
+        baseline_bytes
+    );
+}

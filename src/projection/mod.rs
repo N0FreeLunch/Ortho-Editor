@@ -2289,6 +2289,292 @@ impl EditorSession {
         Ok(())
     }
 
+    fn is_noop_mutate_item_base(
+        &self,
+        item_index: i32,
+        defense: Option<i32>,
+        current_durability: Option<i32>,
+        max_durability: Option<i32>,
+        quantity: Option<i32>,
+        is_ethereal: Option<bool>,
+    ) -> bool {
+        let Some(idx) = usize::try_from(item_index)
+            .ok()
+            .filter(|&i| i < self.player_items_with_container.len())
+        else {
+            return false;
+        };
+        if self.guard_forge_item_container(idx, item_index).is_err() {
+            return false;
+        }
+        let item = match self.active_item_draft.as_ref() {
+            Some(draft) if draft.item_index == item_index => &draft.item,
+            _ => &self.player_items_with_container[idx].0,
+        };
+        let only_quantity = quantity.is_some()
+            && defense.is_none()
+            && current_durability.is_none()
+            && max_durability.is_none()
+            && is_ethereal.is_none();
+        if ensure_item_editable(item, item_index, only_quantity).is_err() {
+            return false;
+        }
+        if let Some(eth) = is_ethereal
+            && (eth != item.is_ethereal || eth != item.header.is_ethereal)
+        {
+            return false;
+        }
+        if let Some(def) = defense {
+            let (_, max_def, _) = stat_value_bounds(31).unwrap_or((0, 2037, 10));
+            if def < 0 || def > max_def || item.defense != Some(def as u32) {
+                return false;
+            }
+        }
+        if let Some(max_dur) = max_durability {
+            let max_bits = crate::domain::stats::stat_save_bits(73).unwrap_or(8).min(31);
+            let max_dur_limit = ((1i64 << max_bits) - 1) as i32;
+            if max_dur < 1 || max_dur > max_dur_limit || item.max_durability != Some(max_dur as u32)
+            {
+                return false;
+            }
+        }
+        let is_alpha_dialect = self.item_dialect == "alpha";
+        let cur_bits = crate::domain::stats::stat_save_bits(72).unwrap_or(8).min(31);
+        let cur_bit_limit = ((1i64 << cur_bits) - 1) as i32;
+        let effective_dur_bound = |target: &Item, base_max: i32| -> i32 {
+            if !is_alpha_dialect && base_max > 0 && crate::engine::is_explicit_v105(target) {
+                crate::engine::durability::effective_maximum_at_base(target, base_max as u32, 0)
+                    .map(|v| (v as i32).min(cur_bit_limit))
+                    .unwrap_or_else(|_| base_max.min(cur_bit_limit))
+            } else {
+                base_max.min(cur_bit_limit)
+            }
+        };
+        if let Some(cur_dur) = current_durability {
+            let max_bound = max_durability
+                .or(item.max_durability.map(|n| n as i32))
+                .map(|base| effective_dur_bound(item, base))
+                .unwrap_or(cur_bit_limit);
+            if cur_dur < 0 || cur_dur > max_bound || item.current_durability != Some(cur_dur as u32)
+            {
+                return false;
+            }
+        } else if let Some(max_dur) = max_durability {
+            let cur_limit = effective_dur_bound(item, max_dur);
+            if item
+                .current_durability
+                .is_some_and(|cur| cur > cur_limit.max(0) as u32)
+            {
+                return false;
+            }
+        }
+        if let Some(qty) = quantity {
+            let qty_bits =
+                crate::data::generated::layout_policy::D2rV3ExtendedPayloadWidths::QUANTITY.min(31);
+            let max_qty = ((1i64 << qty_bits) - 1) as i32;
+            let min_qty = i32::from(!crate::engine::quantity::uses_v3_stack_quantity(item));
+            if qty < min_qty
+                || qty > max_qty
+                || item.quantity != Some(qty as u32)
+                || Self::validate_forge_stack_quantity(item, qty as u32).is_err()
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn is_noop_mutate_item_property(
+        &self,
+        item_index: i32,
+        stat_id: i32,
+        target_param: Option<u32>,
+        delta: i32,
+    ) -> bool {
+        if delta != 0 {
+            return false;
+        }
+        let Some(idx) = usize::try_from(item_index)
+            .ok()
+            .filter(|&i| i < self.player_items_with_container.len())
+        else {
+            return false;
+        };
+        if self.guard_forge_item_container(idx, item_index).is_err() {
+            return false;
+        }
+        let item = match self.active_item_draft.as_ref() {
+            Some(draft) if draft.item_index == item_index => &draft.item,
+            _ => &self.player_items_with_container[idx].0,
+        };
+        if Self::guard_identified_v3_property_edit(item, item_index).is_err() {
+            return false;
+        }
+        let Ok(stat_u32) = u32::try_from(stat_id) else {
+            return false;
+        };
+        if Self::guard_item_property_selector(item, item_index, stat_u32, target_param).is_err() {
+            return false;
+        }
+        let matches_target = |property: &ItemProperty| {
+            property.stat_id == stat_u32 && target_param.is_none_or(|param| property.param == param)
+        };
+        let Some((prev_val, prop_param)) = item
+            .properties
+            .iter()
+            .find(|p| matches_target(p))
+            .or_else(|| item.stats.properties.iter().find(|p| matches_target(p)))
+            .map(|p| (p.value, p.param))
+        else {
+            return false;
+        };
+        let Some((min_val, max_val, save_add)) = stat_value_bounds(stat_u32) else {
+            return false;
+        };
+        if prev_val < min_val || prev_val > max_val {
+            return false;
+        }
+        let is_free = self
+            .free_affix_range_stats
+            .get(&idx)
+            .is_some_and(|free| free.contains(&(stat_u32, prop_param)));
+        if !is_free
+            && let Some((_, a_min, a_max)) =
+                manufacture::resolve_property_affix_info(item, stat_u32, prop_param)
+        {
+            let eff_min = min_val.max(a_min);
+            let eff_max = max_val.min(a_max);
+            if eff_min <= eff_max && (prev_val < eff_min || prev_val > eff_max) {
+                return false;
+            }
+        }
+        let has_17 = item.properties.iter().any(|p| p.stat_id == 17)
+            || item.stats.properties.iter().any(|p| p.stat_id == 17);
+        let has_18 = item.properties.iter().any(|p| p.stat_id == 18)
+            || item.stats.properties.iter().any(|p| p.stat_id == 18);
+        let sync_ed_pair = (stat_u32 == 17 || stat_u32 == 18) && has_17 && has_18;
+        if sync_ed_pair {
+            let partner_add_17 = stat_value_bounds(17).map(|(_, _, sa)| sa).unwrap_or(save_add);
+            let partner_add_18 = stat_value_bounds(18).map(|(_, _, sa)| sa).unwrap_or(save_add);
+            let prop_synced = |prop: &ItemProperty| {
+                if matches_target(prop) {
+                    prop.value == prev_val && prop.raw_value == prev_val + save_add
+                } else if prop.stat_id == 17 {
+                    prop.value == prev_val && prop.raw_value == prev_val + partner_add_17
+                } else if prop.stat_id == 18 {
+                    prop.value == prev_val && prop.raw_value == prev_val + partner_add_18
+                } else {
+                    true
+                }
+            };
+            return item.properties.iter().all(prop_synced)
+                && item.stats.properties.iter().all(prop_synced);
+        }
+        let first_primary_synced = item
+            .properties
+            .iter()
+            .find(|p| matches_target(p))
+            .is_none_or(|p| p.value == prev_val && p.raw_value == prev_val + save_add);
+        let first_mirror_synced = item
+            .stats
+            .properties
+            .iter()
+            .find(|p| matches_target(p))
+            .is_none_or(|p| p.value == prev_val && p.raw_value == prev_val + save_add);
+        first_primary_synced && first_mirror_synced
+    }
+
+    fn is_noop_set_item_property_param(
+        &self,
+        item_index: i32,
+        stat_id: i32,
+        target_param: Option<u32>,
+        param: i32,
+    ) -> bool {
+        let Ok(stat_u32) = u32::try_from(stat_id) else {
+            return false;
+        };
+        let Some(stat_def) = crate::data::stat_costs::STAT_COSTS
+            .iter()
+            .find(|s| s.id == stat_u32)
+        else {
+            return false;
+        };
+        if stat_def.save_param_bits == 0 {
+            return false;
+        }
+        let Ok(param_u32) =
+            validate_stat_param(stat_def.name, stat_def.save_param_bits, stat_id, param)
+        else {
+            return false;
+        };
+        if target_param.is_some_and(|tp| tp != param_u32) {
+            return false;
+        }
+        let Some(idx) = usize::try_from(item_index)
+            .ok()
+            .filter(|&i| i < self.player_items_with_container.len())
+        else {
+            return false;
+        };
+        if self.guard_forge_item_container(idx, item_index).is_err() {
+            return false;
+        }
+        let item = match self.active_item_draft.as_ref() {
+            Some(draft) if draft.item_index == item_index => &draft.item,
+            _ => &self.player_items_with_container[idx].0,
+        };
+        if Self::guard_identified_v3_property_edit(item, item_index).is_err()
+            || Self::guard_item_property_selector(item, item_index, stat_u32, target_param).is_err()
+        {
+            return false;
+        }
+        let matches_target = |property: &ItemProperty| {
+            property.stat_id == stat_u32 && target_param.is_none_or(|p| property.param == p)
+        };
+        let mut matched = false;
+        for prop in item
+            .properties
+            .iter()
+            .chain(item.stats.properties.iter())
+            .filter(|p| matches_target(p))
+        {
+            matched = true;
+            if prop.param != param_u32 {
+                return false;
+            }
+        }
+        matched
+    }
+
+    fn is_noop_edit_item_property(
+        &self,
+        item_index: i32,
+        stat_id: i32,
+        param: i32,
+        edit: &ItemPropertyEdit,
+    ) -> bool {
+        let Some(stat) = u32::try_from(stat_id)
+            .ok()
+            .and_then(crate::domain::stats::stat_cost)
+            .filter(|stat| stat.save_param_bits > 0)
+        else {
+            return false;
+        };
+        let Ok(key) = validate_stat_param(stat.name, stat.save_param_bits, stat_id, param) else {
+            return false;
+        };
+        match edit {
+            ItemPropertyEdit::AdjustPropertyValue { delta } => {
+                self.is_noop_mutate_item_property(item_index, stat_id, Some(key), *delta)
+            }
+            ItemPropertyEdit::ChangePropertyParam { new_param } => {
+                self.is_noop_set_item_property_param(item_index, stat_id, Some(key), *new_param)
+            }
+            ItemPropertyEdit::RemoveProperty => false,
+        }
+    }
+
     fn is_noop_set_item_identified(
         &self,
         item_index: i32,
@@ -2954,6 +3240,49 @@ impl EditorSession {
                     item_index,
                     sockets,
                 } if self.is_noop_set_item_sockets(item_index, sockets)
+            )
+            && !matches!(
+                intent,
+                UiIntent::MutateItemBase {
+                    item_index,
+                    defense,
+                    current_durability,
+                    max_durability,
+                    quantity,
+                    is_ethereal,
+                } if self.is_noop_mutate_item_base(
+                    item_index,
+                    defense,
+                    current_durability,
+                    max_durability,
+                    quantity,
+                    is_ethereal,
+                )
+            )
+            && !matches!(
+                intent,
+                UiIntent::MutateItemProperty {
+                    item_index,
+                    stat_id,
+                    delta,
+                } if self.is_noop_mutate_item_property(item_index, stat_id, None, delta)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetItemPropertyParam {
+                    item_index,
+                    stat_id,
+                    param,
+                } if self.is_noop_set_item_property_param(item_index, stat_id, None, param)
+            )
+            && !matches!(
+                intent,
+                UiIntent::EditItemProperty {
+                    item_index,
+                    stat_id,
+                    param,
+                    ref edit,
+                } if self.is_noop_edit_item_property(item_index, stat_id, param, edit)
             );
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
@@ -5229,6 +5558,16 @@ impl EditorSession {
         quantity: Option<i32>,
         is_ethereal: Option<bool>,
     ) -> Result<(), ActionRejection> {
+        if self.is_noop_mutate_item_base(
+            item_index,
+            defense,
+            current_durability,
+            max_durability,
+            quantity,
+            is_ethereal,
+        ) {
+            return Ok(());
+        }
         let is_alpha_dialect = self.item_dialect == "alpha";
         let only_quantity = quantity.is_some()
             && defense.is_none()
@@ -5442,7 +5781,7 @@ impl EditorSession {
     }
 
     fn guard_item_property_selector(
-        item: &mut Item,
+        item: &Item,
         item_index: i32,
         stat_id: u32,
         param: Option<u32>,
@@ -5467,6 +5806,9 @@ impl EditorSession {
         target_param: Option<u32>,
         delta: i32,
     ) -> Result<(), ActionRejection> {
+        if self.is_noop_mutate_item_property(item_index, stat_id, target_param, delta) {
+            return Ok(());
+        }
         let index = self.validate_player_item_idx(item_index)?;
         let free_affix_range_stats = self.free_affix_range_stats.get(&index).cloned();
         self.mutate_forge_item(item_index, |item| {
@@ -5811,6 +6153,9 @@ impl EditorSession {
         target_param: Option<u32>,
         param: i32,
     ) -> Result<(), ActionRejection> {
+        if self.is_noop_set_item_property_param(item_index, stat_id, target_param, param) {
+            return Ok(());
+        }
         let stat_u32 = u32::try_from(stat_id).map_err(|_| {
             ActionRejection::new(
                 RejectionCode::RejectionStatOutOfRange,
