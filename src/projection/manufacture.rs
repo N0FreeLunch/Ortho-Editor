@@ -33,7 +33,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::data::DataRepository;
 use crate::data::affix_construction::{
-    AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationDefinition,
+    AFFIX_CREATION_DEFINITIONS, AffixCreationDefinition,
     AffixCreationModifier, AffixCreationStat,
 };
 use crate::data::affix_creation_policy as policy;
@@ -43,7 +43,8 @@ use crate::data::item_specs::get_base_item_spec;
 use crate::data::set_construction::SET_CREATION_TEMPLATES;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
 use crate::domain::item::affix_catalog::{
-    creation_affix_matches_types, lookup_rare_name, matching_crafted_recipes, rare_names,
+    creation_affix_matches_types, creation_affix_rejection, lookup_rare_name,
+    matching_crafted_recipes, matching_creation_affixes, rare_names,
 };
 use crate::domain::item::builder::{
     AffixChoice, AffixDamageGroup, AffixGenerationError, AffixRoll, FlatDamageAffix,
@@ -498,9 +499,7 @@ fn is_shop_affix_candidate(
     def.kind == kind
         && def.spawnable
         && (!rare_only || def.rare)
-        && !AFFIX_CREATION_REJECTIONS
-            .iter()
-            .any(|r| r.kind == kind && r.id == def.id)
+        && creation_affix_rejection(kind, def.id).is_none()
         && creation_affix_matches_types(def, types)
 }
 
@@ -931,10 +930,7 @@ pub fn build_affix_catalog() -> Vec<AffixCatalogEntryView> {
         if !def.spawnable {
             continue;
         }
-        if AFFIX_CREATION_REJECTIONS
-            .iter()
-            .any(|r| r.kind == def.kind && r.id == def.id)
-        {
+        if creation_affix_rejection(def.kind, def.id).is_some() {
             continue;
         }
         let summary = def
@@ -980,9 +976,8 @@ fn lookup_affix_name(is_prefix: bool, id: u16) -> Option<String> {
         return None;
     }
     let kind = if is_prefix { "prefix" } else { "suffix" };
-    AFFIX_CREATION_DEFINITIONS
-        .iter()
-        .find(|d| d.kind == kind && d.id == u32::from(id))
+    matching_creation_affixes(kind, id)
+        .next()
         .map(|d| d.name.to_string())
 }
 
@@ -1263,11 +1258,7 @@ fn slot_stat_modifiers(slot: usize, id: Option<u16>) -> &'static [AffixCreationM
         "suffix"
     };
     id.filter(|&id| id > 0)
-        .and_then(|id| {
-            AFFIX_CREATION_DEFINITIONS
-                .iter()
-                .find(|definition| definition.kind == kind && definition.id == u32::from(id))
-        })
+        .and_then(|id| matching_creation_affixes(kind, id).next())
         .map_or(&[], |definition| definition.modifiers)
 }
 
@@ -2540,10 +2531,7 @@ pub(crate) fn resolve_property_affix_info(
         };
         let is_prefix = slot.is_multiple_of(2);
         let kind = if is_prefix { "prefix" } else { "suffix" };
-        let Some(def) = AFFIX_CREATION_DEFINITIONS
-            .iter()
-            .find(|d| d.kind == kind && d.id == u32::from(uid))
-        else {
+        let Some(def) = matching_creation_affixes(kind, uid).next() else {
             continue;
         };
         let mut add_bounds = |minimum, maximum| {
@@ -2825,10 +2813,7 @@ pub(crate) fn apply_affix_slot_to_item(
 
     if let Some(uid) = target_id {
         let kind_str = if is_prefix { "prefix" } else { "suffix" };
-        if AFFIX_CREATION_REJECTIONS
-            .iter()
-            .any(|r| r.kind == kind_str && r.id == u32::from(uid))
-        {
+        if creation_affix_rejection(kind_str, u32::from(uid)).is_some() {
             return Err(ActionRejection::new(
                 RejectionCode::RejectionStatOutOfRange,
                 "rejected_affix_definition",
@@ -2836,9 +2821,8 @@ pub(crate) fn apply_affix_slot_to_item(
             )
             .with_target(format!("affix_slot_{slot_index}")));
         }
-        let def = AFFIX_CREATION_DEFINITIONS
-            .iter()
-            .find(|d| d.kind == kind_str && d.id == u32::from(uid) && d.spawnable)
+        let def = matching_creation_affixes(kind_str, uid)
+            .find(|d| d.spawnable)
             .ok_or_else(|| {
                 ActionRejection::new(
                     RejectionCode::RejectionStatOutOfRange,

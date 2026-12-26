@@ -1,6 +1,9 @@
 //! Look up affixes and crafted recipes and check their base requirements.
 
-use crate::data::affix_construction::AffixCreationDefinition;
+use crate::data::affix_construction::{
+    AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationDefinition,
+    AffixCreationRejection,
+};
 use crate::data::affixes::{PREFIXES, SUFFIXES};
 use crate::data::crafted_construction::{CRAFTED_CREATION_TEMPLATES, CraftedCreationTemplate};
 use crate::data::item_specs::Affix;
@@ -26,6 +29,25 @@ pub(crate) fn lookup_rare_name(id: usize) -> Option<RareName> {
 
 pub(crate) fn rare_names() -> impl Iterator<Item = RareName> {
     (1..=RARE_SUFFIXES.len() + RARE_PREFIXES.len()).filter_map(lookup_rare_name)
+}
+
+pub(crate) fn creation_affix_rejection(
+    kind: &str,
+    id: u32,
+) -> Option<&'static AffixCreationRejection> {
+    AFFIX_CREATION_REJECTIONS
+        .iter()
+        .find(|row| row.kind == kind && row.id == id)
+}
+
+/// Keep source order so each caller can apply its own spawnability rules.
+pub(crate) fn matching_creation_affixes(
+    kind: &str,
+    id: u16,
+) -> impl Iterator<Item = &'static AffixCreationDefinition> + '_ {
+    AFFIX_CREATION_DEFINITIONS
+        .iter()
+        .filter(move |row| row.kind == kind && row.id == u32::from(id))
 }
 
 pub(crate) fn crafted_recipe_accepts(

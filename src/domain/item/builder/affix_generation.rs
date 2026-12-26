@@ -1,16 +1,19 @@
 //! Deterministic affix effects for explicitly selected source definitions.
 
 use super::{ItemBuilder, PROPERTY_TERMINATOR_ID, property_terminator};
+#[cfg(test)]
+use crate::data::affix_construction::AFFIX_CREATION_DEFINITIONS;
 use crate::data::affix_construction::{
-    AFFIX_CREATION_DEFINITIONS, AFFIX_CREATION_REJECTIONS, AffixCreationDefinition,
-    AffixCreationModifier, AffixCreationStat, AffixParameter,
+    AffixCreationDefinition, AffixCreationModifier, AffixCreationStat, AffixParameter,
 };
 use crate::data::affix_creation_policy as policy;
 use crate::data::generated::set_construction::{SET_CREATION_REJECTIONS, SET_CREATION_TEMPLATES};
 use crate::data::generated::unique_construction::{
     UNIQUE_CREATION_REJECTIONS, UNIQUE_CREATION_TEMPLATES,
 };
-use crate::domain::item::affix_catalog::creation_affix_matches_types;
+use crate::domain::item::affix_catalog::{
+    creation_affix_matches_types, creation_affix_rejection, matching_creation_affixes,
+};
 use crate::domain::item::{
     Item, ItemEditorExt, ItemQuality, subdomains::affix::RareAffixSegment, type_hierarchy,
 };
@@ -106,18 +109,14 @@ fn definition(
     kind: &str,
     id: u16,
 ) -> Result<&'static AffixCreationDefinition, AffixGenerationError> {
-    if let Some(rejected) = AFFIX_CREATION_REJECTIONS
-        .iter()
-        .find(|a| a.kind == kind && a.id == u32::from(id))
-    {
+    if let Some(rejected) = creation_affix_rejection(kind, u32::from(id)) {
         return Err(error(
             "rejected_definition",
             format!("{kind}:{id}: {:?}", rejected.reasons),
         ));
     }
-    AFFIX_CREATION_DEFINITIONS
-        .iter()
-        .find(|a| a.kind == kind && a.id == u32::from(id))
+    matching_creation_affixes(kind, id)
+        .next()
         .ok_or_else(|| error("unknown_affix", format!("{kind}:{id}")))
 }
 
