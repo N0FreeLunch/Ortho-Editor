@@ -14,6 +14,7 @@ use schemars::JsonSchema;
 use super::character::NumericOp;
 use super::validation::{FieldViolation, ValidationErrorResponse};
 use crate::domain::item::{Item, ItemEditor, stream::ItemStreamDialect};
+use crate::engine::durability::is_max_durability_modifier;
 use crate::engine::quantity::{EXTRA_STACK_STAT_ID, capacity_for_v3_edit, uses_v3_stack_quantity};
 
 /// Target specification to find an item within a character's inventory or body slots.
@@ -674,21 +675,19 @@ impl ItemBoundaryValidator {
         let stats = Self::evaluate_stats(dto, current_item, is_compact_item, &mut errors);
         let evaluated_stats = stats.values;
 
-        // Recompute effective max durability when stat 73 or 75 changes on V3 items,
-        // and evaluate indestructible invariants uniformly against final evaluated stats.
-        let edited_durability_bonus_stat = evaluated_stats
+        // Preview the same modifiers that trigger the effective maximum check.
+        let mut bonuses = evaluated_stats
             .iter()
-            .any(|&(id, _)| matches!(id, 73 | 75));
+            .copied()
+            .filter(|&(id, _)| is_max_durability_modifier(id))
+            .peekable();
+        let edited_durability_bonus_stat = bonuses.peek().is_some();
         let final_effective_max_durability = if edited_durability_bonus_stat
             && !ethereal_transition
             && let Some(item) = current_item
             && let Some(base) = base_max_durability.filter(|&base| base > 0)
             && crate::engine::is_explicit_v105(item)
         {
-            let bonuses = evaluated_stats
-                .iter()
-                .copied()
-                .filter(|&(id, _)| matches!(id, 73 | 75));
             let preview = stat_edits::capacity_preview(item, None, None, bonuses);
             crate::engine::durability::effective_maximum_at_base(&preview, base, 0)
                 .unwrap_or(base)

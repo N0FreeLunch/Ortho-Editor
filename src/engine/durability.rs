@@ -55,6 +55,13 @@ pub(crate) enum DurabilityDisplay {
     },
 }
 
+const FLAT_MAX_DURABILITY: u32 = 73;
+const PERCENT_MAX_DURABILITY: u32 = 75;
+
+pub(crate) fn is_max_durability_modifier(id: u32) -> bool {
+    matches!(id, FLAT_MAX_DURABILITY | PERCENT_MAX_DURABILITY)
+}
+
 #[derive(Default)]
 struct Modifiers {
     flat: i64,
@@ -64,8 +71,8 @@ struct Modifiers {
 impl Modifiers {
     fn add(&mut self, id: u32, param: u32, value: i32) -> Result<(), DurabilityContextError> {
         let target = match id {
-            73 => &mut self.flat,
-            75 => &mut self.percent,
+            FLAT_MAX_DURABILITY => &mut self.flat,
+            PERCENT_MAX_DURABILITY => &mut self.percent,
             _ => return Ok(()),
         };
         if param != 0 {
@@ -83,7 +90,7 @@ impl Modifiers {
             if p.is_opaque || p.opaque_bits.is_some() {
                 return Err(DurabilityContextError::Incomplete);
             }
-            if !matches!(p.stat_id, 73 | 75) {
+            if !is_max_durability_modifier(p.stat_id) {
                 continue;
             }
             let valid = p.is_verified()
@@ -110,7 +117,9 @@ impl Modifiers {
                 .set_attributes
                 .iter()
                 .flatten()
-                .any(|p| p.is_opaque || p.opaque_bits.is_some() || matches!(p.stat_id, 73 | 75))
+                .any(|p| {
+                    p.is_opaque || p.opaque_bits.is_some() || is_max_durability_modifier(p.stat_id)
+                })
         {
             return Ok(());
         }
@@ -190,7 +199,7 @@ impl Modifiers {
                 } else {
                     gem.helm_stats
                 };
-                for p in effects.iter().filter(|p| matches!(p.stat_id, 73 | 75)) {
+                for p in effects.iter().filter(|p| is_max_durability_modifier(p.stat_id)) {
                     if p.min != p.max {
                         return Err(DurabilityContextError::SocketContext);
                     }
@@ -282,7 +291,9 @@ pub(crate) fn effective_maximum_at_base(
     modifiers.list(&item.properties)?;
     if item.is_runeword {
         modifiers.list(&item.runeword_attributes)?;
-    } else if item.runeword_attributes.iter().any(|p| p.is_opaque || p.opaque_bits.is_some() || matches!(p.stat_id, 73 | 75)) {
+    } else if item.runeword_attributes.iter().any(|p| {
+        p.is_opaque || p.opaque_bits.is_some() || is_max_durability_modifier(p.stat_id)
+    }) {
         return Err(DurabilityContextError::Modifier);
     }
     modifiers.active_set(item, active_set_count)?;
