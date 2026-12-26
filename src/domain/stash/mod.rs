@@ -17,11 +17,14 @@ pub const SHARED_STASH_HEADER_LEN: usize = 64;
 /// Fixed magic bytes at the start of a `page_type = 2` Chronicle page body (`+0x40`).
 pub const CHRONICLE_PAGE_MAGIC: [u8; 4] = [0xC0, 0xED, 0xEA, 0xC0];
 
-/// Fixed header length of a Chronicle page body (4B magic + 2B version + 9 * 2B counts).
-pub const CHRONICLE_HEADER_LEN: usize = 24;
+/// Fixed header length of a Chronicle page body (4B magic + 2B version + 3 * 2B counts + 8B reserved).
+pub const CHRONICLE_HEADER_LEN: usize = 20;
 
-/// Fixed byte length of each Chronicle entry (2B source_id + 4B timestamp_minutes + 4B item_id).
+/// Fixed byte length of each Chronicle entry (4B item_id + 2B source_id + 4B timestamp_minutes).
 pub const CHRONICLE_ENTRY_LEN: usize = 10;
+
+/// Fixed trailing buffer length observed at the end of both empty and populated Chronicle pages.
+pub const CHRONICLE_TRAILING_BUFFER_LEN: usize = 64;
 
 /// Semantic classification of the `page_type` u32 field at header offset `+0x14`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -158,28 +161,28 @@ impl SharedStashHeader {
 /// Single 10-byte record inside a `page_type = 2` Chronicle page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct ChronicleEntry {
+    /// Category-scoped item/recipe identifier.
+    pub item_id: u32,
     /// Monster/source identifier (`0` for crafted/runeword entries).
     pub source_id: u16,
     /// Discovery timestamp in Unix minutes.
     pub timestamp_minutes: u32,
-    /// Category-scoped item/recipe identifier.
-    pub item_id: u32,
 }
 
 impl ChronicleEntry {
     pub fn from_bytes(bytes: &[u8]) -> Self {
         Self {
-            source_id: u16::from_le_bytes([bytes[0], bytes[1]]),
-            timestamp_minutes: u32::from_le_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]),
-            item_id: u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]),
+            item_id: u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+            source_id: u16::from_le_bytes([bytes[4], bytes[5]]),
+            timestamp_minutes: u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]),
         }
     }
 
     pub fn to_bytes(&self) -> [u8; CHRONICLE_ENTRY_LEN] {
         let mut out = [0u8; CHRONICLE_ENTRY_LEN];
-        out[0..2].copy_from_slice(&self.source_id.to_le_bytes());
-        out[2..6].copy_from_slice(&self.timestamp_minutes.to_le_bytes());
-        out[6..10].copy_from_slice(&self.item_id.to_le_bytes());
+        out[0..4].copy_from_slice(&self.item_id.to_le_bytes());
+        out[4..6].copy_from_slice(&self.source_id.to_le_bytes());
+        out[6..10].copy_from_slice(&self.timestamp_minutes.to_le_bytes());
         out
     }
 }
@@ -212,52 +215,6 @@ pub enum ChronicleCategory {
     UniqueItems,
     Runewords,
     Other(usize),
-}
-
-/// Lossless split of a Chronicle page's trailing bytes into the unknown pre-JM footer
-/// and the recognized v105 empty section trailer (`JM 00 00 jf ... kf ... lf ...`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ChronicleTrailer {
-    /// Bytes between the last Chronicle record and the `JM 00 00 jf` tail (`Opaque`).
-    pub pre_jm_opaque: Vec<u8>,
-    /// Recognized empty v105 section tail starting at `JM 00 00 jf` (`Verified`).
-    pub v105_section_tail: Vec<u8>,
-}
-
-impl ChronicleTrailer {
-    pub fn from_trailing_bytes(trailing: &[u8]) -> Self {
-        let marker = b"JM\x00\x00jf";
-        if let Some(pos) = trailing.windows(marker.len()).position(|w| w == marker) {
-            let tail = &trailing[pos..];
-            let has_kf = tail.windows(2).any(|w| w == b"kf");
-            let has_lf = tail.windows(2).any(|w| w == b"lf");
-            if has_kf && has_lf {
-                return Self {
-                    pre_jm_opaque: trailing[..pos].to_vec(),
-                    v105_section_tail: tail.to_vec(),
-                };
-            }
-        }
-        Self {
-            pre_jm_opaque: trailing.to_vec(),
-            v105_section_tail: Vec::new(),
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.pre_jm_opaque.len() + self.v105_section_tail.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.pre_jm_opaque.is_empty() && self.v105_section_tail.is_empty()
-    }
-
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(self.len());
-        out.extend_from_slice(&self.pre_jm_opaque);
-        out.extend_from_slice(&self.v105_section_tail);
-        out
-    }
 }
 
 /// Data-driven clue resolved for a single Chronicle record against `d2r-data`.
@@ -310,12 +267,15 @@ fn runeword_name_for_saved_id(item_id: u32) -> Option<(&'static str, &'static st
 pub struct ChroniclePage {
     pub magic: [u8; 4],
     pub version: u16,
-    /// Declared entry counts per category (v105 hypothesis: 0=Sets, 1=Uniques, 2=Runewords).
-    pub category_counts: [u16; 9],
+    /// Declared entry counts per category (`[SetItems, UniqueItems, Runewords]`).
+    pub category_counts: [u16; 3],
+    /// Reserved 8-byte header block (`+0x0C..+0x14`, all zero in witnessed fixtures).
+    pub reserved: [u8; 8],
     /// Flat list of all `sum(category_counts)` 10-byte Chronicle entries.
     pub records: Vec<ChronicleEntry>,
-    /// Losslessly split trailer (`pre_jm_opaque` + recognized `JM/jf/kf/lf` tail).
-    pub trailer: ChronicleTrailer,
+    /// Fixed 64-byte trailing buffer preserved losslessly (`Opaque`; comparing empty vs full
+    /// fixtures showed differing stale buffer contents rather than a fixed section marker).
+    pub trailing_buffer: Vec<u8>,
 }
 
 impl ChroniclePage {
@@ -325,7 +285,7 @@ impl ChroniclePage {
         }
         let magic: [u8; 4] = body[0..4].try_into().ok()?;
         let version = u16::from_le_bytes([body[4], body[5]]);
-        let mut category_counts = [0u16; 9];
+        let mut category_counts = [0u16; 3];
         let mut total_records = 0usize;
         for (i, slot) in category_counts.iter_mut().enumerate() {
             let off = 6 + i * 2;
@@ -333,6 +293,8 @@ impl ChroniclePage {
             *slot = count;
             total_records = total_records.checked_add(count as usize)?;
         }
+        let mut reserved = [0u8; 8];
+        reserved.copy_from_slice(&body[12..20]);
 
         let records_bytes = total_records.checked_mul(CHRONICLE_ENTRY_LEN)?;
         let records_end = CHRONICLE_HEADER_LEN.checked_add(records_bytes)?;
@@ -348,18 +310,19 @@ impl ChroniclePage {
             ));
         }
 
-        let trailer = ChronicleTrailer::from_trailing_bytes(&body[records_end..]);
+        let trailing_buffer = body[records_end..].to_vec();
         Some(Self {
             magic,
             version,
             category_counts,
+            reserved,
             records,
-            trailer,
+            trailing_buffer,
         })
     }
 
     pub fn trailing_bytes_len(&self) -> usize {
-        self.trailer.len()
+        self.trailing_buffer.len()
     }
 
     /// Resolves every Chronicle record against `d2r-data` tables without hardcoded dictionaries.
@@ -467,17 +430,18 @@ impl ChroniclePage {
         let mut out = Vec::with_capacity(
             CHRONICLE_HEADER_LEN
                 + self.records.len() * CHRONICLE_ENTRY_LEN
-                + self.trailer.len(),
+                + self.trailing_buffer.len(),
         );
         out.extend_from_slice(&self.magic);
         out.extend_from_slice(&self.version.to_le_bytes());
         for count in &self.category_counts {
             out.extend_from_slice(&count.to_le_bytes());
         }
+        out.extend_from_slice(&self.reserved);
         for rec in &self.records {
             out.extend_from_slice(&rec.to_bytes());
         }
-        out.extend_from_slice(&self.trailer.to_bytes());
+        out.extend_from_slice(&self.trailing_buffer);
         out
     }
 }
@@ -870,8 +834,7 @@ impl SharedStash {
                 SharedStashPageBody::Chronicle(chronicle) => {
                     verified_bytes += CHRONICLE_HEADER_LEN;
                     hypothesis_bytes += chronicle.records.len() * CHRONICLE_ENTRY_LEN;
-                    opaque_bytes += chronicle.trailer.pre_jm_opaque.len();
-                    verified_bytes += chronicle.trailer.v105_section_tail.len();
+                    opaque_bytes += chronicle.trailing_buffer.len();
                 }
                 SharedStashPageBody::Opaque { raw_body, .. } => {
                     opaque_bytes += raw_body.len();
@@ -918,20 +881,21 @@ mod tests {
         let chronicle = ChroniclePage {
             magic: CHRONICLE_PAGE_MAGIC,
             version: 1,
-            category_counts: [1, 1, 0, 0, 0, 0, 0, 0, 0],
+            category_counts: [1, 1, 0],
+            reserved: [0u8; 8],
             records: vec![
                 ChronicleEntry {
+                    item_id: 16,
                     source_id: 3054,
                     timestamp_minutes: 29_527_211,
-                    item_id: 16,
                 },
                 ChronicleEntry {
+                    item_id: 0x6AE1,
                     source_id: 0,
                     timestamp_minutes: 29_527_990,
-                    item_id: 0x6AE1,
                 },
             ],
-            trailer: ChronicleTrailer::from_trailing_bytes(&[b'J', b'M', 0, 0]),
+            trailing_buffer: vec![0u8; CHRONICLE_TRAILING_BUFFER_LEN],
         };
         let chronicle_body = chronicle.to_bytes();
         let h2 = SharedStashHeader {
@@ -963,7 +927,7 @@ mod tests {
     #[test]
     fn modern_shared_stash_fixture_full_parse_and_roundtrip_is_zero_diff() {
         let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/savegames/gameplay/SharedStash/ModernSharedStashSoftCoreV2.d2i");
+            .join("tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i");
         let bytes = std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
         let huffman = HuffmanTree::new();
         let stash = SharedStash::from_bytes(&bytes, &huffman).expect("fixture must frame cleanly");
@@ -1017,9 +981,10 @@ mod tests {
         match &stash.pages[6].body {
             SharedStashPageBody::Chronicle(chronicle) => {
                 assert_eq!(chronicle.version, 1);
-                assert_eq!(chronicle.category_counts, [48, 62, 11, 0, 0, 0, 0, 0, 0]);
+                assert_eq!(chronicle.category_counts, [48, 62, 11]);
+                assert_eq!(chronicle.reserved, [0u8; 8]);
                 assert_eq!(chronicle.records.len(), 121);
-                assert_eq!(chronicle.trailing_bytes_len(), 60);
+                assert_eq!(chronicle.trailing_bytes_len(), 64);
             }
             other => panic!("expected Chronicle on page 6, got {other:?}"),
         }
@@ -1030,7 +995,7 @@ mod tests {
     #[test]
     fn modern_shared_stash_zero_cache_full_file_semantic_roundtrip_is_zero_diff() {
         let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/savegames/gameplay/SharedStash/ModernSharedStashSoftCoreV2.d2i");
+            .join("tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i");
         let bytes = std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
         let huffman = HuffmanTree::new();
         let mut stash =
@@ -1061,7 +1026,7 @@ mod tests {
     #[test]
     fn modern_shared_stash_edit_symmetry_gold_move_and_stack_qty() {
         let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/savegames/gameplay/SharedStash/ModernSharedStashSoftCoreV2.d2i");
+            .join("tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i");
         let bytes = std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
         let huffman = HuffmanTree::new();
         let mut stash =
@@ -1195,7 +1160,7 @@ mod tests {
         match &reparsed.pages[6].body {
             SharedStashPageBody::Chronicle(chronicle) => {
                 assert_eq!(chronicle.records.len(), 121);
-                assert_eq!(chronicle.trailing_bytes_len(), 60);
+                assert_eq!(chronicle.trailing_bytes_len(), 64);
             }
             other => panic!("expected Chronicle on reparsed P7, got {other:?}"),
         }
@@ -1210,9 +1175,9 @@ mod tests {
     }
 
     #[test]
-    fn modern_shared_stash_chronicle_trailer_split_and_epistemic_clues() {
+    fn modern_shared_stash_chronicle_20b_header_and_epistemic_clues() {
         let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/savegames/gameplay/SharedStash/ModernSharedStashSoftCoreV2.d2i");
+            .join("tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i");
         let bytes = std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
         let huffman = HuffmanTree::new();
         let stash = SharedStash::from_bytes(&bytes, &huffman).expect("fixture must parse cleanly");
@@ -1221,15 +1186,15 @@ mod tests {
             SharedStashPageBody::Chronicle(c) => c,
             other => panic!("expected Chronicle on P7, got {other:?}"),
         };
-        assert_eq!(chronicle.trailer.pre_jm_opaque.len(), 18);
-        assert_eq!(chronicle.trailer.v105_section_tail.len(), 42);
-        assert!(chronicle.trailer.v105_section_tail.starts_with(b"JM\x00\x00jf"));
+        assert_eq!(chronicle.category_counts, [48, 62, 11]);
+        assert_eq!(chronicle.reserved, [0u8; 8]);
+        assert_eq!(chronicle.trailing_buffer.len(), CHRONICLE_TRAILING_BUFFER_LEN);
 
         let summary = stash.epistemic_byte_summary();
         assert_eq!(summary.total_bytes, bytes.len());
-        assert_eq!(summary.verified_bytes, 3509);
+        assert_eq!(summary.verified_bytes, 3463);
         assert_eq!(summary.hypothesis_bytes, 1210);
-        assert_eq!(summary.opaque_bytes, 18);
+        assert_eq!(summary.opaque_bytes, 64);
 
         let clues = chronicle.resolve_clues();
         assert_eq!(clues.len(), 121);
@@ -1254,30 +1219,81 @@ mod tests {
                     && c.tier == StashEpistemicTier::Hypothesis
             })
             .count();
+        let g2_src_zero = clues
+            .iter()
+            .filter(|c| c.category == ChronicleCategory::Runewords && c.source_id == 0)
+            .count();
         assert_eq!(g0_matched, 48, "all 48 group-0 IDs match SET_ITEMS");
-        assert_eq!(g1_matched, 61, "61/62 group-1 IDs match UNIQUE_ITEMS");
-        assert_eq!(g2_matched, 9, "9/11 group-2 IDs match RUNEWORDS via witnesses");
+        assert_eq!(g1_matched, 62, "all 62 group-1 IDs match UNIQUE_ITEMS");
+        assert_eq!(g2_matched, 10, "10/11 group-2 IDs match RUNEWORDS via witnesses");
+        assert_eq!(g2_src_zero, 11, "all 11 runeword entries have source_id == 0");
 
-        let anomaly_20653 = clues
+        let unmatched_dlc_rw = clues
             .iter()
-            .find(|c| c.category == ChronicleCategory::UniqueItems && c.item_id == 20653)
-            .expect("G1[61] id=20653 must be surfaced");
-        assert_eq!(anomaly_20653.tier, StashEpistemicTier::Opaque);
-        assert!(anomaly_20653
-            .clue_note
-            .as_deref()
-            .is_some_and(|n| n.contains("cross-category runeword")));
-
-        let anomaly_820000 = clues
-            .iter()
-            .find(|c| c.category == ChronicleCategory::Runewords && c.item_id == 0x0082_0000)
-            .expect("G2[10] id=0x00820000 must be surfaced");
-        assert_eq!(anomaly_820000.tier, StashEpistemicTier::Opaque);
+            .find(|c| c.category == ChronicleCategory::Runewords && c.item_id == 27974)
+            .expect("G2[10] id=27974 must be surfaced");
+        assert_eq!(unmatched_dlc_rw.tier, StashEpistemicTier::Opaque);
 
         assert_eq!(
             stash.to_bytes_semantic(&huffman).expect("semantic rebuild"),
             bytes,
             "full-file semantic roundtrip must remain 0-diff"
+        );
+    }
+
+    #[test]
+    fn modern_shared_stash_empty_fixture_full_parse_and_zero_cache_roundtrip() {
+        let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2_empty.d2i",
+        );
+        let bytes =
+            std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2_empty.d2i must exist");
+        assert_eq!(bytes.len(), 556);
+        let huffman = HuffmanTree::new();
+        let stash =
+            SharedStash::from_bytes(&bytes, &huffman).expect("empty fixture must parse cleanly");
+
+        assert_eq!(stash.pages.len(), 7);
+        for idx in 0..6 {
+            assert_eq!(stash.pages[idx].header.page_len, 68);
+            match &stash.pages[idx].body {
+                SharedStashPageBody::Items {
+                    declared_count,
+                    items,
+                    parse_error,
+                    ..
+                } => {
+                    assert_eq!(*declared_count, 0);
+                    assert!(items.is_empty());
+                    assert!(parse_error.is_none());
+                }
+                other => panic!("expected empty Items page at {idx}, got {other:?}"),
+            }
+        }
+        assert_eq!(stash.pages[5].header.page_type, SharedStashPageType::Advanced);
+
+        match &stash.pages[6].body {
+            SharedStashPageBody::Chronicle(chronicle) => {
+                assert_eq!(chronicle.version, 1);
+                assert_eq!(chronicle.category_counts, [0, 0, 0]);
+                assert_eq!(chronicle.reserved, [0u8; 8]);
+                assert!(chronicle.records.is_empty());
+                assert_eq!(chronicle.trailing_buffer.len(), CHRONICLE_TRAILING_BUFFER_LEN);
+            }
+            other => panic!("expected empty Chronicle page on P7, got {other:?}"),
+        }
+
+        let summary = stash.epistemic_byte_summary();
+        assert_eq!(summary.total_bytes, 556);
+        assert_eq!(summary.verified_bytes, 492);
+        assert_eq!(summary.hypothesis_bytes, 0);
+        assert_eq!(summary.opaque_bytes, 64);
+
+        assert_eq!(stash.to_bytes(), bytes, "container roundtrip must be 0-diff");
+        assert_eq!(
+            stash.to_bytes_semantic(&huffman).expect("semantic rebuild"),
+            bytes,
+            "zero-cache semantic roundtrip must be 0-diff"
         );
     }
 }

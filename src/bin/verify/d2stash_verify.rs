@@ -17,11 +17,9 @@ use std::process;
 #[derive(Serialize)]
 struct ChronicleSummary {
     version: u16,
-    category_counts: [u16; 9],
+    category_counts: [u16; 3],
     record_count: usize,
-    trailing_bytes_len: usize,
-    pre_jm_opaque_len: usize,
-    v105_section_tail_len: usize,
+    trailing_buffer_len: usize,
     group_match_counts: [usize; 3],
     anomalies: Vec<ChronicleResolvedClue>,
 }
@@ -328,9 +326,7 @@ fn main() {
                         version: chronicle.version,
                         category_counts: chronicle.category_counts,
                         record_count: chronicle.records.len(),
-                        trailing_bytes_len: trailing_len,
-                        pre_jm_opaque_len: chronicle.trailer.pre_jm_opaque.len(),
-                        v105_section_tail_len: chronicle.trailer.v105_section_tail.len(),
+                        trailing_buffer_len: trailing_len,
                         group_match_counts,
                         anomalies,
                     }),
