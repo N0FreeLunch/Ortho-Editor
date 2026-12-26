@@ -377,14 +377,20 @@ impl V105JmMarkerAxiom {
         32
     }
 
+    fn positions(bytes: &[u8]) -> impl Iterator<Item = usize> + '_ {
+        bytes
+            .windows(2)
+            .enumerate()
+            .filter_map(|(index, pair)| (pair == Self::MARKER.to_le_bytes()).then_some(index))
+    }
+
+    pub(crate) fn first_pair(&self, bytes: &[u8]) -> Option<(usize, usize)> {
+        let mut markers = Self::positions(bytes);
+        Some((markers.next()?, markers.next()?))
+    }
+
     pub fn scan(&self, bytes: &[u8]) -> Vec<usize> {
-        let mut positions = Vec::new();
-        for i in 0..bytes.len().saturating_sub(1) {
-            if bytes[i] == b'J' && bytes[i + 1] == b'M' {
-                positions.push(i);
-            }
-        }
-        positions
+        Self::positions(bytes).collect()
     }
 }
 

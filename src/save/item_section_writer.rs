@@ -53,19 +53,13 @@ pub(crate) fn rebuild_player_section(
 ) -> io::Result<Vec<u8>> {
     let bytes = source.as_ref();
     let jm_axiom = V105JmMarkerAxiom;
-    let jm_positions = jm_axiom.scan(bytes);
-    if jm_positions.len() < 2 {
+    let Some((jm1, section_end)) = jm_axiom.first_pair(bytes) else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "Save needs at least two JM markers (player & corpse sections)",
         ));
-    }
-
-    let jm1 = jm_positions[0];
+    };
     let count_u16 = player_item_count(bytes, jm1, items, alpha_mode);
-
-    // Find the end of the item section based on the next marker to preserve boundary integrity
-    let section_end = jm_positions[1];
 
     let serialized_section = Item::serialize_section(items, huffman, alpha_mode)?;
 
