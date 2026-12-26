@@ -12,6 +12,14 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::{ActionRejection, EditorSession, ItemCardView, SessionEnvelope, UiIntent};
+use crate::domain::item::Item;
+
+/// Outcome of staging reconstructed external items into Temp Inventory (`9x4`).
+pub struct StageTempBatchResult {
+    pub envelope: SessionEnvelope,
+    pub placed_count: usize,
+    pub overflow_items: Vec<Item>,
+}
 
 /// Save file entry returned when scanning a local save directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,6 +169,35 @@ impl HostSessionStore {
                 }
             }
             None => no_session_envelope(),
+        }
+    }
+
+    pub fn stage_items_into_temp_inventory(&mut self, items: Vec<Item>) -> StageTempBatchResult {
+        let Some(sess) = &mut self.session else {
+            return StageTempBatchResult {
+                envelope: no_session_envelope(),
+                placed_count: 0,
+                overflow_items: items,
+            };
+        };
+
+        let mut placed_count = 0usize;
+        let mut overflow_items = Vec::new();
+        for item in items {
+            match sess.stage_item_into_temp_inventory(item.clone()) {
+                Ok(()) => placed_count += 1,
+                Err(_) => overflow_items.push(item),
+            }
+        }
+
+        StageTempBatchResult {
+            envelope: SessionEnvelope {
+                ok: true,
+                session: Some(sess.project()),
+                rejection: None,
+            },
+            placed_count,
+            overflow_items,
         }
     }
 
@@ -670,5 +707,42 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn stage_items_into_temp_inventory_overflows_when_full() {
+        let mut no_sess = HostSessionStore::new();
+        let bytes = include_bytes!("../../tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+        let mut store = HostSessionStore::new();
+        let _ = store.load_save_bytes(bytes, "hero");
+        let sample_item = store
+            .session
+            .as_ref()
+            .unwrap()
+            .player_items_with_container[0]
+            .0
+            .clone();
+
+        let no_sess_res = no_sess.stage_items_into_temp_inventory(vec![sample_item.clone()]);
+        assert!(!no_sess_res.envelope.ok);
+        assert_eq!(no_sess_res.placed_count, 0);
+        assert_eq!(no_sess_res.overflow_items.len(), 1);
+
+        // Temp Inventory is 9x4 = 36 cells; stage 40 1x1-sized items to verify overflow handling.
+        let mut one_by_one = sample_item;
+        one_by_one.code = "rin ".to_string();
+        let batch: Vec<Item> = (0..40).map(|_| one_by_one.clone()).collect();
+        let res = store.stage_items_into_temp_inventory(batch);
+        assert!(res.envelope.ok);
+        assert_eq!(res.placed_count + res.overflow_items.len(), 40);
+        assert!(res.placed_count > 0);
+        assert!(!res.overflow_items.is_empty());
+        let view = res.envelope.session.unwrap();
+        let temp_count = view
+            .items
+            .iter()
+            .filter(|c| c.container == super::super::ContainerKind::TempInventory)
+            .count();
+        assert_eq!(temp_count, res.placed_count);
     }
 }

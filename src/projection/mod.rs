@@ -7421,6 +7421,71 @@ impl EditorSession {
         Ok(())
     }
 
+    /// Places a reconstructed external item (e.g., from an `ortho://` deep-link)
+    /// into Temp Inventory (`9x4`), recording an undo snapshot on success.
+    pub fn stage_item_into_temp_inventory(&mut self, mut item: Item) -> Result<(), ActionRejection> {
+        let (w, h) = get_item_size(item.code.trim());
+        let width = i32::from(w.max(1));
+        let height = i32::from(h.max(1));
+
+        let (x, y) = self
+            .find_free_grid_slot(ContainerKind::TempInventory, 9, 4, width, height)
+            .ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionInventoryFull,
+                    "no_free_slot",
+                    "Temp Inventory (9x4) has no free space for this item.",
+                )
+                .with_target("temp_inventory")
+                .with_recovery(SuggestedRecovery::SuggestClearSlot)
+            })?;
+
+        let pre_snapshot = self.capture_snapshot();
+
+        let is_v3 = self.item_dialect == "d2r-v3";
+        if is_v3 {
+            if item.header.id.is_some() {
+                let mut occupied_ids = self.occupied_saved_item_ids();
+                for child in &item.socketed_items {
+                    collect_saved_item_ids(child, &mut occupied_ids);
+                }
+                assign_free_saved_item_id(&mut item, &mut occupied_ids);
+            }
+            let aux = item
+                .body
+                .d2r_v3_auxiliary
+                .get_or_insert_with(Default::default);
+            aux.save_version = self.save_version.max(0) as u32;
+            aux.stored_in = Some(1);
+            aux.alignment_padding = None;
+        }
+        set_item_placement(&mut item, x as u8, y as u8, 0u8, 0, 0, is_v3.then_some(1));
+        sync_item_legacy_mirrors(&mut item);
+
+        let new_idx = self.item_cards.len();
+        let card = build_item_card(
+            new_idx as i32,
+            &item,
+            self.char_level,
+            &[],
+            ContainerKind::TempInventory,
+            None,
+            i32::from(item.x),
+            i32::from(item.y),
+        );
+
+        self.player_items_with_container
+            .push((item, ItemContainer::Unknown));
+        self.item_cards.push(card);
+        self.selected_move_item_index = None;
+        self.has_item_edits = true;
+        self.dirty = true;
+        self.undo_stack.push(pre_snapshot);
+        self.redo_stack.clear();
+        self.revision = self.revision.saturating_add(1);
+        Ok(())
+    }
+
     fn apply_character_edit(
         &mut self,
         patch: impl FnOnce(&mut CharacterMutationContract) -> Result<(), String>,
