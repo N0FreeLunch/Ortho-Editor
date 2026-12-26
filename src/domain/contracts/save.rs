@@ -182,7 +182,7 @@ impl SaveMutationValidator {
         };
 
         let (validated_batch_items, validated_items) =
-            item_preview::validate(dto, save_bytes, huffman, is_alpha, &mut errors);
+            item_preview::validate(dto, save_bytes, huffman, &mut errors);
 
         if !errors.is_empty() {
             return Err(ValidationErrorResponse {

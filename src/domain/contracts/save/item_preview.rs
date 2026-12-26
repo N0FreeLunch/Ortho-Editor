@@ -8,9 +8,7 @@ use crate::domain::contracts::item::{
 };
 use crate::domain::contracts::validation::{FieldViolation, ValidationErrorResponse};
 use crate::item::HuffmanTree;
-use crate::save::{
-    read_mutation_player_items, try_apply_batch_item_mutation, try_apply_item_mutation,
-};
+use crate::save::{PlayerItemEdit, try_apply_batch_item_mutation};
 
 fn append_item_violations(
     errors: &mut HashMap<String, Vec<FieldViolation>>,
@@ -37,7 +35,6 @@ pub(super) fn validate(
     dto: &SaveMutationDto,
     save_bytes: &[u8],
     huffman: &HuffmanTree,
-    is_alpha: bool,
     errors: &mut HashMap<String, Vec<FieldViolation>>,
 ) -> (Option<BatchItemContract>, Vec<ItemMutationContract>) {
     // Batch edits precede individual edits in the execution pipeline.
@@ -68,13 +65,10 @@ pub(super) fn validate(
     let mut validated_items = Vec::new();
     for (item_idx, item_dto) in dto.items.iter().enumerate() {
         let field_prefix = format!("items[{}]", item_idx);
-        let (items, dialect) =
-            read_mutation_player_items(&preview, huffman, is_alpha).unwrap_or_default();
-
-        let matched = item_dto.target.find_matching_index(&items, dialect);
-
-        let target_item = match matched {
-            Some(idx) => &items[idx],
+        let edit = PlayerItemEdit::read(&preview, huffman);
+        let target = edit.as_ref().ok().and_then(|state| state.target(&item_dto.target));
+        let target_item = match target {
+            Some(item) => item,
             None => {
                 errors
                     .entry(format!("{}.target", field_prefix))
@@ -94,13 +88,20 @@ pub(super) fn validate(
         let validation =
             ItemBoundaryValidator::validate(item_dto, Some(target_item)).and_then(|contract| {
                 // Only materialize an intermediate save when a later request needs it.
-                if item_idx + 1 < dto.items.len() {
-                    preview = Cow::Owned(try_apply_item_mutation(&preview, &contract, huffman)?);
-                }
-                Ok(contract)
+                let next = if item_idx + 1 < dto.items.len() {
+                    Some(edit?.apply(&contract)?)
+                } else {
+                    None
+                };
+                Ok((contract, next))
             });
         match validation {
-            Ok(contract) => validated_items.push(contract),
+            Ok((contract, next)) => {
+                if let Some(bytes) = next {
+                    preview = Cow::Owned(bytes);
+                }
+                validated_items.push(contract);
+            }
             Err(error) => {
                 append_item_violations(errors, &field_prefix, error);
             }

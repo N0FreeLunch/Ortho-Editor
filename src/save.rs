@@ -188,7 +188,7 @@ pub fn parse_quest_section(bytes: &[u8], map: &SaveSectionMap) -> io::Result<Que
 
 pub use crate::engine::checksum::{finalize_save_bytes, recalculate_checksum};
 pub use item_mutation::{apply_item_mutation, try_apply_batch_item_mutation, try_apply_item_mutation};
-pub(crate) use item_mutation::read_mutation_player_items;
+pub(crate) use item_mutation::{PlayerItemEdit, read_mutation_player_items};
 pub use progression_mutation::{apply_waypoint_mutation, try_apply_skill_mutation, try_apply_waypoint_mutation};
 pub use character_mutation::{apply_character_mutation, patch_level, try_apply_character_mutation};
 pub use item_section_writer::{rebuild_item_section, rebuild_mercenary_section};

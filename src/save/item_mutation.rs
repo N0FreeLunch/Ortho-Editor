@@ -70,26 +70,55 @@ pub fn try_apply_batch_item_mutation(
             )]))
         })?;
 
-    edit_player_items(bytes, huffman, |items, _| {
-        apply_batch_edits(items, contract);
-        Ok(())
-    })
+    let mut edit = PlayerItemEdit::read(bytes, huffman)?;
+    apply_batch_edits(&mut edit.items, contract);
+    edit.finish()
 }
 
-fn edit_player_items(
-    bytes: &[u8],
-    huffman: &HuffmanTree,
-    edit: impl FnOnce(&mut [Item], Option<ItemStreamDialect>) -> Result<(), ItemContractError>,
-) -> Result<Vec<u8>, ItemContractError> {
-    let version = read_save_version(bytes);
-    let is_alpha = version == 105;
-    let (mut items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
-        ItemContractError::ValidationFailed(format!("Failed to read player items: {}", e))
-    })?;
-    let item_alpha_mode = resolve_item_alpha_mode(dialect, is_alpha);
-    edit(&mut items, dialect)?;
-    rebuild_item_section(bytes, &items, huffman, item_alpha_mode)
-        .map_err(|e| ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))
+/// A parsed item list bound to the exact save it can rebuild.
+pub(crate) struct PlayerItemEdit<'a> {
+    bytes: &'a [u8],
+    huffman: &'a HuffmanTree,
+    items: Vec<Item>,
+    dialect: Option<ItemStreamDialect>,
+    alpha_mode: bool,
+}
+
+impl<'a> PlayerItemEdit<'a> {
+    pub(crate) fn read(
+        bytes: &'a [u8],
+        huffman: &'a HuffmanTree,
+    ) -> Result<Self, ItemContractError> {
+        let is_alpha = read_save_version(bytes) == 105;
+        let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
+            ItemContractError::ValidationFailed(format!("Failed to read player items: {}", e))
+        })?;
+        Ok(Self {
+            bytes,
+            huffman,
+            items,
+            dialect,
+            alpha_mode: resolve_item_alpha_mode(dialect, is_alpha),
+        })
+    }
+
+    pub(crate) fn target(&self, target: &crate::domain::contracts::ItemTarget) -> Option<&Item> {
+        let index = target.find_matching_index(&self.items, self.dialect)?;
+        self.items.get(index)
+    }
+
+    pub(crate) fn apply(
+        mut self,
+        contract: &crate::domain::contracts::ItemMutationContract,
+    ) -> Result<Vec<u8>, ItemContractError> {
+        apply_single_edit(&mut self.items, self.dialect, contract)?;
+        self.finish()
+    }
+
+    fn finish(self) -> Result<Vec<u8>, ItemContractError> {
+        rebuild_item_section(self.bytes, &self.items, self.huffman, self.alpha_mode)
+            .map_err(|e| ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))
+    }
 }
 
 fn batch_socket_target(item: &Item, requested: Option<u8>) -> Option<u8> {
@@ -172,9 +201,7 @@ pub fn try_apply_item_mutation(
     contract: &crate::domain::contracts::ItemMutationContract,
     huffman: &HuffmanTree,
 ) -> Result<Vec<u8>, crate::domain::contracts::ItemContractError> {
-    edit_player_items(bytes, huffman, |items, dialect| {
-        apply_single_edit(items, dialect, contract)
-    })
+    PlayerItemEdit::read(bytes, huffman)?.apply(contract)
 }
 
 fn apply_single_edit(
