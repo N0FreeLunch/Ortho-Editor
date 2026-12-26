@@ -888,47 +888,41 @@ impl Item {
             is_alpha,
         );
 
-        {
-            let mut lists = Vec::new();
-            lists.push(&mut self.properties);
-            for list in &mut self.set_attributes {
-                lists.push(list);
+        let properties = self
+            .properties
+            .iter_mut()
+            .chain(self.set_attributes.iter_mut().flatten())
+            .chain(&mut self.runeword_attributes);
+        for prop in properties {
+            let effective_id = axiom.map_alpha_id(prop.stat_id);
+            if effective_id != stat_id {
+                continue;
             }
-            lists.push(&mut self.runeword_attributes);
-            for list in lists.into_iter() {
-                for prop in list {
-                    let effective_id = axiom.map_alpha_id(prop.stat_id);
-                    if effective_id == stat_id {
-                        let cost = crate::domain::stats::stat_cost(effective_id);
-                        if let Some(c) = cost {
-                            let logical_value = value.value();
-                            let raw_value = logical_value.wrapping_add(c.save_add);
-                            let current_width =
-                                axiom.stat_bit_width(prop.stat_id, c.save_bits as u32);
-                            prop.stat_id = Self::preferred_alpha_raw_stat_id(
-                                effective_id,
-                                prop.stat_id,
-                                logical_value,
-                                Some(c.name),
-                                current_width,
-                            );
-                            prop.value = logical_value;
-                            prop.raw_value = raw_value;
-                            found = true;
+            let Some(cost) = crate::domain::stats::stat_cost(effective_id) else {
+                continue;
+            };
+            let logical_value = value.value();
+            let raw_value = logical_value.wrapping_add(cost.save_add);
+            let current_width = axiom.stat_bit_width(prop.stat_id, cost.save_bits as u32);
+            prop.stat_id = Self::preferred_alpha_raw_stat_id(
+                effective_id,
+                prop.stat_id,
+                logical_value,
+                Some(cost.name),
+                current_width,
+            );
+            prop.value = logical_value;
+            prop.raw_value = raw_value;
+            found = true;
 
-                            if effective_id == 16
-                                && (self.code.trim() == "xrs" || self.body.code.trim() == "xrs")
-                            {
-                                let base = 203.0f32;
-                                let new_def =
-                                    ((base * (1.0 + logical_value as f32 / 100.0)).round() as u32)
-                                        .max(1);
-                                self.defense = Some(new_def);
-                                self.body.defense = Some(new_def);
-                            }
-                        }
-                    }
-                }
+            if effective_id == 16
+                && (self.code.trim() == "xrs" || self.body.code.trim() == "xrs")
+            {
+                let base = 203.0f32;
+                let new_def =
+                    ((base * (1.0 + logical_value as f32 / 100.0)).round() as u32).max(1);
+                self.defense = Some(new_def);
+                self.body.defense = Some(new_def);
             }
         }
         if found {
