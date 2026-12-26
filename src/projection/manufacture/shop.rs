@@ -441,15 +441,15 @@ fn try_push_shop_entry(
     catalog_id: String,
     override_names: Option<(String, String)>,
     summary: String,
-) -> bool {
+) {
     if !seen_catalog_ids.insert(catalog_id.clone()) {
-        return false;
+        return;
     }
     let Ok(item) = build_v3_shop_item_by_id(&catalog_id) else {
-        return false;
+        return;
     };
     let Some(display) = shop_item_display(&item, 85) else {
-        return false;
+        return;
     };
     let (name_en, name_ko) = override_names.unwrap_or((display.name_en, display.name_ko));
     out.push(ShopCatalogItemView {
@@ -466,7 +466,6 @@ fn try_push_shop_entry(
         properties: display.properties,
         properties_ko: display.properties_ko,
     });
-    true
 }
 
 /// Builds and caches the source-free Shop catalog filtered by real `ItemBuilder` + `to_bits_d2r_v3` verification.
@@ -551,59 +550,36 @@ pub fn build_verified_shop_catalog() -> Vec<ShopCatalogItemView> {
         try_push_shop_entry(&mut out, &mut seen_catalog_ids, cid, names, summary);
     }
 
-    // Set items: Arctic Mitts (57) prioritized, then other verified V3 Set templates up to 24
-    let mut set_count = 0usize;
-    if let Some(s) = crate::data::set_items::SET_ITEMS.iter().find(|s| s.id == 57) {
-        if try_push_shop_entry(
+    // Prioritize Arctic Mitts, then admit all verified sets in source order.
+    let sets = crate::data::set_items::SET_ITEMS;
+    let arctic_mitts = sets.iter().find(|s| s.id == 57);
+    for s in arctic_mitts.into_iter().chain(sets) {
+        try_push_shop_entry(
             &mut out,
             &mut seen_catalog_ids,
             format!("set:{}", s.id),
             None,
             format!("Set · {}", s.set_id),
-        ) {
-            set_count += 1;
-        }
-    }
-    for s in crate::data::set_items::SET_ITEMS {
-        let cid = format!("set:{}", s.id);
-        let _ = try_push_shop_entry(
-            &mut out,
-            &mut seen_catalog_ids,
-            cid,
-            None,
-            format!("Set · {}", s.set_id),
         );
     }
 
-    // Unique items: witnessed V3 Uniques prioritized, then verified V3 Uniques up to 36
-    let mut uniq_count = 0usize;
-    for &uid in WITNESSED_UNIQUE_IDS {
-        if let Some(u) = crate::data::unique_items::UNIQUE_ITEMS.iter().find(|u| u.id == uid) {
-            if try_push_shop_entry(
-                &mut out,
-                &mut seen_catalog_ids,
-                format!("uniq:{}", u.id),
-                None,
-                format!("Unique · qlvl {}", u.qlvl),
-            ) {
-                uniq_count += 1;
-            }
-        }
-    }
-    for u in crate::data::unique_items::UNIQUE_ITEMS {
-        if uniq_count >= 36 {
+    // Only admitted entries count toward the limit, including witnessed uniques.
+    let uniques = crate::data::unique_items::UNIQUE_ITEMS;
+    let witnessed = WITNESSED_UNIQUE_IDS
+        .iter()
+        .filter_map(|&uid| uniques.iter().find(|u| u.id == uid));
+    let unique_start = out.len();
+    for u in witnessed.chain(uniques) {
+        if out.len() - unique_start >= 36 {
             break;
         }
-        let cid = format!("uniq:{}", u.id);
-        if try_push_shop_entry(
+        try_push_shop_entry(
             &mut out,
             &mut seen_catalog_ids,
-            cid,
+            format!("uniq:{}", u.id),
             None,
             format!("Unique · qlvl {}", u.qlvl),
-        ) {
-            uniq_count += 1;
-        }
+        );
     }
 
     // Witnessed V3 Runewords (Authority, Treachery, Hustle weapon, Cure)
