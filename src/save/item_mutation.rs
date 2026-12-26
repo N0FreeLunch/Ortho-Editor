@@ -1,6 +1,7 @@
 // This software is licensed under the PolyForm Noncommercial License 1.0.0.
 // Required Notice: Copyright 2026 N0FreeLunch (https://github.com/N0FreeLunch/d2r-core)
 
+use std::borrow::Cow;
 use std::io;
 
 use crate::domain::contracts::{FieldViolation, ItemBoundaryValidator, ItemContractError, ItemWireDto};
@@ -10,7 +11,7 @@ use crate::domain::item::{ItemEditor, ethereal::{PhysicalFieldEdits, is_v3_trans
 use crate::engine::durability::is_max_durability_modifier;
 use crate::item::{HuffmanTree, Item};
 
-use super::rebuild_item_section;
+use super::rebuild_player_section;
 
 pub(super) fn resolve_item_alpha_mode(
     dialect: Option<ItemStreamDialect>,
@@ -69,17 +70,12 @@ pub fn try_apply_batch_item_mutation(
     contract: &crate::domain::contracts::BatchItemContract,
     huffman: &HuffmanTree,
 ) -> Result<Vec<u8>, crate::domain::contracts::ItemContractError> {
-    crate::domain::contracts::BatchItemContract::validate_socket_all(contract.socket_all)
-        .map_err(|violation| item_field_error("batch_items.socket_all", violation))?;
-
-    let mut edit = PlayerItemEdit::read(bytes, huffman)?;
-    apply_batch_edits(&mut edit.items, contract);
-    edit.finish()
+    PlayerItemEdit::apply_batch(Cow::Borrowed(bytes), contract, huffman)
 }
 
 /// A parsed item list bound to the exact save it can rebuild.
 pub(crate) struct PlayerItemEdit<'a> {
-    bytes: &'a [u8],
+    bytes: Cow<'a, [u8]>,
     huffman: &'a HuffmanTree,
     items: Vec<Item>,
     dialect: Option<ItemStreamDialect>,
@@ -91,17 +87,38 @@ impl<'a> PlayerItemEdit<'a> {
         bytes: &'a [u8],
         huffman: &'a HuffmanTree,
     ) -> Result<Self, ItemContractError> {
+        Self::from_source(Cow::Borrowed(bytes), huffman)
+    }
+
+    pub(crate) fn from_source(
+        source: Cow<'a, [u8]>,
+        huffman: &'a HuffmanTree,
+    ) -> Result<Self, ItemContractError> {
+        let bytes = source.as_ref();
         let is_alpha = read_save_version(bytes) == 105;
         let (items, dialect) = read_mutation_player_items(bytes, huffman, is_alpha).map_err(|e| {
             ItemContractError::ValidationFailed(format!("Failed to read player items: {}", e))
         })?;
         Ok(Self {
-            bytes,
+            bytes: source,
             huffman,
             items,
             dialect,
             alpha_mode: resolve_item_alpha_mode(dialect, is_alpha),
         })
+    }
+
+    pub(crate) fn apply_batch(
+        source: Cow<'a, [u8]>,
+        contract: &crate::domain::contracts::BatchItemContract,
+        huffman: &'a HuffmanTree,
+    ) -> Result<Vec<u8>, ItemContractError> {
+        crate::domain::contracts::BatchItemContract::validate_socket_all(contract.socket_all)
+            .map_err(|violation| item_field_error("batch_items.socket_all", violation))?;
+
+        let mut edit = Self::from_source(source, huffman)?;
+        apply_batch_edits(&mut edit.items, contract);
+        edit.finish()
     }
 
     pub(crate) fn target(&self, target: &crate::domain::contracts::ItemTarget) -> Option<&Item> {
@@ -118,7 +135,7 @@ impl<'a> PlayerItemEdit<'a> {
     }
 
     fn finish(self) -> Result<Vec<u8>, ItemContractError> {
-        rebuild_item_section(self.bytes, &self.items, self.huffman, self.alpha_mode)
+        rebuild_player_section(self.bytes, &self.items, self.huffman, self.alpha_mode)
             .map_err(|e| ItemContractError::ValidationFailed(format!("Failed to rebuild save: {}", e)))
     }
 }
