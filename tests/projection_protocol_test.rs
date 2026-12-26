@@ -5680,3 +5680,114 @@ fn active_forge_draft_blocks_move_quick_move_displacement_and_delete_symmetry() 
         baseline_bytes
     );
 }
+
+#[test]
+fn clear_temp_inventory_blocks_active_forge_draft_and_noop_char_merc_intents_preserve_history() {
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    // Two real edits then one Undo so both can_undo and can_redo are true.
+    let set_merc = session.apply_intent(UiIntent::SetMercLevel { level: 30 });
+    assert!(set_merc.ok, "SetMercLevel(30) failed: {:?}", set_merc.rejection);
+    let set_name = session.apply_intent(UiIntent::SetCharacterName {
+        name: "CycleHero".to_string(),
+    });
+    assert!(set_name.ok, "SetCharacterName failed: {:?}", set_name.rejection);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+
+    let after_undo_bytes = session.to_save_bytes().expect("after undo bytes");
+    let before_noop = session.project();
+    assert!(before_noop.can_undo);
+    assert!(before_noop.can_redo);
+
+    // Exact no-ops must preserve undo/redo history and exact save bytes.
+    let merc_noop = session.apply_intent(UiIntent::SetMercLevel { level: 30 });
+    assert!(merc_noop.ok, "{:?}", merc_noop.rejection);
+    let name_noop = session.apply_intent(UiIntent::SetCharacterName {
+        name: format!("  {}  ", before_noop.char_name),
+    });
+    assert!(name_noop.ok, "{:?}", name_noop.rejection);
+    let xp_noop = session.apply_intent(UiIntent::RestoreOriginalExperience);
+    assert!(xp_noop.ok, "{:?}", xp_noop.rejection);
+
+    let after_noops = session.project();
+    assert_eq!(after_noops.can_undo, before_noop.can_undo);
+    assert_eq!(after_noops.can_redo, before_noop.can_redo);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after noops"),
+        after_undo_bytes
+    );
+
+    // Move an editable item into TempInventory and open a Forge draft on it.
+    let target_idx = after_noops
+        .items
+        .into_iter()
+        .find(|c| {
+            c.edit_policy != d2r_core::projection::ItemEditPolicy::ImmutableCompact
+                && matches!(c.container, ContainerKind::Inventory | ContainerKind::Stash)
+        })
+        .expect("editable item in Inventory or Stash")
+        .index;
+    let moved_temp = session.apply_intent(UiIntent::MoveItem {
+        item_index: target_idx,
+        target_container: ContainerKind::TempInventory,
+        x: 0,
+        y: 0,
+    });
+    assert!(moved_temp.ok, "move to temp failed: {:?}", moved_temp.rejection);
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft {
+                item_index: target_idx,
+            })
+            .ok
+    );
+    let before_clear = session.project();
+
+    // ClearTempInventory must reject atomically while a TempInventory item has an active draft.
+    let clear_err = session.apply_intent(UiIntent::ClearTempInventory);
+    assert!(!clear_err.ok);
+    assert_eq!(
+        clear_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_clear_temp_inventory")
+    );
+    let after_err = session.project();
+    assert!(after_err.active_item_draft.is_some());
+    assert!(after_err
+        .items
+        .iter()
+        .any(|c| c.index == target_idx && c.container == ContainerKind::TempInventory));
+    assert_eq!(after_err.can_undo, before_clear.can_undo);
+    assert_eq!(after_err.can_redo, before_clear.can_redo);
+
+    // Discarding the draft unblocks ClearTempInventory; verify reparse & witness & Undo 0-diff.
+    assert!(session.apply_intent(UiIntent::DiscardItemForgeDraft).ok);
+    let cleared = session.apply_intent(UiIntent::ClearTempInventory);
+    assert!(cleared.ok, "clear temp after discard failed: {:?}", cleared.rejection);
+    let cleared_view = cleared.session.unwrap();
+    assert!(cleared_view
+        .items
+        .iter()
+        .all(|c| c.container != ContainerKind::TempInventory));
+
+    let cleared_bytes = session.to_save_bytes().expect("cleared save bytes");
+    assert!(EditorSession::from_bytes(&cleared_bytes, "reparse-cycle182.d2s").is_ok());
+
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE182_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_clear_temp_draft_and_noop_symmetry.d2s"),
+            &cleared_bytes,
+        )
+        .expect("write cycle 182 witness");
+    }
+
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert_eq!(
+        session.to_save_bytes().expect("restored bytes after two undos"),
+        after_undo_bytes
+    );
+}

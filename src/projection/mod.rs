@@ -2411,6 +2411,23 @@ impl EditorSession {
             && !matches!(
                 intent,
                 UiIntent::ClearTempInventory if !self.has_temp_inventory_items()
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetMercLevel { level }
+                    if self.merc_hired
+                        && level == self.merc_level
+                        && self.merc_state.experience == merc::exp_for_merc_level(level)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetCharacterName { ref name } if name.trim() == self.char_name
+            )
+            && !matches!(
+                intent,
+                UiIntent::RestoreOriginalExperience
+                    if self.experience == self.original_experience
+                        && self.char_level == self.original_level.clamp(1, 99)
             );
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
@@ -2505,8 +2522,12 @@ impl EditorSession {
                     .with_target("merc_level")
                     .with_recovery(SuggestedRecovery::SuggestUndo));
                 }
+                let expected_xp = merc::exp_for_merc_level(level);
+                if level == self.merc_level && self.merc_state.experience == expected_xp {
+                    return Ok(());
+                }
                 self.merc_level = level;
-                self.merc_state.experience = merc::exp_for_merc_level(level);
+                self.merc_state.experience = expected_xp;
                 self.has_merc_edits = true;
                 self.dirty = true;
                 Ok(())
@@ -3151,6 +3172,9 @@ impl EditorSession {
             UiIntent::RestoreOriginalExperience => {
                 let orig_xp = self.original_experience;
                 let orig_lvl = self.original_level.clamp(1, 99);
+                if self.experience == orig_xp && self.char_level == orig_lvl {
+                    return Ok(());
+                }
                 self.apply_character_edit(|edits| {
                     let vo = LevelValue::new(orig_lvl).map_err(|e| e.to_string())?;
                     edits.experience = Some(NumericOp::Set(orig_xp));
@@ -3160,6 +3184,9 @@ impl EditorSession {
             }
             UiIntent::SetCharacterName { name } => {
                 let trimmed = name.trim().to_string();
+                if trimmed == self.char_name {
+                    return Ok(());
+                }
                 if !trimmed
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -3279,6 +3306,21 @@ impl EditorSession {
             UiIntent::ClearTempInventory => {
                 if !self.has_temp_inventory_items() {
                     return Ok(());
+                }
+                if let Some(draft) = self.active_item_draft.as_ref() {
+                    let targets_temp = usize::try_from(draft.item_index)
+                        .ok()
+                        .and_then(|i| self.item_cards.get(i))
+                        .is_some_and(|card| card.container == ContainerKind::TempInventory);
+                    if targets_temp {
+                        return Err(ActionRejection::new(
+                            RejectionCode::RejectionInvalidPlacement,
+                            "forge_draft_active_on_clear_temp_inventory",
+                            "Apply or discard the active Item Forge draft on the Temp Inventory item before clearing Temp Inventory.",
+                        )
+                        .with_target(format!("item_{}", draft.item_index))
+                        .with_recovery(SuggestedRecovery::SuggestUndo));
+                    }
                 }
                 self.temp_items.clear();
                 if self.remove_player_items(|card| card.container == ContainerKind::TempInventory) {
