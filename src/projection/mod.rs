@@ -2265,6 +2265,76 @@ impl EditorSession {
             && act_index == self.active_merc_act()
     }
 
+    fn guard_active_forge_draft_not_in_container(
+        &self,
+        container: ContainerKind,
+        raw_code: &'static str,
+        message: &'static str,
+    ) -> Result<(), ActionRejection> {
+        if let Some(draft) = self.active_item_draft.as_ref() {
+            let in_container = usize::try_from(draft.item_index)
+                .ok()
+                .and_then(|i| self.item_cards.get(i))
+                .is_some_and(|card| card.container == container);
+            if in_container {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    raw_code,
+                    message,
+                )
+                .with_target(format!("item_{}", draft.item_index))
+                .with_recovery(SuggestedRecovery::SuggestUndo));
+            }
+        }
+        Ok(())
+    }
+
+    fn is_noop_character_experience(&self, experience: f64) -> bool {
+        if !experience.is_finite()
+            || experience.fract() != 0.0
+            || experience < 0.0
+            || experience > f64::from(u32::MAX)
+        {
+            return false;
+        }
+        let xp = experience.round() as u32;
+        xp == self.experience && char_level_for_experience(xp) == self.char_level
+    }
+
+    fn is_noop_quest_semantic_status(
+        &self,
+        difficulty: DifficultyMode,
+        key: &str,
+        status: QuestSemanticStatusView,
+    ) -> bool {
+        let diff = difficulty.as_index();
+        let max_act = if self.is_expansion { 5 } else { 4 };
+        let domain_status = match status {
+            QuestSemanticStatusView::QuestUnstarted => {
+                crate::domain::progression::quest::QuestSemanticStatus::Unstarted
+            }
+            QuestSemanticStatusView::QuestInProgress => {
+                crate::domain::progression::quest::QuestSemanticStatus::InProgress
+            }
+            QuestSemanticStatusView::QuestRewardPending => {
+                crate::domain::progression::quest::QuestSemanticStatus::RewardPending
+            }
+            QuestSemanticStatusView::QuestCompleted => {
+                crate::domain::progression::quest::QuestSemanticStatus::Completed
+            }
+        };
+        self.progression
+            .quests
+            .quests()
+            .iter()
+            .find(|q| {
+                q.difficulty() == diff
+                    && q.act() <= max_act
+                    && quest_key(q.act(), q.index()) == key
+            })
+            .is_some_and(|q| q.semantic_status() == domain_status)
+    }
+
     fn stage_dismissed_merc_for_act_switch(
         &mut self,
         current_act: i32,
@@ -2272,6 +2342,11 @@ impl EditorSession {
         if !self.merc_hired {
             return Ok(());
         }
+        self.guard_active_forge_draft_not_in_container(
+            ContainerKind::MercEquipment,
+            "forge_draft_active_on_merc_switch",
+            "Apply or discard the active Item Forge draft on the mercenary item before switching mercenaries.",
+        )?;
         let has_active_items = self
             .item_cards
             .iter()
@@ -2428,6 +2503,19 @@ impl EditorSession {
                 UiIntent::RestoreOriginalExperience
                     if self.experience == self.original_experience
                         && self.char_level == self.original_level.clamp(1, 99)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetCharacterExperience { experience }
+                    if self.is_noop_character_experience(experience)
+            )
+            && !matches!(
+                intent,
+                UiIntent::SetQuestSemanticStatus {
+                    difficulty,
+                    ref key,
+                    status,
+                } if self.is_noop_quest_semantic_status(difficulty, key, status)
             );
         let pre_snapshot = if mutates_history {
             Some(self.capture_snapshot())
@@ -2694,6 +2782,11 @@ impl EditorSession {
                     )
                     .with_target("merc_replaced"));
                 }
+                self.guard_active_forge_draft_not_in_container(
+                    ContainerKind::MercEquipment,
+                    "forge_draft_active_on_merc_switch",
+                    "Apply or discard the active Item Forge draft on the mercenary item before switching mercenaries.",
+                )?;
                 let has_active_items = self
                     .item_cards
                     .iter()
@@ -2850,6 +2943,9 @@ impl EditorSession {
                         crate::domain::progression::quest::QuestSemanticStatus::Completed
                     }
                 };
+                if quest.semantic_status() == domain_status {
+                    return Ok(());
+                }
                 quest.set_semantic_status(domain_status);
                 self.dirty = true;
                 Ok(())
@@ -3162,6 +3258,9 @@ impl EditorSession {
                 }
                 let xp = experience.round() as u32;
                 let next_level = char_level_for_experience(xp);
+                if xp == self.experience && next_level == self.char_level {
+                    return Ok(());
+                }
                 self.apply_character_edit(|edits| {
                     let vo = LevelValue::new(next_level).map_err(|e| e.to_string())?;
                     edits.experience = Some(NumericOp::Set(xp));
@@ -3307,21 +3406,11 @@ impl EditorSession {
                 if !self.has_temp_inventory_items() {
                     return Ok(());
                 }
-                if let Some(draft) = self.active_item_draft.as_ref() {
-                    let targets_temp = usize::try_from(draft.item_index)
-                        .ok()
-                        .and_then(|i| self.item_cards.get(i))
-                        .is_some_and(|card| card.container == ContainerKind::TempInventory);
-                    if targets_temp {
-                        return Err(ActionRejection::new(
-                            RejectionCode::RejectionInvalidPlacement,
-                            "forge_draft_active_on_clear_temp_inventory",
-                            "Apply or discard the active Item Forge draft on the Temp Inventory item before clearing Temp Inventory.",
-                        )
-                        .with_target(format!("item_{}", draft.item_index))
-                        .with_recovery(SuggestedRecovery::SuggestUndo));
-                    }
-                }
+                self.guard_active_forge_draft_not_in_container(
+                    ContainerKind::TempInventory,
+                    "forge_draft_active_on_clear_temp_inventory",
+                    "Apply or discard the active Item Forge draft on the Temp Inventory item before clearing Temp Inventory.",
+                )?;
                 self.temp_items.clear();
                 if self.remove_player_items(|card| card.container == ContainerKind::TempInventory) {
                     self.has_item_edits = true;

@@ -5791,3 +5791,180 @@ fn clear_temp_inventory_blocks_active_forge_draft_and_noop_char_merc_intents_pre
         after_undo_bytes
     );
 }
+
+#[test]
+fn merc_switch_blocks_active_forge_draft_and_noop_xp_quest_status_preserve_history() {
+    let bytes =
+        fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("open TESTDRUID_Quest3_AnyaRescued");
+
+    // Two real edits then one Undo so both can_undo and can_redo are true.
+    assert!(
+        session
+            .apply_intent(UiIntent::SetMercLevel { level: 30 })
+            .ok
+    );
+    assert!(
+        session
+            .apply_intent(UiIntent::ToggleQuest {
+                difficulty: DifficultyMode::Normal,
+                key: "a1q1".to_string(),
+            })
+            .ok
+    );
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+
+    let after_undo_bytes = session.to_save_bytes().expect("after undo bytes");
+    let before_noop = session.project();
+    assert!(before_noop.can_undo);
+    assert!(before_noop.can_redo);
+
+    let a1q1_status = before_noop
+        .progression
+        .normal_quest_states
+        .iter()
+        .find(|q| q.key == "a1q1")
+        .expect("normal a1q1 quest state")
+        .status;
+
+    // Exact no-ops must preserve undo/redo history and exact save bytes.
+    let xp_noop = session.apply_intent(UiIntent::SetCharacterExperience {
+        experience: before_noop.experience,
+    });
+    assert!(xp_noop.ok, "{:?}", xp_noop.rejection);
+    let q_noop = session.apply_intent(UiIntent::SetQuestSemanticStatus {
+        difficulty: DifficultyMode::Normal,
+        key: "a1q1".to_string(),
+        status: a1q1_status,
+    });
+    assert!(q_noop.ok, "{:?}", q_noop.rejection);
+
+    let after_noops = session.project();
+    assert_eq!(after_noops.can_undo, before_noop.can_undo);
+    assert_eq!(after_noops.can_redo, before_noop.can_redo);
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after xp/quest noops"),
+        after_undo_bytes
+    );
+
+    // Ensure the active mercenary has an equipped item (check both merc_items and items).
+    let merc_item_idx = if let Some(card) = after_noops
+        .merc_items
+        .iter()
+        .chain(after_noops.items.iter())
+        .find(|c| c.container == ContainerKind::MercEquipment)
+    {
+        card.index
+    } else {
+        let spawn = session.apply_intent(UiIntent::SpawnShopItem {
+            catalog_id: "base:cap".to_string(),
+            target_container: ShopSpawnTarget::SpawnAuto,
+        });
+        assert!(spawn.ok, "spawn cap failed: {:?}", spawn.rejection);
+        let idx = spawn.session.unwrap().items.last().unwrap().index;
+        let equip = session.apply_intent(UiIntent::MoveItem {
+            item_index: idx,
+            target_container: ContainerKind::MercEquipment,
+            x: 1,
+            y: 0,
+        });
+        assert!(equip.ok, "equip cap on merc failed: {:?}", equip.rejection);
+        idx
+    };
+    let merc_baseline_bytes = session.to_save_bytes().expect("merc baseline bytes");
+    let current_act = session.project().merc.act_index;
+    let other_act = if current_act == 2 { 1 } else { 2 };
+    let other_subtype = i32::from(
+        d2r_core::data::merc_subtypes::merc_subtypes_for_act(other_act)[0].subtype_id,
+    );
+
+    // Opening a Forge draft on a MercEquipment item must block act switch & cross-act subtype switch.
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft {
+                item_index: merc_item_idx,
+            })
+            .ok
+    );
+    let act_err = session.apply_intent(UiIntent::SelectMercAct {
+        act_index: other_act,
+    });
+    assert!(!act_err.ok);
+    assert_eq!(
+        act_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_merc_switch")
+    );
+    let sub_err = session.apply_intent(UiIntent::SelectMercSubtype {
+        act_index: other_act,
+        subtype_id: other_subtype,
+    });
+    assert!(!sub_err.ok);
+    assert_eq!(
+        sub_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_merc_switch")
+    );
+    let after_reject = session.project();
+    assert!(after_reject.active_item_draft.is_some());
+    assert!(after_reject
+        .merc_items
+        .iter()
+        .chain(after_reject.items.iter())
+        .any(|c| c.index == merc_item_idx && c.container == ContainerKind::MercEquipment));
+    assert_eq!(
+        session.to_save_bytes().expect("bytes after merc switch rejects"),
+        merc_baseline_bytes
+    );
+
+    // Discard draft, switch act (staging old merc gear), equip a helm on the new merc,
+    // and verify RestoreReplacedMerc also blocks while the new merc's item has an active draft.
+    assert!(session.apply_intent(UiIntent::DiscardItemForgeDraft).ok);
+    let switched = session.apply_intent(UiIntent::SelectMercAct {
+        act_index: other_act,
+    });
+    assert!(switched.ok, "switch merc act failed: {:?}", switched.rejection);
+    let spawn2 = session.apply_intent(UiIntent::SpawnShopItem {
+        catalog_id: "base:cap".to_string(),
+        target_container: ShopSpawnTarget::SpawnAuto,
+    });
+    assert!(spawn2.ok, "spawn second cap failed: {:?}", spawn2.rejection);
+    let merc2_item_idx = spawn2.session.unwrap().items.last().unwrap().index;
+    let equip2 = session.apply_intent(UiIntent::MoveItem {
+        item_index: merc2_item_idx,
+        target_container: ContainerKind::MercEquipment,
+        x: 1,
+        y: 0,
+    });
+    assert!(equip2.ok, "equip second cap failed: {:?}", equip2.rejection);
+    assert!(
+        session
+            .apply_intent(UiIntent::OpenItemForgeDraft {
+                item_index: merc2_item_idx,
+            })
+            .ok
+    );
+    let restore_err = session.apply_intent(UiIntent::RestoreReplacedMerc);
+    assert!(!restore_err.ok);
+    assert_eq!(
+        restore_err.rejection.as_ref().map(|r| r.raw_code.as_str()),
+        Some("forge_draft_active_on_merc_switch")
+    );
+
+    // Discard draft and Undo back to merc_baseline_bytes (0-diff, no MercReplaced staging).
+    assert!(session.apply_intent(UiIntent::DiscardItemForgeDraft).ok);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    assert!(session.apply_intent(UiIntent::Undo).ok);
+    let restored_bytes = session.to_save_bytes().expect("restored merc baseline bytes");
+    assert_eq!(restored_bytes, merc_baseline_bytes);
+    assert!(EditorSession::from_bytes(&restored_bytes, "reparse-cycle183.d2s").is_ok());
+
+    if let Some(dir) = std::env::var_os("ORTHO_CYCLE183_PROOF_DIR") {
+        std::fs::create_dir_all(&dir).expect("create proof dir");
+        std::fs::write(
+            std::path::Path::new(&dir).join("01_merc_switch_draft_and_noop_symmetry.d2s"),
+            &restored_bytes,
+        )
+        .expect("write cycle 183 witness");
+    }
+}
