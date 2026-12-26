@@ -5,7 +5,8 @@
 
 use d2r_core::domain::item::HuffmanTree;
 use d2r_core::domain::stash::{
-    try_reconstruct_item_semantic_bits, SharedStash, SharedStashPageBody, SharedStashPageType,
+    try_reconstruct_item_semantic_bits, ChronicleCategory, ChronicleResolvedClue, SharedStash,
+    SharedStashPageBody, SharedStashPageType, StashEpistemicSummary, StashEpistemicTier,
 };
 use serde::Serialize;
 use std::env;
@@ -19,6 +20,10 @@ struct ChronicleSummary {
     category_counts: [u16; 9],
     record_count: usize,
     trailing_bytes_len: usize,
+    pre_jm_opaque_len: usize,
+    v105_section_tail_len: usize,
+    group_match_counts: [usize; 3],
+    anomalies: Vec<ChronicleResolvedClue>,
 }
 
 #[derive(Serialize)]
@@ -65,6 +70,7 @@ struct StashVerifyReport {
     total_parsed_items: usize,
     total_opaque_items: usize,
     total_semantic_zero_diff_items: usize,
+    epistemic_summary: StashEpistemicSummary,
     pages: Vec<PageReport>,
 }
 
@@ -278,6 +284,22 @@ fn main() {
                 });
             }
             SharedStashPageBody::Chronicle(chronicle) => {
+                let clues = chronicle.resolve_clues();
+                let mut group_match_counts = [0usize; 3];
+                let mut anomalies = Vec::new();
+                for clue in clues {
+                    if clue.tier == StashEpistemicTier::Hypothesis {
+                        match clue.category {
+                            ChronicleCategory::SetItems => group_match_counts[0] += 1,
+                            ChronicleCategory::UniqueItems => group_match_counts[1] += 1,
+                            ChronicleCategory::Runewords => group_match_counts[2] += 1,
+                            ChronicleCategory::Other(_) => {}
+                        }
+                    } else {
+                        anomalies.push(clue);
+                    }
+                }
+                let trailing_len = chronicle.trailing_bytes_len();
                 pages.push(PageReport {
                     page_index: idx,
                     offset: page.offset,
@@ -297,8 +319,8 @@ fn main() {
                     semantic_reconstructed_count: None,
                     semantic_zero_diff_count: None,
                     semantic_unsupported_codes: Vec::new(),
-                    consumed_bytes: Some(body_len - chronicle.trailing_bytes.len()),
-                    trailing_bytes_len: Some(chronicle.trailing_bytes.len()),
+                    consumed_bytes: Some(body_len - trailing_len),
+                    trailing_bytes_len: Some(trailing_len),
                     parse_error: None,
                     failure_bit_offset: None,
                     recorded_bits_roundtrip_ok: None,
@@ -306,7 +328,11 @@ fn main() {
                         version: chronicle.version,
                         category_counts: chronicle.category_counts,
                         record_count: chronicle.records.len(),
-                        trailing_bytes_len: chronicle.trailing_bytes.len(),
+                        trailing_bytes_len: trailing_len,
+                        pre_jm_opaque_len: chronicle.trailer.pre_jm_opaque.len(),
+                        v105_section_tail_len: chronicle.trailer.v105_section_tail.len(),
+                        group_match_counts,
+                        anomalies,
                     }),
                     opaque_reason: None,
                     item_codes: Vec::new(),
@@ -345,6 +371,7 @@ fn main() {
         }
     }
 
+    let epistemic_summary = stash.epistemic_byte_summary();
     let report = StashVerifyReport {
         fixture: fixture_path.display().to_string(),
         file_bytes: raw.len(),
@@ -358,6 +385,7 @@ fn main() {
         total_parsed_items,
         total_opaque_items,
         total_semantic_zero_diff_items,
+        epistemic_summary,
         pages,
     };
 
@@ -365,7 +393,7 @@ fn main() {
         println!("{}", serde_json::to_string_pretty(&report).unwrap());
     } else {
         println!(
-            "SharedStash: {} ({} bytes, {} pages, roundtrip_diff={}, sem_full_ok={}, sem_full_diff={:?}, items={}/{}, opaque={}, semantic_0diff={}/{})",
+            "SharedStash: {} ({} bytes, {} pages, roundtrip_diff={}, sem_full_ok={}, sem_full_diff={:?}, items={}/{}, opaque={}, semantic_0diff={}/{}, epistemic=[verified={}B, hypothesis={}B, opaque={}B])",
             report.fixture,
             report.file_bytes,
             report.page_count,
@@ -376,7 +404,10 @@ fn main() {
             report.total_declared_items,
             report.total_opaque_items,
             report.total_semantic_zero_diff_items,
-            report.total_parsed_items
+            report.total_parsed_items,
+            report.epistemic_summary.verified_bytes,
+            report.epistemic_summary.hypothesis_bytes,
+            report.epistemic_summary.opaque_bytes
         );
         for p in &report.pages {
             println!(

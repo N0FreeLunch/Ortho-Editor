@@ -184,17 +184,138 @@ impl ChronicleEntry {
     }
 }
 
+/// Epistemic confidence tier separating verified binary structures,
+/// data-matched single-fixture hypotheses, and unverified opaque regions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum StashEpistemicTier {
+    /// Confirmed by binary invariants and/or cache-free round-trip verification.
+    Verified,
+    /// Structurally framed and matched against `d2r-data`, awaiting multi-fixture confirmation.
+    Hypothesis,
+    /// Preserved losslessly without semantic promotion.
+    Opaque,
+}
+
+/// Byte-level breakdown of a shared stash file by epistemic confidence tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct StashEpistemicSummary {
+    pub total_bytes: usize,
+    pub verified_bytes: usize,
+    pub hypothesis_bytes: usize,
+    pub opaque_bytes: usize,
+}
+
+/// Chronicle category inferred from `d2r-data` cross-referencing (`Hypothesis` tier).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum ChronicleCategory {
+    SetItems,
+    UniqueItems,
+    Runewords,
+    Other(usize),
+}
+
+/// Lossless split of a Chronicle page's trailing bytes into the unknown pre-JM footer
+/// and the recognized v105 empty section trailer (`JM 00 00 jf ... kf ... lf ...`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChronicleTrailer {
+    /// Bytes between the last Chronicle record and the `JM 00 00 jf` tail (`Opaque`).
+    pub pre_jm_opaque: Vec<u8>,
+    /// Recognized empty v105 section tail starting at `JM 00 00 jf` (`Verified`).
+    pub v105_section_tail: Vec<u8>,
+}
+
+impl ChronicleTrailer {
+    pub fn from_trailing_bytes(trailing: &[u8]) -> Self {
+        let marker = b"JM\x00\x00jf";
+        if let Some(pos) = trailing.windows(marker.len()).position(|w| w == marker) {
+            let tail = &trailing[pos..];
+            let has_kf = tail.windows(2).any(|w| w == b"kf");
+            let has_lf = tail.windows(2).any(|w| w == b"lf");
+            if has_kf && has_lf {
+                return Self {
+                    pre_jm_opaque: trailing[..pos].to_vec(),
+                    v105_section_tail: tail.to_vec(),
+                };
+            }
+        }
+        Self {
+            pre_jm_opaque: trailing.to_vec(),
+            v105_section_tail: Vec::new(),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.pre_jm_opaque.len() + self.v105_section_tail.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pre_jm_opaque.is_empty() && self.v105_section_tail.is_empty()
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.len());
+        out.extend_from_slice(&self.pre_jm_opaque);
+        out.extend_from_slice(&self.v105_section_tail);
+        out
+    }
+}
+
+/// Data-driven clue resolved for a single Chronicle record against `d2r-data`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChronicleResolvedClue {
+    pub category: ChronicleCategory,
+    pub entry_index: usize,
+    pub source_id: u16,
+    pub timestamp_minutes: u32,
+    pub item_id: u32,
+    pub tier: StashEpistemicTier,
+    pub matched_name: Option<String>,
+    pub clue_note: Option<String>,
+}
+
+fn runeword_name_for_saved_id(item_id: u32) -> Option<(&'static str, &'static str)> {
+    let witnesses = crate::data::affix_creation_policy::RUNEWORD_SAVED_ID_WITNESSES;
+    if let Ok(saved_u16) = u16::try_from(item_id) {
+        if let Some(&(row_id, _)) = witnesses.iter().find(|&&(_, saved)| saved == saved_u16) {
+            let name = crate::data::runewords::RUNEWORDS
+                .iter()
+                .find(|rw| rw.id == row_id)
+                .map(|rw| rw.name)?;
+            return Some((name, "matched via RUNEWORD_SAVED_ID_WITNESSES"));
+        }
+    }
+    let mut checked_bases = Vec::new();
+    for &(row_id, saved) in witnesses {
+        let Some(base) = (saved as u32).checked_sub(row_id) else {
+            continue;
+        };
+        if checked_bases.contains(&base) {
+            continue;
+        }
+        checked_bases.push(base);
+        if let Some(candidate_row) = item_id.checked_sub(base) {
+            if let Some(rw) = crate::data::runewords::RUNEWORDS
+                .iter()
+                .find(|rw| rw.id == candidate_row)
+            {
+                return Some((rw.name, "matched via witness-derived saved-ID offset"));
+            }
+        }
+    }
+    None
+}
+
 /// Parsed account-wide Chronicle section (`page_type = 2`, magic `C0 ED EA C0`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChroniclePage {
     pub magic: [u8; 4],
     pub version: u16,
-    /// Declared entry counts per category (indices 0=Uniques, 1=Sets, 2=Runewords in v105).
+    /// Declared entry counts per category (v105 hypothesis: 0=Sets, 1=Uniques, 2=Runewords).
     pub category_counts: [u16; 9],
     /// Flat list of all `sum(category_counts)` 10-byte Chronicle entries.
     pub records: Vec<ChronicleEntry>,
-    /// Unparsed trailing section (e.g. `JM 00 00 jf kf lf` footer) preserved losslessly.
-    pub trailing_bytes: Vec<u8>,
+    /// Losslessly split trailer (`pre_jm_opaque` + recognized `JM/jf/kf/lf` tail).
+    pub trailer: ChronicleTrailer,
 }
 
 impl ChroniclePage {
@@ -227,21 +348,126 @@ impl ChroniclePage {
             ));
         }
 
-        let trailing_bytes = body[records_end..].to_vec();
+        let trailer = ChronicleTrailer::from_trailing_bytes(&body[records_end..]);
         Some(Self {
             magic,
             version,
             category_counts,
             records,
-            trailing_bytes,
+            trailer,
         })
+    }
+
+    pub fn trailing_bytes_len(&self) -> usize {
+        self.trailer.len()
+    }
+
+    /// Resolves every Chronicle record against `d2r-data` tables without hardcoded dictionaries.
+    /// Matches are tagged `Hypothesis`; misses and cross-category IDs remain `Opaque` with notes.
+    pub fn resolve_clues(&self) -> Vec<ChronicleResolvedClue> {
+        let mut clues = Vec::with_capacity(self.records.len());
+        let mut cursor = 0usize;
+        for (group_idx, &count) in self.category_counts.iter().enumerate() {
+            let category = match group_idx {
+                0 => ChronicleCategory::SetItems,
+                1 => ChronicleCategory::UniqueItems,
+                2 => ChronicleCategory::Runewords,
+                other => ChronicleCategory::Other(other),
+            };
+            for entry_index in 0..count as usize {
+                let Some(rec) = self.records.get(cursor) else {
+                    break;
+                };
+                cursor += 1;
+                let (tier, matched_name, clue_note) = match category {
+                    ChronicleCategory::SetItems => {
+                        match crate::data::set_items::SET_ITEMS
+                            .iter()
+                            .find(|s| s.id == rec.item_id)
+                        {
+                            Some(s) => (
+                                StashEpistemicTier::Hypothesis,
+                                Some(s.index.to_string()),
+                                None,
+                            ),
+                            None => (
+                                StashEpistemicTier::Opaque,
+                                None,
+                                Some(format!("unmatched set item_id={}", rec.item_id)),
+                            ),
+                        }
+                    }
+                    ChronicleCategory::UniqueItems => {
+                        match crate::data::unique_items::UNIQUE_ITEMS
+                            .iter()
+                            .find(|u| u.id == rec.item_id)
+                        {
+                            Some(u) => (
+                                StashEpistemicTier::Hypothesis,
+                                Some(u.index.to_string()),
+                                None,
+                            ),
+                            None => {
+                                if let Some((rw_name, how)) = runeword_name_for_saved_id(rec.item_id)
+                                {
+                                    (
+                                        StashEpistemicTier::Opaque,
+                                        None,
+                                        Some(format!(
+                                            "cross-category runeword saved-ID match: {rw_name} ({how})"
+                                        )),
+                                    )
+                                } else {
+                                    (
+                                        StashEpistemicTier::Opaque,
+                                        None,
+                                        Some(format!("unmatched unique item_id={}", rec.item_id)),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    ChronicleCategory::Runewords => match runeword_name_for_saved_id(rec.item_id) {
+                        Some((rw_name, how)) => (
+                            StashEpistemicTier::Hypothesis,
+                            Some(rw_name.to_string()),
+                            Some(how.to_string()),
+                        ),
+                        None => (
+                            StashEpistemicTier::Opaque,
+                            None,
+                            Some(format!(
+                                "unmatched runeword item_id={} (0x{:08X})",
+                                rec.item_id, rec.item_id
+                            )),
+                        ),
+                    },
+                    ChronicleCategory::Other(other) => (
+                        StashEpistemicTier::Opaque,
+                        None,
+                        Some(format!("unclassified chronicle group {other}")),
+                    ),
+                };
+                clues.push(ChronicleResolvedClue {
+                    category,
+                    entry_index,
+                    source_id: rec.source_id,
+                    timestamp_minutes: rec.timestamp_minutes,
+                    item_id: rec.item_id,
+                    tier,
+                    matched_name,
+                    clue_note,
+                });
+            }
+        }
+        clues
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(
             CHRONICLE_HEADER_LEN
                 + self.records.len() * CHRONICLE_ENTRY_LEN
-                + self.trailing_bytes.len(),
+                + self.trailer.len(),
         );
         out.extend_from_slice(&self.magic);
         out.extend_from_slice(&self.version.to_le_bytes());
@@ -251,7 +477,7 @@ impl ChroniclePage {
         for rec in &self.records {
             out.extend_from_slice(&rec.to_bytes());
         }
-        out.extend_from_slice(&self.trailing_bytes);
+        out.extend_from_slice(&self.trailer.to_bytes());
         out
     }
 }
@@ -291,7 +517,7 @@ impl SharedStashPageBody {
             Self::Chronicle(chronicle) => {
                 CHRONICLE_HEADER_LEN
                     + chronicle.records.len() * CHRONICLE_ENTRY_LEN
-                    + chronicle.trailing_bytes.len()
+                    + chronicle.trailing_bytes_len()
             }
         }
     }
@@ -619,6 +845,47 @@ impl SharedStash {
         }
         Ok(out)
     }
+
+    /// Computes byte-level epistemic confidence totals across all pages.
+    /// Invariant: `verified_bytes + hypothesis_bytes + opaque_bytes == total_bytes`.
+    pub fn epistemic_byte_summary(&self) -> StashEpistemicSummary {
+        let mut verified_bytes = 0usize;
+        let mut hypothesis_bytes = 0usize;
+        let mut opaque_bytes = 0usize;
+
+        for page in &self.pages {
+            verified_bytes += SHARED_STASH_HEADER_LEN;
+            match &page.body {
+                SharedStashPageBody::Items {
+                    raw_body,
+                    parse_error,
+                    ..
+                } => {
+                    if parse_error.is_none() {
+                        verified_bytes += raw_body.len();
+                    } else {
+                        opaque_bytes += raw_body.len();
+                    }
+                }
+                SharedStashPageBody::Chronicle(chronicle) => {
+                    verified_bytes += CHRONICLE_HEADER_LEN;
+                    hypothesis_bytes += chronicle.records.len() * CHRONICLE_ENTRY_LEN;
+                    opaque_bytes += chronicle.trailer.pre_jm_opaque.len();
+                    verified_bytes += chronicle.trailer.v105_section_tail.len();
+                }
+                SharedStashPageBody::Opaque { raw_body, .. } => {
+                    opaque_bytes += raw_body.len();
+                }
+            }
+        }
+
+        StashEpistemicSummary {
+            total_bytes: verified_bytes + hypothesis_bytes + opaque_bytes,
+            verified_bytes,
+            hypothesis_bytes,
+            opaque_bytes,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -664,7 +931,7 @@ mod tests {
                     item_id: 0x6AE1,
                 },
             ],
-            trailing_bytes: vec![b'J', b'M', 0, 0],
+            trailer: ChronicleTrailer::from_trailing_bytes(&[b'J', b'M', 0, 0]),
         };
         let chronicle_body = chronicle.to_bytes();
         let h2 = SharedStashHeader {
@@ -752,7 +1019,7 @@ mod tests {
                 assert_eq!(chronicle.version, 1);
                 assert_eq!(chronicle.category_counts, [48, 62, 11, 0, 0, 0, 0, 0, 0]);
                 assert_eq!(chronicle.records.len(), 121);
-                assert_eq!(chronicle.trailing_bytes.len(), 60);
+                assert_eq!(chronicle.trailing_bytes_len(), 60);
             }
             other => panic!("expected Chronicle on page 6, got {other:?}"),
         }
@@ -928,7 +1195,7 @@ mod tests {
         match &reparsed.pages[6].body {
             SharedStashPageBody::Chronicle(chronicle) => {
                 assert_eq!(chronicle.records.len(), 121);
-                assert_eq!(chronicle.trailing_bytes.len(), 60);
+                assert_eq!(chronicle.trailing_bytes_len(), 60);
             }
             other => panic!("expected Chronicle on reparsed P7, got {other:?}"),
         }
@@ -939,6 +1206,78 @@ mod tests {
         assert_eq!(
             reserialized, mutated_bytes,
             "semantic re-serialization of mutated stash must be idempotent 0-diff"
+        );
+    }
+
+    #[test]
+    fn modern_shared_stash_chronicle_trailer_split_and_epistemic_clues() {
+        let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/gameplay/SharedStash/ModernSharedStashSoftCoreV2.d2i");
+        let bytes = std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
+        let huffman = HuffmanTree::new();
+        let stash = SharedStash::from_bytes(&bytes, &huffman).expect("fixture must parse cleanly");
+
+        let chronicle = match &stash.pages[6].body {
+            SharedStashPageBody::Chronicle(c) => c,
+            other => panic!("expected Chronicle on P7, got {other:?}"),
+        };
+        assert_eq!(chronicle.trailer.pre_jm_opaque.len(), 18);
+        assert_eq!(chronicle.trailer.v105_section_tail.len(), 42);
+        assert!(chronicle.trailer.v105_section_tail.starts_with(b"JM\x00\x00jf"));
+
+        let summary = stash.epistemic_byte_summary();
+        assert_eq!(summary.total_bytes, bytes.len());
+        assert_eq!(summary.verified_bytes, 3509);
+        assert_eq!(summary.hypothesis_bytes, 1210);
+        assert_eq!(summary.opaque_bytes, 18);
+
+        let clues = chronicle.resolve_clues();
+        assert_eq!(clues.len(), 121);
+        let g0_matched = clues
+            .iter()
+            .filter(|c| {
+                c.category == ChronicleCategory::SetItems
+                    && c.tier == StashEpistemicTier::Hypothesis
+            })
+            .count();
+        let g1_matched = clues
+            .iter()
+            .filter(|c| {
+                c.category == ChronicleCategory::UniqueItems
+                    && c.tier == StashEpistemicTier::Hypothesis
+            })
+            .count();
+        let g2_matched = clues
+            .iter()
+            .filter(|c| {
+                c.category == ChronicleCategory::Runewords
+                    && c.tier == StashEpistemicTier::Hypothesis
+            })
+            .count();
+        assert_eq!(g0_matched, 48, "all 48 group-0 IDs match SET_ITEMS");
+        assert_eq!(g1_matched, 61, "61/62 group-1 IDs match UNIQUE_ITEMS");
+        assert_eq!(g2_matched, 9, "9/11 group-2 IDs match RUNEWORDS via witnesses");
+
+        let anomaly_20653 = clues
+            .iter()
+            .find(|c| c.category == ChronicleCategory::UniqueItems && c.item_id == 20653)
+            .expect("G1[61] id=20653 must be surfaced");
+        assert_eq!(anomaly_20653.tier, StashEpistemicTier::Opaque);
+        assert!(anomaly_20653
+            .clue_note
+            .as_deref()
+            .is_some_and(|n| n.contains("cross-category runeword")));
+
+        let anomaly_820000 = clues
+            .iter()
+            .find(|c| c.category == ChronicleCategory::Runewords && c.item_id == 0x0082_0000)
+            .expect("G2[10] id=0x00820000 must be surfaced");
+        assert_eq!(anomaly_820000.tier, StashEpistemicTier::Opaque);
+
+        assert_eq!(
+            stash.to_bytes_semantic(&huffman).expect("semantic rebuild"),
+            bytes,
+            "full-file semantic roundtrip must remain 0-diff"
         );
     }
 }
