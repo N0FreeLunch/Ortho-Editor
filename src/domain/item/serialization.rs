@@ -1,4 +1,5 @@
 mod code_recovery;
+mod section_residue;
 mod v3_counted;
 
 pub use v3_counted::read_counted_list_d2r_v3;
@@ -336,32 +337,6 @@ pub fn is_likely_jm_section_header(
     } else {
         true // Retail JM is simpler
     }
-}
-
-fn section_residue(
-    bits: Vec<bool>,
-    section_bit_offset: u64,
-    start_offset: u64,
-    residue_len: u64,
-    opaque: bool,
-) -> Item {
-    let mut residue = Item::default();
-    residue.expected_start_bit = start_offset;
-    residue.code = "    ".to_string();
-    let start = section_bit_offset + start_offset;
-    residue.bits.extend(bits.iter().enumerate().map(|(idx, &bit)| {
-        crate::domain::item::RecordedBit { bit, offset: start + idx as u64 }
-    }));
-    residue.modules.push(if opaque {
-        crate::domain::item::ItemModule::Opaque(bits)
-    } else {
-        crate::domain::item::ItemModule::Residue(bits)
-    });
-    // Preserve the declared span even when the recovery reader captured fewer bits.
-    residue.range.start = start;
-    residue.range.end = start + residue_len;
-    residue.total_bits = residue_len;
-    residue
 }
 
 pub fn read_player_items(
@@ -865,23 +840,12 @@ impl Item {
                         };
 
                         if let Some(prev_item) = items.last_mut().filter(|_| !is_authority_prev) {
-                            prev_item
-                                .body
-                                .alpha_alignment_padding
-                                .extend(bits_vec.clone());
-                            for (idx, b) in bits_vec.iter().enumerate() {
-                                prev_item.bits.push(crate::domain::item::RecordedBit {
-                                    bit: *b,
-                                    offset: section_bit_offset + start_offset + idx as u64,
-                                });
-                            }
+                            section_residue::append_padding(
+                                prev_item, bits_vec, section_bit_offset, start_offset, skip,
+                            );
                             prev_item.range.end += skip;
-                            prev_item.total_bits += skip;
-                            if let Some(w) = prev_item.logical_width {
-                                prev_item.logical_width = Some(w + skip);
-                            }
                         } else {
-                            items.push(section_residue(
+                            items.push(section_residue::standalone(
                                 bits_vec, section_bit_offset, start_offset, skip, true,
                             ));
                         }
@@ -1023,20 +987,12 @@ impl Item {
                 };
 
                 if let Some(prev_item) = items.last_mut().filter(|_| !is_authority_prev) {
-                    prev_item.body.alpha_alignment_padding.extend(bits.clone());
-                    for (idx, b) in bits.iter().enumerate() {
-                        prev_item.bits.push(crate::domain::item::RecordedBit {
-                            bit: *b,
-                            offset: section_bit_offset + start_offset + idx as u64,
-                        });
-                    }
+                    section_residue::append_padding(
+                        prev_item, bits, section_bit_offset, start_offset, residue_len,
+                    );
                     prev_item.range.end = section_bit_offset + start;
-                    prev_item.total_bits += residue_len;
-                    if let Some(w) = prev_item.logical_width {
-                        prev_item.logical_width = Some(w + residue_len);
-                    }
                 } else {
-                    let mut residue = section_residue(
+                    let mut residue = section_residue::standalone(
                         bits, section_bit_offset, start_offset, residue_len, alpha_mode,
                     );
                     if alpha_mode {
@@ -1773,13 +1729,9 @@ impl Item {
                             depth: 0,
                         });
                     }
-                    prev_item.body.alpha_alignment_padding.extend(bits.clone());
-                    for (idx, b) in bits.iter().enumerate() {
-                        prev_item.bits.push(crate::domain::item::RecordedBit {
-                            bit: *b,
-                            offset: section_bit_offset + start_offset + idx as u64,
-                        });
-                    }
+                    section_residue::append_padding(
+                        prev_item, bits, section_bit_offset, start_offset, residue_len,
+                    );
                     prev_item.segments.push(crate::domain::item::BitSegment {
                         start: (section_bit_offset + start_offset)
                             .saturating_sub(prev_item.range.start),
@@ -1789,17 +1741,13 @@ impl Item {
                         depth: 0,
                     });
                     prev_item.range.end = section_bit_offset + section_bits;
-                    prev_item.total_bits += residue_len;
-                    if let Some(w) = prev_item.logical_width {
-                        prev_item.logical_width = Some(w + residue_len);
-                    }
                 } else {
-                    items.push(section_residue(
+                    items.push(section_residue::standalone(
                         bits, section_bit_offset, start_offset, residue_len, true,
                     ));
                 }
             } else {
-                items.push(section_residue(
+                items.push(section_residue::standalone(
                     bits, section_bit_offset, start_offset, residue_len, false,
                 ));
                 item_count += 1;
@@ -4255,31 +4203,6 @@ pub use super::subdomains::payload::{read_player_name, write_player_name};
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[d2r_macros::invariant_test]
-    fn section_residue_keeps_declared_span_and_only_captured_bits() {
-        use crate::domain::item::{ItemModule, RecordedBit};
-
-        for opaque in [false, true] {
-            let residue = section_residue(vec![true, false], 73, 35, 7, opaque);
-            assert_eq!(residue.expected_start_bit, 35);
-            assert_eq!((residue.range.start, residue.range.end), (108, 115));
-            assert_eq!(residue.total_bits, 7);
-            assert_eq!(
-                residue.bits,
-                [
-                    RecordedBit { bit: true, offset: 108 },
-                    RecordedBit { bit: false, offset: 109 },
-                ]
-            );
-            let captured = match residue.modules.as_slice() {
-                [ItemModule::Opaque(bits)] if opaque => bits,
-                [ItemModule::Residue(bits)] if !opaque => bits,
-                _ => panic!("unexpected residue module"),
-            };
-            assert_eq!(captured.as_slice(), &[true, false]);
-        }
-    }
 
     #[test]
     fn test_read_section_captures_opaque_on_failure() {
