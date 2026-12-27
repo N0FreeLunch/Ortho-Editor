@@ -849,6 +849,159 @@ impl SharedStash {
             opaque_bytes,
         }
     }
+
+    /// Returns the total gold summed across all shared stash pages.
+    pub fn total_gold(&self) -> u64 {
+        self.pages.iter().map(|p| p.header.gold as u64).sum()
+    }
+
+    /// Returns read-only items for a `JM` item page, or `None` for non-item pages.
+    pub fn tab_items(&self, page_index: usize) -> Option<&[Item]> {
+        match &self.pages.get(page_index)?.body {
+            SharedStashPageBody::Items { items, .. } => Some(items.as_slice()),
+            _ => None,
+        }
+    }
+
+    /// Returns the account-wide Chronicle page if present.
+    pub fn chronicle(&self) -> Option<&ChroniclePage> {
+        self.pages.iter().find_map(|p| match &p.body {
+            SharedStashPageBody::Chronicle(c) => Some(c),
+            _ => None,
+        })
+    }
+
+    /// Updates gold on a `Normal` shared stash page and returns the previous value.
+    pub fn set_tab_gold(&mut self, page_index: usize, gold: u32) -> Result<u32, String> {
+        let page = self
+            .pages
+            .get_mut(page_index)
+            .ok_or_else(|| format!("Page index {page_index} out of bounds"))?;
+        if page.header.page_type != SharedStashPageType::Normal {
+            return Err(format!(
+                "Cannot set gold on non-Normal page {page_index} ({:?})",
+                page.header.page_type
+            ));
+        }
+        let prev = page.header.gold;
+        page.header.gold = gold;
+        Ok(prev)
+    }
+
+    /// Atomically moves an item between two `Normal` shared stash tabs, updating
+    /// `declared_count` on both pages and optionally updating `(x, y)` grid coordinates.
+    pub fn move_item_between_tabs(
+        &mut self,
+        from_page: usize,
+        item_index: usize,
+        to_page: usize,
+        new_pos: Option<(u8, u8)>,
+    ) -> Result<String, String> {
+        if from_page == to_page {
+            return Err("Source and destination tabs must differ".to_string());
+        }
+        for (label, idx) in [("source", from_page), ("destination", to_page)] {
+            let page = self
+                .pages
+                .get(idx)
+                .ok_or_else(|| format!("{label} page index {idx} out of bounds"))?;
+            if page.header.page_type != SharedStashPageType::Normal {
+                return Err(format!(
+                    "{label} page {idx} must be Normal, found {:?}",
+                    page.header.page_type
+                ));
+            }
+            match &page.body {
+                SharedStashPageBody::Items { parse_error: None, .. } => {}
+                SharedStashPageBody::Items {
+                    parse_error: Some(err),
+                    ..
+                } => {
+                    return Err(format!(
+                        "{label} page {idx} has an unresolved parse error: {err}"
+                    ));
+                }
+                _ => return Err(format!("{label} page {idx} is not an Items page")),
+            }
+        }
+
+        let mut moved = match &mut self.pages[from_page].body {
+            SharedStashPageBody::Items {
+                declared_count,
+                items,
+                ..
+            } => {
+                if item_index >= items.len() {
+                    return Err(format!(
+                        "Item index {item_index} out of bounds for page {from_page} (len {})",
+                        items.len()
+                    ));
+                }
+                let item = items.remove(item_index);
+                *declared_count = items.len() as u16;
+                item
+            }
+            _ => unreachable!(),
+        };
+
+        if let Some((x, y)) = new_pos {
+            moved.header.x = x;
+            moved.header.y = y;
+            moved.body.x = x;
+            moved.body.y = y;
+            moved.x = x;
+            moved.y = y;
+        }
+        let code = moved.code.trim().to_string();
+
+        match &mut self.pages[to_page].body {
+            SharedStashPageBody::Items {
+                declared_count,
+                items,
+                ..
+            } => {
+                items.push(moved);
+                *declared_count = items.len() as u16;
+            }
+            _ => unreachable!(),
+        }
+
+        Ok(code)
+    }
+
+    /// Updates `advanced_stash_quantity` for an item code in the `Advanced` (`page_type=1`) tab,
+    /// returning the previous stack quantity.
+    pub fn set_advanced_stack_quantity(&mut self, code: &str, new_qty: u8) -> Result<u8, String> {
+        let target = code.trim();
+        let adv_page = self
+            .pages
+            .iter_mut()
+            .find(|p| p.header.page_type == SharedStashPageType::Advanced)
+            .ok_or_else(|| "Shared stash has no Advanced tab".to_string())?;
+        let SharedStashPageBody::Items {
+            items, parse_error, ..
+        } = &mut adv_page.body
+        else {
+            return Err("Advanced tab does not contain an Items body".to_string());
+        };
+        if let Some(err) = parse_error {
+            return Err(format!("Advanced tab has an unresolved parse error: {err}"));
+        }
+        let item = items
+            .iter_mut()
+            .find(|it| it.code.trim() == target)
+            .ok_or_else(|| format!("Item code '{target}' not found in Advanced tab"))?;
+        let aux = item
+            .body
+            .d2r_v3_auxiliary
+            .as_mut()
+            .ok_or_else(|| format!("Item '{target}' lacks D2R v3 auxiliary metadata"))?;
+        let prev = aux
+            .advanced_stash_quantity
+            .ok_or_else(|| format!("Item '{target}' has no advanced_stash_quantity field"))?;
+        aux.advanced_stash_quantity = Some(new_qty);
+        Ok(prev)
+    }
 }
 
 #[cfg(test)]
@@ -1294,6 +1447,125 @@ mod tests {
             stash.to_bytes_semantic(&huffman).expect("semantic rebuild"),
             bytes,
             "zero-cache semantic roundtrip must be 0-diff"
+        );
+    }
+
+    #[test]
+    fn shared_stash_domain_mutation_api_roundtrip_and_rejection_guards() {
+        let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i");
+        let bytes = std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
+        let huffman = HuffmanTree::new();
+        let mut stash =
+            SharedStash::from_bytes(&bytes, &huffman).expect("fixture must parse cleanly");
+
+        // Rejection guards.
+        assert!(stash.set_tab_gold(5, 100).is_err(), "Advanced tab rejects gold");
+        assert!(stash.set_tab_gold(6, 100).is_err(), "Chronicle tab rejects gold");
+        assert!(
+            stash.move_item_between_tabs(0, 0, 0, None).is_err(),
+            "same-tab move rejected"
+        );
+        assert!(
+            stash.move_item_between_tabs(0, 0, 5, None).is_err(),
+            "move into Advanced tab rejected"
+        );
+        assert!(
+            stash.move_item_between_tabs(0, 999, 1, None).is_err(),
+            "out-of-bounds item index rejected"
+        );
+        assert!(
+            stash.set_advanced_stack_quantity("zzz", 5).is_err(),
+            "unknown code rejected"
+        );
+
+        // Valid domain mutations.
+        assert_eq!(stash.total_gold(), 2_389_433);
+        let old_gold = stash.set_tab_gold(0, 777_000).expect("set P1 gold");
+        assert_eq!(old_gold, 2_389_433);
+        assert_eq!(stash.total_gold(), 777_000);
+
+        let moved_code = stash
+            .move_item_between_tabs(0, 0, 2, Some((4, 5)))
+            .expect("move P1[0] to P3 at (4,5)");
+        let old_gcr = stash
+            .set_advanced_stack_quantity("gcr", 42)
+            .expect("update gcr qty");
+        assert_eq!(old_gcr, 37);
+        let old_pk1 = stash
+            .set_advanced_stack_quantity("pk1", 4)
+            .expect("update pk1 qty");
+        assert_eq!(old_pk1, 1);
+
+        let serialized = stash
+            .to_bytes_semantic(&huffman)
+            .expect("mutated stash must serialize semantically");
+        let reparsed =
+            SharedStash::from_bytes(&serialized, &huffman).expect("mutated stash must reparse");
+
+        assert_eq!(reparsed.total_gold(), 777_000);
+        assert_eq!(reparsed.tab_items(0).unwrap().len(), 21);
+        let p3_items = reparsed.tab_items(2).unwrap();
+        assert_eq!(p3_items.len(), 10);
+        let moved = p3_items.last().unwrap();
+        assert_eq!(moved.code.trim(), moved_code);
+        assert_eq!((moved.header.x, moved.header.y), (4, 5));
+        assert_eq!(reparsed.chronicle().unwrap().records.len(), 121);
+
+        assert_eq!(
+            reparsed
+                .to_bytes_semantic(&huffman)
+                .expect("idempotent reserialize"),
+            serialized
+        );
+    }
+
+    #[test]
+    fn empty_shared_stash_mutation_api_gold_and_cross_tab_symmetry() {
+        let empty_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2_empty.d2i",
+        );
+        let full_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i");
+        let huffman = HuffmanTree::new();
+        let mut empty_stash = SharedStash::from_bytes(&std::fs::read(&empty_path).unwrap(), &huffman)
+            .expect("empty stash must parse");
+        let full_stash = SharedStash::from_bytes(&std::fs::read(&full_path).unwrap(), &huffman)
+            .expect("full stash must parse");
+
+        // Seed P1 of the empty stash with one real v105 item, then move it to P2 via API.
+        let sample_item = full_stash.tab_items(0).unwrap()[0].clone();
+        let sample_code = sample_item.code.trim().to_string();
+        if let SharedStashPageBody::Items {
+            declared_count,
+            items,
+            ..
+        } = &mut empty_stash.pages[0].body
+        {
+            items.push(sample_item);
+            *declared_count = 1;
+        }
+        empty_stash.set_tab_gold(0, 50_000).expect("set gold on P1");
+        let moved_code = empty_stash
+            .move_item_between_tabs(0, 0, 1, Some((0, 0)))
+            .expect("move item P1 -> P2");
+        assert_eq!(moved_code, sample_code);
+
+        let serialized = empty_stash
+            .to_bytes_semantic(&huffman)
+            .expect("mutated empty stash must serialize");
+        let reparsed = SharedStash::from_bytes(&serialized, &huffman)
+            .expect("mutated empty stash must reparse");
+
+        assert_eq!(reparsed.total_gold(), 50_000);
+        assert_eq!(reparsed.tab_items(0).unwrap().len(), 0);
+        assert_eq!(reparsed.tab_items(1).unwrap().len(), 1);
+        assert_eq!(reparsed.tab_items(1).unwrap()[0].code.trim(), sample_code);
+        assert_eq!(reparsed.chronicle().unwrap().trailing_bytes_len(), 64);
+        assert_eq!(
+            reparsed.to_bytes_semantic(&huffman).unwrap(),
+            serialized,
+            "idempotent semantic re-serialization must be 0-diff"
         );
     }
 }
