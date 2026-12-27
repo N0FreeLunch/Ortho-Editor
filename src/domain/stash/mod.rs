@@ -26,6 +26,20 @@ pub const CHRONICLE_ENTRY_LEN: usize = 10;
 /// Fixed trailing buffer length observed at the end of both empty and populated Chronicle pages.
 pub const CHRONICLE_TRAILING_BUFFER_LEN: usize = 64;
 
+/// Width in cells of a D2R shared stash tab grid.
+pub const SHARED_STASH_GRID_WIDTH: u8 = 10;
+
+/// Height in cells of a D2R shared stash tab grid.
+pub const SHARED_STASH_GRID_HEIGHT: u8 = 10;
+
+/// Returns the `(width, height)` grid footprint of an item code from `d2r-data` SSoT.
+/// Defaults to `(1, 1)` when no template is registered for the code.
+pub fn item_footprint(code: &str) -> (u8, u8) {
+    crate::data::DataRepository::get_item_template(code.trim())
+        .map(|t| (t.width.max(1), t.height.max(1)))
+        .unwrap_or((1, 1))
+}
+
 /// Semantic classification of the `page_type` u32 field at header offset `+0x14`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum SharedStashPageType {
@@ -888,8 +902,222 @@ impl SharedStash {
         Ok(prev)
     }
 
-    /// Atomically moves an item between two `Normal` shared stash tabs, updating
-    /// `declared_count` on both pages and optionally updating `(x, y)` grid coordinates.
+    /// Returns the 10x10 occupancy grid for a `Normal` shared stash tab,
+    /// deriving each item's footprint from `d2r-data` `ItemTemplate`.
+    pub fn tab_occupancy_grid(
+        &self,
+        page_index: usize,
+    ) -> Result<[[bool; SHARED_STASH_GRID_WIDTH as usize]; SHARED_STASH_GRID_HEIGHT as usize], String>
+    {
+        let page = self
+            .pages
+            .get(page_index)
+            .ok_or_else(|| format!("Page index {page_index} out of bounds"))?;
+        if page.header.page_type != SharedStashPageType::Normal {
+            return Err(format!(
+                "Page {page_index} must be Normal for grid occupancy, found {:?}",
+                page.header.page_type
+            ));
+        }
+        let SharedStashPageBody::Items {
+            items, parse_error, ..
+        } = &page.body
+        else {
+            return Err(format!("Page {page_index} is not an Items page"));
+        };
+        if let Some(err) = parse_error {
+            return Err(format!(
+                "Page {page_index} has an unresolved parse error: {err}"
+            ));
+        }
+
+        let mut grid = [[false; SHARED_STASH_GRID_WIDTH as usize]; SHARED_STASH_GRID_HEIGHT as usize];
+        for item in items {
+            let (w, h) = item_footprint(&item.code);
+            let start_x = item.header.x as usize;
+            let start_y = item.header.y as usize;
+            for dy in 0..h as usize {
+                let gy = start_y.saturating_add(dy);
+                if gy >= SHARED_STASH_GRID_HEIGHT as usize {
+                    continue;
+                }
+                for dx in 0..w as usize {
+                    let gx = start_x.saturating_add(dx);
+                    if gx >= SHARED_STASH_GRID_WIDTH as usize {
+                        continue;
+                    }
+                    grid[gy][gx] = true;
+                }
+            }
+        }
+        Ok(grid)
+    }
+
+    /// Validates that a `width x height` footprint fits inside the 10x10 grid at `(x, y)`
+    /// without colliding with existing items on a `Normal` shared stash tab.
+    pub fn validate_placement(
+        &self,
+        page_index: usize,
+        x: u8,
+        y: u8,
+        width: u8,
+        height: u8,
+    ) -> Result<(), String> {
+        if width < 1 || height < 1 {
+            return Err(format!(
+                "Invalid item footprint {width}x{height}; dimensions must be at least 1x1"
+            ));
+        }
+        if x.saturating_add(width) > SHARED_STASH_GRID_WIDTH
+            || y.saturating_add(height) > SHARED_STASH_GRID_HEIGHT
+        {
+            return Err(format!(
+                "Placement ({x}, {y}) with footprint {width}x{height} exceeds {SHARED_STASH_GRID_WIDTH}x{SHARED_STASH_GRID_HEIGHT} grid bounds on page {page_index}"
+            ));
+        }
+        let grid = self.tab_occupancy_grid(page_index)?;
+        for dy in 0..height as usize {
+            for dx in 0..width as usize {
+                let gx = x as usize + dx;
+                let gy = y as usize + dy;
+                if grid[gy][gx] {
+                    return Err(format!(
+                        "Placement collision on page {page_index} at occupied cell ({gx}, {gy})"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Scans a `Normal` shared stash tab row-major and returns the first free `(x, y)` slot
+    /// that fits a `width x height` item, or `Ok(None)` if the tab is full for that footprint.
+    pub fn find_free_slot(
+        &self,
+        page_index: usize,
+        width: u8,
+        height: u8,
+    ) -> Result<Option<(u8, u8)>, String> {
+        if width < 1
+            || height < 1
+            || width > SHARED_STASH_GRID_WIDTH
+            || height > SHARED_STASH_GRID_HEIGHT
+        {
+            return Ok(None);
+        }
+        let grid = self.tab_occupancy_grid(page_index)?;
+        let max_y = SHARED_STASH_GRID_HEIGHT - height;
+        let max_x = SHARED_STASH_GRID_WIDTH - width;
+        for y in 0..=max_y {
+            for x in 0..=max_x {
+                let mut fits = true;
+                'check: for dy in 0..height as usize {
+                    for dx in 0..width as usize {
+                        if grid[y as usize + dy][x as usize + dx] {
+                            fits = false;
+                            break 'check;
+                        }
+                    }
+                }
+                if fits {
+                    return Ok(Some((x, y)));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Removes and returns an item from a `Normal` shared stash tab, updating `declared_count`.
+    pub fn remove_item(&mut self, page_index: usize, item_index: usize) -> Result<Item, String> {
+        let page = self
+            .pages
+            .get_mut(page_index)
+            .ok_or_else(|| format!("Page index {page_index} out of bounds"))?;
+        if page.header.page_type != SharedStashPageType::Normal {
+            return Err(format!(
+                "Cannot remove item from non-Normal page {page_index} ({:?})",
+                page.header.page_type
+            ));
+        }
+        let SharedStashPageBody::Items {
+            declared_count,
+            items,
+            parse_error,
+            ..
+        } = &mut page.body
+        else {
+            return Err(format!("Page {page_index} is not an Items page"));
+        };
+        if let Some(err) = parse_error {
+            return Err(format!(
+                "Page {page_index} has an unresolved parse error: {err}"
+            ));
+        }
+        if item_index >= items.len() {
+            return Err(format!(
+                "Item index {item_index} out of bounds for page {page_index} (len {})",
+                items.len()
+            ));
+        }
+        let removed = items.remove(item_index);
+        *declared_count = items.len() as u16;
+        Ok(removed)
+    }
+
+    /// Inserts an item into a `Normal` shared stash tab after validating bounds and collisions,
+    /// normalizing stash placement fields (`location=0`, `mode=0`, `page=4`, `stored_in=5`).
+    pub fn insert_item(
+        &mut self,
+        page_index: usize,
+        mut item: Item,
+        pos: Option<(u8, u8)>,
+    ) -> Result<(u8, u8), String> {
+        let (w, h) = item_footprint(&item.code);
+        let target = match pos {
+            Some((x, y)) => {
+                self.validate_placement(page_index, x, y, w, h)?;
+                (x, y)
+            }
+            None => self.find_free_slot(page_index, w, h)?.ok_or_else(|| {
+                format!(
+                    "No free {w}x{h} slot available on page {page_index} for '{}'",
+                    item.code.trim()
+                )
+            })?,
+        };
+
+        let (x, y) = target;
+        item.header.x = x;
+        item.header.y = y;
+        item.header.location = 0;
+        item.header.mode = 0;
+        item.header.page = 4;
+        item.body.x = x;
+        item.body.y = y;
+        item.body.location = 0;
+        item.body.mode = 0;
+        item.body.page = 4;
+        if let Some(aux) = item.body.d2r_v3_auxiliary.as_mut() {
+            aux.stored_in = Some(5);
+        }
+
+        match &mut self.pages[page_index].body {
+            SharedStashPageBody::Items {
+                declared_count,
+                items,
+                ..
+            } => {
+                items.push(item);
+                *declared_count = items.len() as u16;
+            }
+            _ => unreachable!(),
+        }
+
+        Ok(target)
+    }
+
+    /// Atomically moves an item between two `Normal` shared stash tabs after validating
+    /// destination bounds and collisions, updating `declared_count` on both pages.
     pub fn move_item_between_tabs(
         &mut self,
         from_page: usize,
@@ -925,47 +1153,27 @@ impl SharedStash {
             }
         }
 
-        let mut moved = match &mut self.pages[from_page].body {
-            SharedStashPageBody::Items {
-                declared_count,
-                items,
-                ..
-            } => {
-                if item_index >= items.len() {
-                    return Err(format!(
+        let (w, h, tx, ty) = match &self.pages[from_page].body {
+            SharedStashPageBody::Items { items, .. } => {
+                let item = items.get(item_index).ok_or_else(|| {
+                    format!(
                         "Item index {item_index} out of bounds for page {from_page} (len {})",
                         items.len()
-                    ));
-                }
-                let item = items.remove(item_index);
-                *declared_count = items.len() as u16;
-                item
+                    )
+                })?;
+                let (w, h) = item_footprint(&item.code);
+                let (tx, ty) = new_pos.unwrap_or((item.header.x, item.header.y));
+                (w, h, tx, ty)
             }
             _ => unreachable!(),
         };
 
-        if let Some((x, y)) = new_pos {
-            moved.header.x = x;
-            moved.header.y = y;
-            moved.body.x = x;
-            moved.body.y = y;
-            moved.x = x;
-            moved.y = y;
-        }
+        // Validate destination slot before mutating either tab so moves remain atomic.
+        self.validate_placement(to_page, tx, ty, w, h)?;
+
+        let moved = self.remove_item(from_page, item_index)?;
         let code = moved.code.trim().to_string();
-
-        match &mut self.pages[to_page].body {
-            SharedStashPageBody::Items {
-                declared_count,
-                items,
-                ..
-            } => {
-                items.push(moved);
-                *declared_count = items.len() as u16;
-            }
-            _ => unreachable!(),
-        }
-
+        self.insert_item(to_page, moved, Some((tx, ty)))?;
         Ok(code)
     }
 
@@ -1485,9 +1693,15 @@ mod tests {
         assert_eq!(old_gold, 2_389_433);
         assert_eq!(stash.total_gold(), 777_000);
 
+        let src_item = &stash.tab_items(0).unwrap()[0];
+        let (sw, sh) = item_footprint(&src_item.code);
+        let dest_slot = stash
+            .find_free_slot(2, sw, sh)
+            .expect("scan P3 free slot")
+            .expect("P3 must have a free slot");
         let moved_code = stash
-            .move_item_between_tabs(0, 0, 2, Some((4, 5)))
-            .expect("move P1[0] to P3 at (4,5)");
+            .move_item_between_tabs(0, 0, 2, Some(dest_slot))
+            .expect("move P1[0] to free slot on P3");
         let old_gcr = stash
             .set_advanced_stack_quantity("gcr", 42)
             .expect("update gcr qty");
@@ -1509,7 +1723,7 @@ mod tests {
         assert_eq!(p3_items.len(), 10);
         let moved = p3_items.last().unwrap();
         assert_eq!(moved.code.trim(), moved_code);
-        assert_eq!((moved.header.x, moved.header.y), (4, 5));
+        assert_eq!((moved.header.x, moved.header.y), dest_slot);
         assert_eq!(reparsed.chronicle().unwrap().records.len(), 121);
 
         assert_eq!(
@@ -1566,6 +1780,87 @@ mod tests {
             reparsed.to_bytes_semantic(&huffman).unwrap(),
             serialized,
             "idempotent semantic re-serialization must be 0-diff"
+        );
+    }
+
+    #[test]
+    fn insert_remove_and_grid_collision_guards() {
+        let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i");
+        let bytes = std::fs::read(&fixture_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
+        let huffman = HuffmanTree::new();
+        let mut stash =
+            SharedStash::from_bytes(&bytes, &huffman).expect("fixture must parse cleanly");
+
+        let initial_p0 = stash.tab_items(0).unwrap().len();
+        let initial_p1 = stash.tab_items(1).unwrap().len();
+
+        // Capture an occupied coordinate on P2 to verify collision rejection.
+        let occupied = {
+            let existing = &stash.tab_items(1).unwrap()[0];
+            (existing.header.x, existing.header.y)
+        };
+
+        // Remove the first item from P1 and verify declared_count decrements.
+        let removed = stash.remove_item(0, 0).expect("remove P1[0]");
+        let removed_code = removed.code.trim().to_string();
+        let (rw, rh) = item_footprint(&removed_code);
+        match &stash.pages[0].body {
+            SharedStashPageBody::Items {
+                declared_count,
+                items,
+                ..
+            } => {
+                assert_eq!(*declared_count as usize, initial_p0 - 1);
+                assert_eq!(items.len(), initial_p0 - 1);
+            }
+            other => panic!("expected Items on P1, got {other:?}"),
+        }
+
+        // Collision on occupied cell and out-of-bounds placement must be rejected.
+        assert!(
+            stash.insert_item(1, removed.clone(), Some(occupied)).is_err(),
+            "collision onto occupied cell must be rejected"
+        );
+        assert!(
+            stash
+                .insert_item(1, removed.clone(), Some((SHARED_STASH_GRID_WIDTH, 0)))
+                .is_err(),
+            "out-of-bounds x coordinate must be rejected"
+        );
+        if rw > 1 || rh > 1 {
+            assert!(
+                stash.insert_item(1, removed.clone(), Some((9, 9))).is_err(),
+                "multi-cell item overflowing bottom-right corner must be rejected"
+            );
+        }
+        assert!(
+            stash.insert_item(5, removed.clone(), None).is_err(),
+            "inserting into Advanced tab must be rejected"
+        );
+
+        // Auto-place into the first free slot on P2.
+        let placed = stash
+            .insert_item(1, removed, None)
+            .expect("insert into auto-found free slot on P2");
+        assert_eq!(stash.tab_items(1).unwrap().len(), initial_p1 + 1);
+
+        let serialized = stash
+            .to_bytes_semantic(&huffman)
+            .expect("semantic serialize after remove/insert");
+        let reparsed =
+            SharedStash::from_bytes(&serialized, &huffman).expect("reparse after remove/insert");
+
+        assert_eq!(reparsed.tab_items(0).unwrap().len(), initial_p0 - 1);
+        let p2_items = reparsed.tab_items(1).unwrap();
+        assert_eq!(p2_items.len(), initial_p1 + 1);
+        let inserted = p2_items.last().unwrap();
+        assert_eq!(inserted.code.trim(), removed_code);
+        assert_eq!((inserted.header.x, inserted.header.y), placed);
+        assert_eq!(
+            reparsed.to_bytes_semantic(&huffman).unwrap(),
+            serialized,
+            "idempotent re-serialization after remove/insert must be 0-diff"
         );
     }
 }

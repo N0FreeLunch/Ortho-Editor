@@ -12,6 +12,9 @@ use d2r_core::domain::contracts::{
     KeyedItemStatOpWireDto, NumericOp, SaveMutationDto, SaveMutationPipeline, SaveMutationValidator,
     SkillOpWireDto, SkillWireDto, ValidationErrorResponse, WaypointWireDto,
 };
+use d2r_core::domain::stash::{
+    item_footprint, SharedStash, SharedStashPageBody, StashEpistemicSummary,
+};
 use d2r_core::item::HuffmanTree;
 use d2r_core::projection::manufacture::ManufactureItemSpec;
 use d2r_core::projection::{EditorSession, ShopSpawnTarget, UiIntent};
@@ -107,8 +110,449 @@ General Options:
     --dry-run              Simulate mutation without writing to disk
     --json                 Output results as JSON
     -h, --help             Show this help message
+
+Shared Stash Subcommand:
+    ortho stash <stash_file.d2i> [OPTIONS]
+    --inspect                  Inspect stash pages, items, Chronicle, and epistemic summary
+    --tab-gold <page:gold>     Set gold on a Normal shared stash tab (repeatable)
+    --move-item <from:idx:to[:x,y]>  Move an item between Normal tabs (auto-slot if :x,y omitted)
+    --remove-item <page:idx>   Remove an item from a Normal shared stash tab (repeatable)
+    --stack-qty <code:qty>     Set Advanced tab stack quantity by item code (repeatable)
+    --out <path>               Output path (default: <input>.mutated.d2i)
+    --force-overwrite          Explicitly allow overwriting input file in-place
+    --dry-run                  Simulate mutation without writing to disk
+    --json                     Output results as JSON
+    -h, --help                 Show this help message
 "#
     );
+}
+
+#[derive(Debug, Serialize)]
+struct StashCliReport {
+    status: String,
+    mode: String,
+    input_file: String,
+    output_file: Option<String>,
+    dry_run: bool,
+    page_count: usize,
+    total_gold: u64,
+    total_items: usize,
+    chronicle_records: usize,
+    epistemic_summary: StashEpistemicSummary,
+    applied_operations: Vec<String>,
+    roundtrip_verified: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+enum StashOp {
+    TabGold {
+        page: usize,
+        gold: u32,
+    },
+    MoveItem {
+        from_page: usize,
+        item_index: usize,
+        to_page: usize,
+        pos: Option<(u8, u8)>,
+    },
+    RemoveItem {
+        page: usize,
+        item_index: usize,
+    },
+    StackQty {
+        code: String,
+        qty: u8,
+    },
+}
+
+fn default_mutated_d2i_path(input: &Path) -> PathBuf {
+    let file_name = input
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("stash.d2i");
+    let stem = file_name.strip_suffix(".d2i").unwrap_or(file_name);
+    let out_name = format!("{stem}.mutated.d2i");
+    match input.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(out_name),
+        _ => PathBuf::from(out_name),
+    }
+}
+
+fn parse_pair_colon<'a>(raw: &'a str, flag: &str) -> Result<(&'a str, &'a str), String> {
+    let mut parts = raw.splitn(2, ':');
+    let a = parts
+        .next()
+        .ok_or_else(|| format!("Invalid {flag} value '{raw}'"))?;
+    let b = parts
+        .next()
+        .ok_or_else(|| format!("Invalid {flag} value '{raw}': expected ':' separator"))?;
+    if a.is_empty() || b.is_empty() {
+        return Err(format!("Invalid {flag} value '{raw}': empty component"));
+    }
+    Ok((a, b))
+}
+
+fn parse_move_item_spec(raw: &str) -> Result<StashOp, String> {
+    let parts: Vec<&str> = raw.split(':').collect();
+    if parts.len() != 3 && parts.len() != 4 {
+        return Err(format!(
+            "Invalid --move-item value '{raw}': expected <from:idx:to[:x,y]>"
+        ));
+    }
+    let from_page = parts[0]
+        .parse::<usize>()
+        .map_err(|e| format!("Invalid source page '{}': {e}", parts[0]))?;
+    let item_index = parts[1]
+        .parse::<usize>()
+        .map_err(|e| format!("Invalid item index '{}': {e}", parts[1]))?;
+    let to_page = parts[2]
+        .parse::<usize>()
+        .map_err(|e| format!("Invalid destination page '{}': {e}", parts[2]))?;
+    let pos = if parts.len() == 4 {
+        let mut xy = parts[3].splitn(2, ',');
+        let x_str = xy
+            .next()
+            .ok_or_else(|| format!("Invalid coordinate '{}': expected x,y", parts[3]))?;
+        let y_str = xy
+            .next()
+            .ok_or_else(|| format!("Invalid coordinate '{}': expected x,y", parts[3]))?;
+        let x = x_str
+            .parse::<u8>()
+            .map_err(|e| format!("Invalid x coordinate '{x_str}': {e}"))?;
+        let y = y_str
+            .parse::<u8>()
+            .map_err(|e| format!("Invalid y coordinate '{y_str}': {e}"))?;
+        Some((x, y))
+    } else {
+        None
+    };
+    Ok(StashOp::MoveItem {
+        from_page,
+        item_index,
+        to_page,
+        pos,
+    })
+}
+
+fn total_stash_items(stash: &SharedStash) -> usize {
+    stash
+        .pages
+        .iter()
+        .map(|p| match &p.body {
+            SharedStashPageBody::Items { items, .. } => items.len(),
+            _ => 0,
+        })
+        .sum()
+}
+
+fn run_stash_cli(args: &[String]) {
+    if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
+        print_usage();
+        return;
+    }
+
+    let mut input_file: Option<PathBuf> = None;
+    let mut out_file: Option<PathBuf> = None;
+    let mut inspect_only = false;
+    let mut dry_run = false;
+    let mut json_mode = false;
+    let mut force_overwrite = false;
+    let mut ops: Vec<StashOp> = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--inspect" => inspect_only = true,
+            "--dry-run" => dry_run = true,
+            "--json" => json_mode = true,
+            "--force-overwrite" => force_overwrite = true,
+            "--out" => {
+                out_file = Some(PathBuf::from(take_flag_value(args, &mut i, "--out")));
+            }
+            "--tab-gold" => {
+                let raw = take_flag_value(args, &mut i, "--tab-gold");
+                let (p_str, g_str) = parse_pair_colon(raw, "--tab-gold").unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    exit(1);
+                });
+                let page = p_str.parse::<usize>().unwrap_or_else(|e| {
+                    eprintln!("Invalid --tab-gold page '{p_str}': {e}");
+                    exit(1);
+                });
+                let gold = g_str.parse::<u32>().unwrap_or_else(|e| {
+                    eprintln!("Invalid --tab-gold value '{g_str}': {e}");
+                    exit(1);
+                });
+                ops.push(StashOp::TabGold { page, gold });
+            }
+            "--move-item" => {
+                let raw = take_flag_value(args, &mut i, "--move-item");
+                let op = parse_move_item_spec(raw).unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    exit(1);
+                });
+                ops.push(op);
+            }
+            "--remove-item" => {
+                let raw = take_flag_value(args, &mut i, "--remove-item");
+                let (p_str, idx_str) =
+                    parse_pair_colon(raw, "--remove-item").unwrap_or_else(|e| {
+                        eprintln!("{e}");
+                        exit(1);
+                    });
+                let page = p_str.parse::<usize>().unwrap_or_else(|e| {
+                    eprintln!("Invalid --remove-item page '{p_str}': {e}");
+                    exit(1);
+                });
+                let item_index = idx_str.parse::<usize>().unwrap_or_else(|e| {
+                    eprintln!("Invalid --remove-item index '{idx_str}': {e}");
+                    exit(1);
+                });
+                ops.push(StashOp::RemoveItem { page, item_index });
+            }
+            "--stack-qty" => {
+                let raw = take_flag_value(args, &mut i, "--stack-qty");
+                let (code, q_str) = parse_pair_colon(raw, "--stack-qty").unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    exit(1);
+                });
+                let qty = q_str.parse::<u8>().unwrap_or_else(|e| {
+                    eprintln!("Invalid --stack-qty value '{q_str}': {e}");
+                    exit(1);
+                });
+                ops.push(StashOp::StackQty {
+                    code: code.to_string(),
+                    qty,
+                });
+            }
+            other if other.starts_with('-') => {
+                eprintln!("Unknown stash option: {other}");
+                exit(1);
+            }
+            other => {
+                if input_file.is_some() {
+                    eprintln!("Unexpected extra positional argument: {other}");
+                    exit(1);
+                }
+                input_file = Some(PathBuf::from(other));
+            }
+        }
+        i += 1;
+    }
+
+    let input_path = match input_file {
+        Some(p) => p,
+        None => {
+            eprintln!("Missing shared stash .d2i file path");
+            exit(1);
+        }
+    };
+
+    let bytes = match fs::read(&input_path) {
+        Ok(b) => b,
+        Err(err) => {
+            eprintln!(
+                "Failed to read shared stash file '{}': {err}",
+                input_path.display()
+            );
+            exit(1);
+        }
+    };
+
+    let huffman = HuffmanTree::new();
+    let mut stash = match SharedStash::from_bytes(&bytes, &huffman) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("Failed to parse shared stash: {}", err.error);
+            exit(1);
+        }
+    };
+
+    let mutating = !ops.is_empty() && !inspect_only;
+    if inspect_only && !ops.is_empty() {
+        eprintln!("Warning: --inspect specified; ignoring mutation options.");
+    }
+
+    let target_out_path = if mutating {
+        let candidate = out_file.unwrap_or_else(|| default_mutated_d2i_path(&input_path));
+        if candidate == input_path && !force_overwrite {
+            eprintln!(
+                "Refusing to overwrite '{}' in-place without --force-overwrite",
+                input_path.display()
+            );
+            exit(1);
+        }
+        Some(candidate)
+    } else {
+        None
+    };
+
+    let mut applied_operations = Vec::new();
+    if mutating {
+        for op in ops {
+            let result = match op {
+                StashOp::TabGold { page, gold } => stash
+                    .set_tab_gold(page, gold)
+                    .map(|prev| format!("tab_gold(page={page}: {prev}->{gold})")),
+                StashOp::MoveItem {
+                    from_page,
+                    item_index,
+                    to_page,
+                    pos,
+                } => {
+                    let resolved_pos = match pos {
+                        Some(p) => Ok(p),
+                        None => {
+                            let footprint = stash
+                                .tab_items(from_page)
+                                .and_then(|items| items.get(item_index))
+                                .map(|it| item_footprint(&it.code));
+                            match footprint {
+                                Some((w, h)) => stash
+                                    .find_free_slot(to_page, w, h)
+                                    .and_then(|opt| {
+                                        opt.ok_or_else(|| {
+                                            format!("No free {w}x{h} slot on page {to_page}")
+                                        })
+                                    }),
+                                None => Err(format!(
+                                    "Item index {item_index} out of bounds on page {from_page}"
+                                )),
+                            }
+                        }
+                    };
+                    resolved_pos.and_then(|dest| {
+                        stash
+                            .move_item_between_tabs(from_page, item_index, to_page, Some(dest))
+                            .map(|code| {
+                                format!(
+                                    "move_item({code}: page {from_page}[{item_index}] -> page {to_page}@{},{})",
+                                    dest.0, dest.1
+                                )
+                            })
+                    })
+                }
+                StashOp::RemoveItem { page, item_index } => stash
+                    .remove_item(page, item_index)
+                    .map(|it| format!("remove_item(page {page}[{item_index}]={})", it.code.trim())),
+                StashOp::StackQty { code, qty } => stash
+                    .set_advanced_stack_quantity(&code, qty)
+                    .map(|prev| format!("stack_qty({code}: {prev}->{qty})")),
+            };
+
+            match result {
+                Ok(desc) => applied_operations.push(desc),
+                Err(err) => {
+                    if json_mode {
+                        let report = StashCliReport {
+                            status: "error".to_string(),
+                            mode: "mutate".to_string(),
+                            input_file: input_path.display().to_string(),
+                            output_file: target_out_path.as_ref().map(|p| p.display().to_string()),
+                            dry_run,
+                            page_count: stash.pages.len(),
+                            total_gold: stash.total_gold(),
+                            total_items: total_stash_items(&stash),
+                            chronicle_records: stash.chronicle().map_or(0, |c| c.records.len()),
+                            epistemic_summary: stash.epistemic_byte_summary(),
+                            applied_operations,
+                            roundtrip_verified: false,
+                            error: Some(err),
+                        };
+                        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                    } else {
+                        eprintln!("Stash mutation error: {err}");
+                    }
+                    exit(1);
+                }
+            }
+        }
+    }
+
+    let (final_stash, roundtrip_verified) = if mutating {
+        let mutated_bytes = match stash.to_bytes_semantic(&huffman) {
+            Ok(b) => b,
+            Err(err) => {
+                eprintln!("Failed to semantically serialize shared stash: {err}");
+                exit(1);
+            }
+        };
+        let reparsed = match SharedStash::from_bytes(&mutated_bytes, &huffman) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Corrupted shared stash generated: {}", err.error);
+                exit(1);
+            }
+        };
+        if !dry_run {
+            let out_path = target_out_path.as_ref().unwrap();
+            if let Err(err) = fs::write(out_path, &mutated_bytes) {
+                eprintln!(
+                    "Failed to write shared stash to '{}': {err}",
+                    out_path.display()
+                );
+                exit(1);
+            }
+        }
+        (reparsed, true)
+    } else {
+        let verified = stash
+            .to_bytes_semantic(&huffman)
+            .is_ok_and(|rebuilt| rebuilt == bytes);
+        (stash, verified)
+    };
+
+    let report = StashCliReport {
+        status: "success".to_string(),
+        mode: if mutating {
+            "mutate".to_string()
+        } else {
+            "inspect".to_string()
+        },
+        input_file: input_path.display().to_string(),
+        output_file: target_out_path.as_ref().map(|p| p.display().to_string()),
+        dry_run,
+        page_count: final_stash.pages.len(),
+        total_gold: final_stash.total_gold(),
+        total_items: total_stash_items(&final_stash),
+        chronicle_records: final_stash.chronicle().map_or(0, |c| c.records.len()),
+        epistemic_summary: final_stash.epistemic_byte_summary(),
+        applied_operations,
+        roundtrip_verified,
+        error: None,
+    };
+
+    if json_mode {
+        println!("{}", serde_json::to_string_pretty(&report).unwrap());
+    } else {
+        println!(
+            "Shared stash {} succeeded: {}",
+            report.mode, report.input_file
+        );
+        println!(
+            "  Pages: {}, Gold: {}, Items: {}, Chronicle: {}",
+            report.page_count, report.total_gold, report.total_items, report.chronicle_records
+        );
+        println!(
+            "  Epistemic bytes: verified={}, hypothesis={}, opaque={}, total={}",
+            report.epistemic_summary.verified_bytes,
+            report.epistemic_summary.hypothesis_bytes,
+            report.epistemic_summary.opaque_bytes,
+            report.epistemic_summary.total_bytes
+        );
+        println!("  Roundtrip verified: {}", report.roundtrip_verified);
+        for op in &report.applied_operations {
+            println!("  Op: {op}");
+        }
+        if let Some(out) = &report.output_file {
+            if dry_run {
+                println!("  [DRY-RUN] Target output: {out} (no bytes written)");
+            } else {
+                println!("  Output: {out}");
+            }
+        }
+    }
 }
 
 fn take_flag_value<'a>(args: &'a [String], i: &mut usize, flag: &str) -> &'a str {
@@ -194,6 +638,10 @@ fn apply_manufacture_recipes(
 
 fn main() {
     let args: Vec<String> = env::args().collect();
+    if args.get(1).map(|s| s.as_str()) == Some("stash") {
+        run_stash_cli(&args[2..]);
+        return;
+    }
     if args.len() < 2 || args.contains(&"-h".to_string()) || args.contains(&"--help".to_string()) {
         print_usage();
         return;
