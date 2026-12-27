@@ -1,7 +1,7 @@
 // This software is licensed under the PolyForm Noncommercial License 1.0.0.
 // Required Notice: Copyright 2026 N0FreeLunch (https://github.com/N0FreeLunch/d2r-core)
 
-use std::borrow::Cow;
+use std::borrow::{Borrow, Cow};
 use std::io;
 
 use crate::domain::forensic::v105::V105JmMarkerAxiom;
@@ -15,15 +15,24 @@ fn jm_header(count: u16) -> [u8; 4] {
     [j, m, low, high]
 }
 
-fn section_item_count(items: &[Item]) -> u16 {
-    items.iter().filter(|item| !item.is_residue()).count() as u16
+fn section_item_count(items: &[impl Borrow<Item>]) -> u16 {
+    items
+        .iter()
+        .map(Borrow::borrow)
+        .filter(|item| !item.is_residue())
+        .count() as u16
 }
 
-fn player_item_count(bytes: &[u8], jm: usize, items: &[Item], alpha_mode: bool) -> u16 {
+fn player_item_count(
+    bytes: &[u8],
+    jm: usize,
+    items: &[impl Borrow<Item>],
+    alpha_mode: bool,
+) -> u16 {
     let count = section_item_count(items);
     // Some Alpha composite runewords include a shadow header in the saved count.
     if alpha_mode
-        && items.iter().any(|item| {
+        && items.iter().map(Borrow::borrow).any(|item| {
             item.is_runeword && (item.code.trim() == "xrs" || !item.socketed_items.is_empty())
         })
         && jm + 3 < bytes.len()
@@ -47,7 +56,7 @@ pub fn rebuild_item_section(
 
 pub(crate) fn rebuild_player_section(
     source: Cow<'_, [u8]>,
-    items: &[Item],
+    items: &[impl Borrow<Item>],
     huffman: &HuffmanTree,
     alpha_mode: bool,
 ) -> io::Result<Vec<u8>> {
@@ -61,7 +70,8 @@ pub(crate) fn rebuild_player_section(
     };
     let count_u16 = player_item_count(bytes, jm1, items, alpha_mode);
 
-    let serialized_section = Item::serialize_section(items, huffman, alpha_mode)?;
+    let serialized_section =
+        Item::serialize_section_iter(items.iter().map(Borrow::borrow), huffman, alpha_mode)?;
 
     let section_start = jm1 + jm_axiom.header_len();
     let original_section_len = section_end - section_start;
@@ -110,7 +120,7 @@ pub fn rebuild_mercenary_section(
 pub(crate) fn rebuild_mercenary_section_owned(
     mut working: Vec<u8>,
     merc_state: &crate::domain::forensic::v105::mercenary::MercenaryState,
-    merc_items: &[Item],
+    merc_items: &[impl Borrow<Item>],
     hired: bool,
     huffman: &HuffmanTree,
     alpha_mode: bool,
@@ -137,7 +147,11 @@ pub(crate) fn rebuild_mercenary_section_owned(
 
     let payload = jf + 2..kf;
     if hired || !merc_items.is_empty() {
-        let serialized = Item::serialize_section(merc_items, huffman, alpha_mode)?;
+        let serialized = Item::serialize_section_iter(
+            merc_items.iter().map(Borrow::borrow),
+            huffman,
+            alpha_mode,
+        )?;
         let header = jm_header(section_item_count(merc_items));
         working.splice(payload, header.into_iter().chain(serialized));
     } else {

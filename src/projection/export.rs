@@ -90,12 +90,12 @@ impl EditorSession {
         }
     }
 
-    fn export_items(&self, include: impl Fn(ContainerKind) -> bool) -> Vec<Item> {
+    fn export_items(&self, include: impl Fn(ContainerKind) -> bool) -> Vec<&Item> {
         self.player_items_with_container
             .iter()
             .enumerate()
             .filter(|(i, _)| include(self.item_cards[*i].container))
-            .map(|(_, (item, _))| item.clone())
+            .map(|(_, (item, _))| item)
             .collect()
     }
 
@@ -133,5 +133,22 @@ impl EditorSession {
             .map_err(|e| format!("Failed to write mercenary mutations: {e}"))?;
         }
         Ok(working)
+    }
+}
+
+#[cfg(test)]
+#[d2r_macros::invariant_test]
+fn export_selection_borrows_session_items_in_order() {
+    let bytes = include_bytes!("../../tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+    let session = EditorSession::from_bytes(bytes, "amazon_10_scrolls.d2s").unwrap();
+    let selected = session.export_items(|_| true);
+
+    assert!(!selected.is_empty());
+    assert_eq!(selected.len(), session.player_items_with_container.len());
+    for (selected, (source, _)) in selected
+        .into_iter()
+        .zip(&session.player_items_with_container)
+    {
+        assert!(std::ptr::eq(selected, source));
     }
 }

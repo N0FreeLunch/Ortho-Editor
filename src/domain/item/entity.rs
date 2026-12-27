@@ -2760,9 +2760,17 @@ impl Item {
         huffman: &crate::domain::item::serialization::HuffmanTree,
         alpha_mode: bool,
     ) -> io::Result<Vec<u8>> {
+        Self::serialize_section_iter(items.iter(), huffman, alpha_mode)
+    }
+
+    pub(crate) fn serialize_section_iter<'a>(
+        items: impl Iterator<Item = &'a Item>,
+        huffman: &crate::domain::item::serialization::HuffmanTree,
+        alpha_mode: bool,
+    ) -> io::Result<Vec<u8>> {
         use crate::domain::item::serialization::BitEmitter;
         let mut emitter = BitEmitter::new();
-        for (i, item) in items.iter().enumerate() {
+        for (i, item) in items.enumerate() {
             emitter.extend_bits(item.gap_bits.iter().cloned())?;
             let is_v3 = item.body.d2r_v3_auxiliary.is_some() || (!alpha_mode && item.is_compact);
             if is_v3 {
