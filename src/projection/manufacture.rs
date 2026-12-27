@@ -1436,13 +1436,49 @@ fn affix_sync_preserves_mirror_presence_and_clears_bits() {
     assert!(item.bits.is_empty());
 }
 
+/// Resolve the original slots and the proposed replacement once per edit.
+/// Missing definitions retain their IDs for ownership checks.
+struct AffixEditSources {
+    slot: usize,
+    original_ids: [Option<u16>; 6],
+    original: [&'static [AffixCreationModifier]; 6],
+    replacement_id: Option<u16>,
+    replacement: &'static [AffixCreationModifier],
+}
+
+impl AffixEditSources {
+    fn new(original: &Item, candidate: &Item, slot: usize) -> Self {
+        let original_ids = selected_affix_ids(original);
+        let replacement_id = selected_affix_ids(candidate)[slot];
+        let original = std::array::from_fn(|i| slot_stat_modifiers(i, original_ids[i]));
+        let replacement = if replacement_id == original_ids[slot] {
+            original[slot]
+        } else {
+            slot_stat_modifiers(slot, replacement_id)
+        };
+        Self {
+            slot,
+            original_ids,
+            original,
+            replacement_id,
+            replacement,
+        }
+    }
+
+    fn peer_modifiers(&self) -> impl Iterator<Item = &'static [AffixCreationModifier]> + '_ {
+        self.original
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &rows)| (index != self.slot).then_some(rows))
+    }
+}
+
 fn reconcile_class_skill_affix(
     original: &Item,
     candidate: &mut Item,
-    slot: usize,
-    original_slots: [Option<u16>; 6],
-    new_id: Option<u16>,
+    sources: &AffixEditSources,
 ) -> Result<(), ActionRejection> {
+    let slot = sources.slot;
     let reject = |detail| {
         ActionRejection::new(
             RejectionCode::RejectionStatOutOfRange,
@@ -1451,8 +1487,8 @@ fn reconcile_class_skill_affix(
         )
         .with_target(format!("affix_slot_{slot}"))
     };
-    let encode = |index, id| {
-        let mut effects = slot_stat_modifiers(index, id)
+    let encode = |rows: &[AffixCreationModifier]| {
+        let mut effects = rows
             .iter()
             .filter(|m| is_class_skill_modifier(m));
         let Some(effect) = effects.next() else {
@@ -1464,8 +1500,8 @@ fn reconcile_class_skill_affix(
         ItemBuilder::selected_class_skill_property(effect, &AffixRoll::Maximum)
             .map_err(|_| reject("Cannot encode the class skill affix."))
     };
-    let previous = encode(slot, original_slots[slot])?;
-    let next = encode(slot, new_id)?;
+    let previous = encode(sources.original[slot])?;
+    let next = encode(sources.replacement)?;
     if previous.is_none() && next.is_none() {
         return Ok(());
     }
@@ -1485,8 +1521,8 @@ fn reconcile_class_skill_affix(
     {
         return Err(reject("The Crafted recipe may own a class skill effect."));
     }
-    for (other_slot, id) in original_slots.into_iter().enumerate().filter(|(i, _)| *i != slot) {
-        if let Some(other_key) = encode(other_slot, id)?.as_ref().map(key)
+    for rows in sources.peer_modifiers() {
+        if let Some(other_key) = encode(rows)?.as_ref().map(key)
             && (Some(other_key) == previous_key || Some(other_key) == next_key)
         {
             return Err(reject("Another affix owns this class skill key."));
@@ -1532,10 +1568,9 @@ fn reconcile_class_skill_affix(
 fn reconcile_indestructible_affix(
     original: &Item,
     candidate: &mut Item,
-    slot: usize,
-    original_slots: [Option<u16>; 6],
-    new_id: Option<u16>,
+    sources: &AffixEditSources,
 ) -> Result<(), ActionRejection> {
+    let slot = sources.slot;
     let reject = |detail| {
         ActionRejection::new(
             RejectionCode::RejectionStatOutOfRange,
@@ -1544,8 +1579,8 @@ fn reconcile_indestructible_affix(
         )
         .with_target(format!("affix_slot_{slot}"))
     };
-    let encode = |index, id| {
-        let mut modifiers = slot_stat_modifiers(index, id)
+    let encode = |rows: &[AffixCreationModifier]| {
+        let mut modifiers = rows
             .iter()
             .filter(|modifier| modifier.code == policy::INDESTRUCTIBLE_PROPERTY.0);
         let Some(modifier) = modifiers.next() else {
@@ -1557,8 +1592,8 @@ fn reconcile_indestructible_affix(
         ItemBuilder::selected_indestructible_property(modifier, &AffixRoll::Maximum)
             .map_err(|_| reject("The source flag is not uniquely resolved."))
     };
-    let previous = encode(slot, original_slots[slot])?;
-    let next = encode(slot, new_id)?;
+    let previous = encode(sources.original[slot])?;
+    let next = encode(sources.replacement)?;
     if previous.is_none() && next.is_none() {
         return Ok(());
     }
@@ -1570,11 +1605,11 @@ fn reconcile_indestructible_affix(
         return Err(reject("The saved item has no provable Magic flag owner."));
     }
     let stat_id = policy::INDESTRUCTIBLE_PROPERTY.2;
-    for (index, id) in original_slots.into_iter().enumerate() {
+    for (index, id) in sources.original_ids.into_iter().enumerate() {
         if index == slot || id.is_none_or(|id| id == 0) {
             continue;
         }
-        let modifiers = slot_stat_modifiers(index, id);
+        let modifiers = sources.original[index];
         if modifiers.is_empty()
             || modifiers
                 .iter()
@@ -1652,16 +1687,15 @@ fn matches_charged_affix(saved: &ItemProperty, expected: &ItemProperty) -> bool 
 fn reconcile_charged_affix(
     original: &Item,
     candidate: &mut Item,
-    slot: usize,
-    original_slots: [Option<u16>; 6],
-    new_id: Option<u16>,
+    sources: &AffixEditSources,
 ) -> Result<(), ActionRejection> {
+    let slot = sources.slot;
     let reject = |code, detail| {
         ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, detail)
             .with_target(format!("affix_slot_{slot}"))
     };
-    let encode = |index, id| {
-        let mut modifiers = slot_stat_modifiers(index, id)
+    let encode = |rows: &[AffixCreationModifier]| {
+        let mut modifiers = rows
             .iter()
             .filter(|m| is_charged_modifier(m));
         let Some(modifier) = modifiers.next() else {
@@ -1676,9 +1710,9 @@ fn reconcile_charged_affix(
         ItemBuilder::selected_charged_property(modifier, &AffixRoll::Maximum, original.header.level)
             .map_err(|failure| reject(failure.code, "Cannot derive the packed charged affix."))
     };
-    let old_id = original_slots[slot];
-    let previous = encode(slot, old_id)?;
-    let next = encode(slot, new_id)?;
+    let old_id = sources.original_ids[slot];
+    let previous = encode(sources.original[slot])?;
+    let next = encode(sources.replacement)?;
     if previous.is_none() && next.is_none() {
         return Ok(());
     }
@@ -1699,12 +1733,8 @@ fn reconcile_charged_affix(
             "The saved charge channels are not resolved.",
         ));
     }
-    for (index, id) in original_slots
-        .into_iter()
-        .enumerate()
-        .filter(|(index, _)| *index != slot)
-    {
-        if let Some(effect) = encode(index, id)?
+    for rows in sources.peer_modifiers() {
+        if let Some(effect) = encode(rows)?
             && (previous_param == Some(effect.param) || next_param == Some(effect.param))
         {
             return Err(reject(
@@ -1737,7 +1767,7 @@ fn reconcile_charged_affix(
             ));
         }
     }
-    if old_id != new_id {
+    if old_id != sources.replacement_id {
         let keep = |p: &ItemProperty| {
             p.stat_id != CHARGED_SKILL_STAT_ID || previous_param != Some(p.param)
         };
@@ -1745,7 +1775,7 @@ fn reconcile_charged_affix(
         candidate.stats.properties.retain(keep);
     }
     if let Some(property) = next {
-        let effect = if old_id == new_id {
+        let effect = if old_id == sources.replacement_id {
             carried.unwrap_or(property)
         } else {
             property
@@ -1785,16 +1815,15 @@ fn retained_affix_result(
 fn reconcile_flat_damage(
     original: &Item,
     candidate: &mut Item,
-    slot: usize,
-    original_slots: [Option<u16>; 6],
-    new_id: Option<u16>,
+    sources: &AffixEditSources,
     kind: FlatDamageAffix,
 ) -> Result<(), ActionRejection> {
-    let old_id = original_slots[slot];
-    let previous = slot_stat_modifiers(slot, old_id)
+    let slot = sources.slot;
+    let old_id = sources.original_ids[slot];
+    let previous = sources.original[slot]
         .iter()
         .find(|m| kind.matches(m));
-    let next = slot_stat_modifiers(slot, new_id)
+    let next = sources.replacement
         .iter()
         .find(|m| kind.matches(m));
     let Some(relevant) = previous.or(next) else {
@@ -1835,13 +1864,13 @@ fn reconcile_flat_damage(
             || compatible_crafted_recipe_uses(original, |modifier| {
                 modifier.stats.iter().any(|s| channels.contains(&s.stat_id))
             })
-            || slot_stat_modifiers(slot, new_id).iter().any(unrelated_minimum))
+            || sources.replacement.iter().any(unrelated_minimum))
     {
         return Err(reject("Another source can own a saved minimum damage channel."));
     }
     let mut kept = (0, 0);
-    for (index, id) in original_slots.into_iter().enumerate() {
-        let modifiers = slot_stat_modifiers(index, id);
+    for (index, id) in sources.original_ids.into_iter().enumerate() {
+        let modifiers = sources.original[index];
         if id.is_some_and(|id| id > 0) && modifiers.is_empty() {
             return Err(reject("An attached affix has no source definition."));
         }
@@ -1887,7 +1916,7 @@ fn reconcile_flat_damage(
         ));
     }
     let Some(desired) =
-        retained_affix_result(value, kept, previous_roll, next_roll, old_id == new_id)
+        retained_affix_result(value, kept, previous_roll, next_roll, old_id == sources.replacement_id)
             .map_err(reject)?
     else {
         return Ok(());
@@ -2042,27 +2071,26 @@ fn has_enhanced_damage_aggregate(
 fn reconcile_enhanced_damage(
     original: &Item,
     candidate: &mut Item,
-    slot: usize,
-    original_slots: [Option<u16>; 6],
-    new_id: Option<u16>,
+    sources: &AffixEditSources,
 ) -> Result<(), ActionRejection> {
+    let slot = sources.slot;
     let group = AffixDamageGroup::ENHANCED;
     let reject = |code, reason| {
         ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, reason)
             .with_target(format!("affix_slot_{slot}"))
     };
     let unresolved = |reason| reject("affix_enhanced_damage_owner_unresolved", reason);
-    let modifiers = std::array::from_fn(|index| slot_stat_modifiers(index, original_slots[index]));
+    let modifiers = &sources.original;
     if !original.is_completely_parsed()
-        || original_slots.iter().zip(&modifiers).any(|(id, rows)| {
+        || sources.original_ids.iter().zip(modifiers).any(|(id, rows)| {
             id.is_some_and(|id| id > 0) && rows.is_empty()
         })
     {
         return Err(unresolved("The saved damage sources are not fully resolved."));
     }
     let before = enhanced_damage_source(modifiers[slot]).map_err(unresolved)?;
-    let after = enhanced_damage_source(slot_stat_modifiers(slot, new_id)).map_err(unresolved)?;
-    let kept = retained_enhanced_damage(original, &modifiers, slot).map_err(unresolved)?;
+    let after = enhanced_damage_source(sources.replacement).map_err(unresolved)?;
+    let kept = retained_enhanced_damage(original, modifiers, slot).map_err(unresolved)?;
     let saved = saved_enhanced_damage(original).map_err(unresolved)?;
     if saved.is_some()
         && (original.has_class_specific_data
@@ -2072,7 +2100,7 @@ fn reconcile_enhanced_damage(
     {
         return Err(unresolved("Another primary-list effect can own this damage pair."));
     }
-    let reapplying = original_slots[slot] == new_id;
+    let reapplying = sources.original_ids[slot] == sources.replacement_id;
     let total = match (saved, kept) {
         (Some(value), Some(bounds)) => {
             let Some(total) = retained_affix_result(value, bounds, before, after, reapplying)
@@ -2132,15 +2160,14 @@ fn compatible_crafted_recipe_uses(
 fn reconcile_affix_damage_group(
     original: &Item,
     candidate: &mut Item,
-    slot: usize,
-    original_slots: [Option<u16>; 6],
-    new_id: Option<u16>,
+    sources: &AffixEditSources,
     group: AffixDamageGroup,
 ) -> Result<(), ActionRejection> {
-    let old_id = original_slots[slot];
+    let slot = sources.slot;
+    let old_id = sources.original_ids[slot];
     let poison = group.code == AffixDamageGroup::POISON.code;
-    let group_selected = [old_id, new_id].into_iter().any(|id| {
-        slot_stat_modifiers(slot, id).iter().any(|modifier| {
+    let group_selected = [sources.original[slot], sources.replacement].into_iter().any(|rows| {
+        rows.iter().any(|modifier| {
             group.matches(modifier.code) || (poison && group.touches(modifier))
         })
     });
@@ -2148,7 +2175,7 @@ fn reconcile_affix_damage_group(
         return Ok(());
     }
     if group.code == AffixDamageGroup::ENHANCED.code {
-        return reconcile_enhanced_damage(original, candidate, slot, original_slots, new_id);
+        return reconcile_enhanced_damage(original, candidate, sources);
     }
     let owner_error = if poison {
         "affix_poison_owner_unresolved"
@@ -2159,8 +2186,8 @@ fn reconcile_affix_damage_group(
         ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, detail)
             .with_target(format!("affix_slot_{slot}"))
     };
-    let effect = |id, from_saved| {
-        let mut modifiers = slot_stat_modifiers(slot, id)
+    let effect = |rows: &[AffixCreationModifier], from_saved| {
+        let mut modifiers = rows
             .iter()
             .filter(|m| group.touches(m));
         let Some(modifier) = modifiers.next() else {
@@ -2194,17 +2221,17 @@ fn reconcile_affix_damage_group(
                 reject(code, "Cannot derive the source damage properties.")
             })
     };
-    let before = effect(old_id, true)?;
-    let after = effect(new_id, false)?;
+    let before = effect(sources.original[slot], true)?;
+    let after = effect(sources.replacement, false)?;
     if before.is_none() && after.is_none() {
         return Ok(());
     }
-    for (index, id) in original_slots
+    for (index, id) in sources.original_ids
         .into_iter()
         .enumerate()
         .filter(|(index, _)| *index != slot)
     {
-        let modifiers = slot_stat_modifiers(index, id);
+        let modifiers = sources.original[index];
         if id.is_some_and(|id| id > 0) && modifiers.is_empty() {
             return Err(reject(
                 owner_error,
@@ -2247,7 +2274,7 @@ fn reconcile_affix_damage_group(
                 "The saved damage tuple differs from the current affix.",
             ));
         }
-        if old_id == new_id {
+        if old_id == sources.replacement_id {
             return Ok(());
         }
     }
@@ -2274,20 +2301,19 @@ pub(super) fn reconcile_affix_overlaps(
         return Ok(());
     }
     let slot = slot_index as usize;
-    let original_slots = selected_affix_ids(original);
-    let old_id = original_slots[slot];
-    let new_id = selected_affix_ids(candidate)[slot];
-    reconcile_indestructible_affix(original, candidate, slot, original_slots, new_id)?;
-    reconcile_class_skill_affix(original, candidate, slot, original_slots, new_id)?;
-    reconcile_charged_affix(original, candidate, slot, original_slots, new_id)?;
+    let sources = AffixEditSources::new(original, candidate, slot);
+    let old_id = sources.original_ids[slot];
+    reconcile_indestructible_affix(original, candidate, &sources)?;
+    reconcile_class_skill_affix(original, candidate, &sources)?;
+    reconcile_charged_affix(original, candidate, &sources)?;
     for kind in FlatDamageAffix::KINDS {
-        reconcile_flat_damage(original, candidate, slot, original_slots, new_id, kind)?;
+        reconcile_flat_damage(original, candidate, &sources, kind)?;
     }
     for group in AffixDamageGroup::GROUPS {
-        reconcile_affix_damage_group(original, candidate, slot, original_slots, new_id, group)?;
+        reconcile_affix_damage_group(original, candidate, &sources, group)?;
     }
-    let old_modifiers = slot_stat_modifiers(slot, old_id);
-    let new_modifiers = slot_stat_modifiers(slot, new_id);
+    let old_modifiers = sources.original[slot];
+    let new_modifiers = sources.replacement;
     let removed = ordinary_additive_bounds(old_modifiers);
     let added = ordinary_additive_bounds(new_modifiers);
     if removed.is_empty() && added.is_empty() {
@@ -2295,8 +2321,7 @@ pub(super) fn reconcile_affix_overlaps(
     }
     let mut kept = AdditiveStatBounds::new();
     let mut affix_stat_ids = HashSet::new();
-    for (index, id) in original_slots.into_iter().enumerate() {
-        let modifiers = slot_stat_modifiers(index, id);
+    for (index, &modifiers) in sources.original.iter().enumerate() {
         if index != slot {
             add_stat_bounds(&mut kept, ordinary_additive_bounds(modifiers));
         }
@@ -2335,7 +2360,7 @@ pub(super) fn reconcile_affix_overlaps(
                 Some(ItemQuality::Magic | ItemQuality::Rare | ItemQuality::Crafted)
             ) && key.1 == 0
                 && !kept.contains_key(&key)
-                && (old_id != new_id
+                && (old_id != sources.replacement_id
                     || !original
                         .properties
                         .iter()
@@ -2368,11 +2393,11 @@ pub(super) fn reconcile_affix_overlaps(
             let uses_stat = |modifier: &AffixCreationModifier| {
                 modifier.stats.iter().any(|stat| stat.stat_id == key.0)
             };
-            let unknown_peer = original_slots.iter().enumerate().any(|(index, &id)| {
+            let unknown_peer = sources.original_ids.iter().enumerate().any(|(index, &id)| {
                 if index == slot || id.is_none_or(|id| id == 0) {
                     return false;
                 }
-                let modifiers = slot_stat_modifiers(index, id);
+                let modifiers = sources.original[index];
                 modifiers.is_empty() || modifiers.iter().any(uses_stat)
             });
             let unknown_previous = old_id.is_some_and(|id| id > 0) && old_modifiers.is_empty();
@@ -2432,7 +2457,7 @@ pub(super) fn reconcile_affix_overlaps(
                 bounds,
                 previous.copied(),
                 next.copied(),
-                old_id == new_id,
+                old_id == sources.replacement_id,
             )
             .map_err(reject)? else {
                 continue;
