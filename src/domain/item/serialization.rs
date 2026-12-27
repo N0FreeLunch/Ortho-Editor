@@ -146,13 +146,7 @@ pub fn parse_item_at_with_limit(
         let tail_bits = read_alignment_padding_bits(bytes, tail_start_rel, missing_bits as u64);
         if !tail_bits.is_empty() {
             let tail_start_abs = item.range.end.saturating_sub(tail_bits.len() as u64);
-            for (idx, bit) in tail_bits.iter().enumerate() {
-                item.bits.push(crate::domain::item::RecordedBit {
-                    bit: *bit,
-                    offset: tail_start_abs + idx as u64,
-                });
-            }
-            item.body.alpha_alignment_padding.extend(tail_bits);
+            section_residue::record_padding(&mut item, tail_bits, tail_start_abs);
         }
     }
     Ok((item, cursor.pos() - absolute_bit))
@@ -923,16 +917,11 @@ impl Item {
                             );
                             if !tail_bits.is_empty() {
                                 let tail_start_abs = section_bit_offset + tail_start_rel;
-                                for (idx, bit) in tail_bits.iter().enumerate() {
-                                    recovered_item.bits.push(crate::domain::item::RecordedBit {
-                                        bit: *bit,
-                                        offset: tail_start_abs + idx as u64,
-                                    });
-                                }
-                                recovered_item
-                                    .body
-                                    .alpha_alignment_padding
-                                    .extend(tail_bits);
+                                section_residue::record_padding(
+                                    &mut recovered_item,
+                                    tail_bits,
+                                    tail_start_abs,
+                                );
                             }
                         }
                         recovered_item
@@ -1564,13 +1553,11 @@ impl Item {
                         }
                         if !tail_bits.is_empty() {
                             let tail_start_abs = section_bit_offset + tail_start_rel;
-                            for (idx, bit) in tail_bits.iter().enumerate() {
-                                final_item.bits.push(crate::domain::item::RecordedBit {
-                                    bit: *bit,
-                                    offset: tail_start_abs + idx as u64,
-                                });
-                            }
-                            final_item.body.alpha_alignment_padding.extend(tail_bits);
+                            section_residue::record_padding(
+                                &mut final_item,
+                                tail_bits,
+                                tail_start_abs,
+                            );
                         }
                     }
 

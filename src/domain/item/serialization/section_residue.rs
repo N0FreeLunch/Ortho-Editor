@@ -2,11 +2,11 @@
 
 use crate::domain::item::{Item, ItemModule, RecordedBit};
 
-fn record_bits(item: &mut Item, bits: &[bool], section_bit_offset: u64, start_offset: u64) {
+fn record_bits(item: &mut Item, bits: &[bool], absolute_start: u64) {
     item.bits
         .extend(bits.iter().enumerate().map(|(idx, &bit)| RecordedBit {
             bit,
-            offset: section_bit_offset + start_offset + idx as u64,
+            offset: absolute_start + idx as u64,
         }));
 }
 
@@ -21,7 +21,7 @@ pub(super) fn standalone(
     residue.expected_start_bit = start_offset;
     residue.code = "    ".to_string();
     let start = section_bit_offset + start_offset;
-    record_bits(&mut residue, &bits, section_bit_offset, start_offset);
+    record_bits(&mut residue, &bits, start);
     residue.modules.push(if opaque {
         ItemModule::Opaque(bits)
     } else {
@@ -34,6 +34,12 @@ pub(super) fn standalone(
     residue
 }
 
+/// Record a captured tail inside an already declared span without widening it.
+pub(super) fn record_padding(item: &mut Item, bits: Vec<bool>, absolute_start: u64) {
+    record_bits(item, &bits, absolute_start);
+    item.body.alpha_alignment_padding.extend(bits);
+}
+
 /// The caller owns the end position because each recovery path has a different boundary.
 pub(super) fn append_padding(
     item: &mut Item,
@@ -42,8 +48,9 @@ pub(super) fn append_padding(
     start_offset: u64,
     declared_len: u64,
 ) {
-    record_bits(item, &bits, section_bit_offset, start_offset);
-    item.body.alpha_alignment_padding.extend(bits);
+    if !bits.is_empty() {
+        record_padding(item, bits, section_bit_offset + start_offset);
+    }
     item.total_bits += declared_len;
     if let Some(width) = &mut item.logical_width {
         *width += declared_len;
@@ -52,7 +59,7 @@ pub(super) fn append_padding(
 
 #[cfg(test)]
 mod tests {
-    use super::{append_padding, standalone};
+    use super::{append_padding, record_padding, standalone};
     use crate::domain::item::{Item, ItemModule, RecordedBit};
 
     #[d2r_macros::invariant_test]
@@ -82,6 +89,38 @@ mod tests {
             };
             assert_eq!(captured.as_slice(), &[true, false]);
         }
+    }
+
+    #[d2r_macros::invariant_test]
+    fn captured_tail_keeps_declared_width_and_absolute_offsets() {
+        let mut item = Item::default();
+        item.total_bits = 9;
+        item.logical_width = Some(7);
+        item.range.start = 32;
+        item.range.end = 41;
+        item.body.alpha_alignment_padding.push(false);
+
+        record_padding(&mut item, vec![true, false], 39);
+
+        assert_eq!(item.bits.len(), 2);
+        assert_eq!(
+            item.bits[0],
+            RecordedBit {
+                bit: true,
+                offset: 39
+            }
+        );
+        assert_eq!(
+            item.bits[1],
+            RecordedBit {
+                bit: false,
+                offset: 40
+            }
+        );
+        assert_eq!(item.body.alpha_alignment_padding, [false, true, false]);
+        assert_eq!(item.total_bits, 9);
+        assert_eq!(item.logical_width, Some(7));
+        assert_eq!((item.range.start, item.range.end), (32, 41));
     }
 
     #[d2r_macros::invariant_test]
