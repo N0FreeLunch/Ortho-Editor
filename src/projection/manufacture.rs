@@ -1473,20 +1473,22 @@ impl AffixEditSources {
     }
 }
 
+fn affix_slot_range_error(
+    slot: impl std::fmt::Display,
+    code: impl Into<String>,
+    message: impl Into<String>,
+) -> ActionRejection {
+    ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, message)
+        .with_target(format!("affix_slot_{slot}"))
+}
+
 fn reconcile_class_skill_affix(
     original: &Item,
     candidate: &mut Item,
     sources: &AffixEditSources,
 ) -> Result<(), ActionRejection> {
     let slot = sources.slot;
-    let reject = |detail| {
-        ActionRejection::new(
-            RejectionCode::RejectionStatOutOfRange,
-            "affix_class_skill_unresolved",
-            detail,
-        )
-        .with_target(format!("affix_slot_{slot}"))
-    };
+    let reject = |detail| affix_slot_range_error(slot, "affix_class_skill_unresolved", detail);
     let encode = |rows: &[AffixCreationModifier]| {
         let mut effects = rows
             .iter()
@@ -1572,12 +1574,7 @@ fn reconcile_indestructible_affix(
 ) -> Result<(), ActionRejection> {
     let slot = sources.slot;
     let reject = |detail| {
-        ActionRejection::new(
-            RejectionCode::RejectionStatOutOfRange,
-            "affix_indestructible_owner_unresolved",
-            detail,
-        )
-        .with_target(format!("affix_slot_{slot}"))
+        affix_slot_range_error(slot, "affix_indestructible_owner_unresolved", detail)
     };
     let encode = |rows: &[AffixCreationModifier]| {
         let mut modifiers = rows
@@ -1690,10 +1687,7 @@ fn reconcile_charged_affix(
     sources: &AffixEditSources,
 ) -> Result<(), ActionRejection> {
     let slot = sources.slot;
-    let reject = |code, detail| {
-        ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, detail)
-            .with_target(format!("affix_slot_{slot}"))
-    };
+    let reject = |code, detail| affix_slot_range_error(slot, code, detail);
     let encode = |rows: &[AffixCreationModifier]| {
         let mut modifiers = rows
             .iter()
@@ -1830,12 +1824,7 @@ fn reconcile_flat_damage(
         return Ok(());
     };
     let reject = |detail: &str| {
-        ActionRejection::new(
-            RejectionCode::RejectionStatOutOfRange,
-            "affix_flat_damage_unresolved",
-            detail,
-        )
-        .with_target(format!("affix_slot_{slot}"))
+        affix_slot_range_error(slot, "affix_flat_damage_unresolved", detail)
     };
     if !original.is_completely_parsed() {
         return Err(reject(
@@ -2075,10 +2064,7 @@ fn reconcile_enhanced_damage(
 ) -> Result<(), ActionRejection> {
     let slot = sources.slot;
     let group = AffixDamageGroup::ENHANCED;
-    let reject = |code, reason| {
-        ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, reason)
-            .with_target(format!("affix_slot_{slot}"))
-    };
+    let reject = |code, reason| affix_slot_range_error(slot, code, reason);
     let unresolved = |reason| reject("affix_enhanced_damage_owner_unresolved", reason);
     let modifiers = &sources.original;
     if !original.is_completely_parsed()
@@ -2182,10 +2168,7 @@ fn reconcile_affix_damage_group(
     } else {
         "affix_elemental_owner_unresolved"
     };
-    let reject = |code, detail| {
-        ActionRejection::new(RejectionCode::RejectionStatOutOfRange, code, detail)
-            .with_target(format!("affix_slot_{slot}"))
-    };
+    let reject = |code, detail| affix_slot_range_error(slot, code, detail);
     let effect = |rows: &[AffixCreationModifier], from_saved| {
         let mut modifiers = rows
             .iter()
@@ -2340,12 +2323,7 @@ pub(super) fn reconcile_affix_overlaps(
             .collect();
         let recipe = crafted_recipe_bounds(original, &affix_stat_ids, &edited_stat_ids).map_err(
             |reason| {
-                ActionRejection::new(
-                    RejectionCode::RejectionStatOutOfRange,
-                    "affix_recipe_owner_unresolved",
-                    reason,
-                )
-                .with_target(format!("affix_slot_{slot_index}"))
+                affix_slot_range_error(slot_index, "affix_recipe_owner_unresolved", reason)
             },
         )?;
         add_stat_bounds(&mut kept, recipe);
@@ -2382,12 +2360,11 @@ pub(super) fn reconcile_affix_overlaps(
             } else {
                 ("affix_scalar_owner_unresolved", "Affix")
             };
-            ActionRejection::new(
-                RejectionCode::RejectionStatOutOfRange,
+            affix_slot_range_error(
+                slot_index,
                 code,
                 format!("{label} stat {}:{}: {detail}", key.0, key.1),
             )
-            .with_target(format!("affix_slot_{slot_index}"))
         };
         if retained.is_none() {
             let uses_stat = |modifier: &AffixCreationModifier| {
@@ -2804,68 +2781,58 @@ pub(crate) fn apply_affix_slot_to_item(
         } else {
             format!("Rare/Crafted items support affix slots 0..=5, got {slot_index}.")
         };
-        return Err(ActionRejection::new(
-            RejectionCode::RejectionStatOutOfRange,
-            "invalid_affix_slot",
-            message,
-        )
-        .with_target(format!("affix_slot_{slot_index}")));
+        return Err(affix_slot_range_error(slot_index, "invalid_affix_slot", message));
     };
     let is_prefix = slot.is_multiple_of(2);
 
     let target_id = match affix_id {
         Some(v) if v > 0 => {
             let uid = u16::try_from(v).map_err(|_| {
-                ActionRejection::new(
-                    RejectionCode::RejectionStatOutOfRange,
+                affix_slot_range_error(
+                    slot_index,
                     "invalid_affix_id",
                     format!("Affix ID {v} is out of range."),
                 )
-                .with_target(format!("affix_slot_{slot_index}"))
             })?;
             Some(uid)
         }
         Some(0) | None => None,
         Some(neg) => {
-            return Err(ActionRejection::new(
-                RejectionCode::RejectionStatOutOfRange,
+            return Err(affix_slot_range_error(
+                slot_index,
                 "invalid_affix_id",
                 format!("Affix ID {neg} cannot be negative."),
-            )
-            .with_target(format!("affix_slot_{slot_index}")));
+            ));
         }
     };
 
     if let Some(uid) = target_id {
         let kind_str = if is_prefix { "prefix" } else { "suffix" };
         if creation_affix_rejection(kind_str, u32::from(uid)).is_some() {
-            return Err(ActionRejection::new(
-                RejectionCode::RejectionStatOutOfRange,
+            return Err(affix_slot_range_error(
+                slot_index,
                 "rejected_affix_definition",
                 format!("Affix {kind_str}:{uid} is marked unsupported by source rules."),
-            )
-            .with_target(format!("affix_slot_{slot_index}")));
+            ));
         }
         let def = matching_creation_affixes(kind_str, uid)
             .find(|d| d.spawnable)
             .ok_or_else(|| {
-                ActionRejection::new(
-                    RejectionCode::RejectionStatOutOfRange,
+                affix_slot_range_error(
+                    slot_index,
                     "unknown_affix_id",
                     format!("Unknown {kind_str} affix ID {uid}."),
                 )
-                .with_target(format!("affix_slot_{slot_index}"))
             })?;
         if !is_magic && !def.rare {
-            return Err(ActionRejection::new(
-                RejectionCode::RejectionStatOutOfRange,
+            return Err(affix_slot_range_error(
+                slot_index,
                 "affix_not_rare_eligible",
                 format!(
                     "Affix '{}' (#{uid}) cannot spawn on Rare/Crafted items.",
                     def.name
                 ),
-            )
-            .with_target(format!("affix_slot_{slot_index}")));
+            ));
         }
         let item_types = type_hierarchy::get_all_item_types(candidate.code.trim());
         if !creation_affix_matches_types(def, &item_types) {
@@ -2916,26 +2883,24 @@ pub(crate) fn apply_affix_slot_to_item(
                             })
                     });
                 if duplicate {
-                    return Err(ActionRejection::new(
-                        RejectionCode::RejectionStatOutOfRange,
+                    return Err(affix_slot_range_error(
+                        slot_index,
                         "overlapping_socket_effects",
                         "Another prefix slot already owns a socket effect.",
-                    )
-                    .with_target(format!("affix_slot_{slot_index}")));
+                    ));
                 }
                 candidate.rare_affixes[slot] == Some(uid)
             };
             ItemBuilder::apply_socket_affix_effect(candidate, &item_types, modifier, reapplying)
                 .map_err(|failure| {
-                    ActionRejection::new(
-                        RejectionCode::RejectionStatOutOfRange,
+                    affix_slot_range_error(
+                        slot_index,
                         failure.code,
                         format!(
                             "Cannot apply socket effect for '{}' (#{uid}): {}",
                             def.name, failure.detail
                         ),
                     )
-                    .with_target(format!("affix_slot_{slot_index}"))
                 })?;
         }
 
@@ -2952,15 +2917,14 @@ pub(crate) fn apply_affix_slot_to_item(
                     })
             });
             if duplicate {
-                return Err(ActionRejection::new(
-                    RejectionCode::RejectionStatOutOfRange,
+                return Err(affix_slot_range_error(
+                    slot_index,
                     "duplicate_affix_group",
                     format!(
                         "Another {kind_str} slot already uses affix group {}.",
                         def.group
                     ),
-                )
-                .with_target(format!("affix_slot_{slot_index}")));
+                ));
             }
         }
 
@@ -2983,15 +2947,14 @@ pub(crate) fn apply_affix_slot_to_item(
                     && let Some(trigger) =
                         ItemBuilder::selected_trigger_property(modifier, &AffixRoll::Maximum)
                             .map_err(|failure| {
-                                ActionRejection::new(
-                                    RejectionCode::RejectionStatOutOfRange,
+                                affix_slot_range_error(
+                                    slot_index,
                                     failure.code,
                                     format!(
                                         "Cannot apply trigger for '{}' (#{uid}): {}",
                                         def.name, failure.detail
                                     ),
                                 )
-                                .with_target(format!("affix_slot_{slot_index}"))
                             })?
                 {
                     append_affix_property(candidate, trigger);
