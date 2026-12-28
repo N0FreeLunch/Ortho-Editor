@@ -4,7 +4,8 @@ use super::{Item, ItemQuality};
 use crate::data::DataRepository;
 use crate::data::item_specs::get_base_item_spec;
 use crate::domain::stats::fits_unsigned_save_field;
-use crate::engine::{durability::effective_maximum_at_base, is_explicit_v105};
+use crate::engine::durability::{effective_maximum_at_base, is_active_indestructible_property};
+use crate::engine::is_explicit_v105;
 
 #[derive(Default, Clone, Copy)]
 pub(crate) struct PhysicalFieldEdits {
@@ -120,7 +121,7 @@ pub(crate) fn resolve_v3_transition(
         .properties
         .iter()
         .chain(&resulting_effects.runeword_attributes)
-        .any(|property| property.stat_id == 152 && property.value > 0)
+        .any(is_active_indestructible_property)
         && (current == 0 || current != target_effective)
     {
         return Err(EtherealEditError::new(

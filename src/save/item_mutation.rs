@@ -8,7 +8,7 @@ use crate::domain::contracts::{FieldViolation, ItemBoundaryValidator, ItemContra
 use crate::domain::header::axiom::read_save_version;
 use crate::domain::item::stream::ItemStreamDialect;
 use crate::domain::item::{ItemEditor, ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition}};
-use crate::engine::durability::is_max_durability_modifier;
+use crate::engine::durability::{INDESTRUCTIBLE_STAT_ID, is_max_durability_modifier};
 use crate::item::{HuffmanTree, Item};
 
 use super::rebuild_player_section;
@@ -299,7 +299,7 @@ fn apply_single_edit(
         };
         let physical = if let Some(enabled) = contract.is_ethereal.filter(|_| is_v3_transition(item, contract.is_ethereal)) {
             let preview = if contract.stats.iter().any(|&(id, _)| {
-                is_max_durability_modifier(id) || id == 152
+                is_max_durability_modifier(id) || id == INDESTRUCTIBLE_STAT_ID
             }) {
                 let mut staged = item.clone();
                 apply_stats(&mut ItemEditor::new(&mut staged));

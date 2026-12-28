@@ -55,6 +55,13 @@ pub(crate) enum DurabilityDisplay {
     },
 }
 
+pub(crate) const INDESTRUCTIBLE_STAT_ID: u32 =
+    crate::data::affix_creation_policy::INDESTRUCTIBLE_PROPERTY.2;
+
+pub(crate) fn is_active_indestructible_property(property: &ItemProperty) -> bool {
+    property.stat_id == INDESTRUCTIBLE_STAT_ID && property.value > 0
+}
+
 const FLAT_MAX_DURABILITY: u32 = 73;
 const PERCENT_MAX_DURABILITY: u32 = 75;
 

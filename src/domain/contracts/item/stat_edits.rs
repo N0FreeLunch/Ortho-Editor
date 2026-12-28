@@ -1,5 +1,7 @@
 //! Ordered evaluation of item property edits before save mutation.
 
+use crate::engine::durability::INDESTRUCTIBLE_STAT_ID;
+
 use super::{
     FieldViolation, HashMap, Item, ItemBoundaryValidator, ItemEditor, ItemWireDto,
     KeyedItemStatValue, NumericOp,
@@ -151,11 +153,10 @@ impl ItemBoundaryValidator {
             Self::MAX_REPLENISH_QUANTITY,
         );
 
-        // Indestructible flag (stat 152)
         if let Some(indestructible) = dto.is_indestructible {
             upsert_stat(
                 &mut evaluated_stats,
-                152,
+                INDESTRUCTIBLE_STAT_ID,
                 if indestructible { 1 } else { 0 },
             );
         }

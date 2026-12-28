@@ -12,7 +12,8 @@ use crate::domain::item::builder::{PROPERTY_TERMINATOR_ID, property_terminator};
 use crate::domain::item::stream::{ItemContainer, ItemStreamDialect};
 use crate::domain::item::{Item, ItemEditorExt, ItemQuality, type_hierarchy};
 use crate::domain::stats::{ItemProperty, fits_unsigned_save_field};
-use crate::engine::{durability::effective_maximum_at_base, is_explicit_v105};
+use crate::engine::durability::{effective_maximum_at_base, is_active_indestructible_property};
+use crate::engine::is_explicit_v105;
 use crate::item::HuffmanTree;
 use crate::projection::{self, ActionRejection, ItemQualityKind, RejectionCode};
 
@@ -156,7 +157,7 @@ fn preserve_conversion_wear(source: &Item, converted: &mut Item) -> Result<(), A
         return Ok(());
     };
     if !is_explicit_v105(source)
-        || converted.properties.iter().any(|row| row.stat_id == 152 && row.value > 0)
+        || converted.properties.iter().any(is_active_indestructible_property)
     {
         return Ok(());
     }

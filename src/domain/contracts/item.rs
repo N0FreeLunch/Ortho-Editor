@@ -14,7 +14,9 @@ use schemars::JsonSchema;
 use super::character::NumericOp;
 use super::validation::{FieldViolation, ValidationErrorResponse};
 use crate::domain::item::{Item, ItemEditor, stream::ItemStreamDialect};
-use crate::engine::durability::is_max_durability_modifier;
+use crate::engine::durability::{
+    INDESTRUCTIBLE_STAT_ID, is_active_indestructible_property, is_max_durability_modifier,
+};
 use crate::engine::quantity::{EXTRA_STACK_STAT_ID, capacity_for_v3_edit, uses_v3_stack_quantity};
 
 /// Target specification to find an item within a character's inventory or body slots.
@@ -719,12 +721,15 @@ impl ItemBoundaryValidator {
 
         let evaluated_indestructible_stat = evaluated_stats
             .iter()
-            .find_map(|&(id, value)| (id == 152).then_some(value));
+            .find_map(|&(id, value)| (id == INDESTRUCTIBLE_STAT_ID).then_some(value));
         let is_indestructible_active = match evaluated_indestructible_stat {
             Some(value) => value > 0,
-            None => current_item.map_or(false, |it| {
-                it.stats.properties.iter().any(|p| p.stat_id == 152 && p.raw_value > 0)
-                    || it.properties.iter().any(|p| p.stat_id == 152 && p.value > 0)
+            None => current_item.is_some_and(|it| {
+                it.stats
+                    .properties
+                    .iter()
+                    .any(|p| p.stat_id == INDESTRUCTIBLE_STAT_ID && p.raw_value > 0)
+                    || it.properties.iter().any(is_active_indestructible_property)
             }),
         };
         let explicit_indestructible_enable = evaluated_indestructible_stat.is_some_and(|v| v > 0);
