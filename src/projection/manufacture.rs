@@ -541,83 +541,72 @@ fn deterministic_affix_pair(code: &str, rare: bool) -> (Vec<i32>, Vec<i32>) {
     (pick("prefix", limit), pick("suffix", limit))
 }
 
-fn resolve_target_code(spec: &ManufactureItemSpec) -> Result<String, ActionRejection> {
+fn template_base_code(
+    id: i32,
+    find: impl FnOnce(u32) -> Option<&'static str>,
+) -> Result<&'static str, &'static str> {
+    let id = u32::try_from(id).map_err(|_| "is invalid.")?;
+    find(id)
+        .map(str::trim)
+        .ok_or("not found in construction catalog.")
+}
+
+fn resolve_target_code(spec: &ManufactureItemSpec) -> Result<&str, ActionRejection> {
     let explicit = spec.code.trim();
+    if !explicit.is_empty() {
+        return Ok(explicit);
+    }
     match &spec.kind {
-        ManufactureKind::ManufactureUnique { unique_id } if explicit.is_empty() => {
-            let id_u32 = u32::try_from(*unique_id).map_err(|_| {
-                spawn_rejection(
-                    "unknown_unique_template",
-                    format!("Unique ID {unique_id} is invalid."),
-                    "manufacture_unique",
-                )
-            })?;
+        ManufactureKind::ManufactureUnique { unique_id } => template_base_code(*unique_id, |id| {
             UNIQUE_CREATION_TEMPLATES
                 .iter()
-                .find(|t| t.id == id_u32)
-                .map(|t| t.code.trim().to_string())
-                .ok_or_else(|| {
-                    spawn_rejection(
-                        "unknown_unique_template",
-                        format!("Unique ID {unique_id} not found in construction catalog."),
-                        "manufacture_unique",
-                    )
-                })
-        }
-        ManufactureKind::ManufactureSet { set_item_id } if explicit.is_empty() => {
-            let id_u32 = u32::try_from(*set_item_id).map_err(|_| {
-                spawn_rejection(
-                    "unknown_set_template",
-                    format!("Set item ID {set_item_id} is invalid."),
-                    "manufacture_set",
-                )
-            })?;
+                .find(|t| t.id == id)
+                .map(|t| t.code)
+        })
+        .map_err(|reason| {
+            spawn_rejection(
+                "unknown_unique_template",
+                format!("Unique ID {unique_id} {reason}"),
+                "manufacture_unique",
+            )
+        }),
+        ManufactureKind::ManufactureSet { set_item_id } => template_base_code(*set_item_id, |id| {
             SET_CREATION_TEMPLATES
                 .iter()
-                .find(|t| t.id == id_u32)
-                .map(|t| t.code.trim().to_string())
-                .ok_or_else(|| {
-                    spawn_rejection(
-                        "unknown_set_template",
-                        format!("Set item ID {set_item_id} not found in construction catalog."),
-                        "manufacture_set",
-                    )
-                })
-        }
-        _ => {
-            if explicit.is_empty() {
-                Err(spawn_rejection(
-                    "missing_item_code",
-                    "Item code must be non-empty.",
-                    "manufacture_code",
-                ))
-            } else {
-                Ok(explicit.to_string())
-            }
-        }
+                .find(|t| t.id == id)
+                .map(|t| t.code)
+        })
+        .map_err(|reason| {
+            spawn_rejection(
+                "unknown_set_template",
+                format!("Set item ID {set_item_id} {reason}"),
+                "manufacture_set",
+            )
+        }),
+        _ => Err(spawn_rejection(
+            "missing_item_code",
+            "Item code must be non-empty.",
+            "manufacture_code",
+        )),
     }
 }
 
 /// Manufactures an identified, source-free D2R v3 `Item` through `ItemBuilder::generated_*` APIs
 /// and verifies canonical V3 serialization (`to_bits_d2r_v3`) before returning.
-pub fn manufacture_v3_item(
-    spec: &ManufactureItemSpec,
-    seed: u32,
-) -> Result<Item, ActionRejection> {
+pub fn manufacture_v3_item(spec: &ManufactureItemSpec, seed: u32) -> Result<Item, ActionRejection> {
     spec.roll.validate_selection(&spec.kind)?;
-    let code = resolve_target_code(spec)?;
-    let target = code.as_str();
-    let template = DataRepository::get_item_template(&code).ok_or_else(|| {
+    let target = resolve_target_code(spec)?;
+    let template = DataRepository::get_item_template(target).ok_or_else(|| {
         spawn_rejection(
             "unknown_item_code",
-            format!("Unknown item base code '{code}'."),
+            format!("Unknown item base code '{target}'."),
             target,
         )
     })?;
 
     if matches!(spec.kind, ManufactureKind::ManufactureNormal)
         && !spec.ethereal
-        && shop_is_compact_code(&code)
+        && shop_is_compact_code(target)
         && spec.staffmods.is_empty()
         && spec.automagic_row_id.is_none()
         && spec.sockets.is_none()
