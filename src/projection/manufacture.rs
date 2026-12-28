@@ -157,22 +157,16 @@ impl ManufactureRollPolicy {
 
     fn selected_set_roll(&self) -> Result<SetTemplateRoll, ActionRejection> {
         if let Self::RollSet { primary, bonuses } = self {
-            let bonuses = bonuses
-                .iter()
-                .cloned()
-                .map(AffixRoll::Values)
-                .collect::<Vec<_>>()
-                .try_into()
-                .map_err(|_| {
-                    spawn_rejection(
-                        "set_roll_list_count",
-                        "Explicit Set rolls require exactly five ordered bonus lists.",
-                        "manufacture_set",
-                    )
-                })?;
+            let bonuses: &[_; 5] = bonuses.as_slice().try_into().map_err(|_| {
+                spawn_rejection(
+                    "set_roll_list_count",
+                    "Explicit Set rolls require exactly five ordered bonus lists.",
+                    "manufacture_set",
+                )
+            })?;
             return Ok(SetTemplateRoll {
                 primary: AffixRoll::Values(primary.clone()),
-                bonuses,
+                bonuses: bonuses.each_ref().map(|list| AffixRoll::Values(list.clone())),
             });
         }
         let roll = self.to_affix_roll();
