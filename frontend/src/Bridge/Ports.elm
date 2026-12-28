@@ -1,6 +1,7 @@
 port module Bridge.Ports exposing
     ( KeyShortcutPayload
     , MarqueeMovePayload
+    , SharedStashProbePayload
     , emitHarnessSnapshot
     , receiveHarnessCommand
     , receiveKeyShortcut
@@ -8,6 +9,11 @@ port module Bridge.Ports exposing
     , receiveMarqueeMove
     , receiveMarqueeUp
     , receiveSessionEnvelope
+    , receiveSharedStashProbe
+    , requestSharedStashBrowse
+    , requestSharedStashLoadPath
+    , requestSharedStashProbe
+    , requestSharedStashSave
     , sendIntent
     )
 
@@ -29,6 +35,15 @@ type alias MarqueeMovePayload =
     { x : Float
     , y : Float
     , candidateIds : List String
+    }
+
+
+type alias SharedStashProbePayload =
+    { saveDir : Maybe String
+    , isHardcore : Bool
+    , expectedFilename : String
+    , expectedPath : Maybe String
+    , exists : Bool
     }
 
 
@@ -70,3 +85,28 @@ port receiveMarqueeUp : (() -> msg) -> Sub msg
 {-| Receives global cancel notification (Escape / window blur) for an active marquee selection.
 -}
 port receiveMarqueeCancel : (() -> msg) -> Sub msg
+
+
+{-| Requests the host to probe the active save folder for the standard `.d2i` file.
+-}
+port requestSharedStashProbe : () -> Cmd msg
+
+
+{-| Receives the host probe result for the standard Softcore/Hardcore `.d2i` file.
+-}
+port receiveSharedStashProbe : (SharedStashProbePayload -> msg) -> Sub msg
+
+
+{-| Requests the host to load a `.d2i` shared stash from a specific path.
+-}
+port requestSharedStashLoadPath : String -> Cmd msg
+
+
+{-| Requests the host to open the `.d2i` file browser modal starting at an optional directory.
+-}
+port requestSharedStashBrowse : Maybe String -> Cmd msg
+
+
+{-| Requests the host to save the loaded `.d2i` shared stash back to disk.
+-}
+port requestSharedStashSave : () -> Cmd msg

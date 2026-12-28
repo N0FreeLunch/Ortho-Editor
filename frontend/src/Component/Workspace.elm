@@ -8,10 +8,11 @@ import Domain.I18n as I18n exposing (DisplayLanguageMode(..), LocaleCode(..), Ui
 import Generated.Protocol exposing (RejectionCode(..), SessionView, SuggestedRecovery(..))
 import Html exposing (Html, button, div, h1, h2, input, label, option, p, section, select, span, text)
 import Html.Attributes exposing (attribute, checked, class, classList, disabled, selected, title, type_, value)
-import Html.Events exposing (onCheck, onClick, onInput)
+import Html.Events exposing (onCheck, onClick, onInput, stopPropagationOn)
+import Json.Decode as Decode
 import State.Progression as ProgressionState
 import State.Spatial as SpatialState exposing (ItemViewMode(..))
-import State.UiState exposing (ThemeMode(..), Toast, ViewTab(..))
+import State.UiState exposing (ThemeMode(..), Toast, UiState, ViewTab(..))
 import Update exposing (Model, Msg(..))
 
 
@@ -83,6 +84,7 @@ view model =
 
             Nothing ->
                 text ""
+        , viewSharedStashConnectModal model.ui model.session
         ]
 
 
@@ -386,3 +388,98 @@ viewToastNotification maybeToast =
                         text ""
                     ]
                 ]
+
+
+viewSharedStashConnectModal : UiState -> Maybe SessionView -> Html Msg
+viewSharedStashConnectModal ui maybeSession =
+    if not ui.sharedStashModal.isOpen then
+        text ""
+
+    else
+        let
+            isHardcore =
+                maybeSession |> Maybe.map .isHardcore |> Maybe.withDefault False
+
+            expectedName =
+                ui.sharedStashModal.probe
+                    |> Maybe.map .expectedFilename
+                    |> Maybe.withDefault
+                        (if isHardcore then
+                            "ModernSharedStashHardCoreV2.d2i"
+
+                         else
+                            "ModernSharedStashSoftCoreV2.d2i"
+                        )
+
+            modeLabel =
+                if isHardcore then
+                    "Hardcore"
+
+                else
+                    "Softcore"
+
+            probeExists =
+                ui.sharedStashModal.probe |> Maybe.map .exists |> Maybe.withDefault False
+
+            saveDirText =
+                ui.sharedStashModal.probe
+                    |> Maybe.andThen .saveDir
+                    |> Maybe.withDefault "(default D2R save folder)"
+        in
+        div
+            [ class "shared-stash-modal-backdrop"
+            , attribute "data-testid" "shared-stash-connect-modal"
+            , onClick CloseSharedStashConnectModal
+            ]
+            [ div
+                [ class "shared-stash-modal-card"
+                , stopPropagationOn "click" (Decode.succeed ( NoOp, True ))
+                ]
+                [ div [ class "panel-header" ]
+                    [ div [ class "panel-title" ] [ text "Connect Shared Stash (.d2i)" ]
+                    , button [ class "btn-ghost btn-xs", onClick CloseSharedStashConnectModal ] [ text "✕" ]
+                    ]
+                , div [ class "shared-stash-modal-body" ]
+                    [ p []
+                        [ text
+                            ("Active save is "
+                                ++ modeLabel
+                                ++ ". Would you like to load the standard shared stash file '"
+                                ++ expectedName
+                                ++ "' from "
+                                ++ saveDirText
+                                ++ "?"
+                            )
+                        ]
+                    , if ui.sharedStashModal.isProbing then
+                        p [ class "meta-line" ] [ text "Checking save folder..." ]
+
+                      else if probeExists then
+                        p [ class "shared-stash-probe-ok" ] [ text ("✓ Found: " ++ expectedName) ]
+
+                      else
+                        p [ class "shared-stash-probe-missing" ] [ text ("Standard file '" ++ expectedName ++ "' was not found in that folder. You can choose another .d2i file below (a non-standard warning will be shown).") ]
+                    ]
+                , div [ class "shared-stash-modal-actions" ]
+                    [ button
+                        [ class "btn-ghost"
+                        , attribute "data-testid" "shared-stash-modal-cancel"
+                        , onClick CloseSharedStashConnectModal
+                        ]
+                        [ text "Cancel" ]
+                    , button
+                        [ class "btn-ghost"
+                        , attribute "data-testid" "shared-stash-modal-browse"
+                        , onClick ClickBrowseSharedStash
+                        ]
+                        [ text "Choose Another File..." ]
+                    , button
+                        [ class "btn-accent"
+                        , attribute "data-testid" "shared-stash-modal-load-standard"
+                        , disabled (ui.sharedStashModal.isProbing || not probeExists)
+                        , onClick ClickLoadStandardSharedStash
+                        ]
+                        [ text ("Use " ++ expectedName) ]
+                    ]
+                ]
+            ]

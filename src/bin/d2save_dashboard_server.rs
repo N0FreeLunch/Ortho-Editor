@@ -264,7 +264,8 @@ fn handle(mut stream: TcpStream, observe: bool) -> std::io::Result<()> {
                 .unwrap_or("save.d2s")
                 .to_string();
             match EditorSession::from_bytes(&bytes, &label) {
-                Ok(session) => {
+                Ok(mut session) => {
+                    session.set_save_source_path(Some(raw_path.to_string()));
                     let envelope = SessionEnvelope {
                         ok: true,
                         session: Some(session.project()),
@@ -280,6 +281,84 @@ fn handle(mut stream: TcpStream, observe: bool) -> std::io::Result<()> {
                 Err(error) => json_reply(&mut stream, 422, &json!({"error": error})),
             }
         }
+        ("POST", "/api/elm/shared-stash/probe") => {
+            let guard = elm_host_store()
+                .lock()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let probe = d2r_core::projection::host::probe_standard_shared_stash(
+                guard.session.save_source_path(),
+                guard.session.is_hardcore(),
+            );
+            json_reply(&mut stream, 200, &json!({ "ok": true, "probe": probe }))
+        }
+        ("POST", "/api/elm/shared-stash/load-path") => {
+            if body.len() > MAX_INTENT_BYTES {
+                return json_reply(&mut stream, 413, &json!({"error": "load-path payload too large"}));
+            }
+            let payload: Value = match serde_json::from_slice(body) {
+                Ok(val) => val,
+                Err(error) => {
+                    return json_reply(&mut stream, 400, &json!({"error": error.to_string()}));
+                }
+            };
+            let Some(raw_path) = payload.get("path").and_then(Value::as_str) else {
+                return json_reply(&mut stream, 400, &json!({"error": "missing `path` field"}));
+            };
+            let path = Path::new(raw_path);
+            let bytes = match fs::read(path) {
+                Ok(data) => data,
+                Err(error) => {
+                    return json_reply(&mut stream, 404, &json!({"error": error.to_string()}));
+                }
+            };
+            let label = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("shared_stash.d2i")
+                .to_string();
+            let mut guard = elm_host_store()
+                .lock()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            match guard.session.load_shared_stash_bytes(&bytes, label, Some(raw_path.to_string())) {
+                Ok(()) => {
+                    let envelope = SessionEnvelope {
+                        ok: true,
+                        session: Some(guard.session.project()),
+                        rejection: None,
+                    };
+                    json_reply(&mut stream, 200, &envelope)
+                }
+                Err(error) => json_reply(&mut stream, 422, &json!({"error": error})),
+            }
+        }
+        ("POST", "/api/elm/shared-stash/pick-file") => {
+            let initial_dir = serde_json::from_slice::<Value>(body)
+                .ok()
+                .and_then(|v| v.get("initial_dir").and_then(Value::as_str).map(str::to_string));
+            match d2r_core::projection::host::pick_shared_stash_file_dialog(initial_dir.as_deref()) {
+                Ok(path) => json_reply(&mut stream, 200, &json!({ "ok": true, "path": path })),
+                Err(error) => json_reply(&mut stream, 500, &json!({ "ok": false, "error": error })),
+            }
+        }
+        ("POST", "/api/elm/shared-stash/save-path") => {
+            let payload: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let explicit_path = payload.get("path").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+            let guard = elm_host_store()
+                .lock()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+            let target_path = explicit_path
+                .or_else(|| guard.session.shared_stash_source_path().map(str::to_string));
+            let Some(dest) = target_path else {
+                return json_reply(&mut stream, 400, &json!({"ok": false, "error": "no shared stash path to save"}));
+            };
+            match guard.session.to_shared_stash_bytes() {
+                Ok(bytes) => match fs::write(Path::new(&dest), &bytes) {
+                    Ok(()) => json_reply(&mut stream, 200, &json!({"ok": true, "path": dest, "byte_len": bytes.len()})),
+                    Err(error) => json_reply(&mut stream, 500, &json!({"ok": false, "error": error.to_string()})),
+                },
+                Err(error) => json_reply(&mut stream, 422, &json!({"ok": false, "error": error})),
+            }
+        }
         ("POST", "/api/elm/pick-file") => {
             let initial_dir = serde_json::from_slice::<Value>(body)
                 .ok()
@@ -290,10 +369,14 @@ fn handle(mut stream: TcpStream, observe: bool) -> std::io::Result<()> {
             }
         }
         ("POST", "/api/elm/browse") => {
-            let dir = serde_json::from_slice::<Value>(body)
-                .ok()
+            let parsed_body = serde_json::from_slice::<Value>(body).ok();
+            let dir = parsed_body
+                .as_ref()
                 .and_then(|v| v.get("dir").and_then(Value::as_str).map(str::to_string));
-            match d2r_core::projection::host::browse_directory(dir.as_deref()) {
+            let ext = parsed_body
+                .as_ref()
+                .and_then(|v| v.get("ext").and_then(Value::as_str).map(str::to_string));
+            match d2r_core::projection::host::browse_directory_with_ext(dir.as_deref(), ext.as_deref()) {
                 Ok(result) => json_reply(&mut stream, 200, &json!({ "ok": true, "result": result })),
                 Err(error) => json_reply(&mut stream, 404, &json!({ "ok": false, "error": error })),
             }

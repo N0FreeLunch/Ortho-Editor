@@ -426,6 +426,10 @@ type UiIntent
     | SocketHeldItemInto { sourceItemIndex : Int, targetItemIndex : Int, applyRuneword : Bool, runewordVersion : Maybe (String) }
     | ApplyRunewordToItem { itemIndex : Int, runewordId : Int, freeMode : Bool, runewordVersion : Maybe (String) }
     | DetachRunewordFromItem { itemIndex : Int }
+    | SetSharedStashGold { pageIndex : Int, gold : Int }
+    | SetSharedAdvancedQuantity { code : String, quantity : Int }
+    | MoveSharedStashItem { fromPage : Int, itemIndex : Int, toPage : Int, destX : Int, destY : Int }
+    | UnloadSharedStash
 
 
 uiIntentEncoder : UiIntent -> Json.Encode.Value
@@ -559,6 +563,14 @@ uiIntentEncoder enum =
             Json.Encode.object [ ( "ApplyRunewordToItem", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ), ( "runeword_id", (Json.Encode.int) runewordId ), ( "free_mode", (Json.Encode.bool) freeMode ), ( "runeword_version", (Maybe.withDefault Json.Encode.null << Maybe.map (Json.Encode.string)) runewordVersion ) ] ) ]
         DetachRunewordFromItem { itemIndex } ->
             Json.Encode.object [ ( "DetachRunewordFromItem", Json.Encode.object [ ( "item_index", (Json.Encode.int) itemIndex ) ] ) ]
+        SetSharedStashGold { pageIndex, gold } ->
+            Json.Encode.object [ ( "SetSharedStashGold", Json.Encode.object [ ( "page_index", (Json.Encode.int) pageIndex ), ( "gold", (Json.Encode.int) gold ) ] ) ]
+        SetSharedAdvancedQuantity { code, quantity } ->
+            Json.Encode.object [ ( "SetSharedAdvancedQuantity", Json.Encode.object [ ( "code", (Json.Encode.string) code ), ( "quantity", (Json.Encode.int) quantity ) ] ) ]
+        MoveSharedStashItem { fromPage, itemIndex, toPage, destX, destY } ->
+            Json.Encode.object [ ( "MoveSharedStashItem", Json.Encode.object [ ( "from_page", (Json.Encode.int) fromPage ), ( "item_index", (Json.Encode.int) itemIndex ), ( "to_page", (Json.Encode.int) toPage ), ( "dest_x", (Json.Encode.int) destX ), ( "dest_y", (Json.Encode.int) destY ) ] ) ]
+        UnloadSharedStash ->
+            Json.Encode.string "UnloadSharedStash"
 
 difficultyModeDecoder : Json.Decode.Decoder DifficultyMode
 difficultyModeDecoder = 
@@ -886,6 +898,86 @@ shopSpawnTargetDecoder =
                             Json.Decode.fail <| "Unexpected variant " ++ unexpected
                 )
         ]
+
+type alias ChronicleSummaryView =
+    { setCount : Int
+    , uniqueCount : Int
+    , runewordCount : Int
+    , totalRecords : Int
+    }
+
+
+chronicleSummaryViewDecoder : Json.Decode.Decoder ChronicleSummaryView
+chronicleSummaryViewDecoder =
+    Json.Decode.succeed ChronicleSummaryView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "set_count" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "unique_count" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "runeword_count" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "total_records" (Json.Decode.int)))
+
+
+type alias SharedStashTabView =
+    { pageIndex : Int
+    , label : String
+    , gold : Int
+    , items : List (ItemCardView)
+    }
+
+
+sharedStashTabViewDecoder : Json.Decode.Decoder SharedStashTabView
+sharedStashTabViewDecoder =
+    Json.Decode.succeed SharedStashTabView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "page_index" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "label" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "gold" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "items" (Json.Decode.list (itemCardViewDecoder))))
+
+
+type alias AdvancedStashSlotView =
+    { code : String
+    , name : String
+    , category : String
+    , quantity : Int
+    , imageUrl : Maybe (String)
+    }
+
+
+advancedStashSlotViewDecoder : Json.Decode.Decoder AdvancedStashSlotView
+advancedStashSlotViewDecoder =
+    Json.Decode.succeed AdvancedStashSlotView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "code" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "name" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "category" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "quantity" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "image_url" (Json.Decode.nullable (Json.Decode.string))))
+
+
+type alias SharedStashView =
+    { sourceLabel : String
+    , sourcePath : Maybe (String)
+    , isStandardLocation : Bool
+    , nonStandardWarning : Maybe (String)
+    , dirty : Bool
+    , totalGold : Int
+    , normalTabs : List (SharedStashTabView)
+    , advancedSlots : List (AdvancedStashSlotView)
+    , chronicleSummary : Maybe (ChronicleSummaryView)
+    }
+
+
+sharedStashViewDecoder : Json.Decode.Decoder SharedStashView
+sharedStashViewDecoder =
+    Json.Decode.succeed SharedStashView
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "source_label" (Json.Decode.string)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "source_path" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_standard_location" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "non_standard_warning" (Json.Decode.nullable (Json.Decode.string))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "dirty" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "total_gold" (Json.Decode.int)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "normal_tabs" (Json.Decode.list (sharedStashTabViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "advanced_slots" (Json.Decode.list (advancedStashSlotViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "chronicle_summary" (Json.Decode.nullable (chronicleSummaryViewDecoder))))
+
 
 type alias ResistanceCardView =
     { difficulty : DifficultyMode
@@ -2117,6 +2209,8 @@ type alias SessionView =
     , shopIlvlMin : Int
     , shopIlvlMax : Int
     , shopRolledItems : List (ShopRolledOfferView)
+    , isHardcore : Bool
+    , sharedStash : Maybe (SharedStashView)
     }
 
 
@@ -2170,6 +2264,8 @@ sessionViewDecoder =
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_ilvl_min" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_ilvl_max" (Json.Decode.int)))
         |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shop_rolled_items" (Json.Decode.list (shopRolledOfferViewDecoder))))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "is_hardcore" (Json.Decode.bool)))
+        |> Json.Decode.andThen (\x -> Json.Decode.map x (Json.Decode.field "shared_stash" (Json.Decode.nullable (sharedStashViewDecoder))))
 
 
 type RejectionCode

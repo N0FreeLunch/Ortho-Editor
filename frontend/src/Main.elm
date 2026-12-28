@@ -20,6 +20,7 @@ main =
             \model ->
                 Sub.batch
                     [ Ports.receiveSessionEnvelope ReceiveSessionEnvelope
+                    , Ports.receiveSharedStashProbe ReceiveSharedStashProbe
                     , Ports.receiveKeyShortcut HandleKeyShortcut
                     , Ports.receiveMarqueeMove (\p -> MoveMarquee p.x p.y p.candidateIds)
                     , Ports.receiveMarqueeUp (\_ -> CommitMarquee (ProgressionState.difficulty model.ui.progression))
@@ -65,6 +66,18 @@ outMsgToCmd outMsg =
 
         ReportDecodeError _ ->
             Cmd.none
+
+        RequestSharedStashProbe ->
+            Ports.requestSharedStashProbe ()
+
+        RequestSharedStashLoadPath path ->
+            Ports.requestSharedStashLoadPath path
+
+        RequestSharedStashBrowse maybeDir ->
+            Ports.requestSharedStashBrowse maybeDir
+
+        RequestSharedStashSave ->
+            Ports.requestSharedStashSave ()
 
 
 view : Model -> Html Msg

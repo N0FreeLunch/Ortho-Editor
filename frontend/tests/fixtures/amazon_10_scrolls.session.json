@@ -32778,7 +32778,7 @@
       "param_kind": "ParamNone"
     },
     {
-      "stat_id": 213,
+      "stat_id": 212,
       "name": "passive_mastery_gethit_rate",
       "label_ko": "",
       "min_value": 0,
@@ -71535,5 +71535,7 @@
         "10% 기회로 레벨 2 아이언 메이든 시전 (반격시)"
       ]
     }
-  ]
+  ],
+  "is_hardcore": false,
+  "shared_stash": null
 }

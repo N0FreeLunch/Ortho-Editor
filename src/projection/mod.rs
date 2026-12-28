@@ -1040,6 +1040,52 @@ pub struct SessionView {
     pub shop_ilvl_max: i32,
     #[serde(default)]
     pub shop_rolled_items: Vec<ShopRolledOfferView>,
+    #[serde(default)]
+    pub is_hardcore: bool,
+    #[serde(default)]
+    pub shared_stash: Option<SharedStashView>,
+}
+
+/// Read-only Chronicle summary projected from a loaded `.d2i` shared stash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct ChronicleSummaryView {
+    pub set_count: i32,
+    pub unique_count: i32,
+    pub runeword_count: i32,
+    pub total_records: i32,
+}
+
+/// One Normal (`page_type = 0`) shared stash tab projected for Zone 1.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct SharedStashTabView {
+    pub page_index: i32,
+    pub label: String,
+    pub gold: i32,
+    pub items: Vec<ItemCardView>,
+}
+
+/// One stackable slot inside the v105 Advanced (`page_type = 1`) shared stash page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct AdvancedStashSlotView {
+    pub code: String,
+    pub name: String,
+    pub category: String,
+    pub quantity: i32,
+    pub image_url: Option<String>,
+}
+
+/// Projected shared stash (`.d2i`) state attached to an active `EditorSession`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
+pub struct SharedStashView {
+    pub source_label: String,
+    pub source_path: Option<String>,
+    pub is_standard_location: bool,
+    pub non_standard_warning: Option<String>,
+    pub dirty: bool,
+    pub total_gold: i32,
+    pub normal_tabs: Vec<SharedStashTabView>,
+    pub advanced_slots: Vec<AdvancedStashSlotView>,
+    pub chronicle_summary: Option<ChronicleSummaryView>,
 }
 
 /// An edit of an existing primary property selected by its saved key.
@@ -1293,6 +1339,22 @@ pub enum UiIntent {
     DetachRunewordFromItem {
         item_index: i32,
     },
+    SetSharedStashGold {
+        page_index: i32,
+        gold: i32,
+    },
+    SetSharedAdvancedQuantity {
+        code: String,
+        quantity: i32,
+    },
+    MoveSharedStashItem {
+        from_page: i32,
+        item_index: i32,
+        to_page: i32,
+        dest_x: i32,
+        dest_y: i32,
+    },
+    UnloadSharedStash,
 }
 
 /// Domain taxonomy of rejection codes returned when Rust rejects a `UiIntent`.
@@ -1395,6 +1457,12 @@ pub struct EditorSession {
     original_experience: u32,
     original_level: u8,
     is_expansion: bool,
+    is_hardcore: bool,
+    save_source_path: Option<String>,
+    shared_stash: Option<crate::domain::stash::SharedStash>,
+    shared_stash_label: Option<String>,
+    shared_stash_path: Option<String>,
+    shared_stash_dirty: bool,
     res_difficulty: DifficultyMode,
     skill_mode: EditMode,
     stat_mode: EditMode,
@@ -1527,6 +1595,7 @@ impl EditorSession {
             .unwrap_or(SkillSection([0u8; SKILL_SECTION_LEN]));
 
         let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
+        let is_hardcore = (save.header.progress_flag & 0x04) != 0;
 
         let progression = Progression::from_bytes(bytes, alpha)
             .value
@@ -1654,6 +1723,12 @@ impl EditorSession {
             original_experience: experience,
             original_level: char_level,
             is_expansion,
+            is_hardcore,
+            save_source_path: None,
+            shared_stash: None,
+            shared_stash_label: None,
+            shared_stash_path: None,
+            shared_stash_dirty: false,
             res_difficulty: DifficultyMode::Normal,
             skill_mode: EditMode::Legit,
             stat_mode: EditMode::Legit,
@@ -2141,7 +2216,163 @@ impl EditorSession {
                 .iter()
                 .map(|(offer, _)| offer.clone())
                 .collect(),
+            is_hardcore: self.is_hardcore,
+            shared_stash: self.project_shared_stash(),
         }
+    }
+
+    /// Records the disk path of the active `.d2s` save for standard `.d2i` resolution.
+    pub fn set_save_source_path(&mut self, path: Option<String>) {
+        self.save_source_path = path;
+    }
+
+    /// Returns whether the active character save is Hardcore (`progress_flag & 0x04`).
+    pub fn is_hardcore(&self) -> bool {
+        self.is_hardcore
+    }
+
+    /// Returns the disk path of the active `.d2s` save if loaded from disk.
+    pub fn save_source_path(&self) -> Option<&str> {
+        self.save_source_path.as_deref()
+    }
+
+    /// Returns the disk path of the loaded `.d2i` shared stash if loaded from disk.
+    pub fn shared_stash_source_path(&self) -> Option<&str> {
+        self.shared_stash_path.as_deref()
+    }
+
+    /// Loads a `.d2i` shared stash buffer into this session without disturbing the `.d2s` save.
+    pub fn load_shared_stash_bytes(
+        &mut self,
+        bytes: &[u8],
+        label: impl Into<String>,
+        source_path: Option<String>,
+    ) -> Result<(), String> {
+        let huffman = HuffmanTree::new();
+        let stash = crate::domain::stash::SharedStash::from_bytes(bytes, &huffman)
+            .map_err(|e| format!("Failed to parse shared stash: {}", e.error))?;
+        self.shared_stash = Some(stash);
+        self.shared_stash_label = Some(label.into());
+        self.shared_stash_path = source_path;
+        self.shared_stash_dirty = false;
+        self.revision += 1;
+        Ok(())
+    }
+
+    /// Serializes the loaded shared stash via cache-free semantic reconstruction.
+    pub fn to_shared_stash_bytes(&self) -> Result<Vec<u8>, String> {
+        let stash = self
+            .shared_stash
+            .as_ref()
+            .ok_or_else(|| "No shared stash is currently loaded.".to_string())?;
+        let huffman = HuffmanTree::new();
+        stash.to_bytes_semantic(&huffman)
+    }
+
+    fn project_shared_stash(&self) -> Option<SharedStashView> {
+        let stash = self.shared_stash.as_ref()?;
+        let source_label = self
+            .shared_stash_label
+            .clone()
+            .unwrap_or_else(|| "shared_stash.d2i".to_string());
+        let (is_standard_location, non_standard_warning) = evaluate_shared_stash_standard_status(
+            self.save_source_path.as_deref(),
+            self.shared_stash_path.as_deref(),
+            &source_label,
+            self.is_hardcore,
+        );
+
+        let mut normal_tabs = Vec::new();
+        let mut advanced_slots = Vec::new();
+        let mut chronicle_summary = None;
+
+        for (page_idx, page) in stash.pages.iter().enumerate() {
+            match page.header.page_type {
+                crate::domain::stash::SharedStashPageType::Normal => {
+                    let tab_num = normal_tabs.len() + 1;
+                    let items = match &page.body {
+                        crate::domain::stash::SharedStashPageBody::Items { items, .. } => items
+                            .iter()
+                            .enumerate()
+                            .map(|(item_idx, item)| {
+                                build_item_card(
+                                    item_idx as i32,
+                                    item,
+                                    self.char_level,
+                                    &[],
+                                    ContainerKind::Stash,
+                                    None,
+                                    i32::from(item.header.x),
+                                    i32::from(item.header.y),
+                                )
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    normal_tabs.push(SharedStashTabView {
+                        page_index: page_idx as i32,
+                        label: format!("Shared {tab_num}"),
+                        gold: i32::try_from(page.header.gold).unwrap_or(i32::MAX),
+                        items,
+                    });
+                }
+                crate::domain::stash::SharedStashPageType::Advanced => {
+                    if let crate::domain::stash::SharedStashPageBody::Items { items, .. } =
+                        &page.body
+                    {
+                        for item in items {
+                            let code = item.code.trim().to_string();
+                            let template = crate::data::DataRepository::get_item_template(&code);
+                            let category = classify_advanced_stash_category(
+                                template.and_then(|t| t.item_type),
+                            );
+                            let name = template
+                                .map(|t| t.name.to_string())
+                                .unwrap_or_else(|| code.clone());
+                            let quantity = item
+                                .body
+                                .d2r_v3_auxiliary
+                                .as_ref()
+                                .and_then(|a| a.advanced_stash_quantity)
+                                .map(i32::from)
+                                .unwrap_or(0);
+                            advanced_slots.push(AdvancedStashSlotView {
+                                code,
+                                name,
+                                category: category.to_string(),
+                                quantity,
+                                image_url: resolve_item_image_url(item),
+                            });
+                        }
+                    }
+                }
+                crate::domain::stash::SharedStashPageType::Special => {
+                    if let crate::domain::stash::SharedStashPageBody::Chronicle(chronicle) =
+                        &page.body
+                    {
+                        chronicle_summary = Some(ChronicleSummaryView {
+                            set_count: i32::from(chronicle.category_counts[0]),
+                            unique_count: i32::from(chronicle.category_counts[1]),
+                            runeword_count: i32::from(chronicle.category_counts[2]),
+                            total_records: chronicle.records.len() as i32,
+                        });
+                    }
+                }
+                crate::domain::stash::SharedStashPageType::Unknown(_) => {}
+            }
+        }
+
+        Some(SharedStashView {
+            source_label,
+            source_path: self.shared_stash_path.clone(),
+            is_standard_location,
+            non_standard_warning,
+            dirty: self.shared_stash_dirty,
+            total_gold: i32::try_from(stash.total_gold()).unwrap_or(i32::MAX),
+            normal_tabs,
+            advanced_slots,
+            chronicle_summary,
+        })
     }
 
     fn project_affix_range_flags(&self, card: &mut ItemCardView) {
@@ -4338,7 +4569,123 @@ impl EditorSession {
             UiIntent::DetachRunewordFromItem { item_index } => {
                 self.apply_detach_runeword_from_item(item_index)
             }
+            UiIntent::SetSharedStashGold { page_index, gold } => {
+                self.apply_set_shared_stash_gold(page_index, gold)
+            }
+            UiIntent::SetSharedAdvancedQuantity { code, quantity } => {
+                self.apply_set_shared_advanced_quantity(&code, quantity)
+            }
+            UiIntent::MoveSharedStashItem {
+                from_page,
+                item_index,
+                to_page,
+                dest_x,
+                dest_y,
+            } => self.apply_move_shared_stash_item(from_page, item_index, to_page, dest_x, dest_y),
+            UiIntent::UnloadSharedStash => {
+                self.shared_stash = None;
+                self.shared_stash_label = None;
+                self.shared_stash_path = None;
+                self.shared_stash_dirty = false;
+                Ok(())
+            }
         }
+    }
+
+    fn apply_set_shared_stash_gold(&mut self, page_index: i32, gold: i32) -> Result<(), ActionRejection> {
+        let idx = usize::try_from(page_index).map_err(|_| {
+            ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "invalid_shared_page",
+                format!("Invalid shared stash page index {page_index}."),
+            )
+        })?;
+        let clamped_gold = u32::try_from(gold.clamp(0, 12_500_000)).unwrap_or(0);
+        let stash = self.shared_stash.as_mut().ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionUnknown,
+                "no_shared_stash",
+                "No shared stash is currently loaded.",
+            )
+        })?;
+        stash.set_tab_gold(idx, clamped_gold).map_err(|msg| {
+            ActionRejection::new(RejectionCode::RejectionInvalidPlacement, "shared_gold_failed", msg)
+        })?;
+        self.shared_stash_dirty = true;
+        Ok(())
+    }
+
+    fn apply_set_shared_advanced_quantity(
+        &mut self,
+        code: &str,
+        quantity: i32,
+    ) -> Result<(), ActionRejection> {
+        if !(0..=99).contains(&quantity) {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "advanced_qty_out_of_range",
+                format!("Stack quantity {quantity} must be between 0 and 99."),
+            ));
+        }
+        let stash = self.shared_stash.as_mut().ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionUnknown,
+                "no_shared_stash",
+                "No shared stash is currently loaded.",
+            )
+        })?;
+        stash
+            .set_advanced_stack_quantity(code, quantity as u8)
+            .map_err(|msg| {
+                ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "advanced_qty_failed",
+                    msg,
+                )
+            })?;
+        self.shared_stash_dirty = true;
+        Ok(())
+    }
+
+    fn apply_move_shared_stash_item(
+        &mut self,
+        from_page: i32,
+        item_index: i32,
+        to_page: i32,
+        dest_x: i32,
+        dest_y: i32,
+    ) -> Result<(), ActionRejection> {
+        let (Ok(fp), Ok(idx), Ok(tp), Ok(dx), Ok(dy)) = (
+            usize::try_from(from_page),
+            usize::try_from(item_index),
+            usize::try_from(to_page),
+            u8::try_from(dest_x),
+            u8::try_from(dest_y),
+        ) else {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "invalid_shared_move_coords",
+                "Shared stash move coordinates must be non-negative.",
+            ));
+        };
+        let stash = self.shared_stash.as_mut().ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionUnknown,
+                "no_shared_stash",
+                "No shared stash is currently loaded.",
+            )
+        })?;
+        stash
+            .move_item_between_tabs(fp, idx, tp, Some((dx, dy)))
+            .map_err(|msg| {
+                ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "shared_move_failed",
+                    msg,
+                )
+            })?;
+        self.shared_stash_dirty = true;
+        Ok(())
     }
 }
 
@@ -8893,6 +9240,10 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
             ItemQualityKind,
             ItemEditPolicy,
             ShopSpawnTarget,
+            ChronicleSummaryView,
+            SharedStashTabView,
+            AdvancedStashSlotView,
+            SharedStashView,
             ResistanceCardView,
             CharacterSchemaView,
             CharacterStatsView,
@@ -8944,6 +9295,65 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
         out.push('\n');
     }
     Ok(out)
+}
+
+/// Returns the canonical v105 shared stash filename for Softcore or Hardcore mode.
+pub fn standard_shared_stash_filename(is_hardcore: bool) -> &'static str {
+    if is_hardcore {
+        "ModernSharedStashHardCoreV2.d2i"
+    } else {
+        "ModernSharedStashSoftCoreV2.d2i"
+    }
+}
+
+fn classify_advanced_stash_category(item_type: Option<&str>) -> &'static str {
+    match item_type {
+        Some("rune") => "runes",
+        Some(t) if t.starts_with("gem") => "gems",
+        _ => "materials",
+    }
+}
+
+fn evaluate_shared_stash_standard_status(
+    save_path: Option<&str>,
+    stash_path: Option<&str>,
+    stash_label: &str,
+    is_hardcore: bool,
+) -> (bool, Option<String>) {
+    let expected_name = standard_shared_stash_filename(is_hardcore);
+    let actual_name = stash_path
+        .and_then(|p| Path::new(p).file_name().and_then(|n| n.to_str()))
+        .unwrap_or(stash_label);
+    let name_matches = actual_name.eq_ignore_ascii_case(expected_name);
+
+    let dir_matches = match (save_path, stash_path) {
+        (Some(sp), Some(dp)) => {
+            let sp_dir = Path::new(sp).parent();
+            let dp_dir = Path::new(dp).parent();
+            match (sp_dir, dp_dir) {
+                (Some(a), Some(b)) => {
+                    let ca = std::fs::canonicalize(a).unwrap_or_else(|_| a.to_path_buf());
+                    let cb = std::fs::canonicalize(b).unwrap_or_else(|_| b.to_path_buf());
+                    ca == cb
+                }
+                _ => false,
+            }
+        }
+        (None, _) => name_matches,
+        (Some(_), None) => false,
+    };
+
+    if name_matches && dir_matches {
+        (true, None)
+    } else {
+        let mode_label = if is_hardcore { "Hardcore" } else { "Softcore" };
+        (
+            false,
+            Some(format!(
+                "Non-standard shared stash ({actual_name}): expected {mode_label} standard '{expected_name}' in the active save folder."
+            )),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -9503,5 +9913,161 @@ mod tests {
             assert!(!session.project().can_undo);
         }
         session.item_cards[idx].container = orig_container;
+    }
+
+    #[test]
+    fn stat_catalog_has_unique_ids_and_separates_passive_mastery_212_and_213() {
+        for (idx, s) in crate::data::stat_costs::STAT_COSTS.iter().enumerate() {
+            assert_eq!(
+                s.id, idx as u32,
+                "STAT_COSTS[{idx}] ({}) has mismatched id {}",
+                s.name, s.id
+            );
+        }
+
+        let catalog = cached_stat_catalog();
+        let mut seen = std::collections::HashSet::new();
+        for entry in catalog {
+            assert!(
+                seen.insert(entry.stat_id),
+                "duplicate stat_id {} in cached_stat_catalog ({})",
+                entry.stat_id,
+                entry.name
+            );
+        }
+
+        let s212 = catalog
+            .iter()
+            .find(|e| e.stat_id == 212)
+            .expect("stat 212 must be present");
+        let s213 = catalog
+            .iter()
+            .find(|e| e.stat_id == 213)
+            .expect("stat 213 must be present");
+        assert_eq!(s212.name, "passive_mastery_gethit_rate");
+        assert_eq!(s213.name, "passive_mastery_attack_speed");
+
+        let mut session = load_test_session();
+        let item_index = session
+            .player_items_with_container
+            .iter()
+            .enumerate()
+            .find(|(idx, (item, _))| {
+                !item.is_compact
+                    && !item.header.is_compact
+                    && !session.item_cards[*idx]
+                        .detailed_properties
+                        .iter()
+                        .any(|p| p.stat_id == 212 || p.stat_id == 213)
+            })
+            .map(|(idx, _)| idx as i32)
+            .expect("need a non-compact item without stats 212 or 213");
+
+        for (stat_id, value) in [(212, 7), (213, 13)] {
+            let env = session.apply_intent(UiIntent::AddItemProperty {
+                item_index,
+                stat_id,
+                value,
+                param: 0,
+            });
+            assert!(env.ok, "AddItemProperty {stat_id} failed: {:?}", env.rejection);
+        }
+
+        let view = session.project();
+        let item = view
+            .items
+            .iter()
+            .find(|it| it.index == item_index)
+            .expect("item must exist in projected view");
+        let prop_212 = item
+            .detailed_properties
+            .iter()
+            .find(|p| p.stat_id == 212)
+            .expect("stat 212 property must be projected");
+        let prop_213 = item
+            .detailed_properties
+            .iter()
+            .find(|p| p.stat_id == 213)
+            .expect("stat 213 property must be projected");
+        assert_eq!(prop_212.value, 7);
+        assert_eq!(prop_213.value, 13);
+    }
+
+    #[test]
+    fn shared_stash_projection_standard_warning_and_intent_mutations() {
+        let mut session = load_test_session();
+        session.set_save_source_path(Some(
+            r"C:\Users\Player\Saved Games\Diablo II Resurrected\Amazon.d2s".to_string(),
+        ));
+        assert!(!session.is_hardcore());
+
+        let stash_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i",
+        );
+        let stash_bytes = std::fs::read(&stash_path).expect("ModernSharedStashSoftCoreV2.d2i must exist");
+
+        // Load from a different folder -> non-standard warning must be surfaced.
+        session
+            .load_shared_stash_bytes(
+                &stash_bytes,
+                "ModernSharedStashSoftCoreV2.d2i",
+                Some(stash_path.to_string_lossy().into_owned()),
+            )
+            .expect("shared stash must load cleanly");
+
+        let view = session.project();
+        let stash_view = view.shared_stash.as_ref().expect("shared_stash projected");
+        assert!(!stash_view.is_standard_location);
+        assert!(stash_view.non_standard_warning.is_some());
+        assert_eq!(stash_view.normal_tabs.len(), 5);
+        assert_eq!(stash_view.advanced_slots.len(), 61);
+        assert!(stash_view.advanced_slots.iter().any(|s| s.category == "gems"));
+        assert!(stash_view.advanced_slots.iter().any(|s| s.category == "runes"));
+        assert!(stash_view.advanced_slots.iter().any(|s| s.category == "materials"));
+        let chronicle = stash_view.chronicle_summary.as_ref().expect("chronicle summary");
+        assert_eq!(chronicle.total_records, 121);
+
+        // Load from the exact save folder with canonical filename -> standard location, no warning.
+        session
+            .load_shared_stash_bytes(
+                &stash_bytes,
+                "ModernSharedStashSoftCoreV2.d2i",
+                Some(r"C:\Users\Player\Saved Games\Diablo II Resurrected\ModernSharedStashSoftCoreV2.d2i".to_string()),
+            )
+            .expect("standard shared stash load");
+        let std_view = session.project();
+        let std_stash = std_view.shared_stash.as_ref().unwrap();
+        assert!(std_stash.is_standard_location);
+        assert!(std_stash.non_standard_warning.is_none());
+
+        // Mutate tab gold and advanced stack quantity via UiIntent.
+        let gold_env = session.apply_intent(UiIntent::SetSharedStashGold {
+            page_index: 0,
+            gold: 123_456,
+        });
+        assert!(gold_env.ok);
+        let qty_env = session.apply_intent(UiIntent::SetSharedAdvancedQuantity {
+            code: "r01".to_string(),
+            quantity: 77,
+        });
+        assert!(qty_env.ok);
+        let mutated_view = qty_env.session.unwrap();
+        let mutated_stash = mutated_view.shared_stash.unwrap();
+        assert!(mutated_stash.dirty);
+        assert_eq!(mutated_stash.normal_tabs[0].gold, 123_456);
+        assert_eq!(
+            mutated_stash
+                .advanced_slots
+                .iter()
+                .find(|s| s.code == "r01")
+                .unwrap()
+                .quantity,
+            77
+        );
+
+        // Unload shared stash clears projection cleanly.
+        let unload_env = session.apply_intent(UiIntent::UnloadSharedStash);
+        assert!(unload_env.ok);
+        assert!(unload_env.session.unwrap().shared_stash.is_none());
     }
 }

@@ -110,6 +110,16 @@ type Msg
     | ToggleTheme
     | SetLanguageMode DisplayLanguageMode
     | SelectStashTab StashTab
+    | OpenSharedStashConnectModal (Maybe StashTab)
+    | CloseSharedStashConnectModal
+    | ReceiveSharedStashProbe UiState.SharedStashProbeInfo
+    | ClickLoadStandardSharedStash
+    | ClickBrowseSharedStash
+    | ToggleZone1Cube
+    | AdjustSharedAdvancedQty String Int
+    | SetSharedTabGoldExact Int Int
+    | ClickSaveSharedStash
+    | ClickUnloadSharedStash
     | ToggleCombatLab
     | SelectSkillTreeTab String
     | HoverSkill (Maybe Int)
@@ -198,6 +208,10 @@ type OutMsg
     | EmitIntent UiIntent
     | EmitIntents (List UiIntent)
     | ReportDecodeError String
+    | RequestSharedStashProbe
+    | RequestSharedStashLoadPath String
+    | RequestSharedStashBrowse (Maybe String)
+    | RequestSharedStashSave
 
 
 init : Model
@@ -263,7 +277,31 @@ update msg model =
         ReceiveSessionEnvelope rawValue ->
             case Json.Decode.decodeValue sessionEnvelopeDecoder rawValue of
                 Ok envelope ->
-                    ( applyEnvelope envelope model, NoOut )
+                    let
+                        applied =
+                            applyEnvelope envelope model
+
+                        hasSharedStash =
+                            (applied.session |> Maybe.andThen .sharedStash) /= Nothing
+
+                        nextUi =
+                            if hasSharedStash && applied.ui.sharedStashModal.isOpen then
+                                let
+                                    targetTab =
+                                        applied.ui.sharedStashModal.pendingTab
+                                            |> Maybe.withDefault (UiState.SharedStash 1)
+                                in
+                                applied.ui
+                                    |> UiState.closeSharedStashModal
+                                    |> UiState.setStashTab targetTab
+
+                            else if not hasSharedStash && applied.ui.activeStashTab /= UiState.PersonalStash then
+                                UiState.setStashTab UiState.PersonalStash applied.ui
+
+                            else
+                                applied.ui
+                    in
+                    ( { applied | ui = nextUi }, NoOut )
 
                 Err err ->
                     let
@@ -505,7 +543,77 @@ update msg model =
             ( { model | ui = UiState.setLanguageMode mode model.ui }, NoOut )
 
         SelectStashTab tab ->
-            ( { model | ui = UiState.setStashTab tab model.ui }, NoOut )
+            let
+                hasSharedStash =
+                    (model.session |> Maybe.andThen .sharedStash) /= Nothing
+            in
+            case tab of
+                UiState.PersonalStash ->
+                    ( { model | ui = UiState.setStashTab UiState.PersonalStash model.ui }, NoOut )
+
+                _ ->
+                    if hasSharedStash then
+                        ( { model | ui = UiState.setStashTab tab model.ui }, NoOut )
+
+                    else
+                        ( { model | ui = UiState.openSharedStashModal (Just tab) model.ui }
+                        , RequestSharedStashProbe
+                        )
+
+        OpenSharedStashConnectModal maybeTab ->
+            ( { model | ui = UiState.openSharedStashModal maybeTab model.ui }
+            , RequestSharedStashProbe
+            )
+
+        CloseSharedStashConnectModal ->
+            ( { model | ui = UiState.closeSharedStashModal model.ui }, NoOut )
+
+        ReceiveSharedStashProbe payload ->
+            ( { model | ui = UiState.setSharedStashProbe payload model.ui }, NoOut )
+
+        ClickLoadStandardSharedStash ->
+            case model.ui.sharedStashModal.probe |> Maybe.andThen .expectedPath of
+                Just path ->
+                    ( model, RequestSharedStashLoadPath path )
+
+                Nothing ->
+                    ( model, RequestSharedStashBrowse (model.ui.sharedStashModal.probe |> Maybe.andThen .saveDir) )
+
+        ClickBrowseSharedStash ->
+            ( { model | ui = UiState.closeSharedStashModal model.ui }
+            , RequestSharedStashBrowse (model.ui.sharedStashModal.probe |> Maybe.andThen .saveDir)
+            )
+
+        ToggleZone1Cube ->
+            ( { model | ui = UiState.toggleZone1Cube model.ui }, NoOut )
+
+        AdjustSharedAdvancedQty code nextQty ->
+            ( model
+            , EmitIntent
+                (Protocol.SetSharedAdvancedQuantity
+                    { code = code
+                    , quantity = clamp 0 99 nextQty
+                    }
+                )
+            )
+
+        SetSharedTabGoldExact pageIndex gold ->
+            ( model
+            , EmitIntent
+                (Protocol.SetSharedStashGold
+                    { pageIndex = pageIndex
+                    , gold = clamp 0 12500000 gold
+                    }
+                )
+            )
+
+        ClickSaveSharedStash ->
+            ( model, RequestSharedStashSave )
+
+        ClickUnloadSharedStash ->
+            ( { model | ui = UiState.setStashTab UiState.PersonalStash model.ui }
+            , EmitIntent Protocol.UnloadSharedStash
+            )
 
         ToggleCombatLab ->
             ( { model | ui = UiState.toggleCombatLab model.ui }, NoOut )

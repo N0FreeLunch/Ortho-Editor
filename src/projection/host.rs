@@ -131,7 +131,47 @@ impl HostSessionStore {
         if trimmed.is_empty() {
             return self.reject_current("empty_path", "Save file path cannot be empty.");
         }
-        self.load_path_inner(Path::new(trimmed), trimmed)
+        let mut env = self.load_path_inner(Path::new(trimmed), trimmed);
+        if env.ok {
+            if let Some(sess) = self.session.as_mut() {
+                sess.set_save_source_path(Some(trimmed.to_string()));
+                env.session = Some(sess.project());
+            }
+        }
+        env
+    }
+
+    pub fn load_shared_stash_path(&mut self, raw_path: &str) -> SessionEnvelope {
+        let trimmed = raw_path.trim();
+        if trimmed.is_empty() {
+            return self.reject_current("empty_path", "Shared stash file path cannot be empty.");
+        }
+        let resolved = Path::new(trimmed);
+        let bytes = match fs::read(resolved) {
+            Ok(b) => b,
+            Err(err) => {
+                return self.reject_current(
+                    "io_error",
+                    format!("Failed to read `{}`: {err}", resolved.display()),
+                );
+            }
+        };
+        let label = resolved
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(trimmed)
+            .to_string();
+        match self.session.as_mut() {
+            Some(sess) => match sess.load_shared_stash_bytes(&bytes, label, Some(trimmed.to_string())) {
+                Ok(()) => SessionEnvelope {
+                    ok: true,
+                    session: Some(sess.project()),
+                    rejection: None,
+                },
+                Err(err) => self.reject_current("shared_stash_load_failed", err),
+            },
+            None => no_session_envelope(),
+        }
     }
 
     fn load_path_inner(&mut self, resolved: &Path, fallback_label: &str) -> SessionEnvelope {
@@ -373,12 +413,61 @@ pub fn default_d2r_save_dir() -> Option<String> {
     }
 }
 
-fn is_save_file(path: &Path) -> bool {
+fn is_file_with_ext(path: &Path, expected_ext: &str) -> bool {
     path.is_file()
         && path
             .extension()
             .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("d2s"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(expected_ext))
+}
+
+fn is_save_file(path: &Path) -> bool {
+    is_file_with_ext(path, "d2s")
+}
+
+/// Result of probing the active save folder for the standard Softcore/Hardcore `.d2i` file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedStashProbeResult {
+    pub save_dir: Option<String>,
+    pub is_hardcore: bool,
+    pub expected_filename: String,
+    pub expected_path: Option<String>,
+    pub exists: bool,
+}
+
+/// Probes the active save directory (or default D2R save dir) for the standard `.d2i` file.
+pub fn probe_standard_shared_stash(
+    save_path: Option<&str>,
+    is_hardcore: bool,
+) -> SharedStashProbeResult {
+    let expected_filename = super::standard_shared_stash_filename(is_hardcore).to_string();
+    let dir_path: Option<PathBuf> = save_path
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(|p| Path::new(p).parent().map(Path::to_path_buf))
+        .filter(|p| p.is_dir())
+        .or_else(|| default_d2r_save_dir().map(PathBuf::from).filter(|p| p.is_dir()));
+
+    match dir_path {
+        Some(dir) => {
+            let candidate = dir.join(&expected_filename);
+            let exists = candidate.is_file();
+            SharedStashProbeResult {
+                save_dir: Some(dir.to_string_lossy().into_owned()),
+                is_hardcore,
+                expected_filename,
+                expected_path: Some(candidate.to_string_lossy().into_owned()),
+                exists,
+            }
+        }
+        None => SharedStashProbeResult {
+            save_dir: None,
+            is_hardcore,
+            expected_filename,
+            expected_path: None,
+            exists: false,
+        },
+    }
 }
 
 fn modified_ms(entry: &fs::DirEntry) -> u64 {
@@ -432,7 +521,20 @@ pub fn scan_save_dir(dir: &str) -> Result<Vec<SaveFileEntry>, String> {
 }
 
 /// Lists subdirectories and `.d2s` files inside `dir` (falling back to the default D2R save dir or user home).
+/// Lists subdirectories and `.d2s` save files inside a folder for local file browsing.
 pub fn browse_directory(dir: Option<&str>) -> Result<BrowseDirectoryResult, String> {
+    browse_directory_with_ext(dir, Some("d2s"))
+}
+
+/// Lists subdirectories and files matching `extension` (default `"d2s"`) inside a folder.
+pub fn browse_directory_with_ext(
+    dir: Option<&str>,
+    extension: Option<&str>,
+) -> Result<BrowseDirectoryResult, String> {
+    let target_ext = extension
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("d2s");
     let default_dir = default_d2r_save_dir();
     let requested = dir.map(str::trim).filter(|s| !s.is_empty());
     let target = if let Some(raw) = requested {
@@ -488,7 +590,7 @@ pub fn browse_directory(dir: Option<&str>) -> Result<BrowseDirectoryResult, Stri
                 is_dir: true,
                 modified_ms: 0,
             });
-        } else if is_save_file(&entry_path) {
+        } else if is_file_with_ext(&entry_path, target_ext) {
             let modified_ms = modified_ms(&entry);
             files.push(DirBrowseEntry {
                 name,
@@ -534,6 +636,38 @@ pub fn pick_save_file_dialog(initial_dir: Option<&str>) -> Result<Option<String>
              $dlg = New-Object System.Windows.Forms.OpenFileDialog; \
              $dlg.Filter = 'D2R Save Files (*.d2s)|*.d2s|All Files (*.*)|*.*'; \
              $dlg.Title = 'Open Diablo II Resurrected Save (.d2s)'; \
+             if ('{init_dir}' -ne '') {{ $dlg.InitialDirectory = '{init_dir}'; }}; \
+             if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $dlg.FileName }}; \
+             $owner.Close(); $owner.Dispose()"
+        );
+        run_windows_picker(&script)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = initial_dir;
+        Err("Native file picker is only available on Windows in HTTP preview mode.".to_string())
+    }
+}
+
+/// Opens a native OS `.d2i` shared stash file picker dialog.
+pub fn pick_shared_stash_file_dialog(initial_dir: Option<&str>) -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let init_dir = initial_dir
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && Path::new(s).is_dir())
+            .map(|s| s.replace('\'', "''"))
+            .unwrap_or_default();
+        let script = format!(
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+             Add-Type -AssemblyName System.Windows.Forms; \
+             $owner = New-Object System.Windows.Forms.Form; \
+             $owner.TopMost = $true; $owner.ShowInTaskbar = $false; \
+             $owner.StartPosition = 'Manual'; $owner.Location = New-Object System.Drawing.Point(-32000, -32000); \
+             $owner.Size = New-Object System.Drawing.Size(1, 1); $owner.Show(); $owner.Activate(); \
+             $dlg = New-Object System.Windows.Forms.OpenFileDialog; \
+             $dlg.Filter = 'D2R Shared Stash (*.d2i)|*.d2i|All Files (*.*)|*.*'; \
+             $dlg.Title = 'Open Diablo II Resurrected Shared Stash (.d2i)'; \
              if ('{init_dir}' -ne '') {{ $dlg.InitialDirectory = '{init_dir}'; }}; \
              if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $dlg.FileName }}; \
              $owner.Close(); $owner.Dispose()"

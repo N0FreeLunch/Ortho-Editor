@@ -462,7 +462,9 @@ sampleSessionJson =
         "shop_grid": { "width": 10, "height": 6, "cell_px": 40 },
         "shop_ilvl_min": 70,
         "shop_ilvl_max": 90,
-        "shop_rolled_items": []
+        "shop_rolled_items": [],
+        "is_hardcore": false,
+        "shared_stash": null
       },
       "rejection": null
     }
@@ -1823,7 +1825,7 @@ suite =
                             |> (\s ->
                                     case String.indexes "\"shop_catalog\": [" s of
                                         idx :: _ ->
-                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"monster_types\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"unique_catalog\": [], \"runeword_catalog\": [], \"active_item_draft\": null, \"shop_grid\": { \"width\": 10, \"height\": 6, \"cell_px\": 40 }, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [] }, \"rejection\": null }"
+                                            String.left idx s ++ "\"shop_catalog\": [], \"stat_catalog\": [], \"param_catalog\": { \"classes\": [], \"elements\": [], \"skill_tabs\": [], \"skills\": [], \"monster_types\": [], \"packed_skill\": { \"stride\": 64, \"min_level\": 1, \"max_level\": 63 } }, \"affix_catalog\": [], \"rare_name_catalog\": [], \"rune_catalog\": [], \"unique_catalog\": [], \"runeword_catalog\": [], \"active_item_draft\": null, \"shop_grid\": { \"width\": 10, \"height\": 6, \"cell_px\": 40 }, \"shop_ilvl_min\": 70, \"shop_ilvl_max\": 90, \"shop_rolled_items\": [], \"is_hardcore\": false, \"shared_stash\": null }, \"rejection\": null }"
 
                                         _ ->
                                             s
@@ -6933,4 +6935,169 @@ suite =
                         , Query.find [ testId "equip-slot-6" ]
                             >> Query.has [ Selector.class "is-ethereal" ]
                         ]
+        , test "passive_mastery_gethit_rate (#212) and passive_mastery_attack_speed (#213) are selected independently" <|
+            \_ ->
+                let
+                    catalog =
+                        [ { statId = 212
+                          , name = "passive_mastery_gethit_rate"
+                          , labelKo = ""
+                          , minValue = 0
+                          , maxValue = 255
+                          , paramBits = 0
+                          , valueLabel = "Value"
+                          , paramLabel = "Param"
+                          , paramKind = Protocol.ParamNone
+                          }
+                        , { statId = 213
+                          , name = "passive_mastery_attack_speed"
+                          , labelKo = ""
+                          , minValue = 0
+                          , maxValue = 255
+                          , paramBits = 0
+                          , valueLabel = "Value"
+                          , paramLabel = "Param"
+                          , paramKind = Protocol.ParamNone
+                          }
+                        ]
+
+                    modalOpened =
+                        { loadedModel
+                            | session =
+                                loadedModel.session
+                                    |> Maybe.map (\s -> { s | statCatalog = catalog })
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    selected212 =
+                        modalOpened
+                            |> Update.update (SelectItemEditorInjectStat 212 10)
+                            |> Tuple.first
+
+                    selected213 =
+                        modalOpened
+                            |> Update.update (SelectItemEditorInjectStat 213 10)
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view selected212
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-catalog-stat-212" ]
+                                    >> Query.has [ Selector.class "selected" ]
+                                , Query.find [ testId "modal-catalog-stat-213" ]
+                                    >> Query.hasNot [ Selector.class "selected" ]
+                                , Query.find [ testId "btn-inject-stat" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (AddItemProperty 0 212 10 0)
+                                ]
+                    , \_ ->
+                        Workspace.view selected213
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-catalog-stat-213" ]
+                                    >> Query.has [ Selector.class "selected" ]
+                                , Query.find [ testId "modal-catalog-stat-212" ]
+                                    >> Query.hasNot [ Selector.class "selected" ]
+                                , Query.find [ testId "btn-inject-stat" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (AddItemProperty 0 213 10 0)
+                                ]
+                    ]
+                    ()
+        , test "Zone 1 unloaded Shared tab opens connect modal, Escape closes it, and synced Cube + non-standard warning render" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> (\m ->
+                                    let
+                                        ( next, _ ) =
+                                            Update.update (SwitchView State.UiState.ViewA) m
+                                    in
+                                    next
+                               )
+
+                    ( modalOpenModel, outMsg ) =
+                        Update.update (SelectStashTab (State.UiState.SharedStash 1)) baseModel
+
+                    ( probedModel, _ ) =
+                        Update.update
+                            (ReceiveSharedStashProbe
+                                { saveDir = Just "C:\\Saves"
+                                , isHardcore = False
+                                , expectedFilename = "ModernSharedStashSoftCoreV2.d2i"
+                                , expectedPath = Just "C:\\Saves\\ModernSharedStashSoftCoreV2.d2i"
+                                , exists = True
+                                }
+                            )
+                            modalOpenModel
+
+                    ( escClosedModel, _ ) =
+                        Update.update
+                            (HandleKeyShortcut
+                                { key = "Escape"
+                                , code = "Escape"
+                                , ctrlKey = False
+                                , altKey = False
+                                , metaKey = False
+                                , isInput = False
+                                }
+                            )
+                            probedModel
+
+                    sharedSessionJson =
+                        sampleSessionJson
+                            |> String.replace
+                                "\"shared_stash\": null"
+                                ("\"shared_stash\": { \"source_label\": \"custom_stash.d2i\", \"source_path\": \"C:\\\\Other\\\\custom_stash.d2i\", \"is_standard_location\": false, \"non_standard_warning\": \"Non-standard shared stash\", \"dirty\": false, \"total_gold\": 500, \"normal_tabs\": [{ \"page_index\": 0, \"label\": \"Shared 1\", \"gold\": 500, \"items\": [] }], \"advanced_slots\": [{ \"code\": \"r01\", \"name\": \"El Rune\", \"category\": \"runes\", \"quantity\": 15, \"image_url\": null }], \"chronicle_summary\": null }")
+
+                    loadedSharedModel =
+                        case Json.Decode.decodeString Json.Decode.value sharedSessionJson of
+                            Ok val ->
+                                let
+                                    ( m1, _ ) =
+                                        Update.update (ReceiveSessionEnvelope val) baseModel
+
+                                    ( m2, _ ) =
+                                        Update.update (SelectStashTab State.UiState.SharedRunes) m1
+                                in
+                                m2
+
+                            Err _ ->
+                                baseModel
+                in
+                Expect.all
+                    [ \_ ->
+                        outMsg
+                            |> Expect.equal RequestSharedStashProbe
+                    , \_ ->
+                        Workspace.view probedModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shared-stash-connect-modal" ]
+                                    >> Query.has [ Selector.text "ModernSharedStashSoftCoreV2.d2i" ]
+                                , Query.find [ testId "shared-stash-modal-browse" ]
+                                    >> Query.has [ Selector.text "Choose Another File..." ]
+                                ]
+                    , \_ ->
+                        escClosedModel.ui.sharedStashModal.isOpen
+                            |> Expect.equal False
+                    , \_ ->
+                        Workspace.view loadedSharedModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shared-stash-nonstandard-warning" ]
+                                    >> Query.has [ Selector.text "Non-standard shared stash" ]
+                                , Query.find [ testId "advanced-stash-runes" ]
+                                    >> Query.has [ Selector.text "15 / 99" ]
+                                , Query.find [ testId "zone1-synced-cube" ]
+                                    >> Query.has [ Selector.text "Horadric Cube (3x4)" ]
+                                ]
+                    ]
+                    ()
         ]

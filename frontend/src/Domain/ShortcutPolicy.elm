@@ -63,6 +63,7 @@ type ShortcutDecision
     | DismissUniquePicker
     | DismissSkillDropdown
     | DismissForgeModal
+    | DismissSharedStashModal
     | DismissDeleteConfirm
     | DismissItemMenu
     | ReleaseHeldItem
@@ -206,6 +207,9 @@ decideShortcut payload maybeSession ui =
 
             else
                 DismissForgeModal
+
+        else if ui.sharedStashModal.isOpen then
+            DismissSharedStashModal
 
         else if SpatialState.pendingDeleteItem ui.spatial /= Nothing then
             DismissDeleteConfirm
@@ -437,6 +441,9 @@ applyShortcutDecision maybeSession ui decision =
             ( UiState.closeItemEditorModal ui
             , Just Protocol.DiscardItemForgeDraft
             )
+
+        DismissSharedStashModal ->
+            ( UiState.closeSharedStashModal ui, Nothing )
 
         DismissDeleteConfirm ->
             ( UiState.closeDeleteConfirm ui, Nothing )

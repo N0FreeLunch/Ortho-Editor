@@ -786,19 +786,25 @@ viewShopCatalogTile langMode viewMode cellPx isHolding { item, x, y } =
 
 
 stashTabBtn : StashTab -> StashTab -> String -> Bool -> Html Msg
-stashTabBtn activeTab targetTab label isShared =
+stashTabBtn activeTab targetTab label isUnloaded =
+    let
+        isShared =
+            targetTab /= PersonalStash
+    in
     button
         [ classList
             [ ( "stash-tab-btn", True )
             , ( "tab-personal", targetTab == PersonalStash )
             , ( "tab-shared", isShared )
-            , ( "is-unloaded", isShared )
+            , ( "is-unloaded", isUnloaded )
             , ( "active", activeTab == targetTab )
             ]
-        , disabled isShared
         , title
-            (if isShared then
-                "Preview only · Shared stash files require multi-file host slice"
+            (if isUnloaded then
+                "Click to connect a shared stash (.d2i) file"
+
+             else if isShared then
+                "Loaded shared stash tab"
 
              else
                 "Active save personal stash"

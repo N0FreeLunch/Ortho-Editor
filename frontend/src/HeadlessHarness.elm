@@ -102,6 +102,18 @@ outMsgToCmd outMsg =
         ReportDecodeError _ ->
             Cmd.none
 
+        RequestSharedStashProbe ->
+            Cmd.none
+
+        RequestSharedStashLoadPath _ ->
+            Cmd.none
+
+        RequestSharedStashBrowse _ ->
+            Cmd.none
+
+        RequestSharedStashSave ->
+            Cmd.none
+
 
 commandDecoder : Json.Decode.Decoder Msg
 commandDecoder =

@@ -4,7 +4,7 @@ import Component.Containers.ForgeModal exposing (viewItemEditorModal)
 import Component.Containers.Shared exposing (..)
 import Component.Containers.ShopAndMenus exposing (stashTabBtn, viewItemMenuOverlay, viewShopBody)
 import Domain.I18n as I18n exposing (DisplayLanguageMode, UiKey(..))
-import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol exposing (AdvancedStashSlotView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, SharedStashTabView, SharedStashView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -95,7 +95,7 @@ view ui session =
         )
         [ viewMoveModeBar ui.languageMode selectedMoveItem session.beltMoveRestrictedReason
         , div [ class "studio-grid" ]
-            [ viewZone1LeftStack ui session stashItems
+            [ viewZone1LeftStack ui session stashItems cubeItems
             , viewZone2CenterStack ui session equippedItems tempInventoryItems
             , viewZone3RightStack ui session inventoryItems cubeItems beltItems
             ]
@@ -157,8 +157,8 @@ viewMoveModeBar langMode maybeSelected beltRestrictedReason =
                 ]
 
 
-viewZone1LeftStack : UiState -> SessionView -> List ItemCardView -> Html Msg
-viewZone1LeftStack ui session stashItems =
+viewZone1LeftStack : UiState -> SessionView -> List ItemCardView -> List ItemCardView -> Html Msg
+viewZone1LeftStack ui session stashItems cubeItems =
     let
         isHolding =
             session.selectedMoveItemIndex /= Nothing
@@ -170,23 +170,72 @@ viewZone1LeftStack ui session stashItems =
 
                 Nothing ->
                     False
+
+        isSharedLoaded =
+            session.sharedStash /= Nothing
+
+        sharedTabs =
+            case session.sharedStash of
+                Just stash ->
+                    List.indexedMap
+                        (\idx tab ->
+                            stashTabBtn ui.activeStashTab (SharedStash (idx + 1)) tab.label False
+                        )
+                        stash.normalTabs
+                        ++ [ stashTabBtn ui.activeStashTab SharedGems "Gems" False
+                           , stashTabBtn ui.activeStashTab SharedRunes "Runes" False
+                           , stashTabBtn ui.activeStashTab SharedMaterials "Materials" False
+                           ]
+
+                Nothing ->
+                    [ stashTabBtn ui.activeStashTab (SharedStash 1) "Shared 1" True
+                    , stashTabBtn ui.activeStashTab (SharedStash 2) "Shared 2" True
+                    , stashTabBtn ui.activeStashTab (SharedStash 3) "Shared 3" True
+                    , stashTabBtn ui.activeStashTab (SharedStash 4) "Shared 4" True
+                    , stashTabBtn ui.activeStashTab (SharedStash 5) "Shared 5" True
+                    , stashTabBtn ui.activeStashTab SharedGems "Gems" True
+                    , stashTabBtn ui.activeStashTab SharedRunes "Runes" True
+                    , stashTabBtn ui.activeStashTab SharedMaterials "Materials" True
+                    ]
     in
     div [ class "studio-col1-stack" ]
         [ section [ class "glass-panel zone1-stash-panel" ]
             [ div [ class "panel-header" ]
                 [ div [ class "panel-title" ] [ I18n.uiHtml ui.languageMode UiStashZone1 ]
                 , div [ class "stash-tabs" ]
-                    [ stashTabBtn ui.activeStashTab PersonalStash "Personal" False
-                    , stashTabBtn ui.activeStashTab (SharedStash 1) "Shared 1" True
-                    , stashTabBtn ui.activeStashTab (SharedStash 2) "Shared 2" True
-                    , stashTabBtn ui.activeStashTab (SharedStash 3) "Shared 3" True
+                    (stashTabBtn ui.activeStashTab PersonalStash "Personal" False :: sharedTabs)
+                ]
+            , case session.sharedStash of
+                Just stash ->
+                    viewSharedStashStatusBar stash
+
+                Nothing ->
+                    text ""
+            , viewZone1StashBody ui session stashItems
+            , div [ class "zone1-cube-dock", attribute "data-testid" "zone1-synced-cube" ]
+                [ div [ class "zone1-cube-header" ]
+                    [ span [ class "zone1-cube-title" ]
+                        [ text ("Horadric Cube (3x4) · Synced (" ++ String.fromInt (List.length cubeItems) ++ ")") ]
+                    , button
+                        [ class "btn-ghost btn-xs"
+                        , attribute "data-testid" "toggle-zone1-cube"
+                        , onClick ToggleZone1Cube
+                        ]
+                        [ text
+                            (if ui.zone1CubeOpen then
+                                "Hide"
+
+                             else
+                                "Show"
+                            )
+                        ]
                     ]
+                , if ui.zone1CubeOpen then
+                    viewSpatialGrid Cube 3 4 "grid-3x4" ui session cubeItems
+
+                  else
+                    text ""
                 ]
-            , div [ class "stash-meta-bar" ]
-                [ span [] [ I18n.uiHtml ui.languageMode UiPersonalStash ]
-                , viewGoldInlineEditor ui "gold_stash" "Gold" session.stats.goldStash session.schema.goldStashMax "viewa-input-gold-stash"
-                ]
-            , viewSpatialGrid Stash 10 10 "grid-10x10" ui session stashItems
             ]
         , section [ class "glass-panel zone1-shop-panel", attribute "data-testid" "item-shop-preview" ]
             [ div [ class "panel-header" ]
@@ -195,6 +244,172 @@ viewZone1LeftStack ui session stashItems =
                 ]
             , viewShopBody ui session isHolding isShopDropHovered
             ]
+        ]
+
+
+viewSharedStashStatusBar : SharedStashView -> Html Msg
+viewSharedStashStatusBar stash =
+    div [ class "shared-stash-bar", attribute "data-testid" "shared-stash-bar" ]
+        [ case stash.nonStandardWarning of
+            Just warnMsg ->
+                div [ class "shared-stash-warning", attribute "data-testid" "shared-stash-nonstandard-warning" ]
+                    [ text ("⚠ " ++ warnMsg) ]
+
+            Nothing ->
+                text ""
+        , div [ class "shared-stash-file-row" ]
+            [ span [ class "shared-stash-file-pill", title (Maybe.withDefault stash.sourceLabel stash.sourcePath) ]
+                [ text
+                    (stash.sourceLabel
+                        ++ (if stash.dirty then
+                                " *"
+
+                            else
+                                ""
+                           )
+                    )
+                ]
+            , div [ class "shared-stash-file-actions" ]
+                [ button [ class "btn-ghost btn-xs", onClick (OpenSharedStashConnectModal Nothing) ] [ text "Switch .d2i" ]
+                , button [ class "btn-ghost btn-xs", disabled (not stash.dirty), onClick ClickSaveSharedStash ] [ text "Save .d2i" ]
+                , button [ class "btn-ghost btn-xs", onClick ClickUnloadSharedStash ] [ text "Unload" ]
+                ]
+            ]
+        ]
+
+
+viewZone1StashBody : UiState -> SessionView -> List ItemCardView -> Html Msg
+viewZone1StashBody ui session stashItems =
+    case ( ui.activeStashTab, session.sharedStash ) of
+        ( PersonalStash, _ ) ->
+            div []
+                [ div [ class "stash-meta-bar" ]
+                    [ span [] [ I18n.uiHtml ui.languageMode UiPersonalStash ]
+                    , viewGoldInlineEditor ui "gold_stash" "Gold" session.stats.goldStash session.schema.goldStashMax "viewa-input-gold-stash"
+                    ]
+                , viewSpatialGrid Stash 10 10 "grid-10x10" ui session stashItems
+                ]
+
+        ( SharedStash tabNum, Just stash ) ->
+            let
+                maybeTab =
+                    stash.normalTabs
+                        |> List.drop (tabNum - 1)
+                        |> List.head
+            in
+            case maybeTab of
+                Just tab ->
+                    div []
+                        [ div [ class "stash-meta-bar" ]
+                            [ span [] [ text (tab.label ++ " (10 x 10)") ]
+                            , span [ class "pill" ] [ text ("Tab Gold: " ++ String.fromInt tab.gold ++ " / Total: " ++ String.fromInt stash.totalGold) ]
+                            ]
+                        , viewSharedNormalGrid ui.languageMode tab
+                        ]
+
+                Nothing ->
+                    div [ class "empty-state" ] [ text "Shared tab not available in this .d2i file." ]
+
+        ( SharedGems, Just stash ) ->
+            viewAdvancedCategoryTab "Gems Tab (Stack up to 99)" "gems" stash.advancedSlots
+
+        ( SharedRunes, Just stash ) ->
+            viewAdvancedCategoryTab "Runes Tab (Stack up to 99)" "runes" stash.advancedSlots
+
+        ( SharedMaterials, Just stash ) ->
+            viewAdvancedCategoryTab "Materials Tab (Keys, Essences, Potions)" "materials" stash.advancedSlots
+
+        ( _, Nothing ) ->
+            div []
+                [ div [ class "stash-meta-bar" ]
+                    [ span [] [ I18n.uiHtml ui.languageMode UiPersonalStash ]
+                    , viewGoldInlineEditor ui "gold_stash" "Gold" session.stats.goldStash session.schema.goldStashMax "viewa-input-gold-stash"
+                    ]
+                , viewSpatialGrid Stash 10 10 "grid-10x10" ui session stashItems
+                ]
+
+
+viewSharedNormalGrid : DisplayLanguageMode -> SharedStashTabView -> Html Msg
+viewSharedNormalGrid langMode tab =
+    div
+        [ class "spatial-grid grid-10x10 shared-readonly-grid"
+        , attribute "data-testid" ("shared-tab-grid-" ++ String.fromInt tab.pageIndex)
+        , style "--grid-cols" "10"
+        , style "--grid-rows" "10"
+        ]
+        (List.map
+            (\item ->
+                let
+                    displayTitle =
+                        I18n.textOf (I18n.resolvePair langMode ("item:" ++ item.code) item.nameEn item.nameKo)
+                in
+                div
+                    [ class ("grid-item " ++ qualityClass item.quality)
+                    , style "grid-column" (String.fromInt (item.x + 1) ++ " / span " ++ String.fromInt (max 1 item.width))
+                    , style "grid-row" (String.fromInt (item.y + 1) ++ " / span " ++ String.fromInt (max 1 item.height))
+                    , title (displayTitle ++ " (" ++ item.code ++ ")")
+                    ]
+                    [ case item.imageUrl of
+                        Just url ->
+                            img [ class "item-sprite", src url, alt displayTitle ] []
+
+                        Nothing ->
+                            span [ class "item-code-fallback" ] [ text item.code ]
+                    ]
+            )
+            tab.items
+        )
+
+
+viewAdvancedCategoryTab : String -> String -> List AdvancedStashSlotView -> Html Msg
+viewAdvancedCategoryTab titleLabel category slots =
+    let
+        filtered =
+            List.filter (\s -> s.category == category) slots
+    in
+    div [ class "advanced-stash-section", attribute "data-testid" ("advanced-stash-" ++ category) ]
+        [ div [ class "stash-meta-bar" ]
+            [ span [] [ text titleLabel ]
+            , span [ class "pill" ] [ text (String.fromInt (List.length filtered) ++ " slots") ]
+            ]
+        , if List.isEmpty filtered then
+            div [ class "empty-state" ] [ text "No items in this category." ]
+
+          else
+            div [ class "advanced-stash-grid" ]
+                (List.map
+                    (\slot ->
+                        div [ class "advanced-slot-card", attribute "data-code" slot.code ]
+                            [ div [ class "advanced-slot-icon" ]
+                                [ case slot.imageUrl of
+                                    Just url ->
+                                        img [ class "item-sprite", src url, alt slot.name ] []
+
+                                    Nothing ->
+                                        span [ class "item-code-fallback" ] [ text slot.code ]
+                                ]
+                            , div [ class "advanced-slot-info" ]
+                                [ div [ class "advanced-slot-name", title slot.name ] [ text slot.name ]
+                                , div [ class "advanced-slot-qty-row" ]
+                                    [ button
+                                        [ class "btn-ghost btn-xs"
+                                        , disabled (slot.quantity <= 0)
+                                        , onClick (AdjustSharedAdvancedQty slot.code (slot.quantity - 1))
+                                        ]
+                                        [ text "-" ]
+                                    , span [ class "advanced-slot-qty" ] [ text (String.fromInt slot.quantity ++ " / 99") ]
+                                    , button
+                                        [ class "btn-ghost btn-xs"
+                                        , disabled (slot.quantity >= 99)
+                                        , onClick (AdjustSharedAdvancedQty slot.code (slot.quantity + 1))
+                                        ]
+                                        [ text "+" ]
+                                    ]
+                                ]
+                            ]
+                    )
+                    filtered
+                )
         ]
 
 

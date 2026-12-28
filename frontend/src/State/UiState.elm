@@ -4,10 +4,16 @@ module State.UiState exposing
     , ItemViewMode
     , ModalNotice
     , QuickMoveOrigin
+    , SharedStashModalState
+    , SharedStashProbeInfo
     , StashTab(..)
     , ThemeMode(..)
     , Toast
     , UiState
+    , closeSharedStashModal
+    , openSharedStashModal
+    , setSharedStashProbe
+    , toggleZone1Cube
     , UnidentifyConfirmMode
     , ViewTab(..)
     , beginFocusInput
@@ -129,6 +135,26 @@ type alias ModalNotice =
 type StashTab
     = PersonalStash
     | SharedStash Int
+    | SharedGems
+    | SharedRunes
+    | SharedMaterials
+
+
+type alias SharedStashProbeInfo =
+    { saveDir : Maybe String
+    , isHardcore : Bool
+    , expectedFilename : String
+    , expectedPath : Maybe String
+    , exists : Bool
+    }
+
+
+type alias SharedStashModalState =
+    { isOpen : Bool
+    , isProbing : Bool
+    , pendingTab : Maybe StashTab
+    , probe : Maybe SharedStashProbeInfo
+    }
 
 
 type alias FocusedInput =
@@ -170,6 +196,8 @@ type alias UiState =
     , mercNameSearch : String
     , mercNameDropdownOpen : Bool
     , languageMode : DisplayLanguageMode
+    , sharedStashModal : SharedStashModalState
+    , zone1CubeOpen : Bool
     }
 
 
@@ -198,6 +226,13 @@ init =
     , mercNameSearch = ""
     , mercNameDropdownOpen = False
     , languageMode = LangEnOnly
+    , sharedStashModal =
+        { isOpen = False
+        , isProbing = False
+        , pendingTab = Nothing
+        , probe = Nothing
+        }
+    , zone1CubeOpen = True
     }
 
 
@@ -482,6 +517,47 @@ setLanguageMode mode ui =
 setStashTab : StashTab -> UiState -> UiState
 setStashTab tab ui =
     { ui | activeStashTab = tab }
+
+
+openSharedStashModal : Maybe StashTab -> UiState -> UiState
+openSharedStashModal pendingTab ui =
+    { ui
+        | sharedStashModal =
+            { isOpen = True
+            , isProbing = True
+            , pendingTab = pendingTab
+            , probe = Nothing
+            }
+    }
+
+
+closeSharedStashModal : UiState -> UiState
+closeSharedStashModal ui =
+    let
+        modal =
+            ui.sharedStashModal
+    in
+    { ui
+        | sharedStashModal =
+            { modal | isOpen = False, isProbing = False }
+    }
+
+
+setSharedStashProbe : SharedStashProbeInfo -> UiState -> UiState
+setSharedStashProbe probe ui =
+    let
+        modal =
+            ui.sharedStashModal
+    in
+    { ui
+        | sharedStashModal =
+            { modal | isProbing = False, probe = Just probe }
+    }
+
+
+toggleZone1Cube : UiState -> UiState
+toggleZone1Cube ui =
+    { ui | zone1CubeOpen = not ui.zone1CubeOpen }
 
 
 toggleCombatLab : UiState -> UiState

@@ -412,11 +412,29 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ initial_dir: initialDir || null }),
               }),
-            browseDir: (dir) =>
+            browseDir: (dir, ext) =>
               fetchJson("/api/elm/browse", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ dir: dir || null }),
+                body: JSON.stringify({ dir: dir || null, ext: ext || null }),
+              }),
+            probeSharedStash: () =>
+              fetchJson("/api/elm/shared-stash/probe", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: "{}",
+              }),
+            loadSharedStashPath: (path) =>
+              fetchJson("/api/elm/shared-stash/load-path", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ path }),
+              }),
+            saveSharedStash: (path) =>
+              fetchJson("/api/elm/shared-stash/save-path", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ path: path || null }),
               }),
             saveToPath: (path) =>
               fetchJson("/api/elm/save-path", {
@@ -747,6 +765,67 @@
         });
       }
 
+      if (app.ports && app.ports.requestSharedStashProbe) {
+        app.ports.requestSharedStashProbe.subscribe(() => {
+          if (!hostApi.probeSharedStash) return;
+          hostApi
+            .probeSharedStash()
+            .then((res) => {
+              if (res && res.ok && res.probe && app.ports.receiveSharedStashProbe) {
+                app.ports.receiveSharedStashProbe.send({
+                  saveDir: res.probe.save_dir || null,
+                  isHardcore: Boolean(res.probe.is_hardcore),
+                  expectedFilename: res.probe.expected_filename || "ModernSharedStashSoftCoreV2.d2i",
+                  expectedPath: res.probe.expected_path || null,
+                  exists: Boolean(res.probe.exists),
+                });
+              }
+            })
+            .catch((err) => console.error("Failed to probe shared stash:", err));
+        });
+      }
+
+      if (app.ports && app.ports.requestSharedStashLoadPath) {
+        app.ports.requestSharedStashLoadPath.subscribe((filePath) => {
+          if (!hostApi.loadSharedStashPath) return;
+          hostApi
+            .loadSharedStashPath(filePath)
+            .then((env) => deliverEnvelope(env))
+            .catch((err) => console.error("Failed to load shared stash:", err));
+        });
+      }
+
+      if (app.ports && app.ports.requestSharedStashBrowse) {
+        app.ports.requestSharedStashBrowse.subscribe((initialDir) => {
+          openPathBrowser({
+            mode: "open",
+            ext: "d2i",
+            title: "Open Shared Stash (.d2i)",
+            initialDir: initialDir || readStorage(STORAGE_KEYS.primaryDir),
+            onSelectPath: async (filePath) => {
+              if (!hostApi.loadSharedStashPath) return;
+              const env = await hostApi.loadSharedStashPath(filePath);
+              deliverEnvelope(env);
+            },
+          }).catch((err) => console.error("Failed to browse shared stash:", err));
+        });
+      }
+
+      if (app.ports && app.ports.requestSharedStashSave) {
+        app.ports.requestSharedStashSave.subscribe(() => {
+          if (!hostApi.saveSharedStash) return;
+          hostApi
+            .saveSharedStash(null)
+            .then((res) => {
+              if (res && res.ok && hostApi.getSession) {
+                return hostApi.getSession().then((env) => deliverEnvelope(env));
+              }
+              return null;
+            })
+            .catch((err) => console.error("Failed to save shared stash:", err));
+        });
+      }
+
       if (app.ports && app.ports.receiveKeyShortcut) {
         window.addEventListener("keydown", (e) => {
           if (e.key === "Escape") {
@@ -839,6 +918,7 @@
 
       let browserState = {
         mode: "open",
+        ext: "d2s",
         dir: "",
         parentDir: null,
         defaultDir: null,
@@ -874,7 +954,7 @@
           browserError.textContent = "";
         }
         try {
-          const res = await hostApi.browseDir(dir || null);
+          const res = await hostApi.browseDir(dir || null, browserState.ext || "d2s");
           if (!res || !res.ok || !res.result) {
             if (browserError) {
               browserError.hidden = false;
@@ -896,7 +976,7 @@
           if (entries.length === 0) {
             const empty = document.createElement("div");
             empty.className = "host-browser-empty";
-            empty.textContent = "No subfolders or .d2s files in this folder.";
+            empty.textContent = "No subfolders or ." + (browserState.ext || "d2s") + " files in this folder.";
             browserList.appendChild(empty);
             return;
           }
@@ -930,6 +1010,7 @@
       async function openPathBrowser(opts) {
         browserState = {
           mode: opts.mode || "open",
+          ext: opts.ext || "d2s",
           dir: opts.initialDir || "",
           parentDir: null,
           defaultDir: null,
@@ -938,11 +1019,12 @@
         };
         if (browserTitle) {
           browserTitle.textContent =
-            browserState.mode === "dir"
+            opts.title ||
+            (browserState.mode === "dir"
               ? "Select Save Folder"
               : browserState.mode === "save-as"
               ? "Save As (.d2s)"
-              : "Open Save File";
+              : "Open Save File");
         }
         if (browserFilename) {
           browserFilename.hidden = browserState.mode !== "save-as";

@@ -5343,6 +5343,159 @@ body.is-drag-painting * {
   cursor: default;
 }
 
+.shared-stash-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.shared-stash-warning {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.shared-stash-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shared-stash-file-pill {
+  font-size: 11px;
+  color: var(--text-muted, #9ca3af);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.shared-stash-file-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.zone1-cube-dock {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.zone1-cube-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.zone1-cube-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-gold, #c9a24a);
+}
+
+.advanced-stash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.advanced-slot-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.advanced-slot-icon {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.advanced-slot-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.advanced-slot-name {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.advanced-slot-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.advanced-slot-qty {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-stash-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.shared-stash-modal-card {
+  width: min(480px, 100%);
+  background: var(--panel-bg, #151821);
+  border: 1px solid rgba(201, 162, 74, 0.45);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+
+.shared-stash-modal-body {
+  margin: 12px 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.shared-stash-probe-ok {
+  color: #86efac;
+  margin-top: 8px;
+}
+
+.shared-stash-probe-missing {
+  color: #fde68a;
+  margin-top: 8px;
+}
+
+.shared-stash-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 
 
 
