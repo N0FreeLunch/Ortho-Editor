@@ -15,7 +15,7 @@ use schemars::JsonSchema;
 use super::character::NumericOp;
 use super::validation::{FieldViolation, ValidationErrorResponse};
 use crate::domain::item::{Item, ItemEditor, stream::ItemStreamDialect};
-use crate::engine::quantity::{EXTRA_STACK_STAT_ID, capacity_for_v3_edit, uses_v3_stack_quantity};
+use crate::engine::quantity::{StackQuantityCheck, capacity_for_v3_edit, uses_v3_stack_quantity};
 
 /// Target specification to find an item within a character's inventory or body slots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
@@ -570,25 +570,24 @@ impl ItemBoundaryValidator {
         let evaluated_keyed_stats =
             Self::evaluate_keyed_stats(dto, current_item, &evaluated_stats, &mut errors);
 
-        if let Some(item) = current_item.filter(|item| uses_v3_stack_quantity(item)) {
-            let extra = evaluated_stats.iter().find_map(|&(id, value)| {
-                (id == EXTRA_STACK_STAT_ID).then_some(value)
+        if let Some(item) = current_item.filter(|item| uses_v3_stack_quantity(item))
+            && let Some(check) = StackQuantityCheck::for_edit(item, evaluated_quantity, &evaluated_stats)
+        {
+            let preview = (check.bonus.is_some()
+                || dto.is_identified.is_some()
+                || evaluated_sockets.is_some())
+            .then(|| {
+                stat_edits::capacity_preview(
+                    item,
+                    evaluated_sockets,
+                    dto.is_identified,
+                    check.bonus,
+                )
             });
-            let quantity = evaluated_quantity.or_else(|| extra.and(item.quantity));
-            if let Some(quantity) = quantity {
-                let preview = if extra.is_some() || dto.is_identified.is_some() || evaluated_sockets.is_some() {
-                    Some(stat_edits::capacity_preview(
-                        item,
-                        evaluated_sockets,
-                        dto.is_identified,
-                        extra.map(|value| (EXTRA_STACK_STAT_ID, value)),
-                    ))
-                } else {
-                    None
-                };
-                if let Err(violation) = Self::validate_stack_quantity(preview.as_ref().unwrap_or(item), quantity) {
-                    errors.entry("item.quantity".to_string()).or_default().push(violation);
-                }
+            if let Err(violation) =
+                Self::validate_stack_quantity(preview.as_ref().unwrap_or(item), check.quantity)
+            {
+                errors.entry("item.quantity".to_string()).or_default().push(violation);
             }
         }
 

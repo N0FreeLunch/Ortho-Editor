@@ -9,6 +9,7 @@ use crate::domain::header::axiom::read_save_version;
 use crate::domain::item::stream::ItemStreamDialect;
 use crate::domain::item::{ItemEditor, ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition}};
 use crate::engine::durability::{INDESTRUCTIBLE_STAT_ID, is_max_durability_modifier};
+use crate::engine::quantity::StackQuantityCheck;
 use crate::item::{HuffmanTree, Item};
 
 use super::rebuild_player_section;
@@ -376,11 +377,8 @@ fn apply_single_edit(
         }
 
         let updated = editor.commit();
-        let edits_stack_bonus = contract.stats.iter().any(|&(id, _)| {
-            id == crate::engine::quantity::EXTRA_STACK_STAT_ID
-        });
-        if let Some(quantity) = contract.quantity.or(updated.quantity.filter(|_| edits_stack_bonus)) {
-            ItemBoundaryValidator::validate_stack_quantity(updated, quantity)
+        if let Some(check) = StackQuantityCheck::for_edit(updated, contract.quantity, &contract.stats) {
+            ItemBoundaryValidator::validate_stack_quantity(updated, check.quantity)
                 .map_err(|violation| item_field_error("item.quantity", violation))?;
         }
     }

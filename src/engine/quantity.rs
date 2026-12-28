@@ -7,6 +7,27 @@ use crate::item::{Item, ItemProperty};
 pub(crate) const EXTRA_STACK_STAT_ID: u32 = 254;
 const QUANTITY_MAX: u32 = (1 << D2rV3ExtendedPayloadWidths::QUANTITY) - 1;
 
+/// A capacity edit can invalidate the existing quantity even when the request omits it.
+pub(crate) struct StackQuantityCheck {
+    pub(crate) quantity: u32,
+    pub(crate) bonus: Option<(u32, i32)>,
+}
+
+impl StackQuantityCheck {
+    pub(crate) fn for_edit(
+        item: &Item,
+        requested: Option<u32>,
+        stats: &[(u32, i32)],
+    ) -> Option<Self> {
+        let bonus = stats
+            .iter()
+            .copied()
+            .find(|&(id, _)| id == EXTRA_STACK_STAT_ID);
+        let quantity = requested.or_else(|| bonus.and(item.quantity))?;
+        Some(Self { quantity, bonus })
+    }
+}
+
 pub(crate) fn uses_v3_stack_quantity(item: &Item) -> bool {
     crate::engine::is_explicit_v105(item) && !item.header.is_compact && !item.is_compact
 }
