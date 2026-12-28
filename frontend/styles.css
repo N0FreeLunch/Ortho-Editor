@@ -5381,6 +5381,26 @@ body.is-drag-painting * {
   gap: 6px;
 }
 
+.shared-stash-file-actions .btn-ghost {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main, #e5e7eb);
+  cursor: pointer;
+}
+
+.shared-stash-file-actions .btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.rotw-gems-grid .rotw-slot-cell {
+  min-width: 0;
+  width: 100%;
+}
+
 .zone1-cube-dock {
   margin-top: 12px;
   padding-top: 10px;
@@ -5494,6 +5514,229 @@ body.is-drag-painting * {
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.shared-readonly-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-rows: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+  height: 400px;
+  padding: 2px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.shared-readonly-grid .grid-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(201, 162, 74, 0.28);
+  box-sizing: border-box;
+  padding: 2px;
+}
+
+.shared-readonly-grid .grid-item .item-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.shared-pager-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex-wrap: wrap;
+}
+
+.shared-pager-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-gold, #c9a24a);
+  min-width: 72px;
+  text-align: center;
+}
+
+.shared-unified-gold {
+  font-size: 11px;
+  color: var(--text-muted, #9ca3af);
+  margin-left: auto;
+}
+
+.rotw-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rotw-gems-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(5, 48px);
+  gap: 4px;
+}
+
+.rotw-materials-layout {
+  display: flex;
+  gap: 12px;
+  align-items: start;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.rotw-materials-left {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(4, 48px);
+  gap: 4px;
+}
+
+.rotw-materials-right {
+  display: grid;
+  grid-template-columns: repeat(5, 48px);
+  grid-template-rows: repeat(4, 48px);
+  gap: 4px;
+}
+
+.rotw-materials-extra {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.rotw-runes-grid {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-auto-rows: minmax(46px, auto);
+  gap: 4px;
+}
+
+.rotw-runes-cube-center {
+  grid-column: 3 / 8;
+  grid-row: 4 / 7;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.rotw-cube-below {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rotw-embedded-cube {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.rotw-embedded-cube-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-gold, #c9a24a);
+}
+
+.rotw-slot-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(201, 162, 74, 0.32);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.rotw-slot-cell.is-tall {
+  min-height: 96px;
+}
+
+.rotw-slot-cell.is-empty {
+  opacity: 0.34;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.rotw-slot-sprite-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+}
+
+.rotw-slot-img {
+  max-width: 90%;
+  max-height: 90%;
+  object-fit: contain;
+}
+
+.rotw-slot-badge {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fde68a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.rotw-slot-stepper {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: flex;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.rotw-slot-cell:hover .rotw-slot-stepper {
+  opacity: 1;
+}
+
+.rotw-step-btn {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 3px;
+  background: rgba(15, 18, 28, 0.9);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rotw-step-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 

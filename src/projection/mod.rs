@@ -1070,6 +1070,11 @@ pub struct AdvancedStashSlotView {
     pub code: String,
     pub name: String,
     pub category: String,
+    pub group: String,
+    pub col: i32,
+    pub row: i32,
+    pub height: i32,
+    pub present: bool,
     pub quantity: i32,
     pub image_url: Option<String>,
 }
@@ -2283,7 +2288,7 @@ impl EditorSession {
         );
 
         let mut normal_tabs = Vec::new();
-        let mut advanced_slots = Vec::new();
+        let mut present_advanced: HashMap<String, (i32, Option<String>)> = HashMap::new();
         let mut chronicle_summary = None;
 
         for (page_idx, page) in stash.pages.iter().enumerate() {
@@ -2322,13 +2327,6 @@ impl EditorSession {
                     {
                         for item in items {
                             let code = item.code.trim().to_string();
-                            let template = crate::data::DataRepository::get_item_template(&code);
-                            let category = classify_advanced_stash_category(
-                                template.and_then(|t| t.item_type),
-                            );
-                            let name = template
-                                .map(|t| t.name.to_string())
-                                .unwrap_or_else(|| code.clone());
                             let quantity = item
                                 .body
                                 .d2r_v3_auxiliary
@@ -2336,13 +2334,7 @@ impl EditorSession {
                                 .and_then(|a| a.advanced_stash_quantity)
                                 .map(i32::from)
                                 .unwrap_or(0);
-                            advanced_slots.push(AdvancedStashSlotView {
-                                code,
-                                name,
-                                category: category.to_string(),
-                                quantity,
-                                image_url: resolve_item_image_url(item),
-                            });
+                            present_advanced.insert(code, (quantity, resolve_item_image_url(item)));
                         }
                     }
                 }
@@ -2359,6 +2351,63 @@ impl EditorSession {
                     }
                 }
                 crate::domain::stash::SharedStashPageType::Unknown(_) => {}
+            }
+        }
+
+        // Emit all 91 canonical Advanced Stash slots from d2r-data SSoT.
+        let mut advanced_slots = Vec::new();
+        let mut matched_codes = BTreeSet::new();
+        for spec in crate::data::advanced_stash::ADVANCED_STASH_SLOTS {
+            let template = crate::data::DataRepository::get_item_template(spec.code);
+            let name = template
+                .map(|t| t.name.to_string())
+                .unwrap_or_else(|| spec.code.to_string());
+            let (present, quantity, image_url) = match present_advanced.get(spec.code) {
+                Some((qty, img)) => {
+                    matched_codes.insert(spec.code.to_string());
+                    (
+                        true,
+                        *qty,
+                        img.clone().or_else(|| resolve_item_image_url_by_code(spec.code)),
+                    )
+                }
+                None => (false, 0, resolve_item_image_url_by_code(spec.code)),
+            };
+            advanced_slots.push(AdvancedStashSlotView {
+                code: spec.code.to_string(),
+                name,
+                category: spec.category.to_string(),
+                group: spec.group.to_string(),
+                col: i32::from(spec.col),
+                row: i32::from(spec.row),
+                height: i32::from(spec.height),
+                present,
+                quantity,
+                image_url,
+            });
+        }
+        // Preserve any extra non-canonical items so nothing in page_type=1 is hidden.
+        for (code, (qty, img)) in present_advanced {
+            if !matched_codes.contains(&code) {
+                let template = crate::data::DataRepository::get_item_template(&code);
+                let category = classify_advanced_stash_category(
+                    template.and_then(|t| t.item_type),
+                );
+                let name = template
+                    .map(|t| t.name.to_string())
+                    .unwrap_or_else(|| code.clone());
+                advanced_slots.push(AdvancedStashSlotView {
+                    code,
+                    name,
+                    category: category.to_string(),
+                    group: "extra".to_string(),
+                    col: 0,
+                    row: 0,
+                    height: 1,
+                    present: true,
+                    quantity: qty,
+                    image_url: img,
+                });
             }
         }
 
@@ -8059,6 +8108,13 @@ fn projection_image_catalogs() -> &'static ProjectionImageCatalogs {
     })
 }
 
+fn resolve_item_image_url_by_code(code: &str) -> Option<String> {
+    let mut item = Item::default();
+    item.code = code.to_string();
+    item.body.code = code.to_string();
+    resolve_item_image_url(&item)
+}
+
 fn resolve_item_image_url(item: &Item) -> Option<String> {
     let catalogs = projection_image_catalogs();
     let key = ItemImageKey::from(item);
@@ -10020,10 +10076,23 @@ mod tests {
         assert!(!stash_view.is_standard_location);
         assert!(stash_view.non_standard_warning.is_some());
         assert_eq!(stash_view.normal_tabs.len(), 5);
-        assert_eq!(stash_view.advanced_slots.len(), 61);
-        assert!(stash_view.advanced_slots.iter().any(|s| s.category == "gems"));
-        assert!(stash_view.advanced_slots.iter().any(|s| s.category == "runes"));
-        assert!(stash_view.advanced_slots.iter().any(|s| s.category == "materials"));
+        assert_eq!(stash_view.advanced_slots.len(), 91);
+        assert_eq!(
+            stash_view.advanced_slots.iter().filter(|s| s.category == "gems").count(),
+            35
+        );
+        assert_eq!(
+            stash_view.advanced_slots.iter().filter(|s| s.category == "materials").count(),
+            23
+        );
+        assert_eq!(
+            stash_view.advanced_slots.iter().filter(|s| s.category == "runes").count(),
+            33
+        );
+        assert_eq!(
+            stash_view.advanced_slots.iter().filter(|s| s.present).count(),
+            61
+        );
         let chronicle = stash_view.chronicle_summary.as_ref().expect("chronicle summary");
         assert_eq!(chronicle.total_records, 121);
 

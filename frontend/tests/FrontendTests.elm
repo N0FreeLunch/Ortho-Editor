@@ -7054,7 +7054,7 @@ suite =
                         sampleSessionJson
                             |> String.replace
                                 "\"shared_stash\": null"
-                                ("\"shared_stash\": { \"source_label\": \"custom_stash.d2i\", \"source_path\": \"C:\\\\Other\\\\custom_stash.d2i\", \"is_standard_location\": false, \"non_standard_warning\": \"Non-standard shared stash\", \"dirty\": false, \"total_gold\": 500, \"normal_tabs\": [{ \"page_index\": 0, \"label\": \"Shared 1\", \"gold\": 500, \"items\": [] }], \"advanced_slots\": [{ \"code\": \"r01\", \"name\": \"El Rune\", \"category\": \"runes\", \"quantity\": 15, \"image_url\": null }], \"chronicle_summary\": null }")
+                                ("\"shared_stash\": { \"source_label\": \"custom_stash.d2i\", \"source_path\": \"C:\\\\Other\\\\custom_stash.d2i\", \"is_standard_location\": false, \"non_standard_warning\": \"Non-standard shared stash\", \"dirty\": false, \"total_gold\": 500, \"normal_tabs\": [{ \"page_index\": 0, \"label\": \"Shared 1\", \"gold\": 500, \"items\": [] }], \"advanced_slots\": [{ \"code\": \"r01\", \"name\": \"El Rune\", \"category\": \"runes\", \"group\": \"grid\", \"col\": 1, \"row\": 1, \"height\": 1, \"present\": true, \"quantity\": 15, \"image_url\": null }], \"chronicle_summary\": null }")
 
                     loadedSharedModel =
                         case Json.Decode.decodeString Json.Decode.value sharedSessionJson of
@@ -7094,7 +7094,7 @@ suite =
                                 [ Query.find [ testId "shared-stash-nonstandard-warning" ]
                                     >> Query.has [ Selector.text "Non-standard shared stash" ]
                                 , Query.find [ testId "advanced-stash-runes" ]
-                                    >> Query.has [ Selector.text "15 / 99" ]
+                                    >> Query.has [ Selector.text "15" ]
                                 , Query.find [ testId "zone1-synced-cube" ]
                                     >> Query.has [ Selector.text "Horadric Cube (3x4)" ]
                                 ]

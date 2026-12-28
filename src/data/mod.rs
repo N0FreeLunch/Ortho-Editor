@@ -19,7 +19,7 @@ pub use repository::DataRepository;
 pub use stat_schema::{StatRule, VersionStatSchema, StatSchemaRegistry};
 
 pub use generated::{
-    affixes, item_codes, item_specs, item_types, localization, merc_names, merc_subtypes, monsters, property_map,
+    advanced_stash, affixes, item_codes, item_specs, item_types, localization, merc_names, merc_subtypes, monsters, property_map,
     runewords, set_items, sets, rare_names, skills, skill_tree_meta, stat_costs, unique_items,
     legitimacy, char_stats, char_base_stats, experience, waypoints, quests, runes, quality_items, gems, properties,
     potions, shields, weapons,

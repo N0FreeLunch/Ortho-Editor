@@ -13,6 +13,7 @@ module State.UiState exposing
     , closeSharedStashModal
     , openSharedStashModal
     , setSharedStashProbe
+    , setSharedPageIndex
     , toggleZone1Cube
     , UnidentifyConfirmMode
     , ViewTab(..)
@@ -197,6 +198,7 @@ type alias UiState =
     , mercNameDropdownOpen : Bool
     , languageMode : DisplayLanguageMode
     , sharedStashModal : SharedStashModalState
+    , sharedPageIndex : Int
     , zone1CubeOpen : Bool
     }
 
@@ -232,6 +234,7 @@ init =
         , pendingTab = Nothing
         , probe = Nothing
         }
+    , sharedPageIndex = 1
     , zone1CubeOpen = True
     }
 
@@ -553,6 +556,11 @@ setSharedStashProbe probe ui =
         | sharedStashModal =
             { modal | isProbing = False, probe = Just probe }
     }
+
+
+setSharedPageIndex : Int -> UiState -> UiState
+setSharedPageIndex idx ui =
+    { ui | sharedPageIndex = clamp 1 5 idx }
 
 
 toggleZone1Cube : UiState -> UiState

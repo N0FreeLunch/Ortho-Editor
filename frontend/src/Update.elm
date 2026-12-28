@@ -116,6 +116,7 @@ type Msg
     | ClickLoadStandardSharedStash
     | ClickBrowseSharedStash
     | ToggleZone1Cube
+    | SetSharedPageIndex Int
     | AdjustSharedAdvancedQty String Int
     | SetSharedTabGoldExact Int Int
     | ClickSaveSharedStash
@@ -586,6 +587,16 @@ update msg model =
 
         ToggleZone1Cube ->
             ( { model | ui = UiState.toggleZone1Cube model.ui }, NoOut )
+
+        SetSharedPageIndex idx ->
+            ( { model
+                | ui =
+                    model.ui
+                        |> UiState.setSharedPageIndex idx
+                        |> UiState.setStashTab (UiState.SharedStash (clamp 1 5 idx))
+              }
+            , NoOut
+            )
 
         AdjustSharedAdvancedQty code nextQty ->
             ( model

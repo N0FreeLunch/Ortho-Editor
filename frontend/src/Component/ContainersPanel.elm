@@ -174,36 +174,51 @@ viewZone1LeftStack ui session stashItems cubeItems =
         isSharedLoaded =
             session.sharedStash /= Nothing
 
-        sharedTabs =
-            case session.sharedStash of
-                Just stash ->
-                    List.indexedMap
-                        (\idx tab ->
-                            stashTabBtn ui.activeStashTab (SharedStash (idx + 1)) tab.label False
-                        )
-                        stash.normalTabs
-                        ++ [ stashTabBtn ui.activeStashTab SharedGems "Gems" False
-                           , stashTabBtn ui.activeStashTab SharedRunes "Runes" False
-                           , stashTabBtn ui.activeStashTab SharedMaterials "Materials" False
-                           ]
+        isSharedTabActive =
+            case ui.activeStashTab of
+                SharedStash _ ->
+                    True
 
-                Nothing ->
-                    [ stashTabBtn ui.activeStashTab (SharedStash 1) "Shared 1" True
-                    , stashTabBtn ui.activeStashTab (SharedStash 2) "Shared 2" True
-                    , stashTabBtn ui.activeStashTab (SharedStash 3) "Shared 3" True
-                    , stashTabBtn ui.activeStashTab (SharedStash 4) "Shared 4" True
-                    , stashTabBtn ui.activeStashTab (SharedStash 5) "Shared 5" True
-                    , stashTabBtn ui.activeStashTab SharedGems "Gems" True
-                    , stashTabBtn ui.activeStashTab SharedRunes "Runes" True
-                    , stashTabBtn ui.activeStashTab SharedMaterials "Materials" True
-                    ]
+                _ ->
+                    False
+
+        mainTabs =
+            [ stashTabBtn ui.activeStashTab PersonalStash "Personal" False
+            , stashTabBtn
+                (if isSharedTabActive then
+                    SharedStash ui.sharedPageIndex
+
+                 else
+                    ui.activeStashTab
+                )
+                (SharedStash ui.sharedPageIndex)
+                "Shared"
+                (not isSharedLoaded)
+            , stashTabBtn ui.activeStashTab SharedGems "Gems" (not isSharedLoaded)
+            , stashTabBtn ui.activeStashTab SharedMaterials "Materials" (not isSharedLoaded)
+            , stashTabBtn ui.activeStashTab SharedRunes "Runes" (not isSharedLoaded)
+            ]
+
+        isAdvancedTabActive =
+            case ( ui.activeStashTab, session.sharedStash ) of
+                ( SharedGems, Just _ ) ->
+                    True
+
+                ( SharedMaterials, Just _ ) ->
+                    True
+
+                ( SharedRunes, Just _ ) ->
+                    True
+
+                _ ->
+                    False
     in
     div [ class "studio-col1-stack" ]
         [ section [ class "glass-panel zone1-stash-panel" ]
             [ div [ class "panel-header" ]
                 [ div [ class "panel-title" ] [ I18n.uiHtml ui.languageMode UiStashZone1 ]
-                , div [ class "stash-tabs" ]
-                    (stashTabBtn ui.activeStashTab PersonalStash "Personal" False :: sharedTabs)
+                , div [ class "stash-tabs", attribute "data-testid" "zone1-stash-tabs" ]
+                    mainTabs
                 ]
             , case session.sharedStash of
                 Just stash ->
@@ -211,31 +226,35 @@ viewZone1LeftStack ui session stashItems cubeItems =
 
                 Nothing ->
                     text ""
-            , viewZone1StashBody ui session stashItems
-            , div [ class "zone1-cube-dock", attribute "data-testid" "zone1-synced-cube" ]
-                [ div [ class "zone1-cube-header" ]
-                    [ span [ class "zone1-cube-title" ]
-                        [ text ("Horadric Cube (3x4) · Synced (" ++ String.fromInt (List.length cubeItems) ++ ")") ]
-                    , button
-                        [ class "btn-ghost btn-xs"
-                        , attribute "data-testid" "toggle-zone1-cube"
-                        , onClick ToggleZone1Cube
-                        ]
-                        [ text
-                            (if ui.zone1CubeOpen then
-                                "Hide"
+            , viewZone1StashBody ui session stashItems cubeItems
+            , if isAdvancedTabActive then
+                text ""
 
-                             else
-                                "Show"
-                            )
+              else
+                div [ class "zone1-cube-dock", attribute "data-testid" "zone1-synced-cube" ]
+                    [ div [ class "zone1-cube-header" ]
+                        [ span [ class "zone1-cube-title" ]
+                            [ text ("Horadric Cube (3x4) · Synced (" ++ String.fromInt (List.length cubeItems) ++ ")") ]
+                        , button
+                            [ class "btn-ghost btn-xs"
+                            , attribute "data-testid" "toggle-zone1-cube"
+                            , onClick ToggleZone1Cube
+                            ]
+                            [ text
+                                (if ui.zone1CubeOpen then
+                                    "Hide"
+
+                                 else
+                                    "Show"
+                                )
+                            ]
                         ]
+                    , if ui.zone1CubeOpen then
+                        viewSpatialGrid Cube 3 4 "grid-3x4" ui session cubeItems
+
+                      else
+                        text ""
                     ]
-                , if ui.zone1CubeOpen then
-                    viewSpatialGrid Cube 3 4 "grid-3x4" ui session cubeItems
-
-                  else
-                    text ""
-                ]
             ]
         , section [ class "glass-panel zone1-shop-panel", attribute "data-testid" "item-shop-preview" ]
             [ div [ class "panel-header" ]
@@ -278,8 +297,8 @@ viewSharedStashStatusBar stash =
         ]
 
 
-viewZone1StashBody : UiState -> SessionView -> List ItemCardView -> Html Msg
-viewZone1StashBody ui session stashItems =
+viewZone1StashBody : UiState -> SessionView -> List ItemCardView -> List ItemCardView -> Html Msg
+viewZone1StashBody ui session stashItems cubeItems =
     case ( ui.activeStashTab, session.sharedStash ) of
         ( PersonalStash, _ ) ->
             div []
@@ -292,9 +311,15 @@ viewZone1StashBody ui session stashItems =
 
         ( SharedStash tabNum, Just stash ) ->
             let
+                totalPages =
+                    max 1 (List.length stash.normalTabs)
+
+                clampedPage =
+                    clamp 1 totalPages tabNum
+
                 maybeTab =
                     stash.normalTabs
-                        |> List.drop (tabNum - 1)
+                        |> List.drop (clampedPage - 1)
                         |> List.head
             in
             case maybeTab of
@@ -302,22 +327,42 @@ viewZone1StashBody ui session stashItems =
                     div []
                         [ div [ class "stash-meta-bar" ]
                             [ span [] [ text (tab.label ++ " (10 x 10)") ]
-                            , span [ class "pill" ] [ text ("Tab Gold: " ++ String.fromInt tab.gold ++ " / Total: " ++ String.fromInt stash.totalGold) ]
+                            , span [ class "pill" ] [ text ("Tab Gold: " ++ String.fromInt tab.gold) ]
                             ]
                         , viewSharedNormalGrid ui.languageMode tab
+                        , div [ class "shared-pager-bar", attribute "data-testid" "shared-pager-bar" ]
+                            [ button
+                                [ class "btn-ghost btn-xs"
+                                , attribute "data-testid" "shared-page-prev"
+                                , disabled (clampedPage <= 1)
+                                , onClick (SetSharedPageIndex (clampedPage - 1))
+                                ]
+                                [ text "<" ]
+                            , span [ class "shared-pager-label", attribute "data-testid" "shared-page-label" ]
+                                [ text ("Page " ++ String.fromInt clampedPage ++ "/" ++ String.fromInt totalPages) ]
+                            , button
+                                [ class "btn-ghost btn-xs"
+                                , attribute "data-testid" "shared-page-next"
+                                , disabled (clampedPage >= totalPages)
+                                , onClick (SetSharedPageIndex (clampedPage + 1))
+                                ]
+                                [ text ">" ]
+                            , span [ class "shared-unified-gold" ]
+                                [ text ("Shared Gold: " ++ String.fromInt stash.totalGold ++ " / 12,500,000") ]
+                            ]
                         ]
 
                 Nothing ->
                     div [ class "empty-state" ] [ text "Shared tab not available in this .d2i file." ]
 
         ( SharedGems, Just stash ) ->
-            viewAdvancedCategoryTab "Gems Tab (Stack up to 99)" "gems" stash.advancedSlots
-
-        ( SharedRunes, Just stash ) ->
-            viewAdvancedCategoryTab "Runes Tab (Stack up to 99)" "runes" stash.advancedSlots
+            viewRotwGemsTab ui session stash.advancedSlots cubeItems
 
         ( SharedMaterials, Just stash ) ->
-            viewAdvancedCategoryTab "Materials Tab (Keys, Essences, Potions)" "materials" stash.advancedSlots
+            viewRotwMaterialsTab ui session stash.advancedSlots cubeItems
+
+        ( SharedRunes, Just stash ) ->
+            viewRotwRunesTab ui session stash.advancedSlots cubeItems
 
         ( _, Nothing ) ->
             div []
@@ -361,55 +406,144 @@ viewSharedNormalGrid langMode tab =
         )
 
 
-viewAdvancedCategoryTab : String -> String -> List AdvancedStashSlotView -> Html Msg
-viewAdvancedCategoryTab titleLabel category slots =
+viewEmbeddedCubePanel : UiState -> SessionView -> List ItemCardView -> Html Msg
+viewEmbeddedCubePanel ui session cubeItems =
+    div [ class "rotw-embedded-cube", attribute "data-testid" "zone1-synced-cube" ]
+        [ div [ class "rotw-embedded-cube-label" ]
+            [ text ("Horadric Cube (3x4) · Synced (" ++ String.fromInt (List.length cubeItems) ++ ")") ]
+        , viewSpatialGrid Cube 3 4 "grid-3x4" ui session cubeItems
+        ]
+
+
+viewRotwSlotCell : AdvancedStashSlotView -> Html Msg
+viewRotwSlotCell slot =
     let
-        filtered =
-            List.filter (\s -> s.category == category) slots
+        isEmpty =
+            not slot.present || slot.quantity <= 0
+
+        gridStyle =
+            if slot.col > 0 && slot.row > 0 then
+                [ style "grid-column" (String.fromInt slot.col)
+                , style "grid-row" (String.fromInt slot.row ++ " / span " ++ String.fromInt (max 1 slot.height))
+                ]
+
+            else
+                []
+
+        shortLabel =
+            if slot.category == "runes" then
+                slot.name |> String.replace " Rune" ""
+
+            else
+                slot.code
     in
-    div [ class "advanced-stash-section", attribute "data-testid" ("advanced-stash-" ++ category) ]
-        [ div [ class "stash-meta-bar" ]
-            [ span [] [ text titleLabel ]
-            , span [ class "pill" ] [ text (String.fromInt (List.length filtered) ++ " slots") ]
+    div
+        ([ classList
+            [ ( "rotw-slot-cell", True )
+            , ( "is-empty", isEmpty )
+            , ( "is-tall", slot.height > 1 )
             ]
-        , if List.isEmpty filtered then
-            div [ class "empty-state" ] [ text "No items in this category." ]
+         , attribute "data-code" slot.code
+         , title (slot.name ++ " (" ++ slot.code ++ ") — " ++ String.fromInt slot.quantity ++ " / 99")
+         ]
+            ++ gridStyle
+        )
+        [ div [ class "rotw-slot-sprite-wrap" ]
+            [ case slot.imageUrl of
+                Just url ->
+                    img [ class "item-sprite rotw-slot-img", src url, alt slot.name ] []
+
+                Nothing ->
+                    span [ class "item-code-fallback" ] [ text shortLabel ]
+            ]
+        , span [ class "rotw-slot-badge" ] [ text (String.fromInt slot.quantity) ]
+        , if slot.present then
+            div [ class "rotw-slot-stepper" ]
+                [ button
+                    [ class "rotw-step-btn"
+                    , disabled (slot.quantity <= 0)
+                    , onClick (AdjustSharedAdvancedQty slot.code (slot.quantity - 1))
+                    ]
+                    [ text "-" ]
+                , button
+                    [ class "rotw-step-btn"
+                    , disabled (slot.quantity >= 99)
+                    , onClick (AdjustSharedAdvancedQty slot.code (slot.quantity + 1))
+                    ]
+                    [ text "+" ]
+                ]
 
           else
-            div [ class "advanced-stash-grid" ]
-                (List.map
-                    (\slot ->
-                        div [ class "advanced-slot-card", attribute "data-code" slot.code ]
-                            [ div [ class "advanced-slot-icon" ]
-                                [ case slot.imageUrl of
-                                    Just url ->
-                                        img [ class "item-sprite", src url, alt slot.name ] []
+            text ""
+        ]
 
-                                    Nothing ->
-                                        span [ class "item-code-fallback" ] [ text slot.code ]
-                                ]
-                            , div [ class "advanced-slot-info" ]
-                                [ div [ class "advanced-slot-name", title slot.name ] [ text slot.name ]
-                                , div [ class "advanced-slot-qty-row" ]
-                                    [ button
-                                        [ class "btn-ghost btn-xs"
-                                        , disabled (slot.quantity <= 0)
-                                        , onClick (AdjustSharedAdvancedQty slot.code (slot.quantity - 1))
-                                        ]
-                                        [ text "-" ]
-                                    , span [ class "advanced-slot-qty" ] [ text (String.fromInt slot.quantity ++ " / 99") ]
-                                    , button
-                                        [ class "btn-ghost btn-xs"
-                                        , disabled (slot.quantity >= 99)
-                                        , onClick (AdjustSharedAdvancedQty slot.code (slot.quantity + 1))
-                                        ]
-                                        [ text "+" ]
-                                    ]
-                                ]
-                            ]
-                    )
-                    filtered
-                )
+
+viewRotwGemsTab : UiState -> SessionView -> List AdvancedStashSlotView -> List ItemCardView -> Html Msg
+viewRotwGemsTab ui session slots cubeItems =
+    let
+        gemSlots =
+            List.filter (\s -> s.category == "gems") slots
+    in
+    div [ class "rotw-tab-body", attribute "data-testid" "advanced-stash-gems" ]
+        [ div [ class "stash-meta-bar" ]
+            [ span [] [ text "Gems (7 × 5 · Diamond · Emerald · Ruby · Topaz · Amethyst · Sapphire · Skull)" ]
+            , span [ class "pill" ] [ text (String.fromInt (List.length gemSlots) ++ " slots") ]
+            ]
+        , div [ class "rotw-gems-grid" ] (List.map viewRotwSlotCell gemSlots)
+        , div [ class "rotw-cube-below" ] [ viewEmbeddedCubePanel ui session cubeItems ]
+        ]
+
+
+viewRotwMaterialsTab : UiState -> SessionView -> List AdvancedStashSlotView -> List ItemCardView -> Html Msg
+viewRotwMaterialsTab ui session slots cubeItems =
+    let
+        matSlots =
+            List.filter (\s -> s.category == "materials") slots
+
+        leftSlots =
+            List.filter (\s -> s.group == "left") matSlots
+
+        rightSlots =
+            List.filter (\s -> s.group == "right") matSlots
+
+        extraSlots =
+            List.filter (\s -> s.group == "extra") matSlots
+    in
+    div [ class "rotw-tab-body", attribute "data-testid" "advanced-stash-materials" ]
+        [ div [ class "stash-meta-bar" ]
+            [ span [] [ text "Materials (Keys · Organs · Potions | Statues · Shards · Essences)" ]
+            , span [ class "pill" ] [ text (String.fromInt (List.length matSlots) ++ " slots") ]
+            ]
+        , div [ class "rotw-materials-layout" ]
+            [ div [ class "rotw-materials-left" ] (List.map viewRotwSlotCell leftSlots)
+            , div [ class "rotw-materials-right" ] (List.map viewRotwSlotCell rightSlots)
+            ]
+        , if List.isEmpty extraSlots then
+            text ""
+
+          else
+            div [ class "rotw-materials-extra" ] (List.map viewRotwSlotCell extraSlots)
+        , div [ class "rotw-cube-below" ] [ viewEmbeddedCubePanel ui session cubeItems ]
+        ]
+
+
+viewRotwRunesTab : UiState -> SessionView -> List AdvancedStashSlotView -> List ItemCardView -> Html Msg
+viewRotwRunesTab ui session slots cubeItems =
+    let
+        runeSlots =
+            List.filter (\s -> s.category == "runes") slots
+    in
+    div [ class "rotw-tab-body", attribute "data-testid" "advanced-stash-runes" ]
+        [ div [ class "stash-meta-bar" ]
+            [ span [] [ text "Runes (9 × 5 · El #1 – Zod #33 · Cube Center)" ]
+            , span [ class "pill" ] [ text (String.fromInt (List.length runeSlots) ++ " slots") ]
+            ]
+        , div [ class "rotw-runes-grid" ]
+            (List.map viewRotwSlotCell runeSlots
+                ++ [ div [ class "rotw-runes-cube-center" ]
+                        [ viewEmbeddedCubePanel ui session cubeItems ]
+                   ]
+            )
         ]
 
 
