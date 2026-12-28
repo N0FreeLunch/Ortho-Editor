@@ -9347,6 +9347,14 @@ pub fn generate_elm_protocol_module() -> Result<String, String> {
     .map_err(|e| format!("elm_rs export failed: {e}"))?;
 
     let mut out = String::from_utf8(target).map_err(|e| format!("Invalid UTF-8 from elm_rs: {e}"))?;
+    out = out.replace(
+        "Json.Decode.field \"is_hardcore\" (Json.Decode.bool)",
+        "Json.Decode.oneOf [ Json.Decode.field \"is_hardcore\" (Json.Decode.bool), Json.Decode.succeed False ]",
+    );
+    out = out.replace(
+        "Json.Decode.field \"shared_stash\" (Json.Decode.nullable (sharedStashViewDecoder))",
+        "Json.Decode.oneOf [ Json.Decode.field \"shared_stash\" (Json.Decode.nullable (sharedStashViewDecoder)), Json.Decode.succeed Nothing ]",
+    );
     if !out.ends_with('\n') {
         out.push('\n');
     }
