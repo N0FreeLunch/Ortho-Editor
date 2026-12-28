@@ -3,6 +3,7 @@
 //! Provides granular mutation operators (assignment, relative delta) for item
 //! defense, durability, sockets, ethereal status, identification, and properties/stats.
 
+mod durability_edits;
 mod stat_edits;
 
 use std::collections::HashMap;
@@ -14,9 +15,6 @@ use schemars::JsonSchema;
 use super::character::NumericOp;
 use super::validation::{FieldViolation, ValidationErrorResponse};
 use crate::domain::item::{Item, ItemEditor, stream::ItemStreamDialect};
-use crate::engine::durability::{
-    INDESTRUCTIBLE_STAT_ID, is_active_indestructible_property, is_max_durability_modifier,
-};
 use crate::engine::quantity::{EXTRA_STACK_STAT_ID, capacity_for_v3_edit, uses_v3_stack_quantity};
 
 /// Target specification to find an item within a character's inventory or body slots.
@@ -453,7 +451,6 @@ impl ItemBoundaryValidator {
             crate::domain::item::ethereal::is_v3_transition(item, dto.is_ethereal)
         });
 
-        // 1. Defense Validation
         let evaluated_defense = if let Some(ref op) = dto.defense {
             if let Some(item) = current_item
                 && (is_compact_item
@@ -487,121 +484,14 @@ impl ItemBoundaryValidator {
             None
         };
 
-        let lacks_durability_field = current_item.is_some_and(|item| {
-            is_compact_item
-                || (item.max_durability.is_none() && !template.is_some_and(|t| t.has_durability))
-        });
+        let durability = durability_edits::EvaluatedDurability::evaluate(
+            dto,
+            current_item,
+            template,
+            ethereal_transition,
+            &mut errors,
+        );
 
-        // 2. Max Durability Validation
-        let evaluated_max_durability = if let Some(ref op) = dto.max_durability {
-            if lacks_durability_field {
-                let code = current_item.map_or("item", |i| i.code.trim());
-                Self::record_numeric_violation(
-                    &mut errors,
-                    "item.max_durability",
-                    FieldViolation::new(
-                        "invalid_attribute",
-                        format!("Item '{}' does not have durability.", code),
-                        "Durability can only be modified on extended equipment with durability.",
-                    ),
-                )
-            } else {
-                let current = current_item.and_then(|i| i.max_durability).unwrap_or(0);
-                match Self::evaluate_u32_op(
-                    "item.max_durability",
-                    *op,
-                    current,
-                    Self::MIN_DURABILITY,
-                    Self::MAX_DURABILITY,
-                ) {
-                    Ok(val) => Some(val),
-                    Err(violation) => Self::record_numeric_violation(
-                        &mut errors,
-                        "item.max_durability",
-                        violation,
-                    ),
-                }
-            }
-        } else {
-            None
-        };
-
-        // 3. Durability Validation
-        let base_max_durability = evaluated_max_durability
-            .or_else(|| current_item.and_then(|i| i.max_durability));
-        let effective_max_durability = match (current_item, base_max_durability) {
-            (Some(item), Some(base)) if base > 0 && crate::engine::is_explicit_v105(item) => {
-                crate::engine::durability::effective_maximum_at_base(item, base, 0)
-                    .unwrap_or(base)
-                    .min(Self::MAX_DURABILITY)
-            }
-            (_, Some(base)) => base.min(Self::MAX_DURABILITY),
-            (_, None) => Self::MAX_DURABILITY,
-        };
-
-        let evaluated_durability = if let Some(ref op) = dto.durability {
-            if lacks_durability_field {
-                let code = current_item.map_or("item", |i| i.code.trim());
-                Self::record_numeric_violation(
-                    &mut errors,
-                    "item.durability",
-                    FieldViolation::new(
-                        "invalid_attribute",
-                        format!("Item '{}' does not have durability.", code),
-                        "Durability can only be modified on extended equipment with durability.",
-                    ),
-                )
-            } else if current_item.is_some_and(|item| {
-                item.current_durability.is_none() && effective_max_durability == 0
-            }) {
-                let code = current_item.map_or("item", |i| i.code.trim());
-                Self::record_numeric_violation(
-                    &mut errors,
-                    "item.durability",
-                    FieldViolation::new(
-                        "no_durability",
-                        format!("Item '{}' has zero maximum durability.", code),
-                        "Items with zero maximum durability do not store current durability.",
-                    ),
-                )
-            } else {
-                let current = current_item.and_then(|i| i.current_durability).unwrap_or(0);
-                match Self::evaluate_u32_op(
-                    "item.durability",
-                    *op,
-                    current,
-                    Self::MIN_DURABILITY,
-                    if ethereal_transition { Self::MAX_DURABILITY } else { effective_max_durability },
-                ) {
-                    Ok(val) => Some(val),
-                    Err(violation) => {
-                        Self::record_numeric_violation(&mut errors, "item.durability", violation)
-                    }
-                }
-            }
-        } else if evaluated_max_durability.is_some()
-            && !ethereal_transition
-            && let Some(cur) = current_item.and_then(|i| i.current_durability)
-            && cur > effective_max_durability
-        {
-            Self::record_numeric_violation(
-                &mut errors,
-                "item.durability",
-                FieldViolation::new(
-                    "invalid_state",
-                    format!(
-                        "Current durability ({cur}) exceeds resulting max durability ({effective_max_durability})."
-                    ),
-                    "Lower current durability alongside max_durability so durability does not exceed max durability.",
-                )
-                .with_rejected_value(cur)
-                .with_constraint(Self::MIN_DURABILITY as u64, effective_max_durability as u64),
-            )
-        } else {
-            None
-        };
-
-        // 4. Quantity Validation
         let evaluated_quantity = if let Some(ref op) = dto.quantity {
             let current = current_item.and_then(|i| i.quantity).unwrap_or(0);
             match Self::evaluate_u32_op("item.quantity", *op, current, Self::MIN_QUANTITY, Self::MAX_QUANTITY) {
@@ -612,7 +502,6 @@ impl ItemBoundaryValidator {
             None
         };
 
-        // 5. Dynamic socket validation for the current host.
         let evaluated_sockets = dto.sockets.and_then(|sockets| {
             match Self::validate_socket_count(sockets, current_item, is_compact_item, template) {
                 Ok(count) => Some(count),
@@ -620,7 +509,6 @@ impl ItemBoundaryValidator {
             }
         });
 
-        // 6. Ethereal Invariant Validation
         if let Some(ethereal) = dto.is_ethereal {
             if let Some(item) = current_item {
                 let non_ethereal_types = ["ring", "amul", "char", "csch", "mcha", "scha", "rune", "scro", "poti"];
@@ -644,7 +532,7 @@ impl ItemBoundaryValidator {
             }
         }
 
-        // 7. Stackable Quantity vs Durability Invariant
+        // Stackable items may store quantity instead of durability.
         if dto.quantity.is_some() {
             if let Some(item) = current_item {
                 let base_spec = crate::data::item_specs::get_base_item_spec(&item.code);
@@ -677,103 +565,7 @@ impl ItemBoundaryValidator {
         let stats = Self::evaluate_stats(dto, current_item, is_compact_item, &mut errors);
         let evaluated_stats = stats.values;
 
-        // Preview the same modifiers that trigger the effective maximum check.
-        let mut bonuses = evaluated_stats
-            .iter()
-            .copied()
-            .filter(|&(id, _)| is_max_durability_modifier(id))
-            .peekable();
-        let edited_durability_bonus_stat = bonuses.peek().is_some();
-        let final_effective_max_durability = if edited_durability_bonus_stat
-            && !ethereal_transition
-            && let Some(item) = current_item
-            && let Some(base) = base_max_durability.filter(|&base| base > 0)
-            && crate::engine::is_explicit_v105(item)
-        {
-            let preview = stat_edits::capacity_preview(item, None, None, bonuses);
-            crate::engine::durability::effective_maximum_at_base(&preview, base, 0)
-                .unwrap_or(base)
-                .min(Self::MAX_DURABILITY)
-        } else {
-            effective_max_durability
-        };
-        if edited_durability_bonus_stat
-            && !ethereal_transition
-            && let Some(item) = current_item
-            && let Some(cur) = evaluated_durability.or(item.current_durability)
-            && cur > final_effective_max_durability
-            && !errors.contains_key("item.durability")
-        {
-            Self::record_numeric_violation::<()>(
-                &mut errors,
-                "item.durability",
-                FieldViolation::new(
-                    "invalid_state",
-                    format!(
-                        "Current durability ({cur}) exceeds resulting max durability ({final_effective_max_durability})."
-                    ),
-                    "Lower current durability alongside max_durability so durability does not exceed max durability.",
-                )
-                .with_rejected_value(cur)
-                .with_constraint(Self::MIN_DURABILITY as u64, final_effective_max_durability as u64),
-            );
-        }
-
-        let evaluated_indestructible_stat = evaluated_stats
-            .iter()
-            .find_map(|&(id, value)| (id == INDESTRUCTIBLE_STAT_ID).then_some(value));
-        let is_indestructible_active = match evaluated_indestructible_stat {
-            Some(value) => value > 0,
-            None => current_item.is_some_and(|it| {
-                it.stats
-                    .properties
-                    .iter()
-                    .any(|p| p.stat_id == INDESTRUCTIBLE_STAT_ID && p.raw_value > 0)
-                    || it.properties.iter().any(is_active_indestructible_property)
-            }),
-        };
-        let explicit_indestructible_enable = evaluated_indestructible_stat.is_some_and(|v| v > 0);
-        if is_indestructible_active {
-            let check_existing_durability = !ethereal_transition
-                && (explicit_indestructible_enable
-                    || evaluated_max_durability.is_some()
-                    || edited_durability_bonus_stat);
-            let resulting_durability = evaluated_durability.or_else(|| {
-                if check_existing_durability && base_max_durability.is_some() {
-                    current_item.and_then(|i| i.current_durability)
-                } else {
-                    None
-                }
-            });
-            if resulting_durability == Some(0) {
-                errors.entry("item.durability".to_string()).or_default().push(
-                    FieldViolation::new(
-                        "invalid_state",
-                        "Indestructible items cannot have 0 durability.",
-                        "Indestructible items never lose durability; durability must equal maximum durability.",
-                    )
-                    .with_rejected_value(0),
-                );
-            } else if let Some(cur) = resulting_durability {
-                if !ethereal_transition && cur < final_effective_max_durability {
-                    errors.entry("item.durability".to_string()).or_default().push(
-                        FieldViolation::new(
-                            "invalid_state",
-                            format!(
-                                "Indestructible item durability ({}) cannot be less than max durability ({}).",
-                                cur, final_effective_max_durability
-                            ),
-                            "Indestructible items maintain full durability at all times.",
-                        )
-                        .with_rejected_value(cur)
-                        .with_constraint(
-                            final_effective_max_durability as u64,
-                            final_effective_max_durability as u64,
-                        ),
-                    );
-                }
-            }
-        }
+        durability.validate_effects(&evaluated_stats, &mut errors);
 
         let evaluated_keyed_stats =
             Self::evaluate_keyed_stats(dto, current_item, &evaluated_stats, &mut errors);
@@ -807,8 +599,8 @@ impl ItemBoundaryValidator {
         Ok(ItemMutationContract {
             target: dto.target.clone(),
             defense: evaluated_defense,
-            durability: evaluated_durability,
-            max_durability: evaluated_max_durability,
+            durability: durability.current,
+            max_durability: durability.maximum,
             quantity: evaluated_quantity,
             sockets: evaluated_sockets,
             is_ethereal: dto.is_ethereal,
