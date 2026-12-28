@@ -118,38 +118,18 @@ pub fn parse_item_at_with_limit(
     forced_compact: Option<bool>,
     code_hint: Option<&str>,
 ) -> ParsingResult<(Item, u64)> {
-    let mut reader = bitstream_io::BitReader::endian(Cursor::new(bytes), LittleEndian);
-    let _ = reader.skip(bit as u32);
-    let mut cursor = BitCursor::new(reader);
-    let absolute_bit = base_bit_offset + bit;
-    cursor.set_pos(absolute_bit);
-    cursor.base_pos = base_bit_offset;
-    if let Some(l) = limit {
-        cursor.set_limit(absolute_bit + l);
-    }
-    let mut item = Item::from_reader_with_context(
-        &mut cursor,
+    parse_bounded_item(
+        bytes,
+        bit,
+        base_bit_offset,
         huffman,
-        Some((bytes, bit)),
-        alpha,
         idx,
+        alpha,
+        limit,
         forced_compact,
         code_hint,
-    )?;
-    if item.total_bits > item.bits.len() as u64 {
-        let missing_bits = (item.total_bits - item.bits.len() as u64) as usize;
-        let tail_start_rel = item
-            .range
-            .end
-            .saturating_sub(base_bit_offset)
-            .saturating_sub(missing_bits as u64);
-        let tail_bits = read_alignment_padding_bits(bytes, tail_start_rel, missing_bits as u64);
-        if !tail_bits.is_empty() {
-            let tail_start_abs = item.range.end.saturating_sub(tail_bits.len() as u64);
-            section_residue::record_padding(&mut item, tail_bits, tail_start_abs);
-        }
-    }
-    Ok((item, cursor.pos() - absolute_bit))
+        None,
+    )
 }
 
 const D2R_V3_SOCKET_CHILD_MODE: u8 = 6;
@@ -217,19 +197,83 @@ pub fn parse_item_at_with_limit_with_carrier(
     code_hint: Option<&str>,
     carrier: &mut SegmentTraceCarrier,
 ) -> ParsingResult<(Item, u64)> {
+    parse_bounded_item(
+        bytes,
+        bit,
+        base_bit_offset,
+        huffman,
+        idx,
+        alpha,
+        limit,
+        forced_compact,
+        code_hint,
+        Some(carrier),
+    )
+}
+
+impl SegmentTraceCarrier {
+    fn begin(&mut self, absolute_bit: u64) {
+        self.start_bit = absolute_bit;
+        self.final_bit = absolute_bit;
+        self.status = ParseStatus::Failure;
+        self.segments.clear();
+        self.operation_events.clear();
+    }
+
+    fn capture<R: BitRead>(&mut self, cursor: &BitCursor<R>, succeeded: bool) {
+        let absolute_bit = self.start_bit;
+        self.final_bit = cursor.pos();
+        let mut all_segments: Vec<BitSegment> = cursor
+            .segments()
+            .iter()
+            .cloned()
+            .chain(cursor.active_segments())
+            .collect();
+        all_segments.sort_by_key(|s| (s.start, s.depth));
+
+        self.segments = all_segments
+            .into_iter()
+            .filter(|s| s.start >= absolute_bit && s.start <= cursor.pos())
+            .map(|s| BitSegment {
+                start: s.start - absolute_bit,
+                end: s.end.min(cursor.pos()) - absolute_bit,
+                label: s.label,
+                depth: s.depth,
+            })
+            .collect();
+        self.operation_events = cursor.operation_events().to_vec();
+        if succeeded {
+            self.status = ParseStatus::Success;
+        }
+    }
+}
+
+fn parse_bounded_item(
+    bytes: &[u8],
+    bit: u64,
+    base_bit_offset: u64,
+    huffman: &HuffmanTree,
+    idx: usize,
+    alpha: bool,
+    limit: Option<u64>,
+    forced_compact: Option<bool>,
+    code_hint: Option<&str>,
+    mut carrier: Option<&mut SegmentTraceCarrier>,
+) -> ParsingResult<(Item, u64)> {
     let absolute_bit = base_bit_offset + bit;
-    carrier.start_bit = absolute_bit;
-    carrier.final_bit = absolute_bit;
-    carrier.status = ParseStatus::Failure;
-    carrier.segments.clear();
-    carrier.operation_events.clear();
+    let tracing = carrier.is_some();
+    if let Some(carrier) = carrier.as_deref_mut() {
+        carrier.begin(absolute_bit);
+    }
 
     let mut reader = bitstream_io::BitReader::endian(Cursor::new(bytes), LittleEndian);
     let _ = reader.skip(bit as u32);
     let mut cursor = BitCursor::new(reader);
     cursor.set_pos(absolute_bit);
     cursor.base_pos = base_bit_offset;
-    cursor.set_trace(true);
+    if tracing {
+        cursor.set_trace(true);
+    }
     if let Some(l) = limit {
         cursor.set_limit(absolute_bit + l);
     }
@@ -244,57 +288,37 @@ pub fn parse_item_at_with_limit_with_carrier(
         code_hint,
     );
 
-    carrier.final_bit = cursor.pos();
-    let mut all_segments: Vec<BitSegment> = cursor
-        .segments()
-        .iter()
-        .cloned()
-        .chain(cursor.active_segments())
-        .collect();
-    all_segments.sort_by_key(|s| (s.start, s.depth));
+    // Failed reads also expose the partial trace and final cursor position.
+    if let Some(carrier) = carrier {
+        carrier.capture(&cursor, res.is_ok());
+    }
 
-    carrier.segments = all_segments
-        .into_iter()
-        .filter(|s| s.start >= absolute_bit && s.start <= cursor.pos())
-        .map(|s| BitSegment {
-            start: s.start - absolute_bit,
-            end: s.end.min(cursor.pos()) - absolute_bit,
-            label: s.label,
-            depth: s.depth,
-        })
-        .collect();
-    carrier.operation_events = cursor.operation_events().to_vec();
-
-    match res {
-        Ok(mut item) => {
-            carrier.status = ParseStatus::Success;
-            if item.total_bits > item.bits.len() as u64 {
-                let missing_bits = (item.total_bits - item.bits.len() as u64) as usize;
-                let tail_start_rel = item
-                    .range
-                    .end
-                    .saturating_sub(base_bit_offset)
-                    .saturating_sub(missing_bits as u64);
-                let tail_bits =
-                    read_alignment_padding_bits(bytes, tail_start_rel, missing_bits as u64);
-                if !tail_bits.is_empty() {
-                    let tail_start_abs = item.range.end.saturating_sub(tail_bits.len() as u64);
-                    for (idx, bit) in tail_bits.iter().enumerate() {
-                        item.bits.push(crate::domain::item::RecordedBit {
-                            bit: *bit,
-                            offset: tail_start_abs + idx as u64,
-                        });
-                        item.body.alpha_alignment_padding.extend(tail_bits.clone());
-                    }
+    let mut item = res?;
+    if item.total_bits > item.bits.len() as u64 {
+        let missing_bits = (item.total_bits - item.bits.len() as u64) as usize;
+        let tail_start_rel = item
+            .range
+            .end
+            .saturating_sub(base_bit_offset)
+            .saturating_sub(missing_bits as u64);
+        let tail_bits = read_alignment_padding_bits(bytes, tail_start_rel, missing_bits as u64);
+        if !tail_bits.is_empty() {
+            let tail_start_abs = item.range.end.saturating_sub(tail_bits.len() as u64);
+            if tracing {
+                // Preserve the traced representation, which appends the full tail per bit.
+                for (idx, bit) in tail_bits.iter().enumerate() {
+                    item.bits.push(crate::domain::item::RecordedBit {
+                        bit: *bit,
+                        offset: tail_start_abs + idx as u64,
+                    });
+                    item.body.alpha_alignment_padding.extend(tail_bits.clone());
                 }
+            } else {
+                section_residue::record_padding(&mut item, tail_bits, tail_start_abs);
             }
-            Ok((item, carrier.final_bit - absolute_bit))
-        }
-        Err(e) => {
-            carrier.status = ParseStatus::Failure;
-            Err(e)
         }
     }
+    Ok((item, cursor.pos() - absolute_bit))
 }
 
 pub fn is_likely_jm_section_header(
@@ -4234,48 +4258,17 @@ mod tests {
         assert_eq!(item, &changed);
     }
 
-    #[test]
+    #[d2r_macros::settled_contract_test]
     fn test_segment_trace_carrier_capture_success_and_failure() {
         let huffman = HuffmanTree::new();
-
-        // 1. Success case witness with tracked fixture
         let bytes = std::fs::read("tests/fixtures/savegames/original/amazon_empty.d2s")
             .expect("Tracked fixture amazon_empty.d2s not found");
-        let mut carrier_ok = SegmentTraceCarrier::default();
-        // Read item section header "JM" to locate first item
-        if let Ok(items) = Item::read_player_items(&bytes, &huffman, true) {
-            if let Some(first) = items.first() {
-                let bit_offset = first.range.start;
-                let res = parse_item_at_with_limit_with_carrier(
-                    &bytes,
-                    bit_offset,
-                    0,
-                    &huffman,
-                    0,
-                    true,
-                    None,
-                    None,
-                    None,
-                    &mut carrier_ok,
-                );
-                if let Ok((_item, consumed)) = res {
-                    assert_eq!(carrier_ok.status, ParseStatus::Success);
-                    assert_eq!(carrier_ok.start_bit, bit_offset);
-                    assert_eq!(carrier_ok.final_bit, bit_offset + consumed);
-                    assert!(!carrier_ok.segments.is_empty());
-                }
-            }
-        }
-
-        // 2. Failure case witness with truncated BitEmitter constructor
-        let mut emitter = BitEmitter::new();
-        emitter.write_bits(0x4D4A, 16).unwrap(); // "JM" magic header only, truncated
-        let fail_bytes = emitter.into_bytes();
-
-        let mut carrier_fail = SegmentTraceCarrier::default();
-        let res_fail = parse_item_at_with_limit_with_carrier(
-            &fail_bytes,
-            0,
+        let items = Item::read_player_items(&bytes, &huffman, true).expect("read player items");
+        let bit_offset = items.first().expect("first player item").range.start;
+        let mut carrier = SegmentTraceCarrier::default();
+        let (_, consumed) = parse_item_at_with_limit_with_carrier(
+            &bytes,
+            bit_offset,
             0,
             &huffman,
             0,
@@ -4283,14 +4276,32 @@ mod tests {
             None,
             None,
             None,
-            &mut carrier_fail,
-        );
+            &mut carrier,
+        )
+        .expect("trace the first player item");
+        assert_eq!(carrier.status, ParseStatus::Success);
+        assert_eq!(carrier.start_bit, bit_offset);
+        assert_eq!(carrier.final_bit, bit_offset + consumed);
+        assert!(!carrier.segments.is_empty());
 
-        assert!(res_fail.is_err());
-        assert_eq!(carrier_fail.status, ParseStatus::Failure);
-        assert_eq!(carrier_fail.start_bit, 0);
-        assert!(carrier_fail.final_bit > 0);
-        assert!(!carrier_fail.segments.is_empty());
+        // Reusing a successful carrier must expose only the partial trace of the failed read.
+        let mut emitter = BitEmitter::new();
+        emitter.write_bits(0x4D4A, 16).unwrap();
+        let fail_bytes = emitter.into_bytes();
+        let check_failure = |trace: &mut SegmentTraceCarrier| {
+            let result = parse_item_at_with_limit_with_carrier(
+                &fail_bytes, 0, 0, &huffman, 0, true, None, None, None, trace,
+            );
+            assert!(result.is_err());
+            assert_eq!(trace.status, ParseStatus::Failure);
+            assert_eq!(trace.start_bit, 0);
+            assert!(trace.final_bit > 0);
+            assert!(!trace.segments.is_empty());
+        };
+        check_failure(&mut carrier);
+        let mut fresh = SegmentTraceCarrier::default();
+        check_failure(&mut fresh);
+        assert_eq!(carrier, fresh);
     }
 
     #[d2r_macros::hypothesis_test]
