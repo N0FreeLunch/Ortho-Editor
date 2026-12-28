@@ -3,7 +3,7 @@ use crate::domain::header::axiom::{
 };
 use crate::domain::item::axiom_meta::{FidelityScore, ForensicAudit};
 use crate::domain::progression::axiom::{V105_NPC_OFFSET, V105_QUEST_OFFSET, V105_WAYPOINT_OFFSET};
-use crate::save::{find_jm_markers, map_core_sections, recalculate_checksum, Save};
+use crate::save::{Save, find_jm_markers, map_core_sections};
 use crate::verify::v2::{
     header::HeaderVerifier, item::ItemVerifier, progression::ProgressionVerifier, DomainVerifier,
 };
@@ -94,7 +94,8 @@ pub fn verify_save_integrity(path: &str, bytes: &[u8]) -> (Report<D2SaveVerifyPa
     let alpha_mode = save.header.version == 105;
 
     // 1. Header V2 Integration
-    let header_report = header_verifier.verify(bytes, alpha_mode);
+    let (header_report, calculated_checksum_opt) =
+        header_verifier.verify_parsed(&save.header, bytes, alpha_mode);
     for issue in header_report.issues {
         // Maintain legacy fail rules
         if issue.kind == "header_parse" || issue.kind == "file_size" || issue.kind == "checksum" {
@@ -178,7 +179,6 @@ pub fn verify_save_integrity(path: &str, bytes: &[u8]) -> (Report<D2SaveVerifyPa
     let version = format!("0x{:04X}", save.header.version);
 
     let stored_checksum = save.header.checksum;
-    let calculated_checksum_opt = recalculate_checksum(bytes).ok();
 
     let report = Report::<D2SaveVerifyPayload>::new(
         ReportMetadata::new("d2save_verify", path, &version),

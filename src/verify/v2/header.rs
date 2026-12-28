@@ -1,34 +1,44 @@
 use super::{DomainReport, DomainVerifier};
 use crate::domain::item::axiom_meta::{FidelityScore, ForensicAudit};
-use crate::save::{recalculate_checksum, Save};
+use crate::save::{Header, Save, recalculate_checksum};
 use crate::verify::ReportIssue;
 
 pub struct HeaderVerifier;
 
 impl DomainVerifier for HeaderVerifier {
     fn verify(&self, bytes: &[u8], alpha_mode: bool) -> DomainReport {
-        let mut issues = Vec::new();
-        let audit = ForensicAudit::new();
-
         let save = match Save::from_bytes(bytes) {
             Ok(s) => s,
             Err(err) => {
-                issues.push(ReportIssue {
-                    kind: "header_parse".to_string(),
-                    message: format!("Header parse: {}", err),
-                    bit_offset: None,
-                });
                 return DomainReport {
-                    issues,
-                    audit,
+                    issues: vec![ReportIssue {
+                        kind: "header_parse".to_string(),
+                        message: format!("Header parse: {}", err),
+                        bit_offset: None,
+                    }],
+                    audit: ForensicAudit::new(),
                     fidelity_score: 0.0,
                     rhythmic_fidelity: 0.0,
                 };
             }
         };
+        self.verify_parsed(&save.header, bytes, alpha_mode).0
+    }
+}
+
+impl HeaderVerifier {
+    /// Reuse the parsed header and return the checksum used for the report.
+    pub(in crate::verify) fn verify_parsed(
+        &self,
+        header: &Header,
+        bytes: &[u8],
+        alpha_mode: bool,
+    ) -> (DomainReport, Option<u32>) {
+        let mut issues = Vec::new();
+        let audit = ForensicAudit::new();
 
         // 1. File Size Check
-        let header_size = save.header.file_size as usize;
+        let header_size = header.file_size as usize;
         let actual_size = bytes.len();
         if header_size != actual_size {
             issues.push(ReportIssue {
@@ -42,8 +52,9 @@ impl DomainVerifier for HeaderVerifier {
         }
 
         // 2. Checksum Check
-        let stored_checksum = save.header.checksum;
-        match recalculate_checksum(bytes) {
+        let stored_checksum = header.checksum;
+        let calculated = recalculate_checksum(bytes);
+        match calculated {
             Ok(calculated_checksum) => {
                 if stored_checksum != calculated_checksum {
                     issues.push(ReportIssue {
@@ -60,7 +71,7 @@ impl DomainVerifier for HeaderVerifier {
                     });
                 }
             }
-            Err(err) => {
+            Err(ref err) => {
                 issues.push(ReportIssue {
                     kind: "checksum".to_string(),
                     message: format!("recalculation error: {}", err),
@@ -69,12 +80,13 @@ impl DomainVerifier for HeaderVerifier {
             }
         }
 
-        DomainReport {
+        let report = DomainReport {
             issues,
             fidelity_score: FidelityScore::from_audit(&audit).value,
             rhythmic_fidelity: 1.0,
             audit,
-        }
+        };
+        (report, calculated.ok())
     }
 }
 
