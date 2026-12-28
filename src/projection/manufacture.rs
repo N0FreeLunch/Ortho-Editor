@@ -2855,13 +2855,10 @@ pub(crate) fn apply_affix_slot_to_item(
                         index != slot
                             && id.is_some_and(|id| {
                                 let kind = if index % 2 == 0 { "prefix" } else { "suffix" };
-                                AFFIX_CREATION_DEFINITIONS.iter().any(|def| {
-                                    def.kind == kind
-                                        && def.id == u32::from(id)
-                                        && def
-                                            .modifiers
-                                            .iter()
-                                            .any(|m| m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
+                                matching_creation_affixes(kind, id).any(|def| {
+                                    def.modifiers
+                                        .iter()
+                                        .any(|m| m.code == policy::UNIQUE_SOCKET_PROPERTY.0)
                                 })
                             })
                     });
@@ -2892,11 +2889,7 @@ pub(crate) fn apply_affix_slot_to_item(
                 index != slot
                     && index.is_multiple_of(2) == is_prefix
                     && id.is_some_and(|id| {
-                        AFFIX_CREATION_DEFINITIONS.iter().any(|peer| {
-                            peer.kind == kind_str
-                                && peer.id == u32::from(id)
-                                && peer.group == def.group
-                        })
+                        matching_creation_affixes(kind_str, id).any(|peer| peer.group == def.group)
                     })
             });
             if duplicate {
