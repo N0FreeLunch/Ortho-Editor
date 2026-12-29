@@ -90,6 +90,11 @@ characterFieldEncoder enum =
 
 type ContainerKind
     = Stash
+    | SharedStash1
+    | SharedStash2
+    | SharedStash3
+    | SharedStash4
+    | SharedStash5
     | Inventory
     | TempInventory
     | Cube
@@ -107,6 +112,16 @@ containerKindEncoder enum =
     case enum of
         Stash ->
             Json.Encode.string "Stash"
+        SharedStash1 ->
+            Json.Encode.string "SharedStash1"
+        SharedStash2 ->
+            Json.Encode.string "SharedStash2"
+        SharedStash3 ->
+            Json.Encode.string "SharedStash3"
+        SharedStash4 ->
+            Json.Encode.string "SharedStash4"
+        SharedStash5 ->
+            Json.Encode.string "SharedStash5"
         Inventory ->
             Json.Encode.string "Inventory"
         TempInventory ->
@@ -636,6 +651,51 @@ containerKindDecoder =
                     case x of
                         "Stash" ->
                             Json.Decode.succeed Stash
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
+        , Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "SharedStash1" ->
+                            Json.Decode.succeed SharedStash1
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
+        , Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "SharedStash2" ->
+                            Json.Decode.succeed SharedStash2
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
+        , Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "SharedStash3" ->
+                            Json.Decode.succeed SharedStash3
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
+        , Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "SharedStash4" ->
+                            Json.Decode.succeed SharedStash4
+                        unexpected ->
+                            Json.Decode.fail <| "Unexpected variant " ++ unexpected
+                )
+        , Json.Decode.string
+            |> Json.Decode.andThen
+                (\x ->
+                    case x of
+                        "SharedStash5" ->
+                            Json.Decode.succeed SharedStash5
                         unexpected ->
                             Json.Decode.fail <| "Unexpected variant " ++ unexpected
                 )

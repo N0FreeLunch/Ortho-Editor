@@ -453,10 +453,60 @@ pub struct SetBonusView {
     pub lines_ko: Vec<String>,
 }
 
+pub const SHARED_STASH_INDEX_BASE: i32 = 100_000;
+pub const SHARED_STASH_PAGE_STRIDE: i32 = 1_000;
+
+/// Returns the 0-based normal shared stash page index for `SharedStash1..=SharedStash5`.
+pub fn shared_stash_page_index(kind: ContainerKind) -> Option<usize> {
+    match kind {
+        ContainerKind::SharedStash1 => Some(0),
+        ContainerKind::SharedStash2 => Some(1),
+        ContainerKind::SharedStash3 => Some(2),
+        ContainerKind::SharedStash4 => Some(3),
+        ContainerKind::SharedStash5 => Some(4),
+        _ => None,
+    }
+}
+
+/// Returns the `ContainerKind` corresponding to a 0-based normal shared stash page index.
+pub fn container_kind_for_shared_page(page_idx: usize) -> Option<ContainerKind> {
+    match page_idx {
+        0 => Some(ContainerKind::SharedStash1),
+        1 => Some(ContainerKind::SharedStash2),
+        2 => Some(ContainerKind::SharedStash3),
+        3 => Some(ContainerKind::SharedStash4),
+        4 => Some(ContainerKind::SharedStash5),
+        _ => None,
+    }
+}
+
+/// Encodes a `(page_index, local_item_index)` pair into a non-overlapping virtual item index.
+pub fn encode_shared_stash_item_index(page_idx: usize, item_idx: usize) -> i32 {
+    SHARED_STASH_INDEX_BASE
+        + (page_idx as i32) * SHARED_STASH_PAGE_STRIDE
+        + (item_idx as i32)
+}
+
+/// Decodes a virtual shared stash item index back into `(page_index, local_item_index)`.
+pub fn decode_shared_stash_item_index(item_index: i32) -> Option<(usize, usize)> {
+    if item_index < SHARED_STASH_INDEX_BASE {
+        return None;
+    }
+    let rel = item_index - SHARED_STASH_INDEX_BASE;
+    let page_idx = (rel / SHARED_STASH_PAGE_STRIDE) as usize;
+    let item_idx = (rel % SHARED_STASH_PAGE_STRIDE) as usize;
+    Some((page_idx, item_idx))
+}
+
 /// Authoritative container classification projected by Rust for View A/B placement and intents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode)]
 pub enum ContainerKind {
     Stash,
+    SharedStash1,
+    SharedStash2,
+    SharedStash3,
+    SharedStash4,
+    SharedStash5,
     Inventory,
     TempInventory,
     Cube,
@@ -484,6 +534,11 @@ impl ContainerKind {
     pub fn as_label(self) -> &'static str {
         match self {
             ContainerKind::Stash => "stash",
+            ContainerKind::SharedStash1 => "shared_stash_1",
+            ContainerKind::SharedStash2 => "shared_stash_2",
+            ContainerKind::SharedStash3 => "shared_stash_3",
+            ContainerKind::SharedStash4 => "shared_stash_4",
+            ContainerKind::SharedStash5 => "shared_stash_5",
             ContainerKind::Inventory => "inventory",
             ContainerKind::TempInventory => "temp_inventory",
             ContainerKind::Cube => "cube",
@@ -1581,6 +1636,8 @@ struct SessionSnapshot {
     has_char_edits: bool,
     has_item_edits: bool,
     selected_move_item_index: Option<i32>,
+    shared_stash: Option<crate::domain::stash::SharedStash>,
+    shared_stash_dirty: bool,
 }
 
 impl EditorSession {
@@ -2302,11 +2359,12 @@ impl EditorSession {
                             .enumerate()
                             .map(|(item_idx, item)| {
                                 build_item_card(
-                                    item_idx as i32,
+                                    encode_shared_stash_item_index(page_idx, item_idx),
                                     item,
                                     self.char_level,
                                     &[],
-                                    ContainerKind::Stash,
+                                    container_kind_for_shared_page(page_idx)
+                                        .unwrap_or(ContainerKind::Stash),
                                     None,
                                     i32::from(item.header.x),
                                     i32::from(item.header.y),
@@ -2465,6 +2523,8 @@ impl EditorSession {
             has_char_edits: self.has_char_edits,
             has_item_edits: self.has_item_edits,
             selected_move_item_index: self.selected_move_item_index,
+            shared_stash: self.shared_stash.clone(),
+            shared_stash_dirty: self.shared_stash_dirty,
         }
     }
 
@@ -2497,6 +2557,8 @@ impl EditorSession {
         swap(&mut self.has_char_edits, &mut snap.has_char_edits);
         swap(&mut self.has_item_edits, &mut snap.has_item_edits);
         swap(&mut self.selected_move_item_index, &mut snap.selected_move_item_index);
+        swap(&mut self.shared_stash, &mut snap.shared_stash);
+        swap(&mut self.shared_stash_dirty, &mut snap.shared_stash_dirty);
         self.active_item_draft = None;
     }
 
@@ -3197,6 +3259,18 @@ impl EditorSession {
         {
             return false;
         }
+        if let (Some((src_page, src_idx)), Some(dst_page)) = (
+            decode_shared_stash_item_index(item_index),
+            shared_stash_page_index(target_container),
+        ) {
+            return src_page == dst_page
+                && self
+                    .shared_stash
+                    .as_ref()
+                    .and_then(|s| s.tab_items(src_page))
+                    .and_then(|items| items.get(src_idx))
+                    .is_some_and(|it| i32::from(it.header.x) == x && i32::from(it.header.y) == y);
+        }
         if !matches!(
             target_container,
             ContainerKind::Inventory
@@ -3385,6 +3459,9 @@ impl EditorSession {
                     | UiIntent::SocketHeldItemInto { .. }
                     | UiIntent::ApplyRunewordToItem { .. }
                     | UiIntent::DetachRunewordFromItem { .. }
+                    | UiIntent::SetSharedStashGold { .. }
+                    | UiIntent::SetSharedAdvancedQuantity { .. }
+                    | UiIntent::MoveSharedStashItem { .. }
             )
             && !matches!(
                 intent,
@@ -4337,14 +4414,20 @@ impl EditorSession {
                     .with_recovery(SuggestedRecovery::SuggestUndo));
                 }
                 if let Some(idx) = item_index {
-                    let valid = usize::try_from(idx)
+                    let valid_player = usize::try_from(idx)
                         .ok()
                         .is_some_and(|i| i < self.player_items_with_container.len());
-                    if !valid {
+                    let valid_shared = decode_shared_stash_item_index(idx).is_some_and(|(p, i)| {
+                        self.shared_stash
+                            .as_ref()
+                            .and_then(|s| s.tab_items(p))
+                            .is_some_and(|items| i < items.len())
+                    });
+                    if !valid_player && !valid_shared {
                         return Err(ActionRejection::new(
                             RejectionCode::RejectionUnknown,
                             "item_not_found",
-                            format!("Item index {idx} was not found in the player stream."),
+                            format!("Item index {idx} was not found in the player or shared stash stream."),
                         )
                         .with_target(format!("item_{idx}")));
                     }
@@ -7006,6 +7089,312 @@ impl EditorSession {
         }
     }
 
+    fn shared_stash_item_footprint(&self, item_index: i32) -> Option<(i32, i32)> {
+        if let Some((page_idx, local_idx)) = decode_shared_stash_item_index(item_index) {
+            let item = self.shared_stash.as_ref()?.tab_items(page_idx)?.get(local_idx)?;
+            let (w, h) = crate::domain::stash::item_footprint(&item.code);
+            return Some((i32::from(w.max(1)), i32::from(h.max(1))));
+        }
+        let idx = usize::try_from(item_index).ok()?;
+        let card = self.item_cards.get(idx)?;
+        Some((card.width.max(1), card.height.max(1)))
+    }
+
+    fn validate_shared_stash_target(
+        &self,
+        item_index: i32,
+        dst_page: usize,
+        x: i32,
+        y: i32,
+    ) -> Result<Option<usize>, ActionRejection> {
+        let stash = self.shared_stash.as_ref().ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionUnknown,
+                "no_shared_stash",
+                "No shared stash is currently loaded.",
+            )
+            .with_target("shared_stash")
+        })?;
+        let items = stash.tab_items(dst_page).ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "invalid_shared_page",
+                format!("Shared stash page {dst_page} is not available."),
+            )
+            .with_target("shared_stash")
+        })?;
+        let (width, height) = self.shared_stash_item_footprint(item_index).ok_or_else(|| {
+            ActionRejection::new(
+                RejectionCode::RejectionUnknown,
+                "item_not_found",
+                format!("Item index {item_index} was not found."),
+            )
+            .with_target(format!("item_{item_index}"))
+        })?;
+        if x < 0 || y < 0 || x + width > 10 || y + height > 10 {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "out_of_bounds",
+                format!(
+                    "Placement ({x}, {y}) with size {width}x{height} exceeds shared stash bounds (10x10)."
+                ),
+            )
+            .with_target("shared_stash")
+            .with_recovery(SuggestedRecovery::SuggestUndo));
+        }
+        let src_shared = decode_shared_stash_item_index(item_index);
+        let mut overlaps = Vec::new();
+        for (other_idx, other) in items.iter().enumerate() {
+            if src_shared == Some((dst_page, other_idx)) {
+                continue;
+            }
+            let (ow, oh) = crate::domain::stash::item_footprint(&other.code);
+            let ox = i32::from(other.header.x);
+            let oy = i32::from(other.header.y);
+            let ow = i32::from(ow.max(1));
+            let oh = i32::from(oh.max(1));
+            if x < ox + ow && x + width > ox && y < oy + oh && y + height > oy {
+                overlaps.push(other_idx);
+            }
+        }
+        match overlaps.as_slice() {
+            [] => Ok(None),
+            [disp] => Ok(Some(*disp)),
+            _ => Err(ActionRejection::new(
+                RejectionCode::RejectionSlotOccupied,
+                "container_slot_occupied",
+                format!(
+                    "Target slot ({x}, {y}) in shared stash tab {} overlaps with {} items and cannot swap.",
+                    dst_page + 1,
+                    overlaps.len()
+                ),
+            )
+            .with_target("shared_stash")
+            .with_recovery(SuggestedRecovery::SuggestUndo)),
+        }
+    }
+
+    fn validate_shared_item_to_character_target(
+        &self,
+        src_page: usize,
+        src_idx: usize,
+        target_container: ContainerKind,
+        x: i32,
+        y: i32,
+    ) -> Result<(ItemContainer, Option<usize>), ActionRejection> {
+        let item = self
+            .shared_stash
+            .as_ref()
+            .and_then(|s| s.tab_items(src_page))
+            .and_then(|items| items.get(src_idx))
+            .ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "item_not_found",
+                    format!("Shared stash item ({src_page}, {src_idx}) was not found."),
+                )
+            })?;
+        let item_code = item.code.trim().to_string();
+        let (fw, fh) = crate::domain::stash::item_footprint(&item_code);
+        let width = i32::from(fw.max(1));
+        let height = i32::from(fh.max(1));
+
+        if target_container == ContainerKind::Equipment {
+            let slot_name = equipment_slot_label(x)
+                .filter(|_| y == 0)
+                .ok_or_else(|| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "out_of_bounds",
+                        format!("Equipment slot ({x}, {y}) is not a valid body slot (1..=12)."),
+                    )
+                    .with_target(format!("equip_{x}_{y}"))
+                })?;
+            if !item_fits_equipment_slot(&item_code, x) {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "invalid_equipment_slot",
+                    format!("Item '{item_code}' cannot be equipped in the {slot_name} slot."),
+                )
+                .with_target(slot_name));
+            }
+            if self.item_dialect == "d2r-v3" && x == WAIST_SLOT {
+                self.validate_belt_rows_within_capacity(belt_rows_for_code(&item_code))?;
+            }
+            let occupied: Vec<usize> = self
+                .item_cards
+                .iter()
+                .enumerate()
+                .filter(|(_, other)| {
+                    other.container == ContainerKind::Equipment
+                        && other.slot_label.as_deref() == Some(slot_name)
+                })
+                .map(|(other_idx, _)| other_idx)
+                .collect();
+            return match occupied.as_slice() {
+                [] => Ok((ItemContainer::Equipment, None)),
+                [disp] => Ok((ItemContainer::Equipment, Some(*disp))),
+                _ => Err(ActionRejection::new(
+                    RejectionCode::RejectionSlotOccupied,
+                    "container_slot_occupied",
+                    format!("Equipment slot {slot_name} has multiple overlapping items."),
+                )
+                .with_target(slot_name)),
+            };
+        }
+
+        if matches!(
+            target_container,
+            ContainerKind::MercEquipment | ContainerKind::MercReplaced
+        ) {
+            let is_replaced = target_container == ContainerKind::MercReplaced;
+            let has_replaced_items = self
+                .item_cards
+                .iter()
+                .any(|c| c.container == ContainerKind::MercReplaced);
+            if is_replaced && self.dismissed_merc.is_none() && !has_replaced_items {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "no_replaced_merc",
+                    "Replaced mercenary staging is not active.",
+                ));
+            }
+            if !is_replaced && !self.merc_hired {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "merc_not_hired",
+                    "Hire or select a mercenary Act before equipping mercenary items.",
+                ));
+            }
+            let slot_name = merc::merc_slot_label(x).ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "invalid_merc_slot",
+                    format!("Unknown mercenary slot body_loc={x}."),
+                )
+            })?;
+            let (target_act, target_state) = self
+                .dismissed_merc
+                .as_ref()
+                .filter(|_| is_replaced)
+                .map(|(state, _, act)| (*act, state))
+                .unwrap_or_else(|| (self.active_merc_act(), &self.merc_state));
+            if let Err(err_code) =
+                merc::item_fits_merc_slot(&item_code, x, target_act, target_state.d2r_v3_subtype())
+            {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    err_code,
+                    format!(
+                        "Item '{item_code}' cannot be equipped in mercenary {slot_name} slot (Act {target_act})."
+                    ),
+                )
+                .with_target(slot_name));
+            }
+            let occupied: Vec<usize> = self
+                .item_cards
+                .iter()
+                .enumerate()
+                .filter(|(_, other)| other.container == target_container && other.x == x)
+                .map(|(other_idx, _)| other_idx)
+                .collect();
+            let storage = if is_replaced {
+                ItemContainer::Unknown
+            } else {
+                ItemContainer::Equipment
+            };
+            return match occupied.as_slice() {
+                [] => Ok((storage, None)),
+                [disp] => Ok((storage, Some(*disp))),
+                _ => Err(ActionRejection::new(
+                    RejectionCode::RejectionSlotOccupied,
+                    "container_slot_occupied",
+                    format!("Mercenary slot {slot_name} has multiple overlapping items."),
+                )),
+            };
+        }
+
+        let (target, max_w, max_h, target_kind) = match target_container {
+            ContainerKind::Inventory => (ItemContainer::Inventory, 10i32, 4i32, ContainerKind::Inventory),
+            ContainerKind::Stash => (ItemContainer::Stash, 10i32, 10i32, ContainerKind::Stash),
+            ContainerKind::Cube => (ItemContainer::Cube, 3i32, 4i32, ContainerKind::Cube),
+            ContainerKind::Belt => (
+                ItemContainer::Belt,
+                4i32,
+                self.belt_grid_rows(),
+                ContainerKind::Belt,
+            ),
+            ContainerKind::TempInventory => (ItemContainer::Unknown, 9i32, 4i32, ContainerKind::TempInventory),
+            other => {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "invalid_target_container",
+                    format!("Items cannot be moved to '{}'.", other.as_label()),
+                ));
+            }
+        };
+        if target == ItemContainer::Belt
+            && (!is_belt_consumable(&item_code) || width != 1 || height != 1)
+        {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "belt_consumable_only",
+                format!(
+                    "Only 1x1 belt consumables (potions/scrolls) can be placed in the belt ('{item_code}' is not allowed)."
+                ),
+            )
+            .with_target("belt"));
+        }
+        if x < 0 || y < 0 || x + width > max_w || y + height > max_h {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionInvalidPlacement,
+                "out_of_bounds",
+                format!(
+                    "Placement ({x}, {y}) with size {width}x{height} exceeds {} bounds ({max_w}x{max_h}).",
+                    target_container.as_label()
+                ),
+            )
+            .with_target(target_container.as_label()));
+        }
+        let mut overlaps = Vec::new();
+        for (other_idx, other) in self.item_cards.iter().enumerate() {
+            if other.container != target_kind {
+                continue;
+            }
+            let ow = other.width.max(1);
+            let oh = other.height.max(1);
+            if x < other.x + ow && x + width > other.x && y < other.y + oh && y + height > other.y {
+                overlaps.push(other_idx);
+            }
+        }
+        match overlaps.as_slice() {
+            [] => Ok((target, None)),
+            [disp] => Ok((target, Some(*disp))),
+            _ => Err(ActionRejection::new(
+                RejectionCode::RejectionSlotOccupied,
+                "container_slot_occupied",
+                format!(
+                    "Target slot ({x}, {y}) in {} overlaps with {} items and cannot swap.",
+                    target_container.as_label(),
+                    overlaps.len()
+                ),
+            )
+            .with_target(target_container.as_label())),
+        }
+    }
+
+    fn can_move_item_to(&self, item_index: i32, target_container: ContainerKind, x: i32, y: i32) -> bool {
+        if let Some(dst_page) = shared_stash_page_index(target_container) {
+            return self.validate_shared_stash_target(item_index, dst_page, x, y).is_ok();
+        }
+        if let Some((src_page, src_idx)) = decode_shared_stash_item_index(item_index) {
+            return self
+                .validate_shared_item_to_character_target(src_page, src_idx, target_container, x, y)
+                .is_ok();
+        }
+        self.validate_move_target(item_index, target_container, x, y).is_ok()
+    }
+
     fn project_allowed_move_targets(&self) -> (Vec<AllowedMoveTargetView>, Option<String>) {
         let Some(item_index) = self.selected_move_item_index else {
             return (Vec::new(), None);
@@ -7020,17 +7409,35 @@ impl EditorSession {
         ] {
             for y in 0..max_h {
                 for x in 0..max_w {
-                    if self.validate_move_target(item_index, container, x, y).is_ok() {
+                    if self.can_move_item_to(item_index, container, x, y) {
                         targets.push(AllowedMoveTargetView { container, x, y });
                     }
                 }
             }
         }
+        if let Some(stash) = self.shared_stash.as_ref() {
+            for (page_idx, page) in stash.pages.iter().enumerate() {
+                if page.header.page_type != crate::domain::stash::SharedStashPageType::Normal {
+                    continue;
+                }
+                let Some(kind) = container_kind_for_shared_page(page_idx) else {
+                    continue;
+                };
+                for y in 0..10i32 {
+                    for x in 0..10i32 {
+                        if self.can_move_item_to(item_index, kind, x, y) {
+                            targets.push(AllowedMoveTargetView {
+                                container: kind,
+                                x,
+                                y,
+                            });
+                        }
+                    }
+                }
+            }
+        }
         for body_loc in 1..=12 {
-            if self
-                .validate_move_target(item_index, ContainerKind::Equipment, body_loc, 0)
-                .is_ok()
-            {
+            if self.can_move_item_to(item_index, ContainerKind::Equipment, body_loc, 0) {
                 targets.push(AllowedMoveTargetView {
                     container: ContainerKind::Equipment,
                     x: body_loc,
@@ -7040,10 +7447,7 @@ impl EditorSession {
         }
         for merc_container in [ContainerKind::MercEquipment, ContainerKind::MercReplaced] {
             for merc_loc in [1, 3, 4, 5] {
-                if self
-                    .validate_move_target(item_index, merc_container, merc_loc, 0)
-                    .is_ok()
-                {
+                if self.can_move_item_to(item_index, merc_container, merc_loc, 0) {
                     targets.push(AllowedMoveTargetView {
                         container: merc_container,
                         x: merc_loc,
@@ -7052,12 +7456,99 @@ impl EditorSession {
                 }
             }
         }
-        let belt_restricted_reason =
-            match self.validate_move_target(item_index, ContainerKind::Belt, 0, 0) {
-                Err(rej) if rej.raw_code == "belt_consumable_only" => Some(rej.message),
-                _ => None,
-            };
+        let belt_err = if let Some((src_page, src_idx)) = decode_shared_stash_item_index(item_index)
+        {
+            self.validate_shared_item_to_character_target(
+                src_page,
+                src_idx,
+                ContainerKind::Belt,
+                0,
+                0,
+            )
+            .err()
+        } else {
+            self.validate_move_target(item_index, ContainerKind::Belt, 0, 0)
+                .err()
+        };
+        let belt_restricted_reason = match belt_err {
+            Some(rej) if rej.raw_code == "belt_consumable_only" => Some(rej.message),
+            _ => None,
+        };
         (targets, belt_restricted_reason)
+    }
+
+    fn placement_fields_for_target(
+        &self,
+        target_container: ContainerKind,
+        target: ItemContainer,
+        x: i32,
+        y: i32,
+    ) -> (u8, u8, u8, u8, u8, Option<u8>, Option<String>, i32, i32) {
+        let v3 = self.item_dialect == "d2r-v3";
+        if matches!(
+            target_container,
+            ContainerKind::MercEquipment | ContainerKind::MercReplaced
+        ) {
+            (
+                x as u8,
+                0u8,
+                0u8,
+                if v3 { x as u8 } else { 1 },
+                1u8,
+                v3.then_some(0),
+                merc::merc_slot_label(x).map(str::to_string),
+                x,
+                0,
+            )
+        } else {
+            match target {
+                ItemContainer::Inventory => (x as u8, y as u8, 0u8, 0u8, 0u8, Some(1u8), None, x, y),
+                ItemContainer::Cube => (x as u8, y as u8, 3u8, 0u8, 0u8, Some(4u8), None, x, y),
+                ItemContainer::Stash => (x as u8, y as u8, 4u8, 0u8, 0u8, Some(5u8), None, x, y),
+                ItemContainer::Belt => (
+                    (y * 4 + x) as u8,
+                    0u8,
+                    0u8,
+                    0u8,
+                    2u8,
+                    v3.then_some(0),
+                    None,
+                    x,
+                    y,
+                ),
+                ItemContainer::Equipment => (
+                    if v3 { x as u8 } else { 0 },
+                    0u8,
+                    0u8,
+                    x as u8,
+                    1u8,
+                    v3.then_some(0),
+                    equipment_slot_label(x).map(str::to_string),
+                    0,
+                    0,
+                ),
+                ItemContainer::Unknown => (x as u8, y as u8, 0u8, 0u8, 0u8, None, None, x, y),
+            }
+        }
+    }
+
+    fn push_cursor_item(&mut self, item: Item) -> i32 {
+        let cursor_idx = self.item_cards.len() as i32;
+        let card = build_item_card(
+            cursor_idx,
+            &item,
+            self.char_level,
+            &[],
+            ContainerKind::Cursor,
+            None,
+            0,
+            0,
+        );
+        self.player_items_with_container
+            .push((item, ItemContainer::Inventory));
+        self.item_cards.push(card);
+        self.selected_move_item_index = Some(cursor_idx);
+        cursor_idx
     }
 
     fn apply_move_item(
@@ -7067,14 +7558,217 @@ impl EditorSession {
         x: i32,
         y: i32,
     ) -> Result<(), ActionRejection> {
-        if target_container == ContainerKind::Shop {
-            return self.dispose_item_by_index(item_index);
-        }
         if self.is_noop_same_cell_move(item_index, target_container, x, y) {
             if self.selected_move_item_index == Some(item_index) {
                 self.selected_move_item_index = None;
             }
             return Ok(());
+        }
+
+        let src_shared = decode_shared_stash_item_index(item_index);
+        let dst_shared = shared_stash_page_index(target_container);
+
+        // Case 1: Shared Stash -> Shared Stash (same or cross tab, with 1-for-1 swap to Cursor).
+        if let (Some((src_page, src_idx)), Some(dst_page)) = (src_shared, dst_shared) {
+            let maybe_disp = self.validate_shared_stash_target(item_index, dst_page, x, y)?;
+            let stash = self.shared_stash.as_mut().ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "no_shared_stash",
+                    "No shared stash is currently loaded.",
+                )
+            })?;
+            let src_item = stash.remove_item(src_page, src_idx).map_err(|msg| {
+                ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "shared_remove_failed",
+                    msg,
+                )
+            })?;
+            let displaced_item = if let Some(raw_disp_idx) = maybe_disp {
+                let adj_disp = if src_page == dst_page && raw_disp_idx > src_idx {
+                    raw_disp_idx - 1
+                } else {
+                    raw_disp_idx
+                };
+                Some(stash.remove_item(dst_page, adj_disp).map_err(|msg| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "shared_swap_remove_failed",
+                        msg,
+                    )
+                })?)
+            } else {
+                None
+            };
+            stash
+                .insert_item(dst_page, src_item, Some((x as u8, y as u8)))
+                .map_err(|msg| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "shared_insert_failed",
+                        msg,
+                    )
+                })?;
+            self.shared_stash_dirty = true;
+            if let Some(disp) = displaced_item {
+                self.push_cursor_item(disp);
+                self.has_item_edits = true;
+                self.dirty = true;
+            } else {
+                self.selected_move_item_index = None;
+            }
+            return Ok(());
+        }
+
+        // Case 2: Character -> Shared Stash (with 1-for-1 swap to Cursor).
+        if let Some(dst_page) = dst_shared {
+            let idx = self.validate_player_item_idx(item_index)?;
+            if self
+                .active_item_draft
+                .as_ref()
+                .is_some_and(|d| d.item_index == item_index)
+            {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "forge_draft_active_on_move_item",
+                    "Apply or discard the active Item Forge draft on this item before moving it.",
+                )
+                .with_target(format!("item_{item_index}"))
+                .with_recovery(SuggestedRecovery::SuggestUndo));
+            }
+            if self.item_dialect == "d2r-v3" && self.is_worn_belt(idx) {
+                self.validate_belt_rows_within_capacity(i32::from(DEFAULT_BELT_ROWS))?;
+            }
+            let maybe_disp = self.validate_shared_stash_target(item_index, dst_page, x, y)?;
+            let src_item = self.player_items_with_container[idx].0.clone();
+            let stash = self.shared_stash.as_mut().ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "no_shared_stash",
+                    "No shared stash is currently loaded.",
+                )
+            })?;
+            let displaced_item = if let Some(disp_idx) = maybe_disp {
+                Some(stash.remove_item(dst_page, disp_idx).map_err(|msg| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "shared_swap_remove_failed",
+                        msg,
+                    )
+                })?)
+            } else {
+                None
+            };
+            if let Err(msg) = stash.insert_item(dst_page, src_item, Some((x as u8, y as u8))) {
+                if let Some(disp) = displaced_item {
+                    let _ = stash.insert_item(dst_page, disp, None);
+                }
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "shared_insert_failed",
+                    msg,
+                ));
+            }
+            self.remove_player_items(|card| card.index == item_index);
+            if let Some(disp) = displaced_item {
+                self.push_cursor_item(disp);
+            } else {
+                self.selected_move_item_index = None;
+            }
+            self.has_item_edits = true;
+            self.dirty = true;
+            self.shared_stash_dirty = true;
+            return Ok(());
+        }
+
+        // Case 3: Shared Stash -> Character container (with 1-for-1 swap to Cursor).
+        if let Some((src_page, src_idx)) = src_shared {
+            if target_container == ContainerKind::Shop {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "shared_delete_not_in_slice1",
+                    "Deleting shared stash items directly via Shop is not supported yet.",
+                ));
+            }
+            let (target, displaced_idx) = self.validate_shared_item_to_character_target(
+                src_page,
+                src_idx,
+                target_container,
+                x,
+                y,
+            )?;
+            if let Some(disp) = displaced_idx {
+                if self
+                    .active_item_draft
+                    .as_ref()
+                    .is_some_and(|d| d.item_index == disp as i32)
+                {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "forge_draft_active_on_displaced_item",
+                        "Apply or discard the active Item Forge draft on the target slot's item before displacing it.",
+                    )
+                    .with_target(format!("item_{disp}"))
+                    .with_recovery(SuggestedRecovery::SuggestUndo));
+                }
+            }
+            let stash = self.shared_stash.as_mut().ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "no_shared_stash",
+                    "No shared stash is currently loaded.",
+                )
+            })?;
+            let mut src_item = stash.remove_item(src_page, src_idx).map_err(|msg| {
+                ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "shared_remove_failed",
+                    msg,
+                )
+            })?;
+            let target_kind = if matches!(
+                target_container,
+                ContainerKind::TempInventory
+                    | ContainerKind::MercEquipment
+                    | ContainerKind::MercReplaced
+            ) {
+                target_container
+            } else {
+                ContainerKind::from_item_container(target)
+            };
+            let (raw_x, raw_y, page, location, mode, stored_in, new_slot_label, card_x, card_y) =
+                self.placement_fields_for_target(target_container, target, x, y);
+            set_item_placement(&mut src_item, raw_x, raw_y, page, location, mode, stored_in);
+            let new_idx = self.item_cards.len() as i32;
+            let card = build_item_card(
+                new_idx,
+                &src_item,
+                self.char_level,
+                &[],
+                target_kind,
+                new_slot_label,
+                card_x,
+                card_y,
+            );
+            self.player_items_with_container.push((src_item, target));
+            self.item_cards.push(card);
+            self.has_item_edits = true;
+            self.dirty = true;
+            self.shared_stash_dirty = true;
+            if let Some(disp) = displaced_idx {
+                self.item_cards[disp].container = ContainerKind::Cursor;
+                self.item_cards[disp].slot_label = None;
+                self.selected_move_item_index = Some(disp as i32);
+            } else {
+                self.selected_move_item_index = None;
+            }
+            return Ok(());
+        }
+
+        // Case 4: Character -> Character (existing behavior).
+        if target_container == ContainerKind::Shop {
+            return self.dispose_item_by_index(item_index);
         }
         let (idx, target, displaced_idx) =
             self.validate_move_target(item_index, target_container, x, y)?;
@@ -7089,53 +7783,8 @@ impl EditorSession {
             ContainerKind::from_item_container(target)
         };
 
-        let v3 = self.item_dialect == "d2r-v3";
         let (raw_x, raw_y, page, location, mode, stored_in, new_slot_label, card_x, card_y) =
-            if matches!(
-                target_container,
-                ContainerKind::MercEquipment | ContainerKind::MercReplaced
-            ) {
-                (
-                    x as u8,
-                    0u8,
-                    0u8,
-                    if v3 { x as u8 } else { 1 },
-                    1u8,
-                    v3.then_some(0),
-                    merc::merc_slot_label(x).map(str::to_string),
-                    x,
-                    0,
-                )
-            } else {
-                match target {
-                    ItemContainer::Inventory => (x as u8, y as u8, 0u8, 0u8, 0u8, Some(1u8), None, x, y),
-                    ItemContainer::Cube => (x as u8, y as u8, 3u8, 0u8, 0u8, Some(4u8), None, x, y),
-                    ItemContainer::Stash => (x as u8, y as u8, 4u8, 0u8, 0u8, Some(5u8), None, x, y),
-                    ItemContainer::Belt => (
-                        (y * 4 + x) as u8,
-                        0u8,
-                        0u8,
-                        0u8,
-                        2u8,
-                        v3.then_some(0),
-                        None,
-                        x,
-                        y,
-                    ),
-                    ItemContainer::Equipment => (
-                        if v3 { x as u8 } else { 0 },
-                        0u8,
-                        0u8,
-                        x as u8,
-                        1u8,
-                        v3.then_some(0),
-                        equipment_slot_label(x).map(str::to_string),
-                        0,
-                        0,
-                    ),
-                    ItemContainer::Unknown => (x as u8, y as u8, 0u8, 0u8, 0u8, None, None, x, y),
-                }
-            };
+            self.placement_fields_for_target(target_container, target, x, y);
 
         let (item, container_slot) = &mut self.player_items_with_container[idx];
         set_item_placement(item, raw_x, raw_y, page, location, mode, stored_in);
@@ -7202,6 +7851,11 @@ impl EditorSession {
         match container_kind {
             ContainerKind::Inventory => Some((10, 4)),
             ContainerKind::Stash => Some((10, 10)),
+            ContainerKind::SharedStash1
+            | ContainerKind::SharedStash2
+            | ContainerKind::SharedStash3
+            | ContainerKind::SharedStash4
+            | ContainerKind::SharedStash5 => Some((10, 10)),
             ContainerKind::Cube => Some((3, 4)),
             ContainerKind::TempInventory => Some((9, 4)),
             ContainerKind::Belt => Some((4, self.belt_grid_rows())),
@@ -7221,12 +7875,24 @@ impl EditorSession {
         let mut first_swap = None;
         let mut last_err = None;
         for &slot_loc in slots {
-            match self.validate_move_target(item_index, container, slot_loc, 0) {
-                Ok((_, _, None)) => {
+            let res = if let Some((src_page, src_idx)) = decode_shared_stash_item_index(item_index) {
+                self.validate_shared_item_to_character_target(
+                    src_page,
+                    src_idx,
+                    container,
+                    slot_loc,
+                    0,
+                )
+            } else {
+                self.validate_move_target(item_index, container, slot_loc, 0)
+                    .map(|(_, t, d)| (t, d))
+            };
+            match res {
+                Ok((_, None)) => {
                     first_empty = Some((slot_loc, 0));
                     break;
                 }
-                Ok((_, _, Some(_))) if first_swap.is_none() => {
+                Ok((_, Some(_))) if first_swap.is_none() => {
                     first_swap = Some((slot_loc, 0));
                 }
                 Err(e) => {
@@ -7253,96 +7919,156 @@ impl EditorSession {
         item_index: i32,
         target_container: ContainerKind,
     ) -> Result<(), ActionRejection> {
-        let idx = usize::try_from(item_index)
-            .ok()
-            .filter(|&i| i < self.player_items_with_container.len())
-            .ok_or_else(|| {
-                ActionRejection::new(
-                    RejectionCode::RejectionUnknown,
-                    "item_not_found",
-                    format!("Item index {item_index} was not found in the player stream."),
-                )
-                .with_target(format!("item_{item_index}"))
-            })?;
-        if self
-            .active_item_draft
-            .as_ref()
-            .is_some_and(|d| d.item_index == item_index)
-        {
-            return Err(ActionRejection::new(
-                RejectionCode::RejectionInvalidPlacement,
-                "forge_draft_active_on_move_item",
-                "Apply or discard the active Item Forge draft on this item before moving it.",
-            )
-            .with_target(format!("item_{item_index}"))
-            .with_recovery(SuggestedRecovery::SuggestUndo));
-        }
-        let (width, height) = {
-            let card = &self.item_cards[idx];
-            if card.container == target_container && self.selected_move_item_index == Some(item_index)
-            {
-                self.selected_move_item_index = None;
-                return Ok(());
-            }
-            (card.width.max(1), card.height.max(1))
-        };
-
-        let (x, y) = match target_container {
-            ContainerKind::Equipment => {
-                const EQUIP_SLOTS: [i32; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-                self.find_compatible_slot(
-                    item_index,
-                    ContainerKind::Equipment,
-                    &EQUIP_SLOTS,
-                    "invalid_equipment_slot",
-                    "No compatible equipment slot found for this item.",
-                )?
-            }
-            ContainerKind::MercEquipment => {
-                const MERC_SLOTS: [i32; 4] = [1, 3, 4, 5];
-                self.find_compatible_slot(
-                    item_index,
-                    ContainerKind::MercEquipment,
-                    &MERC_SLOTS,
-                    "merc_weapon_incompatible_with_act",
-                    "No compatible mercenary slot found for this item.",
-                )?
-            }
-            ContainerKind::Inventory
-            | ContainerKind::Stash
-            | ContainerKind::Cube
-            | ContainerKind::TempInventory
-            | ContainerKind::Belt => {
-                let (max_w, max_h) = self.container_grid_dims(target_container).unwrap_or((10, 4));
-                let (req_w, req_h) = if target_container == ContainerKind::Belt {
-                    self.validate_move_target(item_index, ContainerKind::Belt, 0, 0)?;
-                    (1, 1)
-                } else {
-                    (width, height)
-                };
-                self.find_free_grid_slot(target_container, max_w, max_h, req_w, req_h)
+        let (width, height, src_container) =
+            if let Some((src_page, src_idx)) = decode_shared_stash_item_index(item_index) {
+                let item = self
+                    .shared_stash
+                    .as_ref()
+                    .and_then(|s| s.tab_items(src_page))
+                    .and_then(|items| items.get(src_idx))
                     .ok_or_else(|| {
                         ActionRejection::new(
-                            RejectionCode::RejectionInventoryFull,
-                            "no_free_slot",
-                            format!(
-                                "{} ({}x{}) has no free space for this item.",
-                                target_container.as_label(),
-                                max_w,
-                                max_h
-                            ),
+                            RejectionCode::RejectionUnknown,
+                            "item_not_found",
+                            format!("Shared stash item index {item_index} was not found."),
                         )
-                        .with_target(target_container.as_label())
-                        .with_recovery(SuggestedRecovery::SuggestClearSlot)
-                    })?
-            }
-            other => {
-                return Err(ActionRejection::new(
-                    RejectionCode::RejectionInvalidPlacement,
-                    "invalid_target_container",
-                    format!("Quick move to '{}' is not supported.", other.as_label()),
+                        .with_target(format!("item_{item_index}"))
+                    })?;
+                let (w, h) = crate::domain::stash::item_footprint(&item.code);
+                let kind = container_kind_for_shared_page(src_page).unwrap_or(ContainerKind::Stash);
+                (i32::from(w.max(1)), i32::from(h.max(1)), kind)
+            } else {
+                let idx = usize::try_from(item_index)
+                    .ok()
+                    .filter(|&i| i < self.player_items_with_container.len())
+                    .ok_or_else(|| {
+                        ActionRejection::new(
+                            RejectionCode::RejectionUnknown,
+                            "item_not_found",
+                            format!("Item index {item_index} was not found in the player stream."),
+                        )
+                        .with_target(format!("item_{item_index}"))
+                    })?;
+                if self
+                    .active_item_draft
+                    .as_ref()
+                    .is_some_and(|d| d.item_index == item_index)
+                {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "forge_draft_active_on_move_item",
+                        "Apply or discard the active Item Forge draft on this item before moving it.",
+                    )
+                    .with_target(format!("item_{item_index}"))
+                    .with_recovery(SuggestedRecovery::SuggestUndo));
+                }
+                let card = &self.item_cards[idx];
+                (card.width.max(1), card.height.max(1), card.container)
+            };
+
+        if src_container == target_container && self.selected_move_item_index == Some(item_index) {
+            self.selected_move_item_index = None;
+            return Ok(());
+        }
+
+        let (x, y) = if let Some(dst_page) = shared_stash_page_index(target_container) {
+            let stash = self.shared_stash.as_ref().ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "no_shared_stash",
+                    "No shared stash is currently loaded.",
                 )
-                .with_target(other.as_label()));
+            })?;
+            let (fx, fy) = stash
+                .find_free_slot(dst_page, width as u8, height as u8)
+                .map_err(|msg| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "invalid_shared_page",
+                        msg,
+                    )
+                })?
+                .ok_or_else(|| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionInventoryFull,
+                        "no_free_slot",
+                        format!(
+                            "Shared stash tab {} (10x10) has no free space for this item.",
+                            dst_page + 1
+                        ),
+                    )
+                    .with_target(target_container.as_label())
+                    .with_recovery(SuggestedRecovery::SuggestClearSlot)
+                })?;
+            (i32::from(fx), i32::from(fy))
+        } else {
+            match target_container {
+                ContainerKind::Equipment => {
+                    const EQUIP_SLOTS: [i32; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+                    self.find_compatible_slot(
+                        item_index,
+                        ContainerKind::Equipment,
+                        &EQUIP_SLOTS,
+                        "invalid_equipment_slot",
+                        "No compatible equipment slot found for this item.",
+                    )?
+                }
+                ContainerKind::MercEquipment => {
+                    const MERC_SLOTS: [i32; 4] = [1, 3, 4, 5];
+                    self.find_compatible_slot(
+                        item_index,
+                        ContainerKind::MercEquipment,
+                        &MERC_SLOTS,
+                        "merc_weapon_incompatible_with_act",
+                        "No compatible mercenary slot found for this item.",
+                    )?
+                }
+                ContainerKind::Inventory
+                | ContainerKind::Stash
+                | ContainerKind::Cube
+                | ContainerKind::TempInventory
+                | ContainerKind::Belt => {
+                    let (max_w, max_h) = self.container_grid_dims(target_container).unwrap_or((10, 4));
+                    let (req_w, req_h) = if target_container == ContainerKind::Belt {
+                        if let Some((sp, si)) = decode_shared_stash_item_index(item_index) {
+                            self.validate_shared_item_to_character_target(
+                                sp,
+                                si,
+                                ContainerKind::Belt,
+                                0,
+                                0,
+                            )?;
+                        } else {
+                            self.validate_move_target(item_index, ContainerKind::Belt, 0, 0)?;
+                        }
+                        (1, 1)
+                    } else {
+                        (width, height)
+                    };
+                    self.find_free_grid_slot(target_container, max_w, max_h, req_w, req_h)
+                        .ok_or_else(|| {
+                            ActionRejection::new(
+                                RejectionCode::RejectionInventoryFull,
+                                "no_free_slot",
+                                format!(
+                                    "{} ({}x{}) has no free space for this item.",
+                                    target_container.as_label(),
+                                    max_w,
+                                    max_h
+                                ),
+                            )
+                            .with_target(target_container.as_label())
+                            .with_recovery(SuggestedRecovery::SuggestClearSlot)
+                        })?
+                }
+                other => {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "invalid_target_container",
+                        format!("Quick move to '{}' is not supported.", other.as_label()),
+                    )
+                    .with_target(other.as_label()));
+                }
             }
         };
 
@@ -10151,5 +10877,152 @@ mod tests {
         hc_bytes[crate::domain::header::axiom::PROGRESS_FLAG_OFFSET] = 0x00;
         let hc_session = EditorSession::from_bytes(&hc_bytes, "hc.d2s").expect("hc session");
         assert!(hc_session.is_hardcore(), "CHAR_STATUS_OFFSET bit 0x04 must detect Hardcore");
+    }
+
+    #[test]
+    fn shared_stash_slice1_move_store_swap_and_atomic_undo_redo() {
+        let mut session = load_test_session();
+        let stash_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i",
+        );
+        let stash_bytes = std::fs::read(&stash_path).expect("read shared stash fixture");
+        session
+            .load_shared_stash_bytes(
+                &stash_bytes,
+                "ModernSharedStashSoftCoreV2.d2i",
+                Some(stash_path.to_string_lossy().into_owned()),
+            )
+            .expect("load shared stash");
+
+        // 1. Virtual item indices start at SHARED_STASH_INDEX_BASE and use SharedStash1..5.
+        let v0 = session.project();
+        let s0 = v0.shared_stash.as_ref().expect("shared stash view");
+        let initial_player_count = v0.items.len();
+        let initial_tab0_count = s0.normal_tabs[0].items.len();
+        let initial_tab1_count = s0.normal_tabs[1].items.len();
+        assert!(initial_tab0_count > 0, "tab 0 should have items");
+        assert_eq!(s0.normal_tabs[0].items[0].index, SHARED_STASH_INDEX_BASE);
+        assert_eq!(s0.normal_tabs[0].items[0].container, ContainerKind::SharedStash1);
+
+        // 2. Move a player inventory item into SharedStash2 via QuickMoveItem (Store).
+        let player_inv_idx = v0
+            .items
+            .iter()
+            .find(|c| c.container == ContainerKind::Inventory)
+            .expect("at least one inventory item")
+            .index;
+        let stored_code = v0.items[player_inv_idx as usize].code.clone();
+        let store_env = session.apply_intent(UiIntent::QuickMoveItem {
+            item_index: player_inv_idx,
+            target_container: ContainerKind::SharedStash2,
+        });
+        assert!(store_env.ok, "QuickMove to SharedStash2 failed: {:?}", store_env.rejection);
+        let v1 = store_env.session.unwrap();
+        let s1 = v1.shared_stash.as_ref().unwrap();
+        assert_eq!(v1.items.len(), initial_player_count - 1);
+        assert_eq!(s1.normal_tabs[1].items.len(), initial_tab1_count + 1);
+        assert!(v1.dirty);
+        assert!(s1.dirty);
+        let moved_shared_idx = s1.normal_tabs[1]
+            .items
+            .last()
+            .expect("newly stored item")
+            .index;
+        assert_eq!(
+            s1.normal_tabs[1].items.last().unwrap().code,
+            stored_code
+        );
+
+        // 3. Atomic Undo restores BOTH .d2s and .d2i.
+        let undo_env = session.apply_intent(UiIntent::Undo);
+        assert!(undo_env.ok, "Undo failed: {:?}", undo_env.rejection);
+        let v_undone = undo_env.session.unwrap();
+        let s_undone = v_undone.shared_stash.as_ref().unwrap();
+        assert_eq!(v_undone.items.len(), initial_player_count);
+        assert_eq!(s_undone.normal_tabs[1].items.len(), initial_tab1_count);
+        assert!(!v_undone.dirty);
+        assert!(!s_undone.dirty);
+
+        // 4. Atomic Redo reapplies BOTH .d2s and .d2i.
+        let redo_env = session.apply_intent(UiIntent::Redo);
+        assert!(redo_env.ok, "Redo failed: {:?}", redo_env.rejection);
+        let v_redone = redo_env.session.unwrap();
+        let s_redone = v_redone.shared_stash.as_ref().unwrap();
+        assert_eq!(v_redone.items.len(), initial_player_count - 1);
+        assert_eq!(s_redone.normal_tabs[1].items.len(), initial_tab1_count + 1);
+        assert!(v_redone.dirty);
+        assert!(s_redone.dirty);
+
+        // 5. Cross-tab move inside SharedStash: SharedStash2 -> SharedStash1 via QuickMoveItem.
+        let xtab_env = session.apply_intent(UiIntent::QuickMoveItem {
+            item_index: moved_shared_idx,
+            target_container: ContainerKind::SharedStash1,
+        });
+        assert!(xtab_env.ok, "Cross-tab move failed: {:?}", xtab_env.rejection);
+        let v_xtab = xtab_env.session.unwrap();
+        let s_xtab = v_xtab.shared_stash.as_ref().unwrap();
+        assert_eq!(s_xtab.normal_tabs[1].items.len(), initial_tab1_count);
+        assert_eq!(s_xtab.normal_tabs[0].items.len(), initial_tab0_count + 1);
+
+        // 6. Verify 1-for-1 swap from Inventory onto an occupied SharedStash1 slot places displaced item on Cursor.
+        let occupied_item = s_xtab.normal_tabs[0].items[0].clone();
+        let swap_src_idx = v_xtab
+            .items
+            .iter()
+            .find(|c| c.container == ContainerKind::Inventory && c.width == 1 && c.height == 1)
+            .expect("1x1 inventory item")
+            .index;
+        let swap_env = session.apply_intent(UiIntent::MoveItem {
+            item_index: swap_src_idx,
+            target_container: ContainerKind::SharedStash1,
+            x: occupied_item.x,
+            y: occupied_item.y,
+        });
+        assert!(swap_env.ok, "Swap onto SharedStash1 failed: {:?}", swap_env.rejection);
+        let v_swapped = swap_env.session.unwrap();
+        assert!(
+            v_swapped.items.iter().any(|c| c.container == ContainerKind::Cursor && c.code == occupied_item.code),
+            "displaced shared stash item must move to Cursor"
+        );
+        // Undo the swap to restore non-cursor state before semantic serialization test.
+        let after_swap_undo = session.apply_intent(UiIntent::Undo);
+        assert!(after_swap_undo.ok);
+
+        // 7. Move item back from SharedStash1 -> Inventory.
+        let back_shared_idx = after_swap_undo
+            .session
+            .as_ref()
+            .unwrap()
+            .shared_stash
+            .as_ref()
+            .unwrap()
+            .normal_tabs[0]
+            .items
+            .last()
+            .unwrap()
+            .index;
+        let back_env = session.apply_intent(UiIntent::QuickMoveItem {
+            item_index: back_shared_idx,
+            target_container: ContainerKind::Inventory,
+        });
+        assert!(back_env.ok, "QuickMove back to Inventory failed: {:?}", back_env.rejection);
+        let v_back = back_env.session.unwrap();
+        assert_eq!(v_back.items.len(), initial_player_count);
+        assert_eq!(v_back.shared_stash.as_ref().unwrap().normal_tabs[0].items.len(), initial_tab0_count);
+
+        // 8. Verify semantic .d2i serialization works cleanly on the mutated shared stash.
+        let huffman = HuffmanTree::new();
+        let bytes = session
+            .shared_stash
+            .as_ref()
+            .unwrap()
+            .to_bytes_semantic(&huffman)
+            .expect("semantic .d2i serialize after roundtrip cross-transfer");
+        let reparsed = crate::domain::stash::SharedStash::from_bytes(&bytes, &huffman)
+            .expect("reparse semantic .d2i");
+        assert_eq!(
+            reparsed.to_bytes_semantic(&huffman).expect("idempotent reserialize"),
+            bytes
+        );
     }
 }
