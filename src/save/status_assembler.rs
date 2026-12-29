@@ -10,6 +10,7 @@ use crate::domain::progression::{QuestSection, WaypointSection};
 use crate::domain::stats::AttributeSection;
 use crate::item::{HuffmanTree, Item};
 
+use super::header_writer::ProgressionSections;
 use super::item_mutation::resolve_item_alpha_mode;
 use super::{
     ExpansionSection, SaveSectionMap, map_core_sections, read_mutation_player_items,
@@ -97,17 +98,12 @@ fn assemble_mapped_status(
 
     if is_alpha {
         let attr_level = attributes.and_then(|a| a.actual_value(12, true)).map(|v| v as u8);
-        let plan = section_axiom.plan_rebuild(
-            map.woo_pos,
-            map.ws_pos,
-            map.w4_pos,
-            quests.map(|q| q.as_slice()),
-            waypoints.map(|w| w.as_slice()),
-            expansion.map(|e| e.as_slice()),
-            attr_level,
-            CHAR_LEVEL_OFFSET,
-        );
-        plan.execute(header_bytes).map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+        ProgressionSections {
+            quests,
+            waypoints,
+            expansion,
+        }
+        .write_v105(header_bytes, Some(map), attr_level)?;
     } else {
         // Synchronize Header Level with Stat Section (id 12) for Retail
         if let Some(attr) = attributes {

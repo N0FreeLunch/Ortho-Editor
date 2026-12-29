@@ -10,7 +10,7 @@ use crate::domain::header::axiom::{
     LAST_PLAYED_OFFSET, MAGIC_OFFSET, MIN_HEADER_LEN, PROGRESS_FLAG_OFFSET, VERSION_OFFSET,
 };
 
-use super::Header;
+use super::{ExpansionSection, Header, QuestSection, SaveSectionMap, WaypointSection};
 
 fn write_u32_le(bytes: &mut [u8], offset: usize, value: u32) -> io::Result<()> {
     let end = offset + 4;
@@ -66,24 +66,46 @@ pub(super) fn write_nul_padded_field(field: &mut [u8], payload: &[u8]) {
     field[..payload.len()].copy_from_slice(payload);
 }
 
+/// Optional progression data shared by standalone headers and mapped status writes.
+pub(super) struct ProgressionSections<'a> {
+    pub(super) quests: Option<&'a QuestSection>,
+    pub(super) waypoints: Option<&'a WaypointSection>,
+    pub(super) expansion: Option<&'a ExpansionSection>,
+}
+
+impl ProgressionSections<'_> {
+    pub(super) fn write_v105(
+        self,
+        header: &mut [u8],
+        map: Option<&SaveSectionMap>,
+        attr_level: Option<u8>,
+    ) -> io::Result<()> {
+        V105SectionMarkerAxiom
+            .plan_rebuild(
+                map.and_then(|m| m.woo_pos),
+                map.and_then(|m| m.ws_pos),
+                map.and_then(|m| m.w4_pos),
+                self.quests.map(QuestSection::as_slice),
+                self.waypoints.map(WaypointSection::as_slice),
+                self.expansion.map(ExpansionSection::as_slice),
+                attr_level,
+                CHAR_LEVEL_OFFSET,
+            )
+            .execute(header)
+            .map_err(io::Error::other)
+    }
+}
+
 impl Header {
     pub fn to_bytes(&self) -> io::Result<Vec<u8>> {
         let mut bytes = self.raw_prefix.clone();
-        let section_axiom = V105SectionMarkerAxiom::default();
-
         if self.version == 105 {
-            let plan = section_axiom.plan_rebuild(
-                None,
-                None,
-                None,
-                self.quests.as_ref().map(|qs| qs.as_slice()),
-                self.waypoints.as_ref().map(|wps| wps.as_slice()),
-                self.expansion.as_ref().map(|ex| ex.as_slice()),
-                None,
-                CHAR_LEVEL_OFFSET,
-            );
-            plan.execute(&mut bytes)
-                .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+            ProgressionSections {
+                quests: self.quests.as_ref(),
+                waypoints: self.waypoints.as_ref(),
+                expansion: self.expansion.as_ref(),
+            }
+            .write_v105(&mut bytes, None, None)?;
         }
 
         if bytes.len() < MIN_HEADER_LEN {
