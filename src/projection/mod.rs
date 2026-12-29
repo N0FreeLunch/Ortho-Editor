@@ -8066,12 +8066,32 @@ fn projection_image_catalogs() -> &'static ProjectionImageCatalogs {
     static CATALOGS: OnceLock<ProjectionImageCatalogs> = OnceLock::new();
     CATALOGS.get_or_init(|| {
         let assets = d2r_data_assets_root();
-        let images = std::fs::read(assets.join("item-images/catalog.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<ItemImageCatalog>(&bytes).ok());
-        let vectors = std::fs::read(assets.join("item-vectors/catalog.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<VectorAssetCatalog>(&bytes).ok());
+        let images = match std::fs::read(assets.join("item-images/catalog.json")) {
+            Ok(bytes) => match serde_json::from_slice::<ItemImageCatalog>(&bytes) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    eprintln!("[projection_image_catalogs] failed to parse item-images/catalog.json at {}: {e}", assets.display());
+                    None
+                }
+            },
+            Err(e) => {
+                eprintln!("[projection_image_catalogs] failed to read item-images/catalog.json at {}: {e}", assets.display());
+                None
+            }
+        };
+        let vectors = match std::fs::read(assets.join("item-vectors/catalog.json")) {
+            Ok(bytes) => match serde_json::from_slice::<VectorAssetCatalog>(&bytes) {
+                Ok(v) => Some(v),
+                Err(e) => {
+                    eprintln!("[projection_image_catalogs] failed to parse item-vectors/catalog.json at {}: {e}", assets.display());
+                    None
+                }
+            },
+            Err(e) => {
+                eprintln!("[projection_image_catalogs] failed to read item-vectors/catalog.json at {}: {e}", assets.display());
+                None
+            }
+        };
         ProjectionImageCatalogs { images, vectors }
     })
 }
