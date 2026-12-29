@@ -74,6 +74,12 @@ impl Save {
             )
         });
 
+        // A section may be truncated after its required prefix.
+        let progression_slice = |range: &std::ops::Range<usize>, required: usize| {
+            (bytes.len() >= range.start + required)
+                .then(|| &bytes[range.start..range.end.min(bytes.len())])
+        };
+
         let header = Header {
             magic,
             version,
@@ -92,39 +98,18 @@ impl Save {
             }
             .min(bytes.len())]
                 .to_vec(),
-            quests: if let Some(ranges) = &progression {
-                let start = ranges.quests.start;
-                let end = ranges.quests.end;
-                if bytes.len() >= start + 12 {
-                    Some(QuestSection::from_slice(&bytes[start..end.min(bytes.len())]).with_expansion(is_expansion))
-                } else {
-                    None
-                }
-            } else {
-                None
-            },
-            waypoints: if let Some(ranges) = &progression {
-                let start = ranges.waypoints.start;
-                let end = ranges.waypoints.end;
-                if bytes.len() >= start + 2 {
-                    Some(WaypointSection::from_slice(&bytes[start..end.min(bytes.len())]).with_expansion(is_expansion))
-                } else {
-                    None
-                }
-            } else {
-                None
-            },
-            expansion: if let Some(ranges) = &progression {
-                let start = ranges.npc.start;
-                let end = ranges.npc.end;
-                if bytes.len() >= start + 2 {
-                    Some(ExpansionSection::from_slice(&bytes[start..end.min(bytes.len())]).with_expansion(is_expansion))
-                } else {
-                    None
-                }
-            } else {
-                None
-            },
+            quests: progression
+                .as_ref()
+                .and_then(|r| progression_slice(&r.quests, 12))
+                .map(|data| QuestSection::from_slice(data).with_expansion(is_expansion)),
+            waypoints: progression
+                .as_ref()
+                .and_then(|r| progression_slice(&r.waypoints, 2))
+                .map(|data| WaypointSection::from_slice(data).with_expansion(is_expansion)),
+            expansion: progression
+                .as_ref()
+                .and_then(|r| progression_slice(&r.npc, 2))
+                .map(|data| ExpansionSection::from_slice(data).with_expansion(is_expansion)),
         };
 
         Ok(Save { header })

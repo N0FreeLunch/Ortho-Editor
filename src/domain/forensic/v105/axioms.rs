@@ -602,40 +602,19 @@ impl V105SectionMarkerAxiom {
         let mut plan = V105RebuildPlan::default();
         let ranges = Self::progression_ranges(woo_pos, ws_pos, w4_pos);
 
-        if let Some(data) = quests {
-            let start = ranges.quests.start;
-            let end = ranges.quests.end;
-            let max_len = end.saturating_sub(start);
-            let len = data.len().min(max_len);
-            plan.mutations.push(V105Mutation::Write {
-                offset: start,
-                data: data[..len].to_vec(),
-                context: "Quests".to_string(),
-            });
-        }
-
-        if let Some(data) = waypoints {
-            let start = ranges.waypoints.start;
-            let end = ranges.waypoints.end;
-            let max_len = end.saturating_sub(start);
-            let len = data.len().min(max_len);
-            plan.mutations.push(V105Mutation::Write {
-                offset: start,
-                data: data[..len].to_vec(),
-                context: "Waypoints".to_string(),
-            });
-        }
-
-        if let Some(data) = npc {
-            let start = ranges.npc.start;
-            let end = ranges.npc.end;
-            let max_len = end.saturating_sub(start);
-            let len = data.len().min(max_len);
-            plan.mutations.push(V105Mutation::Write {
-                offset: start,
-                data: data[..len].to_vec(),
-                context: "NPC Section".to_string(),
-            });
+        for (range, section_data, context) in [
+            (ranges.quests, quests, "Quests"),
+            (ranges.waypoints, waypoints, "Waypoints"),
+            (ranges.npc, npc, "NPC Section"),
+        ] {
+            if let Some(data) = section_data {
+                let len = data.len().min(range.end.saturating_sub(range.start));
+                plan.mutations.push(V105Mutation::Write {
+                    offset: range.start,
+                    data: data[..len].to_vec(),
+                    context: context.to_string(),
+                });
+            }
         }
 
         if let Some(lv) = attr_level {
