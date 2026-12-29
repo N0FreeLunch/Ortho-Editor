@@ -102,6 +102,14 @@ fn quality_targets(item: &Item, policy: projection::ItemEditPolicy) -> QualityTa
     QualityTargets::Standard(targets)
 }
 
+pub(in crate::projection) fn card_quality_targets(
+    item: &Item,
+    policy: projection::ItemEditPolicy,
+) -> (Vec<ItemQualityKind>, Vec<ItemQualityKind>) {
+    let targets = quality_targets(item, policy);
+    (targets.for_mode(false).to_vec(), targets.into_vec(true))
+}
+
 /// Computes the allowed quality conversion targets for an editable white item.
 pub fn allowed_white_quality_targets(
     item: &Item,

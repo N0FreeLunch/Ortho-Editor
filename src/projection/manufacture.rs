@@ -10,6 +10,7 @@ mod runeword;
 mod shop;
 mod unique_effects;
 
+pub(super) use quality_conversion::card_quality_targets;
 pub use quality_conversion::{
     allowed_free_quality_targets, allowed_white_quality_targets, convert_item_quality,
     convert_item_to_unique, convert_white_item_quality,

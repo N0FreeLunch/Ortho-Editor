@@ -9293,6 +9293,10 @@ fn build_item_card(
             None => (None, None, None),
         };
 
+    let edit_policy = item_edit_policy(item);
+    let (allowed_quality_targets, allowed_free_quality_targets) =
+        manufacture::card_quality_targets(item, edit_policy);
+
     ItemCardView {
         index,
         code: item.code.trim().to_string(),
@@ -9351,15 +9355,9 @@ fn build_item_card(
         unique_effects: manufacture::build_item_unique_effects(item),
         rare_name_1: item.rare_name_1.map(i32::from),
         rare_name_2: item.rare_name_2.map(i32::from),
-        edit_policy: item_edit_policy(item),
-        allowed_quality_targets: manufacture::allowed_white_quality_targets(
-            item,
-            item_edit_policy(item),
-        ),
-        allowed_free_quality_targets: manufacture::allowed_free_quality_targets(
-            item,
-            item_edit_policy(item),
-        ),
+        edit_policy,
+        allowed_quality_targets,
+        allowed_free_quality_targets,
         is_socketable_insert,
         matched_runeword_id,
         matched_runeword_name_en,
