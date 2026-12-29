@@ -44,7 +44,11 @@ view ui session =
             selectedMoveItem /= Nothing
 
         trackMouse =
-            (SpatialState.hoveredItemIndex ui.spatial) /= Nothing || ui.hoveredShopOfferId /= Nothing || isHolding
+            (SpatialState.hoveredItemIndex ui.spatial) /= Nothing
+                || ui.hoveredShopOfferId /= Nothing
+                || ui.hoveredSharedStashItem /= Nothing
+                || ui.hoveredSharedAdvancedCode /= Nothing
+                || isHolding
     in
     div
         ([ classList
@@ -104,8 +108,20 @@ view ui session =
             text ""
 
           else
+            let
+                allPlayerItems =
+                    session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems
+
+                sharedNormalTabs =
+                    session.sharedStash |> Maybe.map .normalTabs |> Maybe.withDefault []
+
+                sharedAdvancedSlots =
+                    session.sharedStash |> Maybe.map .advancedSlots |> Maybe.withDefault []
+            in
             div []
-                [ viewHoverTooltip ui.languageMode (SpatialState.hoveredItemIndex ui.spatial) (SpatialState.hoverMousePos ui.spatial) (session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems)
+                [ viewHoverTooltip ui.languageMode (SpatialState.hoveredItemIndex ui.spatial) (SpatialState.hoverMousePos ui.spatial) allPlayerItems
+                , viewSharedStashHoverTooltip ui.languageMode ui.hoveredSharedStashItem (SpatialState.hoverMousePos ui.spatial) allPlayerItems sharedNormalTabs
+                , viewAdvancedStashHoverTooltip ui.languageMode ui.hoveredSharedAdvancedCode (SpatialState.hoverMousePos ui.spatial) sharedAdvancedSlots
                 , viewShopHoverTooltip ui.languageMode ui.hoveredShopOfferId (SpatialState.hoverMousePos ui.spatial) session.shopRolledItems session.shopCatalog
                 ]
         , viewItemMenuOverlay ui session
@@ -390,9 +406,11 @@ viewSharedNormalGrid langMode tab =
                 in
                 div
                     [ class ("grid-item " ++ qualityClass item.quality)
+                    , attribute "data-testid" ("shared-item-" ++ String.fromInt tab.pageIndex ++ "-" ++ String.fromInt item.index)
                     , style "grid-column" (String.fromInt (item.x + 1) ++ " / span " ++ String.fromInt (max 1 item.width))
                     , style "grid-row" (String.fromInt (item.y + 1) ++ " / span " ++ String.fromInt (max 1 item.height))
-                    , title (displayTitle ++ " (" ++ item.code ++ ")")
+                    , onMouseEnter (HoverSharedStashItem (Just ( tab.pageIndex, item.index )))
+                    , onMouseLeave (HoverSharedStashItem Nothing)
                     ]
                     [ case item.imageUrl of
                         Just url ->
@@ -444,7 +462,8 @@ viewRotwSlotCell slot =
             , ( "is-tall", slot.height > 1 )
             ]
          , attribute "data-code" slot.code
-         , title (slot.name ++ " (" ++ slot.code ++ ") — " ++ String.fromInt slot.quantity ++ " / 99")
+         , onMouseEnter (HoverSharedAdvancedSlot (Just slot.code))
+         , onMouseLeave (HoverSharedAdvancedSlot Nothing)
          ]
             ++ gridStyle
         )

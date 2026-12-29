@@ -7100,4 +7100,97 @@ suite =
                                 ]
                     ]
                     ()
+        , test "Shared stash normal tab items and advanced slots render floating hover tooltips" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    sharedSessionJson =
+                        sampleSessionJson
+                            |> String.replace
+                                "\"shared_stash\": null"
+                                ("\"shared_stash\": { \"source_label\": \"ModernSharedStashSoftCoreV2.d2i\", \"source_path\": \"C:\\\\Saves\\\\ModernSharedStashSoftCoreV2.d2i\", \"is_standard_location\": true, \"non_standard_warning\": null, \"dirty\": false, \"total_gold\": 500, \"normal_tabs\": [{ \"page_index\": 0, \"label\": \"Shared 1\", \"gold\": 500, \"items\": [] }], \"advanced_slots\": [{ \"code\": \"r01\", \"name\": \"El Rune\", \"category\": \"runes\", \"group\": \"grid\", \"col\": 1, \"row\": 1, \"height\": 1, \"present\": true, \"quantity\": 15, \"image_url\": null }], \"chronicle_summary\": null }")
+
+                    seededModel =
+                        case Json.Decode.decodeString Json.Decode.value sharedSessionJson of
+                            Ok val ->
+                                let
+                                    ( m1, _ ) =
+                                        Update.update (ReceiveSessionEnvelope val) baseModel
+
+                                    withNormalItem =
+                                        { m1
+                                            | session =
+                                                Maybe.map
+                                                    (\s ->
+                                                        let
+                                                            sampleItem =
+                                                                s.items |> List.head |> Maybe.map (\it -> { it | index = 0, nameEn = "Shared Relic", nameKo = "공유 유물", properties = [ "+10 to Strength" ] })
+
+                                                            patchedStash =
+                                                                Maybe.map
+                                                                    (\st ->
+                                                                        { st
+                                                                            | normalTabs =
+                                                                                [ { pageIndex = 0
+                                                                                  , label = "Shared 1"
+                                                                                  , gold = 500
+                                                                                  , items =
+                                                                                        case sampleItem of
+                                                                                            Just it ->
+                                                                                                [ it ]
+
+                                                                                            Nothing ->
+                                                                                                []
+                                                                                  }
+                                                                                ]
+                                                                        }
+                                                                    )
+                                                                    s.sharedStash
+                                                        in
+                                                        { s | sharedStash = patchedStash }
+                                                    )
+                                                    m1.session
+                                        }
+                                in
+                                withNormalItem
+
+                            Err _ ->
+                                baseModel
+
+                    ( hoverNormalModel, _ ) =
+                        seededModel
+                            |> Update.update (SelectStashTab (State.UiState.SharedStash 1))
+                            |> Tuple.first
+                            |> Update.update (HoverSharedStashItem (Just ( 0, 0 )))
+
+                    ( unhoverNormalModel, _ ) =
+                        Update.update (HoverSharedStashItem Nothing) hoverNormalModel
+
+                    ( hoverAdvancedModel, _ ) =
+                        seededModel
+                            |> Update.update (SelectStashTab State.UiState.SharedRunes)
+                            |> Tuple.first
+                            |> Update.update (HoverSharedAdvancedSlot (Just "r01"))
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view hoverNormalModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "shared-stash-hover-tooltip" ]
+                            |> Query.has [ Selector.text "Shared Relic", Selector.text "+10 to Strength" ]
+                    , \_ ->
+                        Workspace.view unhoverNormalModel
+                            |> Query.fromHtml
+                            |> Query.hasNot [ testId "shared-stash-hover-tooltip" ]
+                    , \_ ->
+                        Workspace.view hoverAdvancedModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "shared-advanced-hover-tooltip" ]
+                            |> Query.has [ Selector.text "El Rune", Selector.text "Quantity: 15 / 99" ]
+                    ]
+                    ()
         ]

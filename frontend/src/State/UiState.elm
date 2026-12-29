@@ -56,6 +56,8 @@ module State.UiState exposing
     , setHoveredDropTarget
     , setHoveredDropTargetSub
     , setHoveredItem
+    , setHoveredSharedAdvancedCode
+    , setHoveredSharedStashItem
     , setHoveredShopOfferId
     , setHoveredSkill
     , setItemEditorInjectParam
@@ -193,6 +195,8 @@ type alias UiState =
     , shopSetQuery : String
     , shopSelectedSet : String
     , hoveredShopOfferId : Maybe String
+    , hoveredSharedStashItem : Maybe ( Int, Int )
+    , hoveredSharedAdvancedCode : Maybe String
     , forge : ItemForgeState
     , mercNameSearch : String
     , mercNameDropdownOpen : Bool
@@ -224,6 +228,8 @@ init =
     , shopSetQuery = ""
     , shopSelectedSet = ""
     , hoveredShopOfferId = Nothing
+    , hoveredSharedStashItem = Nothing
+    , hoveredSharedAdvancedCode = Nothing
     , forge = ItemForge.init
     , mercNameSearch = ""
     , mercNameDropdownOpen = False
@@ -241,7 +247,13 @@ init =
 
 setView : ViewTab -> UiState -> UiState
 setView tab ui =
-    { ui | activeView = tab, hoveredSkillId = Nothing, spatial = SpatialState.resetForViewSwitch ui.spatial }
+    { ui
+        | activeView = tab
+        , hoveredSkillId = Nothing
+        , hoveredSharedStashItem = Nothing
+        , hoveredSharedAdvancedCode = Nothing
+        , spatial = SpatialState.resetForViewSwitch ui.spatial
+    }
 
 
 openActionPalette : Int -> Int -> Int -> UiState -> UiState
@@ -519,7 +531,11 @@ setLanguageMode mode ui =
 
 setStashTab : StashTab -> UiState -> UiState
 setStashTab tab ui =
-    { ui | activeStashTab = tab }
+    { ui
+        | activeStashTab = tab
+        , hoveredSharedStashItem = Nothing
+        , hoveredSharedAdvancedCode = Nothing
+    }
 
 
 openSharedStashModal : Maybe StashTab -> UiState -> UiState
@@ -635,6 +651,16 @@ setShopIlvlMax raw ui =
 setHoveredShopOfferId : Maybe String -> UiState -> UiState
 setHoveredShopOfferId maybeOfferId ui =
     { ui | hoveredShopOfferId = maybeOfferId }
+
+
+setHoveredSharedStashItem : Maybe ( Int, Int ) -> UiState -> UiState
+setHoveredSharedStashItem maybeTarget ui =
+    { ui | hoveredSharedStashItem = maybeTarget }
+
+
+setHoveredSharedAdvancedCode : Maybe String -> UiState -> UiState
+setHoveredSharedAdvancedCode maybeCode ui =
+    { ui | hoveredSharedAdvancedCode = maybeCode }
 
 
 setShopSetQuery : String -> UiState -> UiState

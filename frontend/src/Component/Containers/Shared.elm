@@ -1,7 +1,7 @@
 module Component.Containers.Shared exposing (..)
 
 import Domain.I18n as I18n exposing (DisplayLanguageMode, UiKey(..))
-import Generated.Protocol exposing (CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, ShopCatalogItemView, ShopRolledOfferView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
+import Generated.Protocol exposing (AdvancedStashSlotView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemCardView, ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, SessionView, SetBonusView, SharedStashTabView, ShopCatalogItemView, ShopRolledOfferView, SocketedItemView, StatCatalogEntryView, StatParamKind(..))
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
 import Html.Events exposing (custom, on, onBlur, onClick, onFocus, onInput, onMouseEnter, onMouseLeave)
@@ -298,50 +298,47 @@ viewHoverTooltip langMode maybeIdx maybePos items =
             text ""
 
         Just item ->
+            viewItemCardTooltip langMode "item-hover-tooltip" maybePos items item
+
+
+viewSharedStashHoverTooltip : DisplayLanguageMode -> Maybe ( Int, Int ) -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> List ItemCardView -> List SharedStashTabView -> Html Msg
+viewSharedStashHoverTooltip langMode maybeTarget maybePos allEquippedItems normalTabs =
+    let
+        maybeItem =
+            maybeTarget
+                |> Maybe.andThen
+                    (\( pageIdx, itemIdx ) ->
+                        normalTabs
+                            |> List.filter (\tab -> tab.pageIndex == pageIdx)
+                            |> List.head
+                            |> Maybe.andThen (\tab -> List.filter (\it -> it.index == itemIdx) tab.items |> List.head)
+                    )
+    in
+    case maybeItem of
+        Nothing ->
+            text ""
+
+        Just item ->
+            viewItemCardTooltip langMode "shared-stash-hover-tooltip" maybePos allEquippedItems item
+
+
+viewAdvancedStashHoverTooltip : DisplayLanguageMode -> Maybe String -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> List AdvancedStashSlotView -> Html Msg
+viewAdvancedStashHoverTooltip _ maybeCode maybePos slots =
+    case maybeCode |> Maybe.andThen (\code -> List.filter (\s -> s.code == code) slots |> List.head) of
+        Nothing ->
+            text ""
+
+        Just slot ->
             let
                 posAttrs =
                     case maybePos of
                         Just pos ->
                             let
                                 approxWidth =
-                                    360
-
-                                bonusSectionHeight bonus =
-                                    44 + (List.length bonus.lines * 20)
-
-                                setGroupOverhead =
-                                    case ( item.setName, List.isEmpty item.setBonuses, List.isEmpty item.setPieces ) of
-                                        ( Nothing, True, True ) ->
-                                            0
-
-                                        _ ->
-                                            24
-                                                + (if item.setName == Nothing then
-                                                    0
-
-                                                   else
-                                                    24
-                                                  )
-                                                + List.sum (List.map bonusSectionHeight item.setBonuses)
-                                                + (if List.isEmpty item.setPieces then
-                                                    0
-
-                                                   else
-                                                    24 + (((List.length item.setPieces + 1) // 2) * 24)
-                                                  )
+                                    280
 
                                 estimatedHeight =
-                                    68
-                                        + (List.length item.baseAttributes * 18)
-                                        + (if List.isEmpty item.socketedNames then
-                                            0
-
-                                           else
-                                            24
-                                          )
-                                        + (List.length item.properties * 18)
-                                        + List.sum (List.map bonusSectionHeight item.pieceSetBonuses)
-                                        + setGroupOverhead
+                                    108
 
                                 horizontalAttrs =
                                     if pos.x + 16 + approxWidth <= pos.vw - 10 then
@@ -361,94 +358,186 @@ viewHoverTooltip langMode maybeIdx maybePos items =
                                         [ style "bottom" (String.fromInt (max 10 (pos.vh - pos.y + 14)) ++ "px") ]
 
                                     else
-                                        [ style "bottom" "10px" ]
+                                        [ style "top" "10px" ]
                             in
                             horizontalAttrs ++ verticalAttrs
 
                         Nothing ->
-                            [ style "right" "22px"
-                            , style "bottom" "22px"
-                            ]
+                            []
 
-                baseStatsNodes =
-                    if List.isEmpty item.baseAttributes then
-                        []
+                statusLine =
+                    if slot.present && slot.quantity > 0 then
+                        "Quantity: " ++ String.fromInt slot.quantity ++ " / 99"
 
                     else
-                        [ div [ class "tooltip-basestat" ]
-                            (I18n.renderPairedLines langMode
-                                ("item_base:" ++ String.fromInt item.index)
-                                item.baseAttributes
-                                item.baseAttributesKo
-                                |> List.map (\node -> div [] [ node ])
-                            )
-                        ]
+                        "Empty slot (0 / 99)"
 
-                socketedNodes =
-                    if not (List.isEmpty item.socketedItems) then
-                        [ div [ class "tooltip-runes" ]
-                            (I18n.uiHtml langMode UiSocketedPrefix
-                                :: List.intersperse (text ", ")
-                                    (List.map
-                                        (\ch -> I18n.renderPair langMode ("socketed:" ++ ch.code) ch.nameEn ch.nameKo)
-                                        item.socketedItems
-                                    )
-                            )
-                        ]
-
-                    else if List.isEmpty item.socketedNames then
-                        []
-
-                    else
-                        [ div [ class "tooltip-runes" ]
-                            [ I18n.uiHtmlWithSuffix langMode UiSocketedPrefix (String.join ", " item.socketedNames)
-                            ]
-                        ]
-
-                unidentifiedNodes =
-                    if item.isIdentified then
-                        []
-
-                    else
-                        [ div [ class "tooltip-unidentified", attribute "data-testid" "tooltip-unidentified" ] [ I18n.uiHtml langMode UiUnidentified ] ]
-
-                setDetailNodes =
-                    viewSetDetails langMode items item
-
-                propNodes =
-                    I18n.renderPairedLines langMode
-                        ("item_prop:" ++ String.fromInt item.index)
-                        item.properties
-                        item.propertiesKo
-                        |> List.map (\propNode -> div [ class "tooltip-prop" ] [ propNode ])
+                categoryLabel =
+                    slot.category ++ " · " ++ slot.group
             in
-            div ([ class "item-tooltip", attribute "data-testid" "item-hover-tooltip" ] ++ posAttrs)
-                ([ div [ class ("tooltip-title " ++ qualityClass item.quality) ]
-                    [ I18n.renderPair langMode ("item:" ++ item.code) item.nameEn item.nameKo ]
-                 ]
-                    ++ unidentifiedNodes
-                    ++ [ div [ class "tooltip-base" ]
-                            [ I18n.renderText (I18n.qualityLabelLocalized langMode item.quality)
-                            , text
-                                (" · ilvl "
-                                    ++ String.fromInt item.itemLevel
-                                    ++ " · "
-                                    ++ item.code
-                                    ++ " ("
-                                    ++ UiState.containerLabel item.container
-                                    ++ " "
-                                    ++ String.fromInt item.x
-                                    ++ ","
-                                    ++ String.fromInt item.y
-                                    ++ ")"
-                                )
-                            ]
-                       ]
-                    ++ baseStatsNodes
-                    ++ socketedNodes
-                    ++ propNodes
-                    ++ setDetailNodes
-                )
+            div ([ class "item-tooltip", attribute "data-testid" "shared-advanced-hover-tooltip" ] ++ posAttrs)
+                [ div [ class "tooltip-title quality-normal" ]
+                    [ text slot.name ]
+                , div [ class "tooltip-base" ]
+                    [ text (categoryLabel ++ " · " ++ slot.code) ]
+                , div [ class "tooltip-prop" ]
+                    [ text statusLine ]
+                ]
+
+
+viewItemCardTooltip : DisplayLanguageMode -> String -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> List ItemCardView -> ItemCardView -> Html Msg
+viewItemCardTooltip langMode testIdAttr maybePos items item =
+    let
+        posAttrs =
+            case maybePos of
+                Just pos ->
+                    let
+                        approxWidth =
+                            360
+
+                        bonusSectionHeight bonus =
+                            44 + (List.length bonus.lines * 20)
+
+                        setGroupOverhead =
+                            case ( item.setName, List.isEmpty item.setBonuses, List.isEmpty item.setPieces ) of
+                                ( Nothing, True, True ) ->
+                                    0
+
+                                _ ->
+                                    24
+                                        + (if item.setName == Nothing then
+                                            0
+
+                                           else
+                                            24
+                                          )
+                                        + List.sum (List.map bonusSectionHeight item.setBonuses)
+                                        + (if List.isEmpty item.setPieces then
+                                            0
+
+                                           else
+                                            24 + (((List.length item.setPieces + 1) // 2) * 24)
+                                          )
+
+                        estimatedHeight =
+                            68
+                                + (List.length item.baseAttributes * 18)
+                                + (if List.isEmpty item.socketedNames then
+                                    0
+
+                                   else
+                                    24
+                                  )
+                                + (List.length item.properties * 18)
+                                + List.sum (List.map bonusSectionHeight item.pieceSetBonuses)
+                                + setGroupOverhead
+
+                        horizontalAttrs =
+                            if pos.x + 16 + approxWidth <= pos.vw - 10 then
+                                [ style "left" (String.fromInt (pos.x + 16) ++ "px") ]
+
+                            else if pos.x - 16 - approxWidth >= 10 then
+                                [ style "right" (String.fromInt (max 10 (pos.vw - pos.x + 16)) ++ "px") ]
+
+                            else
+                                [ style "left" (String.fromInt (max 10 (pos.vw - approxWidth - 10)) ++ "px") ]
+
+                        verticalAttrs =
+                            if pos.y + 16 + estimatedHeight <= pos.vh - 10 then
+                                [ style "top" (String.fromInt (max 10 (pos.y + 16)) ++ "px") ]
+
+                            else if pos.y - 14 - estimatedHeight >= 10 then
+                                [ style "bottom" (String.fromInt (max 10 (pos.vh - pos.y + 14)) ++ "px") ]
+
+                            else
+                                [ style "bottom" "10px" ]
+                    in
+                    horizontalAttrs ++ verticalAttrs
+
+                Nothing ->
+                    [ style "right" "22px"
+                    , style "bottom" "22px"
+                    ]
+
+        baseStatsNodes =
+            if List.isEmpty item.baseAttributes then
+                []
+
+            else
+                [ div [ class "tooltip-basestat" ]
+                    (I18n.renderPairedLines langMode
+                        ("item_base:" ++ String.fromInt item.index)
+                        item.baseAttributes
+                        item.baseAttributesKo
+                        |> List.map (\node -> div [] [ node ])
+                    )
+                ]
+
+        socketedNodes =
+            if not (List.isEmpty item.socketedItems) then
+                [ div [ class "tooltip-runes" ]
+                    (I18n.uiHtml langMode UiSocketedPrefix
+                        :: List.intersperse (text ", ")
+                            (List.map
+                                (\ch -> I18n.renderPair langMode ("socketed:" ++ ch.code) ch.nameEn ch.nameKo)
+                                item.socketedItems
+                            )
+                    )
+                ]
+
+            else if List.isEmpty item.socketedNames then
+                []
+
+            else
+                [ div [ class "tooltip-runes" ]
+                    [ I18n.uiHtmlWithSuffix langMode UiSocketedPrefix (String.join ", " item.socketedNames)
+                    ]
+                ]
+
+        unidentifiedNodes =
+            if item.isIdentified then
+                []
+
+            else
+                [ div [ class "tooltip-unidentified", attribute "data-testid" "tooltip-unidentified" ] [ I18n.uiHtml langMode UiUnidentified ] ]
+
+        setDetailNodes =
+            viewSetDetails langMode items item
+
+        propNodes =
+            I18n.renderPairedLines langMode
+                ("item_prop:" ++ String.fromInt item.index)
+                item.properties
+                item.propertiesKo
+                |> List.map (\propNode -> div [ class "tooltip-prop" ] [ propNode ])
+    in
+    div ([ class "item-tooltip", attribute "data-testid" testIdAttr ] ++ posAttrs)
+        ([ div [ class ("tooltip-title " ++ qualityClass item.quality) ]
+            [ I18n.renderPair langMode ("item:" ++ item.code) item.nameEn item.nameKo ]
+         ]
+            ++ unidentifiedNodes
+            ++ [ div [ class "tooltip-base" ]
+                    [ I18n.renderText (I18n.qualityLabelLocalized langMode item.quality)
+                    , text
+                        (" · ilvl "
+                            ++ String.fromInt item.itemLevel
+                            ++ " · "
+                            ++ item.code
+                            ++ " ("
+                            ++ UiState.containerLabel item.container
+                            ++ " "
+                            ++ String.fromInt item.x
+                            ++ ","
+                            ++ String.fromInt item.y
+                            ++ ")"
+                        )
+                    ]
+               ]
+            ++ baseStatsNodes
+            ++ socketedNodes
+            ++ propNodes
+            ++ setDetailNodes
+        )
 
 
 viewShopHoverTooltip : DisplayLanguageMode -> Maybe String -> Maybe { x : Int, y : Int, vw : Int, vh : Int } -> List ShopRolledOfferView -> List ShopCatalogItemView -> Html Msg

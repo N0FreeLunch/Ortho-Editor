@@ -96,6 +96,8 @@ type Msg
     | ClickRedo
     | HoverItem (Maybe Int)
     | HoverShopItem (Maybe String)
+    | HoverSharedStashItem (Maybe ( Int, Int ))
+    | HoverSharedAdvancedSlot (Maybe String)
     | HoverDropTarget (Maybe { container : ContainerKind, x : Int, y : Int })
     | HoverDropTargetSub (Maybe { container : ContainerKind, x : Int, y : Int }) ( Int, Int )
     | MoveTooltipHover Int Int Int Int
@@ -661,7 +663,51 @@ update msg model =
             ( model, EmitIntent Protocol.SyncStatPointsToRules )
 
         HoverItem maybeIdx ->
-            ( { model | ui = UiState.setHoveredItem maybeIdx model.ui }, NoOut )
+            let
+                nextUi =
+                    case maybeIdx of
+                        Just _ ->
+                            model.ui
+                                |> UiState.setHoveredItem maybeIdx
+                                |> UiState.setHoveredSharedStashItem Nothing
+                                |> UiState.setHoveredSharedAdvancedCode Nothing
+
+                        Nothing ->
+                            UiState.setHoveredItem Nothing model.ui
+            in
+            ( { model | ui = nextUi }, NoOut )
+
+        HoverSharedStashItem maybeTarget ->
+            let
+                nextUi =
+                    case maybeTarget of
+                        Just _ ->
+                            model.ui
+                                |> UiState.setHoveredSharedStashItem maybeTarget
+                                |> UiState.setHoveredSharedAdvancedCode Nothing
+                                |> UiState.setHoveredShopOfferId Nothing
+                                |> UiState.setHoveredItem Nothing
+
+                        Nothing ->
+                            UiState.setHoveredSharedStashItem Nothing model.ui
+            in
+            ( { model | ui = nextUi }, NoOut )
+
+        HoverSharedAdvancedSlot maybeCode ->
+            let
+                nextUi =
+                    case maybeCode of
+                        Just _ ->
+                            model.ui
+                                |> UiState.setHoveredSharedAdvancedCode maybeCode
+                                |> UiState.setHoveredSharedStashItem Nothing
+                                |> UiState.setHoveredShopOfferId Nothing
+                                |> UiState.setHoveredItem Nothing
+
+                        Nothing ->
+                            UiState.setHoveredSharedAdvancedCode Nothing model.ui
+            in
+            ( { model | ui = nextUi }, NoOut )
 
         HoverShopItem maybeOfferId ->
             let
@@ -671,11 +717,16 @@ update msg model =
                             if SpatialState.itemMenu model.ui.spatial == SpatialState.NoItemMenu then
                                 model.ui
                                     |> UiState.setHoveredShopOfferId maybeOfferId
+                                    |> UiState.setHoveredSharedStashItem Nothing
+                                    |> UiState.setHoveredSharedAdvancedCode Nothing
                                     |> UiState.setSelectedItem Nothing
                                     |> UiState.setHoveredItem Nothing
 
                             else
-                                UiState.setHoveredShopOfferId maybeOfferId model.ui
+                                model.ui
+                                    |> UiState.setHoveredShopOfferId maybeOfferId
+                                    |> UiState.setHoveredSharedStashItem Nothing
+                                    |> UiState.setHoveredSharedAdvancedCode Nothing
 
                         Nothing ->
                             UiState.setHoveredShopOfferId Nothing model.ui
