@@ -950,6 +950,17 @@ fn shop_catalog_includes_all_runes_gems_and_consumables() {
 
 #[test]
 fn cycle_15_revision_increments_and_intent_omits_static_shop_catalog() {
+    fn assert_catalogs_omitted(view: &d2r_core::projection::SessionView) {
+        assert!(view.shop_catalog.is_empty());
+        assert!(view.stat_catalog.is_empty());
+        assert_eq!(view.param_catalog, Default::default());
+        assert!(view.affix_catalog.is_empty());
+        assert!(view.rare_name_catalog.is_empty());
+        assert!(view.rune_catalog.is_empty());
+        assert!(view.unique_catalog.is_empty());
+        assert!(view.runeword_catalog.is_empty());
+    }
+
     let bytes =
         fixture_bytes("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
     let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
@@ -958,6 +969,13 @@ fn cycle_15_revision_increments_and_intent_omits_static_shop_catalog() {
     let initial = session.project();
     assert_eq!(initial.revision, 1);
     assert!(!initial.shop_catalog.is_empty());
+    assert!(!initial.stat_catalog.is_empty());
+    assert_ne!(initial.param_catalog, Default::default());
+    assert!(!initial.affix_catalog.is_empty());
+    assert!(!initial.rare_name_catalog.is_empty());
+    assert!(!initial.rune_catalog.is_empty());
+    assert!(!initial.unique_catalog.is_empty());
+    assert!(!initial.runeword_catalog.is_empty());
 
     let env1 = session.apply_intent(UiIntent::SelectResDifficulty {
         difficulty: DifficultyMode::Hell,
@@ -965,14 +983,12 @@ fn cycle_15_revision_increments_and_intent_omits_static_shop_catalog() {
     assert!(env1.ok);
     let view1 = env1.session.expect("session after intent");
     assert_eq!(view1.revision, 2);
-    assert!(
-        view1.shop_catalog.is_empty(),
-        "apply_intent must omit static shop_catalog to avoid per-intent payload bloat"
-    );
+    assert_catalogs_omitted(&view1);
 
     // Failed intent must NOT increment revision.
     let bad = session.apply_intent(UiIntent::SetMercLevel { level: 0 });
     assert!(!bad.ok);
+    assert_catalogs_omitted(bad.session.as_ref().expect("session after rejection"));
     assert_eq!(
         bad.session.as_ref().map(|s| s.revision),
         Some(2),

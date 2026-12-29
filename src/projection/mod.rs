@@ -1870,7 +1870,7 @@ impl EditorSession {
         self.project_with_catalog(true)
     }
 
-    /// Projects the current store state after an intent, omitting static shop catalog entries.
+    /// Projects the current store state after an intent, omitting static catalogs.
     pub fn project_after_intent(&self) -> SessionView {
         self.project_with_catalog(false)
     }
@@ -2225,46 +2225,14 @@ impl EditorSession {
             active_weapon_set: self.active_weapon_set,
             skills,
             shop_grid: ShopGridSpecView::DEFAULT,
-            shop_catalog: if include_catalog {
-                cached_shop_catalog().to_vec()
-            } else {
-                Vec::new()
-            },
-            stat_catalog: if include_catalog {
-                cached_stat_catalog().to_vec()
-            } else {
-                Vec::new()
-            },
-            param_catalog: if include_catalog {
-                cached_param_catalog().clone()
-            } else {
-                ParamCatalogView::default()
-            },
-            affix_catalog: if include_catalog {
-                cached_affix_catalog().to_vec()
-            } else {
-                Vec::new()
-            },
-            rare_name_catalog: if include_catalog {
-                cached_rare_name_catalog().to_vec()
-            } else {
-                Vec::new()
-            },
-            rune_catalog: if include_catalog {
-                cached_rune_catalog().to_vec()
-            } else {
-                Vec::new()
-            },
-            unique_catalog: if include_catalog {
-                cached_unique_catalog().to_vec()
-            } else {
-                Vec::new()
-            },
-            runeword_catalog: if include_catalog {
-                cached_runeword_catalog().to_vec()
-            } else {
-                Vec::new()
-            },
+            shop_catalog: project_catalog(include_catalog, cached_shop_catalog),
+            stat_catalog: project_catalog(include_catalog, cached_stat_catalog),
+            param_catalog: project_catalog(include_catalog, cached_param_catalog),
+            affix_catalog: project_catalog(include_catalog, cached_affix_catalog),
+            rare_name_catalog: project_catalog(include_catalog, cached_rare_name_catalog),
+            rune_catalog: project_catalog(include_catalog, cached_rune_catalog),
+            unique_catalog: project_catalog(include_catalog, cached_unique_catalog),
+            runeword_catalog: project_catalog(include_catalog, cached_runeword_catalog),
             active_item_draft: self.active_item_draft.as_ref().and_then(|draft| {
                 if let Some((page_idx, item_idx)) = decode_shared_stash_item_index(draft.item_index)
                 {
@@ -9988,6 +9956,18 @@ fn build_shop_item_by_id(catalog_id: &str, alpha: bool) -> Option<Item> {
         None,
         &[],
     ))
+}
+
+fn project_catalog<T>(include: bool, cached: fn() -> &'static T) -> T::Owned
+where
+    T: ToOwned + ?Sized + 'static,
+    T::Owned: Default,
+{
+    if include {
+        cached().to_owned()
+    } else {
+        Default::default()
+    }
 }
 
 fn cached_shop_catalog() -> &'static [ShopCatalogItemView] {
