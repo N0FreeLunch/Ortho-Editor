@@ -7193,4 +7193,171 @@ suite =
                             |> Query.has [ Selector.text "El Rune", Selector.text "Quantity: 15 / 99" ]
                     ]
                     ()
+        , test "Shared stash normal tab supports selecting virtual item index and emitting MoveSelectedItemTo" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    sharedSessionJson =
+                        sampleSessionJson
+                            |> String.replace
+                                "\"shared_stash\": null"
+                                ("\"shared_stash\": { \"source_label\": \"ModernSharedStashSoftCoreV2.d2i\", \"source_path\": \"C:\\\\Saves\\\\ModernSharedStashSoftCoreV2.d2i\", \"is_standard_location\": true, \"non_standard_warning\": null, \"dirty\": false, \"total_gold\": 500, \"normal_tabs\": [{ \"page_index\": 0, \"label\": \"Shared 1\", \"gold\": 500, \"items\": [] }], \"advanced_slots\": [], \"chronicle_summary\": null }")
+
+                    holdingModel =
+                        case Json.Decode.decodeString Json.Decode.value sharedSessionJson of
+                            Ok val ->
+                                let
+                                    ( m1, _ ) =
+                                        Update.update (ReceiveSessionEnvelope val) baseModel
+
+                                    patched =
+                                        { m1
+                                            | session =
+                                                Maybe.map
+                                                    (\s ->
+                                                        let
+                                                            sampleItem =
+                                                                s.items |> List.head |> Maybe.map (\it -> { it | index = 100000, container = Protocol.SharedStash1, x = 0, y = 0, width = 1, height = 1, nameEn = "Held Shared Item", nameKo = "공유 아이템" })
+
+                                                            patchedStash =
+                                                                Maybe.map
+                                                                    (\st ->
+                                                                        { st
+                                                                            | normalTabs =
+                                                                                [ { pageIndex = 0
+                                                                                  , label = "Shared 1"
+                                                                                  , gold = 500
+                                                                                  , items =
+                                                                                        case sampleItem of
+                                                                                            Just it ->
+                                                                                                [ it ]
+
+                                                                                            Nothing ->
+                                                                                                []
+                                                                                  }
+                                                                                ]
+                                                                        }
+                                                                    )
+                                                                    s.sharedStash
+                                                        in
+                                                        { s
+                                                            | sharedStash = patchedStash
+                                                            , selectedMoveItemIndex = Just 100000
+                                                            , allowedMoveTargets = [ { container = Protocol.SharedStash1, x = 2, y = 3 } ]
+                                                        }
+                                                    )
+                                                    m1.session
+                                        }
+                                in
+                                patched |> Update.update (SelectStashTab (State.UiState.SharedStash 1)) |> Tuple.first
+
+                            Err _ ->
+                                baseModel
+                in
+                Workspace.view holdingModel
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.find [ testId "move-mode-bar" ]
+                            >> Query.has [ Selector.text "Held Shared Item" ]
+                        , Query.find [ testId "grid-cell-shared_stash_1-2-3" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (MoveSelectedItemTo Protocol.SharedStash1 2 3)
+                        ]
+        , test "1x3 shared stash item drops centered at y=0 via Space and unhovered click on Inventory y=1" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    sharedSessionJson =
+                        sampleSessionJson
+                            |> String.replace
+                                "\"shared_stash\": null"
+                                ("\"shared_stash\": { \"source_label\": \"ModernSharedStashSoftCoreV2.d2i\", \"source_path\": \"C:\\\\Saves\\\\ModernSharedStashSoftCoreV2.d2i\", \"is_standard_location\": true, \"non_standard_warning\": null, \"dirty\": false, \"total_gold\": 500, \"normal_tabs\": [{ \"page_index\": 0, \"label\": \"Shared 1\", \"gold\": 500, \"items\": [] }], \"advanced_slots\": [], \"chronicle_summary\": null }")
+
+                    holdingModel =
+                        case Json.Decode.decodeString Json.Decode.value sharedSessionJson of
+                            Ok val ->
+                                let
+                                    ( m1, _ ) =
+                                        Update.update (ReceiveSessionEnvelope val) baseModel
+                                in
+                                { m1
+                                    | session =
+                                        Maybe.map
+                                            (\s ->
+                                                let
+                                                    tallItem =
+                                                        s.items |> List.head |> Maybe.map (\it -> { it | index = 100000, container = Protocol.SharedStash1, x = 0, y = 0, width = 1, height = 3, nameEn = "Tall Shared Spear", nameKo = "긴 창" })
+
+                                                    patchedStash =
+                                                        Maybe.map
+                                                            (\st ->
+                                                                { st
+                                                                    | normalTabs =
+                                                                        [ { pageIndex = 0
+                                                                          , label = "Shared 1"
+                                                                          , gold = 500
+                                                                          , items =
+                                                                                case tallItem of
+                                                                                    Just it ->
+                                                                                        [ it ]
+
+                                                                                    Nothing ->
+                                                                                        []
+                                                                          }
+                                                                        ]
+                                                                }
+                                                            )
+                                                            s.sharedStash
+                                                in
+                                                { s
+                                                    | sharedStash = patchedStash
+                                                    , selectedMoveItemIndex = Just 100000
+                                                    , allowedMoveTargets = [ { container = Protocol.Inventory, x = 2, y = 0 } ]
+                                                }
+                                            )
+                                            m1.session
+                                }
+
+                            Err _ ->
+                                baseModel
+
+                    hoverCenterModel =
+                        holdingModel
+                            |> Update.update (HoverDropTarget (Just { container = Protocol.Inventory, x = 2, y = 1 }))
+                            |> Tuple.first
+
+                    ( _, spaceOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = " ", code = "Space", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            hoverCenterModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Expect.equal
+                            (EmitIntent
+                                (Protocol.MoveItem
+                                    { itemIndex = 100000
+                                    , targetContainer = Protocol.Inventory
+                                    , x = 2
+                                    , y = 0
+                                    }
+                                )
+                            )
+                            spaceOut
+                    , \_ ->
+                        Workspace.view holdingModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "grid-cell-inventory-2-1" ]
+                            |> Event.simulate Event.click
+                            |> Event.expect (MoveSelectedItemTo Protocol.Inventory 2 0)
+                    ]
+                    ()
         ]

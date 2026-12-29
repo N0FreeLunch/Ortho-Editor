@@ -13,10 +13,16 @@ import Update exposing (Msg(..))
 
 findHeldItem : SessionView -> Maybe ItemCardView
 findHeldItem session =
+    let
+        sharedNormalItems =
+            session.sharedStash
+                |> Maybe.map (.normalTabs >> List.concatMap .items)
+                |> Maybe.withDefault []
+    in
     session.selectedMoveItemIndex
         |> Maybe.andThen
             (\idx ->
-                (session.items ++ session.mercItems ++ session.mercReplacedItems)
+                (session.items ++ session.mercItems ++ session.mercReplacedItems ++ sharedNormalItems)
                     |> List.filter (\it -> it.index == idx)
                     |> List.head
             )

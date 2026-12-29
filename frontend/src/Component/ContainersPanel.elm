@@ -115,11 +115,14 @@ view ui session =
                 sharedNormalTabs =
                     session.sharedStash |> Maybe.map .normalTabs |> Maybe.withDefault []
 
+                sharedNormalItems =
+                    List.concatMap .items sharedNormalTabs
+
                 sharedAdvancedSlots =
                     session.sharedStash |> Maybe.map .advancedSlots |> Maybe.withDefault []
             in
             div []
-                [ viewHoverTooltip ui.languageMode (SpatialState.hoveredItemIndex ui.spatial) (SpatialState.hoverMousePos ui.spatial) allPlayerItems
+                [ viewHoverTooltip ui.languageMode (SpatialState.hoveredItemIndex ui.spatial) (SpatialState.hoverMousePos ui.spatial) (allPlayerItems ++ sharedNormalItems)
                 , viewSharedStashHoverTooltip ui.languageMode ui.hoveredSharedStashItem (SpatialState.hoverMousePos ui.spatial) allPlayerItems sharedNormalTabs
                 , viewAdvancedStashHoverTooltip ui.languageMode ui.hoveredSharedAdvancedCode (SpatialState.hoverMousePos ui.spatial) sharedAdvancedSlots
                 , viewShopHoverTooltip ui.languageMode ui.hoveredShopOfferId (SpatialState.hoverMousePos ui.spatial) session.shopRolledItems session.shopCatalog
@@ -345,7 +348,7 @@ viewZone1StashBody ui session stashItems cubeItems =
                             [ span [] [ text (tab.label ++ " (10 x 10)") ]
                             , span [ class "pill" ] [ text ("Tab Gold: " ++ String.fromInt tab.gold) ]
                             ]
-                        , viewSharedNormalGrid ui.languageMode tab
+                        , viewSharedNormalGrid ui session tab
                         , div [ class "shared-pager-bar", attribute "data-testid" "shared-pager-bar" ]
                             [ button
                                 [ class "btn-ghost btn-xs"
@@ -390,38 +393,30 @@ viewZone1StashBody ui session stashItems cubeItems =
                 ]
 
 
-viewSharedNormalGrid : DisplayLanguageMode -> SharedStashTabView -> Html Msg
-viewSharedNormalGrid langMode tab =
-    div
-        [ class "spatial-grid grid-10x10 shared-readonly-grid"
-        , attribute "data-testid" ("shared-tab-grid-" ++ String.fromInt tab.pageIndex)
-        , style "--grid-cols" "10"
-        , style "--grid-rows" "10"
-        ]
-        (List.map
-            (\item ->
-                let
-                    displayTitle =
-                        I18n.textOf (I18n.resolvePair langMode ("item:" ++ item.code) item.nameEn item.nameKo)
-                in
-                div
-                    [ class ("grid-item " ++ qualityClass item.quality)
-                    , attribute "data-testid" ("shared-item-" ++ String.fromInt tab.pageIndex ++ "-" ++ String.fromInt item.index)
-                    , style "grid-column" (String.fromInt (item.x + 1) ++ " / span " ++ String.fromInt (max 1 item.width))
-                    , style "grid-row" (String.fromInt (item.y + 1) ++ " / span " ++ String.fromInt (max 1 item.height))
-                    , onMouseEnter (HoverSharedStashItem (Just ( tab.pageIndex, item.index )))
-                    , onMouseLeave (HoverSharedStashItem Nothing)
-                    ]
-                    [ case item.imageUrl of
-                        Just url ->
-                            img [ class "item-sprite", src url, alt displayTitle ] []
+sharedContainerKind : Int -> ContainerKind
+sharedContainerKind pageIdx =
+    case pageIdx of
+        0 ->
+            SharedStash1
 
-                        Nothing ->
-                            span [ class "item-code-fallback" ] [ text item.code ]
-                    ]
-            )
-            tab.items
-        )
+        1 ->
+            SharedStash2
+
+        2 ->
+            SharedStash3
+
+        3 ->
+            SharedStash4
+
+        _ ->
+            SharedStash5
+
+
+viewSharedNormalGrid : UiState -> SessionView -> SharedStashTabView -> Html Msg
+viewSharedNormalGrid ui session tab =
+    div [ attribute "data-testid" ("shared-tab-grid-" ++ String.fromInt tab.pageIndex) ]
+        [ viewSpatialGrid (sharedContainerKind tab.pageIndex) 10 10 "grid-10x10" ui session tab.items
+        ]
 
 
 viewEmbeddedCubePanel : UiState -> SessionView -> List ItemCardView -> Html Msg
@@ -1337,7 +1332,19 @@ viewSpatialGrid containerTag cols rows gridClass ui session items =
                                 ( fp.gx, fp.gy )
 
                             Nothing ->
-                                ( col, logicalY )
+                                case heldItem of
+                                    Just item ->
+                                        UiState.resolveGridDropAnchorWithSub
+                                            session.allowedMoveTargets
+                                            containerTag
+                                            (max 1 item.width)
+                                            (max 1 item.height)
+                                            col
+                                            logicalY
+                                            (SpatialState.hoveredDropSub ui.spatial)
+
+                                    Nothing ->
+                                        ( col, logicalY )
 
                     dropClick =
                         onClick (MoveSelectedItemTo containerTag (Tuple.first dropAnchor) (Tuple.second dropAnchor))

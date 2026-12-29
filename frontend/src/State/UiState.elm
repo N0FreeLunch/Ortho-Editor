@@ -728,6 +728,21 @@ containerLabel kind =
         Stash ->
             "stash"
 
+        SharedStash1 ->
+            "shared_stash_1"
+
+        SharedStash2 ->
+            "shared_stash_2"
+
+        SharedStash3 ->
+            "shared_stash_3"
+
+        SharedStash4 ->
+            "shared_stash_4"
+
+        SharedStash5 ->
+            "shared_stash_5"
+
         Inventory ->
             "inventory"
 

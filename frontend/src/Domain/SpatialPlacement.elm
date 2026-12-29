@@ -84,6 +84,21 @@ containerGeometry kind =
         Stash ->
             Grid2D { cols = 10, rows = 10 }
 
+        SharedStash1 ->
+            Grid2D { cols = 10, rows = 10 }
+
+        SharedStash2 ->
+            Grid2D { cols = 10, rows = 10 }
+
+        SharedStash3 ->
+            Grid2D { cols = 10, rows = 10 }
+
+        SharedStash4 ->
+            Grid2D { cols = 10, rows = 10 }
+
+        SharedStash5 ->
+            Grid2D { cols = 10, rows = 10 }
+
         Cube ->
             Grid2D { cols = 3, rows = 4 }
 
@@ -221,12 +236,18 @@ resolveGridDropAnchorWithSub _ kind itemW itemH targetX targetY ( qx, qy ) =
             clampDropAnchor kind w h preferredX preferredY
 
 
-{-| Look up an item by index across all stored containers (`items`, `mercItems`, `mercReplacedItems`),
-ignoring any active forge draft overlay.
+{-| Look up an item by index across all stored containers (`items`, `tempItems`, `mercItems`,
+`mercReplacedItems`, and `sharedStash.normalTabs`), ignoring any active forge draft overlay.
 -}
 findStoredItem : SessionView -> Int -> Maybe ItemCardView
 findStoredItem session idx =
-    (session.items ++ session.mercItems ++ session.mercReplacedItems)
+    let
+        sharedNormalItems =
+            session.sharedStash
+                |> Maybe.map (.normalTabs >> List.concatMap .items)
+                |> Maybe.withDefault []
+    in
+    (session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems ++ sharedNormalItems)
         |> List.filter (\it -> it.index == idx)
         |> List.head
 
@@ -295,6 +316,41 @@ dropTargetFromItem item =
                 , y = item.y + ((max 1 item.height - 1) // 2)
                 }
 
+        SharedStash1 ->
+            Just
+                { container = SharedStash1
+                , x = item.x + ((max 1 item.width - 1) // 2)
+                , y = item.y + ((max 1 item.height - 1) // 2)
+                }
+
+        SharedStash2 ->
+            Just
+                { container = SharedStash2
+                , x = item.x + ((max 1 item.width - 1) // 2)
+                , y = item.y + ((max 1 item.height - 1) // 2)
+                }
+
+        SharedStash3 ->
+            Just
+                { container = SharedStash3
+                , x = item.x + ((max 1 item.width - 1) // 2)
+                , y = item.y + ((max 1 item.height - 1) // 2)
+                }
+
+        SharedStash4 ->
+            Just
+                { container = SharedStash4
+                , x = item.x + ((max 1 item.width - 1) // 2)
+                , y = item.y + ((max 1 item.height - 1) // 2)
+                }
+
+        SharedStash5 ->
+            Just
+                { container = SharedStash5
+                , x = item.x + ((max 1 item.width - 1) // 2)
+                , y = item.y + ((max 1 item.height - 1) // 2)
+                }
+
         _ ->
             Nothing
 
@@ -312,6 +368,34 @@ findItemAtDropTarget session tgt =
 
                 MercReplaced ->
                     session.mercReplacedItems
+
+                TempInventory ->
+                    session.tempItems ++ session.items
+
+                SharedStash1 ->
+                    session.sharedStash
+                        |> Maybe.map (.normalTabs >> List.concatMap .items)
+                        |> Maybe.withDefault []
+
+                SharedStash2 ->
+                    session.sharedStash
+                        |> Maybe.map (.normalTabs >> List.concatMap .items)
+                        |> Maybe.withDefault []
+
+                SharedStash3 ->
+                    session.sharedStash
+                        |> Maybe.map (.normalTabs >> List.concatMap .items)
+                        |> Maybe.withDefault []
+
+                SharedStash4 ->
+                    session.sharedStash
+                        |> Maybe.map (.normalTabs >> List.concatMap .items)
+                        |> Maybe.withDefault []
+
+                SharedStash5 ->
+                    session.sharedStash
+                        |> Maybe.map (.normalTabs >> List.concatMap .items)
+                        |> Maybe.withDefault []
 
                 _ ->
                     session.items
