@@ -95,9 +95,14 @@ pub fn finalize_save_bytes(bytes: &mut Vec<u8>, _force_fix: bool) -> io::Result<
         ));
     }
 
-    // Update the file size field before fixing the checksum.
-    bytes[FILE_SIZE_RANGE].copy_from_slice(&(len as u32).to_le_bytes());
-
-    Checksum::fix(bytes);
+    write_size_and_checksum(bytes);
     Ok(())
+}
+
+/// Write the size before computing the checksum. Callers own their length policy.
+#[track_caller]
+pub(crate) fn write_size_and_checksum(bytes: &mut [u8]) {
+    let file_size = bytes.len() as u32;
+    bytes[FILE_SIZE_RANGE].copy_from_slice(&file_size.to_le_bytes());
+    Checksum::fix(bytes);
 }

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::domain::forensic::v105::V105JmMarkerAxiom;
-use crate::domain::header::axiom::FILE_SIZE_RANGE;
+use crate::engine::checksum::write_size_and_checksum;
 
 /// Oracle entry parameters required for validating and performing transport section injection.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -171,11 +171,7 @@ pub fn inject_section1(
     let base_jm2_byte = base_map.jm_positions[1];
     result_bytes.extend_from_slice(&base_bytes[base_jm2_byte..]);
 
-    let file_size = result_bytes.len() as u32;
-    result_bytes[FILE_SIZE_RANGE].copy_from_slice(&file_size.to_le_bytes());
-
-    // Fix checksum
-    crate::engine::checksum::Checksum::fix(&mut result_bytes);
+    write_size_and_checksum(&mut result_bytes);
 
     Ok(TransportInjectResult {
         bytes: result_bytes,
