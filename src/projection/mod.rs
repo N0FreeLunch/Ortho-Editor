@@ -1601,7 +1601,7 @@ impl EditorSession {
             .unwrap_or(SkillSection([0u8; SKILL_SECTION_LEN]));
 
         let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);
-        let is_hardcore = (save.header.progress_flag & 0x04) != 0;
+        let is_hardcore = crate::domain::header::axiom::is_hardcore_save(bytes);
 
         let progression = Progression::from_bytes(bytes, alpha)
             .value
@@ -2232,7 +2232,7 @@ impl EditorSession {
         self.save_source_path = path;
     }
 
-    /// Returns whether the active character save is Hardcore (`progress_flag & 0x04`).
+    /// Returns whether the active character save is Hardcore (`CHAR_STATUS_OFFSET & 0x04`).
     pub fn is_hardcore(&self) -> bool {
         self.is_hardcore
     }
@@ -10134,5 +10134,22 @@ mod tests {
         let unload_env = session.apply_intent(UiIntent::UnloadSharedStash);
         assert!(unload_env.ok);
         assert!(unload_env.session.unwrap().shared_stash.is_none());
+    }
+
+    #[test]
+    fn hardcore_detection_uses_char_status_offset_not_progress_flag() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/original/amazon_10_scrolls.d2s");
+        let mut sc_bytes = std::fs::read(&path).expect("read fixture");
+        sc_bytes[crate::domain::header::axiom::CHAR_STATUS_OFFSET] = 0x08;
+        sc_bytes[crate::domain::header::axiom::PROGRESS_FLAG_OFFSET] = 0x87;
+        let sc_session = EditorSession::from_bytes(&sc_bytes, "sc.d2s").expect("sc session");
+        assert!(!sc_session.is_hardcore(), "progress_flag bit 0x04 must not trigger Hardcore");
+
+        let mut hc_bytes = sc_bytes;
+        hc_bytes[crate::domain::header::axiom::CHAR_STATUS_OFFSET] = 0x04;
+        hc_bytes[crate::domain::header::axiom::PROGRESS_FLAG_OFFSET] = 0x00;
+        let hc_session = EditorSession::from_bytes(&hc_bytes, "hc.d2s").expect("hc session");
+        assert!(hc_session.is_hardcore(), "CHAR_STATUS_OFFSET bit 0x04 must detect Hardcore");
     }
 }

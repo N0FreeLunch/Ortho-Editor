@@ -50,6 +50,14 @@ pub fn is_expansion_save(bytes: &[u8]) -> bool {
         .unwrap_or(true)
 }
 
+/// Returns whether a D2S save file is Hardcore (`CHAR_STATUS_OFFSET` bit `0x04`).
+pub fn is_hardcore_save(bytes: &[u8]) -> bool {
+    bytes
+        .get(CHAR_STATUS_OFFSET)
+        .map(|byte| (byte & 0x04) != 0)
+        .unwrap_or(false)
+}
+
 pub const FILE_SIZE_OFFSET: usize = 8;
 pub const CHECKSUM_OFFSET: usize = 12;
 pub(crate) const FILE_SIZE_RANGE: Range<usize> =
@@ -57,6 +65,7 @@ pub(crate) const FILE_SIZE_RANGE: Range<usize> =
 pub(crate) const CHECKSUM_RANGE: Range<usize> =
     CHECKSUM_OFFSET..CHECKSUM_OFFSET + size_of::<u32>();
 pub const ACTIVE_WEAPON_OFFSET: usize = 16;
+pub const CHAR_STATUS_OFFSET: usize = 20;
 pub const CHAR_CLASS_OFFSET: usize = 24;
 pub const CHAR_LEVEL_OFFSET: usize = 27;
 pub const LAST_PLAYED_OFFSET: usize = 32;
