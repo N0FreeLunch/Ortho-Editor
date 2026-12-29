@@ -457,7 +457,24 @@ pub const SHARED_STASH_INDEX_BASE: i32 = 100_000;
 pub const SHARED_STASH_PAGE_STRIDE: i32 = 1_000;
 
 /// Returns the 0-based normal shared stash page index for `SharedStash1..=SharedStash5`.
-pub fn shared_stash_page_index(kind: ContainerKind) -> Option<usize> {
+pub enum ForgeItemTarget {
+    Character(usize),
+    SharedStash { page_idx: usize, item_idx: usize },
+}
+
+fn shared_stash_item_mut(
+    stash: &mut crate::domain::stash::SharedStash,
+    page_idx: usize,
+    item_idx: usize,
+) -> Option<&mut Item> {
+    let page = stash.pages.get_mut(page_idx)?;
+    match &mut page.body {
+        crate::domain::stash::SharedStashPageBody::Items { items, .. } => items.get_mut(item_idx),
+        _ => None,
+    }
+}
+
+fn shared_stash_page_index(kind: ContainerKind) -> Option<usize> {
     match kind {
         ContainerKind::SharedStash1 => Some(0),
         ContainerKind::SharedStash2 => Some(1),
@@ -2249,6 +2266,30 @@ impl EditorSession {
                 Vec::new()
             },
             active_item_draft: self.active_item_draft.as_ref().and_then(|draft| {
+                if let Some((page_idx, item_idx)) = decode_shared_stash_item_index(draft.item_index)
+                {
+                    let orig = self.shared_stash.as_ref()?.tab_items(page_idx)?.get(item_idx)?;
+                    let container_kind = container_kind_for_shared_page(page_idx)
+                        .unwrap_or(ContainerKind::Stash);
+                    let mut card = build_item_card(
+                        draft.item_index,
+                        &draft.item,
+                        self.char_level,
+                        &[],
+                        container_kind,
+                        None,
+                        i32::from(orig.x),
+                        i32::from(orig.y),
+                    );
+                    self.project_affix_range_flags(&mut card);
+                    return Some(ItemForgeDraftView {
+                        item_index: draft.item_index,
+                        dirty: draft.dirty,
+                        can_undo: !draft.undo_stack.is_empty(),
+                        can_redo: !draft.redo_stack.is_empty(),
+                        card,
+                    });
+                }
                 let idx = usize::try_from(draft.item_index).ok()?;
                 let (_, container) = self.player_items_with_container.get(idx)?;
                 let container_kind = self.effective_container_kind(idx, *container);
@@ -3679,7 +3720,8 @@ impl EditorSession {
                 param,
                 strict,
             } => {
-                let index = self.validate_player_item_idx(item_index)?;
+                let _target = self.resolve_forge_item_target(item_index)?;
+                let index = item_index as usize;
                 let (Ok(stat), Ok(param)) = (u32::try_from(stat_id), u32::try_from(param)) else {
                     return Err(ActionRejection::new(
                         RejectionCode::RejectionStatOutOfRange,
@@ -4865,7 +4907,6 @@ struct SkillBonusAggregate {
 impl EditorSession {
 
     fn dispose_item_by_index(&mut self, item_index: i32) -> Result<(), ActionRejection> {
-        let idx = self.validate_player_item_idx(item_index)?;
         if self
             .active_item_draft
             .as_ref()
@@ -4879,6 +4920,40 @@ impl EditorSession {
             .with_target(format!("item_{item_index}"))
             .with_recovery(SuggestedRecovery::SuggestUndo));
         }
+        if let Some((src_page, src_idx)) = decode_shared_stash_item_index(item_index) {
+            let stash = self.shared_stash.as_mut().ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "no_shared_stash",
+                    "No shared stash is currently loaded.",
+                )
+            })?;
+            let exists = stash
+                .tab_items(src_page)
+                .and_then(|items| items.get(src_idx))
+                .is_some();
+            if !exists {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "item_not_found",
+                    format!("Shared stash item index {item_index} was not found."),
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            stash.remove_item(src_page, src_idx).map_err(|msg| {
+                ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "shared_remove_failed",
+                    msg,
+                )
+            })?;
+            if self.selected_move_item_index == Some(item_index) {
+                self.selected_move_item_index = None;
+            }
+            self.shared_stash_dirty = true;
+            return Ok(());
+        }
+        let idx = self.validate_player_item_idx(item_index)?;
         if self.item_dialect == "d2r-v3" && self.is_worn_belt(idx) {
             self.validate_belt_rows_within_capacity(i32::from(DEFAULT_BELT_ROWS))?;
         }
@@ -5081,12 +5156,37 @@ impl EditorSession {
         Ok(())
     }
 
+    fn resolve_forge_item_target(
+        &self,
+        item_index: i32,
+    ) -> Result<ForgeItemTarget, ActionRejection> {
+        if let Some((page_idx, item_idx)) = decode_shared_stash_item_index(item_index) {
+            let exists = self
+                .shared_stash
+                .as_ref()
+                .and_then(|s| s.tab_items(page_idx))
+                .and_then(|items| items.get(item_idx))
+                .is_some();
+            if !exists {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "item_not_found",
+                    format!("Shared stash item index {item_index} was not found."),
+                )
+                .with_target(format!("item_{item_index}")));
+            }
+            return Ok(ForgeItemTarget::SharedStash { page_idx, item_idx });
+        }
+        let idx = self.validate_player_item_idx(item_index)?;
+        self.guard_forge_item_container(idx, item_index)?;
+        Ok(ForgeItemTarget::Character(idx))
+    }
+
     fn mutate_forge_item<F>(&mut self, item_index: i32, f: F) -> Result<(), ActionRejection>
     where
         F: FnOnce(&mut Item) -> Result<(), ActionRejection>,
     {
-        let idx = self.validate_player_item_idx(item_index)?;
-        self.guard_forge_item_container(idx, item_index)?;
+        let target = self.resolve_forge_item_target(item_index)?;
         if let Some(draft) = self
             .active_item_draft
             .as_mut()
@@ -5103,16 +5203,41 @@ impl EditorSession {
             draft.dirty = true;
             return Ok(());
         }
-        let item = &mut self.player_items_with_container[idx].0;
-        Self::apply_forge_item_edit(item, f)?;
-        item.bits.clear();
-        if let Some(aux) = item.body.d2r_v3_auxiliary.as_mut() {
-            aux.alignment_padding = None;
+        match target {
+            ForgeItemTarget::Character(idx) => {
+                let item = &mut self.player_items_with_container[idx].0;
+                Self::apply_forge_item_edit(item, f)?;
+                item.bits.clear();
+                if let Some(aux) = item.body.d2r_v3_auxiliary.as_mut() {
+                    aux.alignment_padding = None;
+                }
+                self.rebuild_player_item_card_at(idx);
+                self.has_item_edits = true;
+                self.dirty = true;
+                Ok(())
+            }
+            ForgeItemTarget::SharedStash { page_idx, item_idx } => {
+                let item = self
+                    .shared_stash
+                    .as_mut()
+                    .and_then(|s| shared_stash_item_mut(s, page_idx, item_idx))
+                    .ok_or_else(|| {
+                        ActionRejection::new(
+                            RejectionCode::RejectionUnknown,
+                            "item_not_found",
+                            format!("Shared stash item index {item_index} was not found."),
+                        )
+                        .with_target(format!("item_{item_index}"))
+                    })?;
+                Self::apply_forge_item_edit(item, f)?;
+                item.bits.clear();
+                if let Some(aux) = item.body.d2r_v3_auxiliary.as_mut() {
+                    aux.alignment_padding = None;
+                }
+                self.shared_stash_dirty = true;
+                Ok(())
+            }
         }
-        self.rebuild_player_item_card_at(idx);
-        self.has_item_edits = true;
-        self.dirty = true;
-        Ok(())
     }
 
     fn guard_identified_v3_property_edit(
@@ -5174,8 +5299,13 @@ impl EditorSession {
         if self.is_noop_set_item_identified(item_index, is_identified, lossy) {
             return Ok(());
         }
-        let idx = self.validate_player_item_idx(item_index)?;
-        let container_kind = self.item_cards[idx].container;
+        let target = self.resolve_forge_item_target(item_index)?;
+        let container_kind = match target {
+            ForgeItemTarget::Character(idx) => self.item_cards[idx].container,
+            ForgeItemTarget::SharedStash { page_idx, .. } => {
+                container_kind_for_shared_page(page_idx).unwrap_or(ContainerKind::Stash)
+            }
+        };
         let is_v3_session = self.item_dialect == "d2r-v3";
         let is_alpha = self.item_dialect == "alpha";
 
@@ -5192,6 +5322,11 @@ impl EditorSession {
                         container_kind,
                         ContainerKind::Inventory
                             | ContainerKind::Stash
+                            | ContainerKind::SharedStash1
+                            | ContainerKind::SharedStash2
+                            | ContainerKind::SharedStash3
+                            | ContainerKind::SharedStash4
+                            | ContainerKind::SharedStash5
                             | ContainerKind::Cube
                             | ContainerKind::TempInventory
                     ))
@@ -5815,7 +5950,8 @@ impl EditorSession {
         affix_id: Option<i32>,
         apply_effects: bool,
     ) -> Result<(), ActionRejection> {
-        let index = self.validate_player_item_idx(item_index)?;
+        let _target = self.resolve_forge_item_target(item_index)?;
+        let index = item_index as usize;
         let is_v3_session = self.item_dialect == "d2r-v3";
         let mut auto_free_keys: Vec<(u32, u32)> = Vec::new();
         self.mutate_forge_item(item_index, |item| {
@@ -5966,9 +6102,24 @@ impl EditorSession {
     }
 
     fn apply_open_item_forge_draft(&mut self, item_index: i32) -> Result<(), ActionRejection> {
-        let idx = self.validate_player_item_idx(item_index)?;
-        self.guard_forge_item_container(idx, item_index)?;
-        let item = self.player_items_with_container[idx].0.clone();
+        let target = self.resolve_forge_item_target(item_index)?;
+        let item = match target {
+            ForgeItemTarget::Character(idx) => self.player_items_with_container[idx].0.clone(),
+            ForgeItemTarget::SharedStash { page_idx, item_idx } => self
+                .shared_stash
+                .as_ref()
+                .and_then(|s| s.tab_items(page_idx))
+                .and_then(|items| items.get(item_idx))
+                .cloned()
+                .ok_or_else(|| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionUnknown,
+                        "item_not_found",
+                        format!("Shared stash item index {item_index} was not found."),
+                    )
+                    .with_target(format!("item_{item_index}"))
+                })?,
+        };
         self.active_item_draft = Some(ItemForgeDraft {
             item_index,
             item,
@@ -5988,27 +6139,49 @@ impl EditorSession {
             )
             .with_target("item_forge_draft"));
         };
-        let idx = match self.validate_player_item_idx(draft.item_index) {
-            Ok(i) => i,
+        let target = match self.resolve_forge_item_target(draft.item_index) {
+            Ok(t) => t,
             Err(err) => {
                 self.active_item_draft = Some(draft);
                 return Err(err);
             }
         };
-        if let Err(err) = self.guard_forge_item_container(idx, draft.item_index) {
-            self.active_item_draft = Some(draft);
-            return Err(err);
-        }
         if !draft.dirty {
             return Ok(());
         }
         let mut committed = draft.item;
         committed.bits.clear();
-        self.player_items_with_container[idx].0 = committed;
-        self.rebuild_player_item_card_at(idx);
-        self.has_item_edits = true;
-        self.dirty = true;
-        Ok(())
+        match target {
+            ForgeItemTarget::Character(idx) => {
+                self.player_items_with_container[idx].0 = committed;
+                self.rebuild_player_item_card_at(idx);
+                self.has_item_edits = true;
+                self.dirty = true;
+                Ok(())
+            }
+            ForgeItemTarget::SharedStash { page_idx, item_idx } => {
+                let slot = self
+                    .shared_stash
+                    .as_mut()
+                    .and_then(|s| shared_stash_item_mut(s, page_idx, item_idx))
+                    .ok_or_else(|| {
+                        ActionRejection::new(
+                            RejectionCode::RejectionUnknown,
+                            "item_not_found",
+                            format!(
+                                "Shared stash item index {} was not found.",
+                                draft.item_index
+                            ),
+                        )
+                        .with_target(format!("item_{}", draft.item_index))
+                    })?;
+                let (orig_x, orig_y) = (slot.x, slot.y);
+                set_item_placement(&mut committed, orig_x, orig_y, 4, 0, 0, Some(5));
+                *slot = committed;
+                self.shared_stash_dirty = true;
+                Ok(())
+            }
+        }
     }
 
     fn apply_discard_item_forge_draft(&mut self) -> Result<(), ActionRejection> {
@@ -6260,7 +6433,8 @@ impl EditorSession {
         if self.is_noop_mutate_item_property(item_index, stat_id, target_param, delta) {
             return Ok(());
         }
-        let index = self.validate_player_item_idx(item_index)?;
+        let _target = self.resolve_forge_item_target(item_index)?;
+        let index = item_index as usize;
         let free_affix_range_stats = self.free_affix_range_stats.get(&index).cloned();
         self.mutate_forge_item(item_index, |item| {
         Self::guard_identified_v3_property_edit(item, item_index)?;
@@ -6473,7 +6647,8 @@ impl EditorSession {
             None
         };
 
-        let index = self.validate_player_item_idx(item_index)?;
+        let _target = self.resolve_forge_item_target(item_index)?;
+        let index = item_index as usize;
         let free = self.free_affix_range_stats.get(&index)
             .is_some_and(|stats| stats.contains(&(stat_u32, param_u32)));
         self.mutate_forge_item(item_index, |item| {
@@ -7570,6 +7745,19 @@ impl EditorSession {
 
         // Case 1: Shared Stash -> Shared Stash (same or cross tab, with 1-for-1 swap to Cursor).
         if let (Some((src_page, src_idx)), Some(dst_page)) = (src_shared, dst_shared) {
+            if self
+                .active_item_draft
+                .as_ref()
+                .is_some_and(|d| d.item_index == item_index)
+            {
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInvalidPlacement,
+                    "forge_draft_active_on_move_item",
+                    "Apply or discard the active Item Forge draft on this item before moving it.",
+                )
+                .with_target(format!("item_{item_index}"))
+                .with_recovery(SuggestedRecovery::SuggestUndo));
+            }
             let maybe_disp = self.validate_shared_stash_target(item_index, dst_page, x, y)?;
             let stash = self.shared_stash.as_mut().ok_or_else(|| {
                 ActionRejection::new(
@@ -7685,11 +7873,20 @@ impl EditorSession {
         // Case 3: Shared Stash -> Character container (with 1-for-1 swap to Cursor).
         if let Some((src_page, src_idx)) = src_shared {
             if target_container == ContainerKind::Shop {
+                return self.dispose_item_by_index(item_index);
+            }
+            if self
+                .active_item_draft
+                .as_ref()
+                .is_some_and(|d| d.item_index == item_index)
+            {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
-                    "shared_delete_not_in_slice1",
-                    "Deleting shared stash items directly via Shop is not supported yet.",
-                ));
+                    "forge_draft_active_on_move_item",
+                    "Apply or discard the active Item Forge draft on this item before moving it.",
+                )
+                .with_target(format!("item_{item_index}"))
+                .with_recovery(SuggestedRecovery::SuggestUndo));
             }
             let (target, displaced_idx) = self.validate_shared_item_to_character_target(
                 src_page,
@@ -7921,6 +8118,19 @@ impl EditorSession {
     ) -> Result<(), ActionRejection> {
         let (width, height, src_container) =
             if let Some((src_page, src_idx)) = decode_shared_stash_item_index(item_index) {
+                if self
+                    .active_item_draft
+                    .as_ref()
+                    .is_some_and(|d| d.item_index == item_index)
+                {
+                    return Err(ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "forge_draft_active_on_move_item",
+                        "Apply or discard the active Item Forge draft on this item before moving it.",
+                    )
+                    .with_target(format!("item_{item_index}"))
+                    .with_recovery(SuggestedRecovery::SuggestUndo));
+                }
                 let item = self
                     .shared_stash
                     .as_ref()
@@ -8084,17 +8294,6 @@ impl EditorSession {
             )
             .with_target("cursor"));
         }
-        let idx = usize::try_from(item_index)
-            .ok()
-            .filter(|&i| i < self.player_items_with_container.len())
-            .ok_or_else(|| {
-                ActionRejection::new(
-                    RejectionCode::RejectionUnknown,
-                    "item_not_found",
-                    format!("Item index {item_index} was not found in the player stream."),
-                )
-                .with_target(format!("item_{item_index}"))
-            })?;
         if self
             .active_item_draft
             .as_ref()
@@ -8108,6 +8307,82 @@ impl EditorSession {
             .with_target(format!("item_{item_index}"))
             .with_recovery(SuggestedRecovery::SuggestUndo));
         }
+        if let Some((src_page, src_idx)) = decode_shared_stash_item_index(item_index) {
+            let mut occupied_ids = if self.item_dialect == "d2r-v3" {
+                self.occupied_saved_item_ids()
+            } else {
+                BTreeSet::new()
+            };
+            let stash = self.shared_stash.as_mut().ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "no_shared_stash",
+                    "No shared stash is currently loaded.",
+                )
+            })?;
+            let mut cloned_item = stash
+                .tab_items(src_page)
+                .and_then(|items| items.get(src_idx))
+                .cloned()
+                .ok_or_else(|| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionUnknown,
+                        "item_not_found",
+                        format!("Shared stash item index {item_index} was not found."),
+                    )
+                    .with_target(format!("item_{item_index}"))
+                })?;
+            let (w, h) = crate::domain::stash::item_footprint(&cloned_item.code);
+            let free_slot = stash
+                .find_free_slot(src_page, w.max(1), h.max(1))
+                .map_err(|msg| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "invalid_shared_page",
+                        msg,
+                    )
+                })?;
+            let Some((fx, fy)) = free_slot else {
+                let target_label = container_kind_for_shared_page(src_page)
+                    .unwrap_or(ContainerKind::Stash)
+                    .as_label();
+                return Err(ActionRejection::new(
+                    RejectionCode::RejectionInventoryFull,
+                    "no_free_slot",
+                    format!(
+                        "No free space in Shared {} to duplicate this item.",
+                        src_page + 1
+                    ),
+                )
+                .with_target(target_label)
+                .with_recovery(SuggestedRecovery::SuggestClearSlot));
+            };
+            if self.item_dialect == "d2r-v3" {
+                assign_free_saved_item_tree_ids(&mut cloned_item, &mut occupied_ids);
+            }
+            stash
+                .insert_item(src_page, cloned_item, Some((fx, fy)))
+                .map_err(|msg| {
+                    ActionRejection::new(
+                        RejectionCode::RejectionInvalidPlacement,
+                        "shared_insert_failed",
+                        msg,
+                    )
+                })?;
+            self.shared_stash_dirty = true;
+            return Ok(());
+        }
+        let idx = usize::try_from(item_index)
+            .ok()
+            .filter(|&i| i < self.player_items_with_container.len())
+            .ok_or_else(|| {
+                ActionRejection::new(
+                    RejectionCode::RejectionUnknown,
+                    "item_not_found",
+                    format!("Item index {item_index} was not found in the player stream."),
+                )
+                .with_target(format!("item_{item_index}"))
+            })?;
         let source_container =
             self.effective_container_kind(idx, self.player_items_with_container[idx].1);
         if matches!(
@@ -11018,6 +11293,386 @@ mod tests {
             .unwrap()
             .to_bytes_semantic(&huffman)
             .expect("semantic .d2i serialize after roundtrip cross-transfer");
+        let reparsed = crate::domain::stash::SharedStash::from_bytes(&bytes, &huffman)
+            .expect("reparse semantic .d2i");
+        assert_eq!(
+            reparsed.to_bytes_semantic(&huffman).expect("idempotent reserialize"),
+            bytes
+        );
+    }
+
+    #[test]
+    fn shared_stash_slice2_delete_duplicate_shop_dispose_and_undo_redo() {
+        let mut session = load_test_session();
+        let stash_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i",
+        );
+        let stash_bytes = std::fs::read(&stash_path).expect("read shared stash fixture");
+        session
+            .load_shared_stash_bytes(
+                &stash_bytes,
+                "ModernSharedStashSoftCoreV2.d2i",
+                Some(stash_path.to_string_lossy().into_owned()),
+            )
+            .expect("load shared stash");
+
+        let v0 = session.project();
+        let s0 = v0.shared_stash.as_ref().expect("shared stash view");
+        let initial_tab0 = s0.normal_tabs[0].items.len();
+        assert!(initial_tab0 > 0);
+        let target_idx = s0.normal_tabs[0].items[0].index;
+
+        // 1. Duplicate shared stash item into the same tab and verify Undo/Redo.
+        let dup_env = session.apply_intent(UiIntent::DuplicateItem {
+            item_index: target_idx,
+        });
+        assert!(dup_env.ok, "DuplicateItem failed: {:?}", dup_env.rejection);
+        let v_dup = dup_env.session.unwrap();
+        let s_dup = v_dup.shared_stash.as_ref().unwrap();
+        assert_eq!(s_dup.normal_tabs[0].items.len(), initial_tab0 + 1);
+        assert!(s_dup.dirty);
+
+        let undo_dup = session.apply_intent(UiIntent::Undo);
+        assert!(undo_dup.ok);
+        assert_eq!(
+            undo_dup
+                .session
+                .as_ref()
+                .unwrap()
+                .shared_stash
+                .as_ref()
+                .unwrap()
+                .normal_tabs[0]
+                .items
+                .len(),
+            initial_tab0
+        );
+
+        let redo_dup = session.apply_intent(UiIntent::Redo);
+        assert!(redo_dup.ok);
+        assert_eq!(
+            redo_dup
+                .session
+                .as_ref()
+                .unwrap()
+                .shared_stash
+                .as_ref()
+                .unwrap()
+                .normal_tabs[0]
+                .items
+                .len(),
+            initial_tab0 + 1
+        );
+
+        // 2. DeleteItem on virtual index removes item and Undo/Redo restores/reapplies.
+        let del_idx = redo_dup
+            .session
+            .as_ref()
+            .unwrap()
+            .shared_stash
+            .as_ref()
+            .unwrap()
+            .normal_tabs[0]
+            .items
+            .last()
+            .unwrap()
+            .index;
+        let del_env = session.apply_intent(UiIntent::DeleteItem {
+            item_index: del_idx,
+        });
+        assert!(del_env.ok, "DeleteItem failed: {:?}", del_env.rejection);
+        assert_eq!(
+            del_env
+                .session
+                .as_ref()
+                .unwrap()
+                .shared_stash
+                .as_ref()
+                .unwrap()
+                .normal_tabs[0]
+                .items
+                .len(),
+            initial_tab0
+        );
+        let undo_del = session.apply_intent(UiIntent::Undo);
+        assert!(undo_del.ok);
+        assert_eq!(
+            undo_del
+                .session
+                .as_ref()
+                .unwrap()
+                .shared_stash
+                .as_ref()
+                .unwrap()
+                .normal_tabs[0]
+                .items
+                .len(),
+            initial_tab0 + 1
+        );
+
+        // 3. MoveItem to Shop disposes the shared stash item and Undo restores it.
+        let shop_env = session.apply_intent(UiIntent::MoveItem {
+            item_index: del_idx,
+            target_container: ContainerKind::Shop,
+            x: 0,
+            y: 0,
+        });
+        assert!(shop_env.ok, "Shop dispose failed: {:?}", shop_env.rejection);
+        assert_eq!(
+            shop_env
+                .session
+                .as_ref()
+                .unwrap()
+                .shared_stash
+                .as_ref()
+                .unwrap()
+                .normal_tabs[0]
+                .items
+                .len(),
+            initial_tab0
+        );
+        let undo_shop = session.apply_intent(UiIntent::Undo);
+        assert!(undo_shop.ok);
+        assert_eq!(
+            undo_shop
+                .session
+                .as_ref()
+                .unwrap()
+                .shared_stash
+                .as_ref()
+                .unwrap()
+                .normal_tabs[0]
+                .items
+                .len(),
+            initial_tab0 + 1
+        );
+
+        // 4. Full tab rejects DuplicateItem with no_free_slot without mutating stash.
+        let sample_item = session
+            .shared_stash
+            .as_ref()
+            .unwrap()
+            .tab_items(0)
+            .unwrap()[0]
+            .clone();
+        while let Some((fx, fy)) = session
+            .shared_stash
+            .as_ref()
+            .unwrap()
+            .find_free_slot(0, 1, 1)
+            .unwrap()
+        {
+            let mut filler = sample_item.clone();
+            filler.code = "rin ".to_string();
+            session
+                .shared_stash
+                .as_mut()
+                .unwrap()
+                .insert_item(0, filler, Some((fx, fy)))
+                .unwrap();
+        }
+        let full_count = session
+            .shared_stash
+            .as_ref()
+            .unwrap()
+            .tab_items(0)
+            .unwrap()
+            .len();
+        let full_dup = session.apply_intent(UiIntent::DuplicateItem {
+            item_index: SHARED_STASH_INDEX_BASE,
+        });
+        assert!(!full_dup.ok);
+        assert_eq!(
+            full_dup.rejection.as_ref().map(|r| r.raw_code.as_str()),
+            Some("no_free_slot")
+        );
+        assert_eq!(
+            session
+                .shared_stash
+                .as_ref()
+                .unwrap()
+                .tab_items(0)
+                .unwrap()
+                .len(),
+            full_count
+        );
+
+        // Undo back to the valid duplicated state and verify semantic roundtrip.
+        let _ = session.apply_intent(UiIntent::Undo);
+        let huffman = HuffmanTree::new();
+        let bytes = session
+            .shared_stash
+            .as_ref()
+            .unwrap()
+            .to_bytes_semantic(&huffman)
+            .expect("semantic serialize after slice 2 ops");
+        let reparsed = crate::domain::stash::SharedStash::from_bytes(&bytes, &huffman)
+            .expect("reparse semantic .d2i");
+        assert_eq!(
+            reparsed.to_bytes_semantic(&huffman).expect("idempotent reserialize"),
+            bytes
+        );
+    }
+
+    #[test]
+    fn shared_stash_slice3_item_forge_draft_edit_discard_apply_undo_and_roundtrip() {
+        let mut session = load_test_session();
+        let stash_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i",
+        );
+        let stash_bytes = std::fs::read(&stash_path).expect("read shared stash fixture");
+        session
+            .load_shared_stash_bytes(
+                &stash_bytes,
+                "ModernSharedStashSoftCoreV2.d2i",
+                Some(stash_path.to_string_lossy().into_owned()),
+            )
+            .expect("load shared stash");
+
+        let v0 = session.project();
+        let s0 = v0.shared_stash.as_ref().expect("shared stash view");
+        let (tab_idx, editable_card) = s0
+            .normal_tabs
+            .iter()
+            .enumerate()
+            .find_map(|(t_idx, tab)| {
+                tab.items
+                    .iter()
+                    .find(|c| {
+                        c.edit_policy == ItemEditPolicy::Editable
+                            && c.is_identified
+                            && c.defense.is_some_and(|d| d < 1000)
+                    })
+                    .cloned()
+                    .map(|c| (t_idx, c))
+            })
+            .expect("editable identified item with defense in shared stash");
+        let item_index = editable_card.index;
+        let orig_def = editable_card.defense.expect("defense");
+        let new_def = orig_def + 1;
+
+        // 1. OpenItemForgeDraft succeeds for shared stash virtual item index.
+        let open_env = session.apply_intent(UiIntent::OpenItemForgeDraft { item_index });
+        assert!(open_env.ok, "OpenItemForgeDraft failed: {:?}", open_env.rejection);
+        let v_open = open_env.session.unwrap();
+        let draft_open = v_open.active_item_draft.as_ref().expect("active draft");
+        assert_eq!(draft_open.item_index, item_index);
+        assert_eq!(draft_open.card.index, item_index);
+        assert!(!draft_open.dirty);
+
+        // Moving the item while draft is active must be rejected.
+        let blocked_move = session.apply_intent(UiIntent::QuickMoveItem {
+            item_index,
+            target_container: ContainerKind::Inventory,
+        });
+        assert!(!blocked_move.ok);
+        assert_eq!(
+            blocked_move.rejection.as_ref().map(|r| r.raw_code.as_str()),
+            Some("forge_draft_active_on_move_item")
+        );
+
+        // 2. Edit draft (adjust defense) -> draft is dirty, backing shared stash item untouched.
+        let edit_env = session.apply_intent(UiIntent::MutateItemBase {
+            item_index,
+            defense: Some(new_def),
+            current_durability: None,
+            max_durability: None,
+            quantity: None,
+            is_ethereal: None,
+        });
+        assert!(edit_env.ok, "MutateItemBase on draft failed: {:?}", edit_env.rejection);
+        let v_edit = edit_env.session.unwrap();
+        let draft_edit = v_edit.active_item_draft.as_ref().expect("active draft after edit");
+        assert!(draft_edit.dirty);
+        assert_eq!(draft_edit.card.defense, Some(new_def));
+        assert!(!v_edit.shared_stash.as_ref().unwrap().dirty);
+        assert_eq!(
+            v_edit.shared_stash.as_ref().unwrap().normal_tabs[tab_idx]
+                .items
+                .iter()
+                .find(|c| c.index == item_index)
+                .unwrap()
+                .defense,
+            Some(orig_def)
+        );
+
+        // 3. DiscardItemForgeDraft preserves original shared stash cleanly.
+        let discard_env = session.apply_intent(UiIntent::DiscardItemForgeDraft);
+        assert!(discard_env.ok);
+        let v_disc = discard_env.session.unwrap();
+        assert!(v_disc.active_item_draft.is_none());
+        assert!(!v_disc.shared_stash.as_ref().unwrap().dirty);
+
+        // 4. Re-open, edit, and ApplyItemForgeDraft -> shared stash becomes dirty and updated.
+        assert!(
+            session
+                .apply_intent(UiIntent::OpenItemForgeDraft { item_index })
+                .ok
+        );
+        assert!(
+            session
+                .apply_intent(UiIntent::MutateItemBase {
+                    item_index,
+                    defense: Some(new_def),
+                    current_durability: None,
+                    max_durability: None,
+                    quantity: None,
+                    is_ethereal: None,
+                })
+                .ok
+        );
+        let apply_env = session.apply_intent(UiIntent::ApplyItemForgeDraft);
+        assert!(apply_env.ok, "ApplyItemForgeDraft failed: {:?}", apply_env.rejection);
+        let v_applied = apply_env.session.unwrap();
+        assert!(v_applied.active_item_draft.is_none());
+        assert!(v_applied.shared_stash.as_ref().unwrap().dirty);
+        assert_eq!(
+            v_applied.shared_stash.as_ref().unwrap().normal_tabs[tab_idx]
+                .items
+                .iter()
+                .find(|c| c.index == item_index)
+                .unwrap()
+                .defense,
+            Some(new_def)
+        );
+
+        // 5. Undo reverts the applied edit and dirty flag; Redo reapplies it.
+        let undo_env = session.apply_intent(UiIntent::Undo);
+        assert!(undo_env.ok);
+        let v_undo = undo_env.session.unwrap();
+        assert!(!v_undo.shared_stash.as_ref().unwrap().dirty);
+        assert_eq!(
+            v_undo.shared_stash.as_ref().unwrap().normal_tabs[tab_idx]
+                .items
+                .iter()
+                .find(|c| c.index == item_index)
+                .unwrap()
+                .defense,
+            Some(orig_def)
+        );
+
+        let redo_env = session.apply_intent(UiIntent::Redo);
+        assert!(redo_env.ok);
+        let v_redo = redo_env.session.unwrap();
+        assert!(v_redo.shared_stash.as_ref().unwrap().dirty);
+        assert_eq!(
+            v_redo.shared_stash.as_ref().unwrap().normal_tabs[tab_idx]
+                .items
+                .iter()
+                .find(|c| c.index == item_index)
+                .unwrap()
+                .defense,
+            Some(new_def)
+        );
+
+        // 6. Semantic .d2i roundtrip after Item Forge apply is idempotent.
+        let huffman = HuffmanTree::new();
+        let bytes = session
+            .shared_stash
+            .as_ref()
+            .unwrap()
+            .to_bytes_semantic(&huffman)
+            .expect("semantic serialize after slice 3 forge apply");
         let reparsed = crate::domain::stash::SharedStash::from_bytes(&bytes, &huffman)
             .expect("reparse semantic .d2i");
         assert_eq!(
