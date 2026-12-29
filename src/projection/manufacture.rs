@@ -175,78 +175,88 @@ impl ManufactureRollPolicy {
             bonuses: std::array::from_fn(|_| roll.clone()),
         })
     }
+
     fn validate_selection(&self, kind: &ManufactureKind) -> Result<(), ActionRejection> {
-        if matches!(self, Self::RollSet { .. })
-            && !matches!(kind, ManufactureKind::ManufactureSet { .. })
-        {
-            return Err(spawn_rejection(
+        use ManufactureKind as Kind;
+        match (self, kind) {
+            (Self::RollMinimum | Self::RollMaximum, _)
+            | (Self::RollSet { .. }, Kind::ManufactureSet { .. })
+            | (Self::RollUnique { .. }, Kind::ManufactureUnique { .. })
+            | (Self::RollRuneword { .. }, Kind::ManufactureRuneword { .. })
+            | (Self::RollSuperior { .. }, Kind::ManufactureSuperior { .. }) => Ok(()),
+            (
+                Self::RollAffixes { slots, .. },
+                Kind::ManufactureMagic {
+                    prefix_id,
+                    suffix_id,
+                },
+            ) => validate_affix_slots(slots, prefix_id.as_slice(), suffix_id.as_slice()),
+            (
+                Self::RollAffixes { slots, .. },
+                Kind::ManufactureRare {
+                    prefix_ids,
+                    suffix_ids,
+                },
+            )
+            | (
+                Self::RollAffixes { slots, .. } | Self::RollCrafted { slots, .. },
+                Kind::ManufactureCrafted {
+                    prefix_ids,
+                    suffix_ids,
+                    ..
+                },
+            ) => validate_affix_slots(slots, prefix_ids, suffix_ids),
+            (Self::RollSet { .. }, _) => Err(spawn_rejection(
                 "set_roll_quality",
                 "Explicit Set rolls require a Set template.",
                 "manufacture_set",
-            ));
-        }
-        if matches!(self, Self::RollUnique { .. })
-            && !matches!(kind, ManufactureKind::ManufactureUnique { .. })
-        {
-            return Err(spawn_rejection(
+            )),
+            (Self::RollUnique { .. }, _) => Err(spawn_rejection(
                 "unique_roll_quality",
                 "Explicit Unique rolls require a Unique template.",
                 "manufacture_unique",
-            ));
-        }
-        if matches!(self, Self::RollRuneword { .. })
-            && !matches!(kind, ManufactureKind::ManufactureRuneword { .. })
-        {
-            return Err(spawn_rejection(
+            )),
+            (Self::RollRuneword { .. }, _) => Err(spawn_rejection(
                 "runeword_roll_quality",
                 "Explicit Runeword rolls require a Runeword template.",
                 "manufacture_runeword",
-            ));
-        }
-        if matches!(self, Self::RollCrafted { .. })
-            && !matches!(kind, ManufactureKind::ManufactureCrafted { .. })
-        {
-            return Err(spawn_rejection(
+            )),
+            (Self::RollCrafted { .. }, _) => Err(spawn_rejection(
                 "crafted_roll_quality",
                 "Explicit Crafted rolls require Crafted quality.",
                 "manufacture_crafted",
-            ));
-        }
-        if matches!(self, Self::RollSuperior { .. })
-            && !matches!(kind, ManufactureKind::ManufactureSuperior { .. })
-        {
-            return Err(spawn_rejection(
+            )),
+            (Self::RollSuperior { .. }, _) => Err(spawn_rejection(
                 "superior_roll_quality",
                 "Explicit Superior rolls require Superior quality.",
                 "manufacture_superior",
-            ));
+            )),
+            (Self::RollAffixes { .. }, _) => Err(spawn_rejection(
+                "affix_roll_quality",
+                "Explicit affix rolls require Magic, Rare or Crafted quality.",
+                "manufacture_affixes",
+            )),
         }
-        let slots = match self {
-            Self::RollAffixes { slots, .. } | Self::RollCrafted { slots, .. } => slots,
-            _ => return Ok(()),
-        };
-        let (prefix_ids, suffix_ids): (&[i32], &[i32]) = match kind {
-            ManufactureKind::ManufactureMagic { prefix_id, suffix_id } => {
-                (prefix_id.as_slice(), suffix_id.as_slice())
-            }
-            ManufactureKind::ManufactureRare { prefix_ids, suffix_ids }
-            | ManufactureKind::ManufactureCrafted { prefix_ids, suffix_ids, .. } => {
-                (prefix_ids, suffix_ids)
-            }
-            _ => return Err(spawn_rejection("affix_roll_quality",
-                "Explicit affix rolls require Magic, Rare or Crafted quality.", "manufacture_affixes")),
-        };
-        let mut seen = HashSet::new();
-        if slots.iter().any(|selection| {
-            !authored_affix_slots(prefix_ids, suffix_ids)
-                .any(|(slot, _)| slot as u32 == selection.slot)
-                || !seen.insert(selection.slot)
-        }) {
-            return Err(spawn_rejection("invalid_affix_roll_slots",
-                "Affix roll slots must be unique and select an authored affix.", "manufacture_affixes"));
-        }
-        Ok(())
     }
+}
+
+fn validate_affix_slots(
+    slots: &[ManufactureAffixRoll],
+    prefix_ids: &[i32],
+    suffix_ids: &[i32],
+) -> Result<(), ActionRejection> {
+    let mut seen = HashSet::new();
+    if slots.iter().any(|selection| {
+        !authored_affix_slots(prefix_ids, suffix_ids).any(|(slot, _)| slot as u32 == selection.slot)
+            || !seen.insert(selection.slot)
+    }) {
+        return Err(spawn_rejection(
+            "invalid_affix_roll_slots",
+            "Affix roll slots must be unique and select an authored affix.",
+            "manufacture_affixes",
+        ));
+    }
+    Ok(())
 }
 
 /// Explicit class-skill staffmod addition during source-free item creation.
