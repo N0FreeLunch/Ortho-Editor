@@ -91,11 +91,27 @@ hotkeyTarget currentContainer lowerKey =
     case lowerKey of
         "s" ->
             Just
-                (if currentContainer == Stash then
-                    Inventory
+                (case currentContainer of
+                    Stash ->
+                        Inventory
 
-                 else
-                    Stash
+                    SharedStash1 ->
+                        Inventory
+
+                    SharedStash2 ->
+                        Inventory
+
+                    SharedStash3 ->
+                        Inventory
+
+                    SharedStash4 ->
+                        Inventory
+
+                    SharedStash5 ->
+                        Inventory
+
+                    _ ->
+                        Stash
                 )
 
         "a" ->

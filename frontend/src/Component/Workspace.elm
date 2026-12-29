@@ -93,7 +93,14 @@ viewTopHeader model =
     let
         isDirty =
             model.session
-                |> Maybe.map .dirty
+                |> Maybe.map
+                    (\s ->
+                        s.dirty
+                            || (s.sharedStash
+                                    |> Maybe.map .dirty
+                                    |> Maybe.withDefault False
+                               )
+                    )
                 |> Maybe.withDefault False
 
         themeLabel =

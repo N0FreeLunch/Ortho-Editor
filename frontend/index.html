@@ -255,6 +255,7 @@
       const activeFileEl = document.getElementById("host-active-file");
 
       let activeLoadToken = 0;
+      let lastSharedStashDirty = false;
 
       function beginLoad(label) {
         const token = ++activeLoadToken;
@@ -326,11 +327,12 @@
           }
           const lastPath = readStorage(STORAGE_KEYS.lastPath);
           const lastKind = readStorage(STORAGE_KEYS.lastKind);
+          lastSharedStashDirty = Boolean(session && session.shared_stash && session.shared_stash.dirty);
           const canOverwrite = Boolean(session && lastKind !== "fixture" && lastPath && session.export_supported !== false);
           if (saveOverwriteBtn) {
             saveOverwriteBtn.disabled = !canOverwrite;
             saveOverwriteBtn.title = canOverwrite
-              ? "Overwrite: " + lastPath
+              ? "Overwrite: " + lastPath + (lastSharedStashDirty ? " (also saves modified Shared Stash .d2i)" : "")
               : "Open a save file by path to enable overwrite save";
           }
           if (exportBtn) {
@@ -1182,8 +1184,21 @@
           try {
             const res = await hostApi.saveToPath(targetPath);
             if (res && res.ok) {
+              let savedLabel = basenameOf(targetPath) + " (Saved)";
+              if (lastSharedStashDirty && hostApi.saveSharedStash) {
+                const stashRes = await hostApi.saveSharedStash(null);
+                if (stashRes && stashRes.ok) {
+                  savedLabel = basenameOf(targetPath) + " + .d2i (Saved)";
+                  if (hostApi.getSession) {
+                    const freshEnv = await hostApi.getSession();
+                    deliverEnvelope(freshEnv, targetPath);
+                  }
+                } else if (stashRes && stashRes.error) {
+                  window.alert("Save succeeded for .d2s, but Shared Stash (.d2i) save failed: " + stashRes.error);
+                }
+              }
               if (activeFileEl) {
-                activeFileEl.textContent = basenameOf(targetPath) + " (Saved)";
+                activeFileEl.textContent = savedLabel;
               }
               await refreshFileCatalog();
             } else if (res && res.error) {

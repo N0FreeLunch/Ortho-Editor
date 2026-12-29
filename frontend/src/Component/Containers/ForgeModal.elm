@@ -7,6 +7,7 @@ import Component.Containers.Shared exposing (..)
 import Domain.FocusedInput as FocusedInput exposing (InputTarget(..))
 import Domain.I18n as I18n
 import Domain.ItemForge as ItemForge exposing (PropertyKind(..))
+import Domain.SpatialPlacement as Spatial
 import Generated.Protocol as Protocol exposing (AffixCatalogEntryView, CharacterSchemaView, CharacterStatsView, ContainerCountsView, ContainerKind(..), ItemAffixSlotView, ItemCardView, ItemEditPolicy(..), ItemQualityKind(..), MercSummaryView, PackedSkillSpecView, ParamCatalogView, ParamOptionView, RareNameCatalogEntryView, SessionView, SetBonusView, ShopCatalogItemView, SocketedItemView, StatCatalogEntryView, StatParamKind(..), UniqueCatalogEntryView)
 import Html exposing (Html, button, div, h2, h3, img, input, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, readonly, selected, src, style, title, type_, value)
@@ -25,26 +26,8 @@ viewItemEditorModal ui session =
 
         Just targetIdx ->
             let
-                draftItem =
-                    session.activeItemDraft
-                        |> Maybe.andThen
-                            (\d ->
-                                if d.itemIndex == targetIdx then
-                                    Just d.card
-
-                                else
-                                    Nothing
-                            )
-
                 resolvedItem =
-                    case draftItem of
-                        Just dCard ->
-                            Just dCard
-
-                        Nothing ->
-                            (session.items ++ session.mercItems ++ session.mercReplacedItems)
-                                |> List.filter (\it -> it.index == targetIdx)
-                                |> List.head
+                    Spatial.findSessionItem (Just session) targetIdx
             in
             case resolvedItem of
                 Nothing ->

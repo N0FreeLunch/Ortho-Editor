@@ -23,8 +23,13 @@ viewItemMenuOverlay ui session =
 viewItemMenuContent : UiState -> SessionView -> Html Msg
 viewItemMenuContent ui session =
     let
+        sharedNormalItems =
+            session.sharedStash
+                |> Maybe.map (.normalTabs >> List.concatMap .items)
+                |> Maybe.withDefault []
+
         allItems =
-            session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems
+            session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems ++ sharedNormalItems
 
         findItem idx =
             allItems |> List.filter (\it -> it.index == idx) |> List.head
@@ -198,8 +203,13 @@ viewItemMenuContent ui session =
 viewDeleteConfirmOverlay : UiState -> SessionView -> Html Msg
 viewDeleteConfirmOverlay ui session =
     let
+        sharedNormalItems =
+            session.sharedStash
+                |> Maybe.map (.normalTabs >> List.concatMap .items)
+                |> Maybe.withDefault []
+
         allItems =
-            session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems
+            session.items ++ session.tempItems ++ session.mercItems ++ session.mercReplacedItems ++ sharedNormalItems
 
         findItem idx =
             allItems |> List.filter (\it -> it.index == idx) |> List.head

@@ -141,6 +141,36 @@ reconcileRejection maybeRejection ui =
             ui
 
 
+{-| Close an optimistically opened Item Forge modal if a rejection arrives and
+the modal's target item cannot be resolved in the active draft or player/merc pools.
+This prevents an invisible zombie `Open` state from blocking subsequent shortcuts.
+-}
+reconcileZombieForgeModal : Maybe ActionRejection -> Maybe SessionView -> UiState -> UiState
+reconcileZombieForgeModal maybeRejection maybeSession ui =
+    case ( maybeRejection, ForgeState.modalIndex ui.forge ) of
+        ( Just _, Just targetIdx ) ->
+            let
+                hasDraft =
+                    maybeSession
+                        |> Maybe.andThen .activeItemDraft
+                        |> Maybe.map (\d -> d.itemIndex == targetIdx)
+                        |> Maybe.withDefault False
+
+                hasRenderableItem =
+                    maybeSession
+                        |> Maybe.map (\s -> Spatial.findStoredItem s targetIdx /= Nothing)
+                        |> Maybe.withDefault False
+            in
+            if not hasDraft && not hasRenderableItem then
+                UiState.closeItemEditorModal ui
+
+            else
+                ui
+
+        _ ->
+            ui
+
+
 {-| Re-anchor hover state after a held item transitions from moving to placed,
 so subsequent keyboard shortcuts immediately target the item at the drop location.
 -}
@@ -198,6 +228,7 @@ applyEnvelope envelope model =
         nextUi =
             model.ui
                 |> reconcileRejection envelope.rejection
+                |> reconcileZombieForgeModal envelope.rejection nextSession
                 |> reconcilePostMoveHover model.session nextSession
                 |> (\u ->
                         if itemCountDecreased then

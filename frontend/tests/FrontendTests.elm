@@ -7360,4 +7360,277 @@ suite =
                             |> Event.expect (MoveSelectedItemTo Protocol.Inventory 2 0)
                     ]
                     ()
+        , test "Rejected OpenItemForgeDraft on missing virtual index closes zombie modal and allows reopening Forge for character item" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    ( optimisticOpenModel, _ ) =
+                        Update.update (OpenItemEditorModal 100005) baseModel
+
+                    rejectedJson =
+                        sampleSessionJson
+                            |> String.replace
+                                "\"ok\": true"
+                                "\"ok\": false"
+                            |> String.replace
+                                "\"rejection\": null"
+                                ("\"rejection\": { \"code\": \"RejectionUnknown\", \"raw_code\": \"item_not_found\", \"message\": \"Item index 100005 was not found in the player stream.\", \"target_id\": \"item_100005\", \"suggested_action\": null }")
+
+                    afterRejectModel =
+                        case Json.Decode.decodeString Json.Decode.value rejectedJson of
+                            Ok val ->
+                                Update.update (ReceiveSessionEnvelope val) optimisticOpenModel
+                                    |> Tuple.first
+
+                            Err _ ->
+                                optimisticOpenModel
+
+                    afterHoverModel =
+                        afterRejectModel
+                            |> Update.update (HoverItem (Just 0))
+                            |> Tuple.first
+
+                    ( reopenedModel, reopenOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "f", code = "KeyF", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            afterHoverModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Expect.equal False (ForgeState.isOpen afterRejectModel.ui.forge)
+                    , \_ ->
+                        Expect.equal
+                            (Just "item_not_found: Item index 100005 was not found in the player stream.")
+                            afterRejectModel.ui.statusBanner
+                    , \_ ->
+                        Expect.notEqual Nothing afterRejectModel.ui.toast
+                    , \_ ->
+                        Expect.equal (Just 0) (ForgeState.modalIndex reopenedModel.ui.forge)
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.OpenItemForgeDraft { itemIndex = 0 }))
+                            reopenOut
+                    ]
+                    ()
+        , test "Shared stash Slice 2 supports Action Palette, Delete Confirm, and C/D/S hover shortcuts" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    sharedSessionJson =
+                        sampleSessionJson
+                            |> String.replace
+                                "\"shared_stash\": null"
+                                ("\"shared_stash\": { \"source_label\": \"ModernSharedStashSoftCoreV2.d2i\", \"source_path\": \"C:\\\\Saves\\\\ModernSharedStashSoftCoreV2.d2i\", \"is_standard_location\": true, \"non_standard_warning\": null, \"dirty\": false, \"total_gold\": 500, \"normal_tabs\": [{ \"page_index\": 0, \"label\": \"Shared 1\", \"gold\": 500, \"items\": [] }], \"advanced_slots\": [], \"chronicle_summary\": null }")
+
+                    sharedModel =
+                        case Json.Decode.decodeString Json.Decode.value sharedSessionJson of
+                            Ok val ->
+                                let
+                                    ( m1, _ ) =
+                                        Update.update (ReceiveSessionEnvelope val) baseModel
+                                in
+                                { m1
+                                    | session =
+                                        Maybe.map
+                                            (\s ->
+                                                let
+                                                    sharedItem =
+                                                        s.items
+                                                            |> List.head
+                                                            |> Maybe.map
+                                                                (\it ->
+                                                                    { it
+                                                                        | index = 100000
+                                                                        , container = Protocol.SharedStash1
+                                                                        , x = 0
+                                                                        , y = 0
+                                                                        , width = 1
+                                                                        , height = 1
+                                                                        , nameEn = "Shared Charm"
+                                                                        , nameKo = "공유 부적"
+                                                                    }
+                                                                )
+
+                                                    patchedStash =
+                                                        Maybe.map
+                                                            (\st ->
+                                                                { st
+                                                                    | normalTabs =
+                                                                        [ { pageIndex = 0
+                                                                          , label = "Shared 1"
+                                                                          , gold = 500
+                                                                          , items =
+                                                                                case sharedItem of
+                                                                                    Just it ->
+                                                                                        [ it ]
+
+                                                                                    Nothing ->
+                                                                                        []
+                                                                          }
+                                                                        ]
+                                                                }
+                                                            )
+                                                            s.sharedStash
+                                                in
+                                                { s | sharedStash = patchedStash }
+                                            )
+                                            m1.session
+                                }
+
+                            Err _ ->
+                                baseModel
+
+                    hoverShared =
+                        sharedModel
+                            |> Update.update (HoverItem (Just 100000))
+                            |> Tuple.first
+
+                    ( paletteModel, _ ) =
+                        Update.update (OpenActionPalette 100000 120 140) hoverShared
+
+                    ( _, dupOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "c", code = "KeyC", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            hoverShared
+
+                    ( delConfirmModel, _ ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "d", code = "KeyD", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            hoverShared
+
+                    ( _, delOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "d", code = "KeyD", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            delConfirmModel
+
+                    ( _, quickMoveOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "s", code = "KeyS", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            hoverShared
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view paletteModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "item-action-palette" ]
+                            |> Query.has [ testId "palette-action-duplicate", testId "palette-action-delete" ]
+                    , \_ ->
+                        Workspace.view delConfirmModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "delete-confirm-dialog" ]
+                            |> Query.has [ Selector.text "Shared Charm" ]
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.DuplicateItem { itemIndex = 100000 }))
+                            dupOut
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.DeleteItem { itemIndex = 100000 }))
+                            delOut
+                    , \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.QuickMoveItem { itemIndex = 100000, targetContainer = Protocol.Inventory }))
+                            quickMoveOut
+                    ]
+                    ()
+        , test "Shared stash Slice 3 opens Item Forge modal for virtual item and shows unsaved badge when shared stash is dirty" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    sharedSessionJson =
+                        sampleSessionJson
+                            |> String.replace
+                                "\"shared_stash\": null"
+                                ("\"shared_stash\": { \"source_label\": \"ModernSharedStashSoftCoreV2.d2i\", \"source_path\": \"C:\\\\Saves\\\\ModernSharedStashSoftCoreV2.d2i\", \"is_standard_location\": true, \"non_standard_warning\": null, \"dirty\": true, \"total_gold\": 500, \"normal_tabs\": [{ \"page_index\": 0, \"label\": \"Shared 1\", \"gold\": 500, \"items\": [] }], \"advanced_slots\": [], \"chronicle_summary\": null }")
+
+                    sharedModel =
+                        case Json.Decode.decodeString Json.Decode.value sharedSessionJson of
+                            Ok val ->
+                                let
+                                    ( m1, _ ) =
+                                        Update.update (ReceiveSessionEnvelope val) baseModel
+                                in
+                                { m1
+                                    | session =
+                                        Maybe.map
+                                            (\s ->
+                                                let
+                                                    sharedItem =
+                                                        s.items
+                                                            |> List.head
+                                                            |> Maybe.map
+                                                                (\it ->
+                                                                    { it
+                                                                        | index = 100000
+                                                                        , container = Protocol.SharedStash1
+                                                                        , x = 0
+                                                                        , y = 0
+                                                                        , width = 1
+                                                                        , height = 1
+                                                                        , nameEn = "Forged Shared Relic"
+                                                                        , nameKo = "공유 유물"
+                                                                    }
+                                                                )
+
+                                                    patchedStash =
+                                                        Maybe.map
+                                                            (\st ->
+                                                                { st
+                                                                    | normalTabs =
+                                                                        [ { pageIndex = 0
+                                                                          , label = "Shared 1"
+                                                                          , gold = 500
+                                                                          , items =
+                                                                                case sharedItem of
+                                                                                    Just it ->
+                                                                                        [ it ]
+
+                                                                                    Nothing ->
+                                                                                        []
+                                                                          }
+                                                                        ]
+                                                                }
+                                                            )
+                                                            s.sharedStash
+                                                in
+                                                { s | dirty = False, sharedStash = patchedStash }
+                                            )
+                                            m1.session
+                                }
+
+                            Err _ ->
+                                baseModel
+
+                    ( forgeOpenModel, forgeOut ) =
+                        Update.update (OpenItemEditorModal 100000) sharedModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Expect.equal
+                            (EmitIntent (Protocol.OpenItemForgeDraft { itemIndex = 100000 }))
+                            forgeOut
+                    , \_ ->
+                        Workspace.view forgeOpenModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "item-editor-modal" ]
+                            |> Query.has [ Selector.text "Forged Shared Relic" ]
+                    , \_ ->
+                        Workspace.view forgeOpenModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "unsaved-badge" ]
+                            |> Query.has [ Selector.text "Unsaved changes" ]
+                    ]
+                    ()
         ]
