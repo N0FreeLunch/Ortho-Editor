@@ -5,6 +5,7 @@
 //! single-source-of-truth Elm `Generated.Protocol` module via `elm_rs`.
 
 mod export;
+mod forge_bounds;
 pub mod host;
 pub mod manufacture;
 pub mod merc;
@@ -2609,42 +2610,28 @@ impl EditorSession {
             return false;
         }
         if let Some(def) = defense {
-            let (_, max_def, _) = stat_value_bounds(31).unwrap_or((0, 2037, 10));
+            let max_def = forge_bounds::defense_max();
             if def < 0 || def > max_def || item.defense != Some(def as u32) {
                 return false;
             }
         }
         if let Some(max_dur) = max_durability {
-            let max_bits = crate::domain::stats::stat_save_bits(73).unwrap_or(8).min(31);
-            let max_dur_limit = ((1i64 << max_bits) - 1) as i32;
+            let max_dur_limit = forge_bounds::max_durability_limit();
             if max_dur < 1 || max_dur > max_dur_limit || item.max_durability != Some(max_dur as u32)
             {
                 return false;
             }
         }
         let is_alpha_dialect = self.item_dialect == "alpha";
-        let cur_bits = crate::domain::stats::stat_save_bits(72).unwrap_or(8).min(31);
-        let cur_bit_limit = ((1i64 << cur_bits) - 1) as i32;
-        let effective_dur_bound = |target: &Item, base_max: i32| -> i32 {
-            if !is_alpha_dialect && base_max > 0 && crate::engine::is_explicit_v105(target) {
-                crate::engine::durability::effective_maximum_at_base(target, base_max as u32, 0)
-                    .map(|v| (v as i32).min(cur_bit_limit))
-                    .unwrap_or_else(|_| base_max.min(cur_bit_limit))
-            } else {
-                base_max.min(cur_bit_limit)
-            }
-        };
+        let durability = forge_bounds::CurrentDurability::new(is_alpha_dialect);
         if let Some(cur_dur) = current_durability {
-            let max_bound = max_durability
-                .or(item.max_durability.map(|n| n as i32))
-                .map(|base| effective_dur_bound(item, base))
-                .unwrap_or(cur_bit_limit);
+            let max_bound = durability.for_edit(item, max_durability);
             if cur_dur < 0 || cur_dur > max_bound || item.current_durability != Some(cur_dur as u32)
             {
                 return false;
             }
         } else if let Some(max_dur) = max_durability {
-            let cur_limit = effective_dur_bound(item, max_dur);
+            let cur_limit = durability.at_base(item, max_dur);
             if item
                 .current_durability
                 .is_some_and(|cur| cur > cur_limit.max(0) as u32)
@@ -2653,10 +2640,7 @@ impl EditorSession {
             }
         }
         if let Some(qty) = quantity {
-            let qty_bits =
-                crate::data::generated::layout_policy::D2rV3ExtendedPayloadWidths::QUANTITY.min(31);
-            let max_qty = ((1i64 << qty_bits) - 1) as i32;
-            let min_qty = i32::from(!crate::engine::quantity::uses_v3_stack_quantity(item));
+            let (min_qty, max_qty) = forge_bounds::quantity_range(item);
             if qty < min_qty
                 || qty > max_qty
                 || item.quantity != Some(qty as u32)
@@ -6017,7 +6001,7 @@ impl EditorSession {
                 )
                 .with_target("item_defense"));
             }
-            let (_, max_def, _) = stat_value_bounds(31).unwrap_or((0, 2037, 10));
+            let max_def = forge_bounds::defense_max();
             if def < 0 || def > max_def {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionStatOutOfRange,
@@ -6038,8 +6022,7 @@ impl EditorSession {
                 )
                 .with_target("item_max_durability"));
             }
-            let max_bits = crate::domain::stats::stat_save_bits(73).unwrap_or(8).min(31);
-            let max_dur_limit = ((1i64 << max_bits) - 1) as i32;
+            let max_dur_limit = forge_bounds::max_durability_limit();
             if max_dur < 1 || max_dur > max_dur_limit {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionStatOutOfRange,
@@ -6051,17 +6034,7 @@ impl EditorSession {
             }
         }
 
-        let cur_bits = crate::domain::stats::stat_save_bits(72).unwrap_or(8).min(31);
-        let cur_bit_limit = ((1i64 << cur_bits) - 1) as i32;
-        let effective_dur_bound = |target: &crate::item::Item, base_max: i32| -> i32 {
-            if !is_alpha_dialect && base_max > 0 && crate::engine::is_explicit_v105(target) {
-                crate::engine::durability::effective_maximum_at_base(target, base_max as u32, 0)
-                    .map(|v| (v as i32).min(cur_bit_limit))
-                    .unwrap_or_else(|_| base_max.min(cur_bit_limit))
-            } else {
-                base_max.min(cur_bit_limit)
-            }
-        };
+        let durability = forge_bounds::CurrentDurability::new(is_alpha_dialect);
 
         if let Some(cur_dur) = current_durability {
             if item.current_durability.is_none() {
@@ -6073,12 +6046,9 @@ impl EditorSession {
                 .with_target("item_durability"));
             }
             let max_bound = if transition.is_some() {
-                cur_bit_limit
+                durability.bit_limit
             } else {
-                max_durability
-                    .or(item.max_durability.map(|n| n as i32))
-                    .map(|base| effective_dur_bound(item, base))
-                    .unwrap_or(cur_bit_limit)
+                durability.for_edit(item, max_durability)
             };
             if cur_dur < 0 || cur_dur > max_bound {
                 return Err(ActionRejection::new(
@@ -6100,9 +6070,7 @@ impl EditorSession {
                 )
                 .with_target("item_quantity"));
             }
-            let qty_bits = crate::data::generated::layout_policy::D2rV3ExtendedPayloadWidths::QUANTITY.min(31);
-            let max_qty = ((1i64 << qty_bits) - 1) as i32;
-            let min_qty = i32::from(!crate::engine::quantity::uses_v3_stack_quantity(item));
+            let (min_qty, max_qty) = forge_bounds::quantity_range(item);
             if qty < min_qty || qty > max_qty {
                 return Err(ActionRejection::new(
                     RejectionCode::RejectionStatOutOfRange,
@@ -6123,7 +6091,7 @@ impl EditorSession {
             if current_durability.is_some() || max_durability.is_some() {
                 let maximum = max_durability.map(|n| n as u32).or(editor.item().max_durability);
                 let cur_limit = maximum
-                    .map(|base| effective_dur_bound(editor.item(), base as i32) as u32);
+                    .map(|base| durability.at_base(editor.item(), base as i32) as u32);
                 let current = current_durability.map(|n| n as u32).or_else(|| {
                     editor
                         .item()
