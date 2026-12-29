@@ -1111,6 +1111,21 @@ test("Closed-loop scenario 7 (Cycle 20): Item Option Editor Modal AddItemPropert
     assert.equal(loadRes.resp.ok, true);
     const session0 = loadRes.resp.envelope.session;
     assert.ok(session0.stat_catalog.length > 50, "stat_catalog should be populated from d2r-data");
+    assert.equal(
+      new Set(session0.stat_catalog.map((s) => s.stat_id)).size,
+      session0.stat_catalog.length,
+      "stat_catalog must not contain duplicate stat_id entries"
+    );
+    assert.equal(
+      session0.stat_catalog.find((s) => s.name === "passive_mastery_gethit_rate")?.stat_id,
+      212,
+      "passive_mastery_gethit_rate must use stat_id 212"
+    );
+    assert.equal(
+      session0.stat_catalog.find((s) => s.name === "passive_mastery_attack_speed")?.stat_id,
+      213,
+      "passive_mastery_attack_speed must use stat_id 213"
+    );
 
     const targetItem = session0.items.find((it) => it.detailed_properties.length > 0);
     assert.ok(targetItem, "need a non-compact item");
