@@ -566,11 +566,17 @@ viewSharedStashUnsavedConfirmModal ui maybeSession =
                         ]
                     , div [ class "shared-stash-modal-actions" ]
                         [ button
-                            [ class "btn-ghost"
-                            , attribute "data-testid" "shared-unsaved-cancel"
-                            , onClick CancelSharedStashUnsavedConfirm
+                            [ class "btn-accent"
+                            , attribute "data-testid" "shared-unsaved-save"
+                            , onClick ConfirmSharedStashSaveAndContinue
                             ]
-                            [ text "Cancel (Esc)" ]
+                            [ text "Save (S)" ]
+                        , button
+                            [ class "btn-ghost"
+                            , attribute "data-testid" "shared-unsaved-save-as"
+                            , onClick ConfirmSharedStashSaveAsAndContinue
+                            ]
+                            [ text "Save As... (A)" ]
                         , button
                             [ class "btn-danger-ghost"
                             , attribute "data-testid" "shared-unsaved-discard"
@@ -579,16 +585,10 @@ viewSharedStashUnsavedConfirmModal ui maybeSession =
                             [ text discardBtnLabel ]
                         , button
                             [ class "btn-ghost"
-                            , attribute "data-testid" "shared-unsaved-save-as"
-                            , onClick ConfirmSharedStashSaveAsAndContinue
+                            , attribute "data-testid" "shared-unsaved-cancel"
+                            , onClick CancelSharedStashUnsavedConfirm
                             ]
-                            [ text "Save As... (A)" ]
-                        , button
-                            [ class "btn-accent"
-                            , attribute "data-testid" "shared-unsaved-save"
-                            , onClick ConfirmSharedStashSaveAndContinue
-                            ]
-                            [ text "Save (S)" ]
+                            [ text "Cancel (Esc)" ]
                         ]
                     ]
                 ]
