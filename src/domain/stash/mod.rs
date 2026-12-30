@@ -4,6 +4,8 @@
 //! D2R Shared Stash (`.d2i`) container framing, page-type routing, Chronicle parsing,
 //! and lossless round-trip serialization.
 
+use std::borrow::Cow;
+
 use crate::domain::item::{HuffmanTree, Item};
 use crate::error::{ParsingError, ParsingFailure, ParsingResult};
 use serde::Serialize;
@@ -483,9 +485,13 @@ pub enum SharedStashPageBody {
 
 impl SharedStashPageBody {
     pub fn to_bytes(&self) -> Vec<u8> {
+        self.lossless_bytes().into_owned()
+    }
+
+    fn lossless_bytes(&self) -> Cow<'_, [u8]> {
         match self {
-            Self::Items { raw_body, .. } | Self::Opaque { raw_body, .. } => raw_body.clone(),
-            Self::Chronicle(chronicle) => chronicle.to_bytes(),
+            Self::Items { raw_body, .. } | Self::Opaque { raw_body, .. } => Cow::Borrowed(raw_body),
+            Self::Chronicle(chronicle) => Cow::Owned(chronicle.to_bytes()),
         }
     }
 
@@ -559,12 +565,21 @@ pub struct SharedStashPage {
 impl SharedStashPage {
     /// Serializes this page losslessly using its header and body.
     pub fn to_bytes(&self) -> Vec<u8> {
-        let body_bytes = self.body.to_bytes();
-        let total_len = (SHARED_STASH_HEADER_LEN + body_bytes.len()) as u32;
-        let mut out = Vec::with_capacity(total_len as usize);
-        out.extend_from_slice(&self.header.to_bytes(total_len));
-        out.extend_from_slice(&body_bytes);
+        let mut out = Vec::new();
+        self.append_lossless(&mut out);
         out
+    }
+
+    fn append_lossless(&self, out: &mut Vec<u8>) {
+        let body = self.body.lossless_bytes();
+        let total_len = (SHARED_STASH_HEADER_LEN + body.len()) as u32;
+        self.append_frame(out, total_len, &body);
+    }
+
+    fn append_frame(&self, out: &mut Vec<u8>, total_len: u32, body: &[u8]) {
+        out.reserve(total_len as usize);
+        out.extend_from_slice(&self.header.to_bytes(total_len));
+        out.extend_from_slice(body);
     }
 
     /// Reconstructs the `JM` item section body from typed item fields only
@@ -622,17 +637,24 @@ impl SharedStashPage {
     /// Serializes this page semantically without reading `raw_body` or `item.bits`
     /// for `Items` pages, recomputing `page_len` in the 64-byte header.
     pub fn to_bytes_semantic(&self, huffman: &HuffmanTree) -> Result<Vec<u8>, String> {
-        let body_bytes = match &self.body {
-            SharedStashPageBody::Items { .. } => self.reconstruct_jm_body_semantic(huffman)?,
-            SharedStashPageBody::Chronicle(chronicle) => chronicle.to_bytes(),
-            SharedStashPageBody::Opaque { raw_body, .. } => raw_body.clone(),
-        };
-        let total_len = u32::try_from(SHARED_STASH_HEADER_LEN + body_bytes.len())
-            .map_err(|_| "Serialized page length exceeds u32::MAX".to_string())?;
-        let mut out = Vec::with_capacity(total_len as usize);
-        out.extend_from_slice(&self.header.to_bytes(total_len));
-        out.extend_from_slice(&body_bytes);
+        let mut out = Vec::new();
+        self.append_semantic(&mut out, huffman)?;
         Ok(out)
+    }
+
+    fn append_semantic(&self, out: &mut Vec<u8>, huffman: &HuffmanTree) -> Result<(), String> {
+        let body = match &self.body {
+            SharedStashPageBody::Items { .. } => {
+                Cow::Owned(self.reconstruct_jm_body_semantic(huffman)?)
+            }
+            SharedStashPageBody::Chronicle(_) | SharedStashPageBody::Opaque { .. } => {
+                self.body.lossless_bytes()
+            }
+        };
+        let total_len = u32::try_from(SHARED_STASH_HEADER_LEN + body.len())
+            .map_err(|_| "Serialized page length exceeds u32::MAX".to_string())?;
+        self.append_frame(out, total_len, &body);
+        Ok(())
     }
 
     /// Reconstructs the `JM` item section body from parsed items' captured bits
@@ -806,7 +828,7 @@ impl SharedStash {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::new();
         for page in &self.pages {
-            out.extend_from_slice(&page.to_bytes());
+            page.append_lossless(&mut out);
         }
         out
     }
@@ -816,10 +838,8 @@ impl SharedStash {
     pub fn to_bytes_semantic(&self, huffman: &HuffmanTree) -> Result<Vec<u8>, String> {
         let mut out = Vec::new();
         for (idx, page) in self.pages.iter().enumerate() {
-            let page_bytes = page
-                .to_bytes_semantic(huffman)
+            page.append_semantic(&mut out, huffman)
                 .map_err(|err| format!("Page {idx}: {err}"))?;
-            out.extend_from_slice(&page_bytes);
         }
         Ok(out)
     }
