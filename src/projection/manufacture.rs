@@ -1174,9 +1174,7 @@ fn missing_ordinary_affix_options(
         };
         if !check_shared
             || saved.next().is_some()
-            || !property.is_verified()
-            || property.is_opaque
-            || property.opaque_bits.is_some()
+            || !property.is_verified_without_opaque_bits()
         {
             continue;
         }
@@ -1275,12 +1273,7 @@ fn recipe_property_witness(
         .filter(|property| (property.stat_id, property.param) == key);
     match matches.next() {
         None if item.is_completely_parsed() => Some(false),
-        Some(property)
-            if matches.next().is_none()
-                && property.is_verified()
-                && !property.is_opaque
-                && property.opaque_bits.is_none() =>
-        {
+        Some(property) if matches.next().is_none() && property.is_verified_without_opaque_bits() => {
             Some(verify(property))
         }
         _ => None,
@@ -1636,9 +1629,7 @@ fn reconcile_indestructible_affix(
         || existing.is_some_and(|(_, property)| {
             property.param != 0
                 || (property.value, property.raw_value) != (1, 1)
-                || !property.is_verified()
-                || property.is_opaque
-                || property.opaque_bits.is_some()
+                || !property.is_verified_without_opaque_bits()
         })
     {
         return Err(reject("The saved flag is not uniquely verified as true."));
@@ -1674,9 +1665,7 @@ fn reconcile_indestructible_affix(
 fn valid_saved_charged_property(property: &ItemProperty) -> bool {
     let (skill, level) = decode_skill_param(property.param);
     let (current, maximum) = decode_skill_charges_value(property.value);
-    property.is_verified()
-        && !property.is_opaque
-        && property.opaque_bits.is_none()
+    property.is_verified_without_opaque_bits()
         && property.raw_value == property.value
         && u16::try_from(property.value).is_ok()
         && skill > 0
@@ -1890,7 +1879,7 @@ fn reconcile_flat_damage(
     let mut properties = original.properties.iter().filter(|p| affected(p));
     let value = if let Some(first) = properties.next() {
         let matching = |p: &ItemProperty| {
-            p.is_verified() && !p.is_opaque && p.opaque_bits.is_none() && p.value == first.value
+            p.is_verified_without_opaque_bits() && p.value == first.value
         };
         let mut seen = HashSet::from([first.stat_id]);
         if !matching(first)
@@ -1979,9 +1968,7 @@ fn saved_damage_group_matches(
                     property.value,
                     property.raw_value,
                 ) == (effect.stat_id, effect.param, effect.value, effect.raw_value)
-                    && property.is_verified()
-                    && !property.is_opaque
-                    && property.opaque_bits.is_none()
+                    && property.is_verified_without_opaque_bits()
             })
         })
 }
@@ -2432,10 +2419,7 @@ pub(super) fn reconcile_affix_overlaps(
         } else {
             return Err(reject("no saved aggregate"));
         };
-        if !property.is_verified()
-            || property.is_opaque
-            || property.opaque_bits.is_some()
-        {
+        if !property.is_verified_without_opaque_bits() {
             return Err(reject("the primary property is not uniquely resolved"));
         }
         let value = i64::from(property.value);

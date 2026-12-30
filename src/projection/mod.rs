@@ -6473,7 +6473,7 @@ impl EditorSession {
                 crate::domain::item::ItemEditor::validate_primary_property_list(item).map_err(reject)?;
                 let mut params = BTreeSet::new();
                 if item.properties.iter().filter(|p| p.stat_id == stat_u32).any(|p| {
-                    !p.is_verified() || p.is_opaque || p.opaque_bits.is_some() || !params.insert(p.param)
+                    !p.is_verified_without_opaque_bits() || !params.insert(p.param)
                 }) {
                     return Err(reject("Existing property keys are unresolved."));
                 }

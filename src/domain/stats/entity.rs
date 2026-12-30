@@ -112,6 +112,11 @@ impl ItemProperty {
         !self.is_opaque && self.is_verified()
     }
 
+    /// Saved values used to reconcile effects must not carry a preserved bit payload.
+    pub(crate) fn is_verified_without_opaque_bits(&self) -> bool {
+        self.is_editable() && self.opaque_bits.is_none()
+    }
+
     /// Validates if this property corresponds to a known stat definition and falls within valid value/param ranges.
     pub fn is_valid_stat_range(&self) -> bool {
         if self.is_opaque {
@@ -290,6 +295,28 @@ mod tests {
     use super::*;
     use bitstream_io::{BitReader, BitWriter, LittleEndian};
     use std::io::Cursor;
+
+    #[d2r_macros::settled_contract_test]
+    fn verified_evidence_requires_no_preserved_bits() {
+        use StatMaturityTier::{Inferred, Speculative, Verified};
+        for maturity in [Verified, Inferred, Speculative] {
+            for opaque in [false, true] {
+                for bits in [None, Some(vec![]), Some(vec![false, true])] {
+                    let mut property = ItemProperty::new_with_maturity(
+                        0, "strength".into(), 0, 15, 15, ItemBitRange::default(), maturity,
+                    );
+                    property.is_opaque = opaque;
+                    property.opaque_bits = bits;
+                    let editable = maturity == Verified && !opaque;
+                    assert_eq!(property.is_editable(), editable);
+                    assert_eq!(
+                        property.is_verified_without_opaque_bits(),
+                        editable && property.opaque_bits.is_none()
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_chained_damage_stat_roundtrip() {

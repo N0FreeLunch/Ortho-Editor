@@ -139,7 +139,7 @@ fn active_value(item: &Item, property: &ItemProperty) -> Result<Option<i32>, Aff
             "A saved key occurs more than once.",
         ));
     }
-    if !saved.is_verified() || saved.is_opaque || saved.opaque_bits.is_some() {
+    if !saved.is_verified_without_opaque_bits() {
         return Err(error(
             "unique_restore_opaque_key",
             "The existing saved key is not a verified property.",
