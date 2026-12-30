@@ -1294,7 +1294,13 @@ fn crafted_recipe_bounds(
 ) -> Result<AdditiveStatBounds, &'static str> {
     let base = original.code.trim();
     let types = type_hierarchy::get_all_item_types(base);
-    let mut compatible = Vec::new();
+    enum CompatibleRecipes {
+        None,
+        Unrelated,
+        Unique(AdditiveStatBounds),
+        Unresolved,
+    }
+    let mut compatible = CompatibleRecipes::None;
     let mut relevant = false;
     let mut has_eligible_recipe = false;
     for recipe in matching_crafted_recipes(base, &types) {
@@ -1371,19 +1377,30 @@ fn crafted_recipe_bounds(
             }
         }
         if !contradicts {
-            compatible.push((touches_edited, complete && witnessed, bounds));
+            // Even an unrelated candidate rules out a unique owner of the edited stat.
+            compatible = match (compatible, touches_edited) {
+                (CompatibleRecipes::None | CompatibleRecipes::Unrelated, false) => {
+                    CompatibleRecipes::Unrelated
+                }
+                (CompatibleRecipes::None, true) if complete && witnessed => {
+                    CompatibleRecipes::Unique(bounds)
+                }
+                _ => CompatibleRecipes::Unresolved,
+            };
         }
     }
     if !has_eligible_recipe {
         return Err("no supported Crafted recipe for the base item");
     }
-    match compatible.as_slice() {
-        [] if relevant => Err("no Crafted recipe matches the independent saved properties"),
-        [(true, true, bounds)] if original.is_completely_parsed() => Ok(bounds.clone()),
-        candidates if candidates.iter().any(|(touches, _, _)| *touches) => {
+    match compatible {
+        CompatibleRecipes::None if relevant => {
+            Err("no Crafted recipe matches the independent saved properties")
+        }
+        CompatibleRecipes::None | CompatibleRecipes::Unrelated => Ok(AdditiveStatBounds::new()),
+        CompatibleRecipes::Unique(bounds) if original.is_completely_parsed() => Ok(bounds),
+        CompatibleRecipes::Unique(_) | CompatibleRecipes::Unresolved => {
             Err("the Crafted recipe contribution cannot be identified uniquely")
         }
-        _ => Ok(AdditiveStatBounds::new()),
     }
 }
 
