@@ -54,6 +54,10 @@ impl PlayerItemStream {
         }
         let mut diagnostics = Vec::new();
         if version == 0x69 {
+            let is_warlock = bytes
+                .get(crate::domain::header::axiom::CHAR_CLASS_OFFSET)
+                .copied()
+                == Some(7);
             let candidate = Item::read_player_items_d2r_v3(bytes, huffman)
                 .map_err(|error| error.to_string())
                 .and_then(|mut items| {
@@ -71,9 +75,16 @@ impl PlayerItemStream {
                         diagnostics,
                     });
                 }
-                Err(error) => diagnostics.push(format!(
-                    "D2R v3 candidate rejected; using Alpha recovery: {error}"
-                )),
+                Err(error) => {
+                    if is_warlock {
+                        return Err(format!(
+                            "D2R v3 parse failed for Warlock save (Alpha fallback disabled): {error}"
+                        ));
+                    }
+                    diagnostics.push(format!(
+                        "D2R v3 candidate rejected; using Alpha recovery: {error}"
+                    ));
+                }
             }
         }
         let alpha = version == 105;
@@ -371,6 +382,29 @@ mod tests {
         assert_eq!(
             ItemStreamDialect::D2rV3.placement(&item).container,
             ItemContainer::Unknown
+        );
+    }
+
+    #[settled_contract_test]
+    fn warlock_v3_parse_failure_does_not_fall_back_to_alpha() {
+        let mut bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/savegames/beta/amazon_v105_slice2_equipment.d2s"),
+        )
+        .unwrap();
+        let baseline = PlayerItemStream::read(&bytes, &HuffmanTree::new()).unwrap();
+        assert_eq!(baseline.dialect, ItemStreamDialect::D2rV3);
+        let end_byte = baseline.items.last().unwrap().range.end as usize / 8;
+
+        // Mark class as Warlock (7, D2R v3-only) and break the closing JM marker.
+        bytes[crate::domain::header::axiom::CHAR_CLASS_OFFSET] = 7;
+        bytes[end_byte] ^= 0xFF;
+
+        let err = PlayerItemStream::read(&bytes, &HuffmanTree::new())
+            .expect_err("Warlock 0x69 save must not silently fall back to Alpha recovery");
+        assert!(
+            err.contains("Alpha fallback disabled"),
+            "unexpected error: {err}"
         );
     }
 }
