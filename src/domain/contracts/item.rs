@@ -448,7 +448,7 @@ impl ItemBoundaryValidator {
             .and_then(|item| crate::data::repository::legacy_item_template(item.code.trim()));
         let is_compact_item = current_item.is_some_and(|item| item.header.is_compact);
         let ethereal_transition = current_item.is_some_and(|item| {
-            crate::domain::item::ethereal::is_v3_transition(item, dto.is_ethereal)
+            crate::domain::item::ethereal::v3_transition_target(item, dto.is_ethereal).is_some()
         });
 
         let evaluated_defense = if let Some(ref op) = dto.defense {

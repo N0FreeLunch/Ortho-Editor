@@ -7,7 +7,8 @@ use std::io;
 use crate::domain::contracts::{FieldViolation, ItemBoundaryValidator, ItemContractError, ItemWireDto};
 use crate::domain::header::axiom::read_save_version;
 use crate::domain::item::stream::ItemStreamDialect;
-use crate::domain::item::{ItemEditor, ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition}};
+use crate::domain::item::ItemEditor;
+use crate::domain::item::ethereal::{PhysicalFieldEdits, resolve_v3_transition, v3_transition_target};
 use crate::engine::durability::{INDESTRUCTIBLE_STAT_ID, is_max_durability_modifier};
 use crate::engine::quantity::StackQuantityCheck;
 use crate::item::{HuffmanTree, Item};
@@ -224,6 +225,39 @@ pub fn try_apply_item_mutation(
     PlayerItemEdit::read(bytes, huffman)?.apply(contract)
 }
 
+fn resolve_physical_edits(
+    item: &Item,
+    contract: &crate::domain::contracts::ItemMutationContract,
+    apply_stats: impl FnOnce(&mut ItemEditor<'_>),
+) -> Result<PhysicalFieldEdits, ItemContractError> {
+    let requested = PhysicalFieldEdits {
+        defense: contract.defense,
+        current_durability: contract.durability,
+        max_durability: contract.max_durability,
+    };
+    let Some(enabled) = v3_transition_target(item, contract.is_ethereal) else {
+        return Ok(requested);
+    };
+
+    // Resolve wear against the resulting effects without changing the source fields.
+    let mut preview = Cow::Borrowed(item);
+    if contract.stats.iter().any(|&(id, _)| {
+        is_max_durability_modifier(id) || id == INDESTRUCTIBLE_STAT_ID
+    }) {
+        apply_stats(&mut ItemEditor::new(preview.to_mut()));
+    }
+    resolve_v3_transition(item, &preview, enabled, requested).map_err(|error| {
+        item_field_error(
+            format!("item.{}", error.field),
+            FieldViolation::new(
+                "ethereal_transition",
+                error.message,
+                "Check the item's resulting physical fields.",
+            ),
+        )
+    })
+}
+
 fn apply_single_edit(
     items: &mut [Item],
     dialect: Option<ItemStreamDialect>,
@@ -293,35 +327,7 @@ fn apply_single_edit(
                 }
             }
         };
-        let requested = PhysicalFieldEdits {
-            defense: contract.defense,
-            current_durability: contract.durability,
-            max_durability: contract.max_durability,
-        };
-        let physical = if let Some(enabled) = contract.is_ethereal.filter(|_| is_v3_transition(item, contract.is_ethereal)) {
-            let preview = if contract.stats.iter().any(|&(id, _)| {
-                is_max_durability_modifier(id) || id == INDESTRUCTIBLE_STAT_ID
-            }) {
-                let mut staged = item.clone();
-                apply_stats(&mut ItemEditor::new(&mut staged));
-                Some(staged)
-            } else {
-                None
-            };
-            resolve_v3_transition(item, preview.as_ref().unwrap_or(item), enabled, requested)
-                .map_err(|error| {
-                    item_field_error(
-                        format!("item.{}", error.field),
-                        FieldViolation::new(
-                            "ethereal_transition",
-                            error.message,
-                            "Check the item's resulting physical fields.",
-                        ),
-                    )
-                })?
-        } else {
-            requested
-        };
+        let physical = resolve_physical_edits(item, contract, &apply_stats)?;
         let mut editor = ItemEditor::new(item);
 
         if let Some(operation) = &contract.personalization {

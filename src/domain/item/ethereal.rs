@@ -33,8 +33,8 @@ pub(crate) fn ethereal_maximum(base: u32) -> u32 {
     base / 2 + 1
 }
 
-pub(crate) fn is_v3_transition(item: &Item, requested: Option<bool>) -> bool {
-    is_explicit_v105(item) && requested.is_some_and(|enabled| enabled != item.header.is_ethereal)
+pub(crate) fn v3_transition_target(item: &Item, requested: Option<bool>) -> Option<bool> {
+    requested.filter(|&enabled| is_explicit_v105(item) && enabled != item.header.is_ethereal)
 }
 
 pub(crate) fn resolve_v3_transition(
