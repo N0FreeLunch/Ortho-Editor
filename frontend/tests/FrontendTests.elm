@@ -7769,4 +7769,39 @@ suite =
                             |> Event.expect ClickSaveAsSharedStash
                     ]
                     ()
+        , test "Advanced stash slots expose vertical half-cell red/green quantity click zones" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    sharedSessionJson =
+                        sampleSessionJson
+                            |> String.replace
+                                "\"shared_stash\": null"
+                                ("\"shared_stash\": { \"source_label\": \"ModernSharedStashSoftCoreV2.d2i\", \"source_path\": \"C:\\\\Saves\\\\ModernSharedStashSoftCoreV2.d2i\", \"is_standard_location\": true, \"non_standard_warning\": null, \"dirty\": false, \"total_gold\": 0, \"normal_tabs\": [], \"advanced_slots\": [{ \"code\": \"r01\", \"name\": \"El Rune\", \"category\": \"runes\", \"group\": \"runes\", \"col\": 0, \"row\": 0, \"height\": 1, \"present\": true, \"quantity\": 5, \"image_url\": null }], \"chronicle_summary\": null }")
+
+                    runesModel =
+                        case Json.Decode.decodeString Json.Decode.value sharedSessionJson of
+                            Ok val ->
+                                Update.update (ReceiveSessionEnvelope val) baseModel
+                                    |> Tuple.first
+                                    |> Update.update (SelectStashTab State.UiState.SharedRunes)
+                                    |> Tuple.first
+
+                            Err _ ->
+                                baseModel
+                in
+                Workspace.view runesModel
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.find [ testId "rotw-dec-r01" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (AdjustSharedAdvancedQty "r01" 4)
+                        , Query.find [ testId "rotw-inc-r01" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (AdjustSharedAdvancedQty "r01" 6)
+                        ]
         ]

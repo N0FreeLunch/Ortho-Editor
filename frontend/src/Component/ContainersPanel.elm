@@ -473,19 +473,25 @@ viewRotwSlotCell slot =
             ]
         , span [ class "rotw-slot-badge" ] [ text (String.fromInt slot.quantity) ]
         , if slot.present then
-            div [ class "rotw-slot-stepper" ]
+            div [ class "rotw-split-overlay" ]
                 [ button
-                    [ class "rotw-step-btn"
+                    [ type_ "button"
+                    , class "rotw-half-zone rotw-half-left"
+                    , attribute "data-testid" ("rotw-dec-" ++ slot.code)
+                    , title "Decrease quantity (-1)"
                     , disabled (slot.quantity <= 0)
                     , onClick (AdjustSharedAdvancedQty slot.code (slot.quantity - 1))
                     ]
-                    [ text "-" ]
+                    [ span [ class "rotw-zone-glyph" ] [ text "-" ] ]
                 , button
-                    [ class "rotw-step-btn"
+                    [ type_ "button"
+                    , class "rotw-half-zone rotw-half-right"
+                    , attribute "data-testid" ("rotw-inc-" ++ slot.code)
+                    , title "Increase quantity (+1)"
                     , disabled (slot.quantity >= 99)
                     , onClick (AdjustSharedAdvancedQty slot.code (slot.quantity + 1))
                     ]
-                    [ text "+" ]
+                    [ span [ class "rotw-zone-glyph" ] [ text "+" ] ]
                 ]
 
           else
