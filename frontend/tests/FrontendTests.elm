@@ -3855,12 +3855,139 @@ suite =
                         , Query.find [ testId "shop-tab-consumables" ]
                             >> Event.simulate Event.click
                             >> Event.expect (SelectShopCategory "consumables")
+                        , Query.find [ testId "shop-tab-other-bases" ]
+                            >> Expect.all
+                                [ Query.has [ Selector.text "Other Bases" ]
+                                , Event.simulate Event.click
+                                    >> Event.expect (SelectShopCategory "other_bases")
+                                ]
                         , Query.findAll [ testId "shop-tab-runeword" ]
                             >> Query.count (Expect.equal 0)
                         , Query.find [ testId "shop-reroll-btn" ]
                             >> Event.simulate Event.click
                             >> Event.expect ClickRerollShop
                         ]
+        , test "View A Shop hides Jewelry & Charms on white tabs and routes Normal Jewelry/Charms to Other Bases" <|
+            \_ ->
+                let
+                    withOtherBases =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | shopCatalog =
+                                                s.shopCatalog
+                                                    ++ [ { catalogId = "base:rin"
+                                                         , code = "rin"
+                                                         , nameEn = "Ring"
+                                                         , nameKo = "반지"
+                                                         , quality = QualityNormal
+                                                         , category = "other_bases"
+                                                         , width = 1
+                                                         , height = 1
+                                                         , imageUrl = Nothing
+                                                         , summary = "Other Base · rin"
+                                                         , properties = []
+                                                         , propertiesKo = []
+                                                         }
+                                                       , { catalogId = "magic:rin"
+                                                         , code = "rin"
+                                                         , nameEn = "Magic Ring"
+                                                         , nameKo = "매직 반지"
+                                                         , quality = QualityMagic
+                                                         , category = "jewelry_charms"
+                                                         , width = 1
+                                                         , height = 1
+                                                         , imageUrl = Nothing
+                                                         , summary = "Magic · rin"
+                                                         , properties = []
+                                                         , propertiesKo = []
+                                                         }
+                                                       ]
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    onWhiteTab tab =
+                        withOtherBases
+                            |> Update.update (SelectShopQualityTab tab)
+                            |> Tuple.first
+
+                    onNormalAll =
+                        onWhiteTab QualityNormal
+
+                    onOtherBases =
+                        withOtherBases
+                            |> Update.update (SelectShopCategory "other_bases")
+                            |> Tuple.first
+
+                    onMagicJewelry =
+                        withOtherBases
+                            |> Update.update (SelectShopQualityTab QualityMagic)
+                            |> Tuple.first
+                            |> Update.update (SelectShopCategory "jewelry_charms")
+                            |> Tuple.first
+
+                    magicJewelryToNormal =
+                        onMagicJewelry
+                            |> Update.update (SelectShopQualityTab QualityNormal)
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view (onWhiteTab QualityLow)
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shop-cat-all" ] >> Query.has [ Selector.text "All" ]
+                                , Query.find [ testId "shop-cat-weapons" ] >> Query.has [ Selector.text "Weapons" ]
+                                , Query.find [ testId "shop-cat-armor" ] >> Query.has [ Selector.text "Armor" ]
+                                , Query.findAll [ testId "shop-cat-jewelry_charms" ] >> Query.count (Expect.equal 0)
+                                ]
+                    , \_ ->
+                        Workspace.view onNormalAll
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shop-cat-all" ] >> Query.has [ Selector.text "All" ]
+                                , Query.find [ testId "shop-cat-weapons" ] >> Query.has [ Selector.text "Weapons" ]
+                                , Query.find [ testId "shop-cat-armor" ] >> Query.has [ Selector.text "Armor" ]
+                                , Query.findAll [ testId "shop-cat-jewelry_charms" ] >> Query.count (Expect.equal 0)
+                                , Query.findAll [ testId "shop-item-base:rin" ] >> Query.count (Expect.equal 0)
+                                ]
+                    , \_ ->
+                        Workspace.view (onWhiteTab QualitySuperior)
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shop-cat-all" ] >> Query.has [ Selector.text "All" ]
+                                , Query.find [ testId "shop-cat-weapons" ] >> Query.has [ Selector.text "Weapons" ]
+                                , Query.find [ testId "shop-cat-armor" ] >> Query.has [ Selector.text "Armor" ]
+                                , Query.findAll [ testId "shop-cat-jewelry_charms" ] >> Query.count (Expect.equal 0)
+                                ]
+                    , \_ ->
+                        Workspace.view onMagicJewelry
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shop-cat-jewelry_charms" ] >> Query.has [ Selector.text "Jewelry & Charms", Selector.class "active" ]
+                                , Query.find [ testId "shop-item-magic:rin" ] >> Query.has [ Selector.text "Magic Ring" ]
+                                ]
+                    , \_ ->
+                        Workspace.view onOtherBases
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shop-tab-other-bases" ] >> Query.has [ Selector.class "active" ]
+                                , Query.find [ testId "shop-tab-normal" ] >> Query.hasNot [ Selector.class "active" ]
+                                , Query.findAll [ testId "shop-cat-all" ] >> Query.count (Expect.equal 0)
+                                , Query.find [ testId "shop-item-base:rin" ]
+                                    >> Event.simulate Event.click
+                                    >> Event.expect (ClickSpawnShopItem "base:rin")
+                                ]
+                    , \_ ->
+                        Expect.equal "all" magicJewelryToNormal.ui.shopCategoryFilter
+                    ]
+                    ()
         , test "ForgeModal renders V3 Identified, Sockets/Runes, Unidentified notice, SingleSkill 107, and SkillCharges 204 controls" <|
             \_ ->
                 let

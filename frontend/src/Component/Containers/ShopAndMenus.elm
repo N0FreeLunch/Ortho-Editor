@@ -345,8 +345,14 @@ viewShopBody ui session isHolding isShopDropHovered =
         isConsumablesTab =
             ui.shopQualityTab == QualityNormal && ui.shopCategoryFilter == "consumables"
 
+        isOtherBasesTab =
+            ui.shopQualityTab == QualityNormal && ui.shopCategoryFilter == "other_bases"
+
         isDedicatedCategoryTab =
-            isRunesGemsTab || isConsumablesTab
+            isRunesGemsTab || isConsumablesTab || isOtherBasesTab
+
+        isWhiteQualityTab =
+            ui.shopQualityTab == QualityLow || ui.shopQualityTab == QualityNormal || ui.shopQualityTab == QualitySuperior
 
         filteredCatalog =
             if ui.shopQualityTab == QualitySet then
@@ -362,8 +368,10 @@ viewShopBody ui session isHolding isShopDropHovered =
                 else
                     List.filter (\it -> it.category == ui.shopCategoryFilter) catalogByQuality
 
-            else if ui.shopCategoryFilter == "all" then
-                List.filter (\it -> it.category /= "runes_gems" && it.category /= "consumables") catalogByQuality
+            else if ui.shopCategoryFilter == "all" || (isWhiteQualityTab && ui.shopCategoryFilter == "jewelry_charms") then
+                List.filter
+                    (\it -> it.category /= "runes_gems" && it.category /= "consumables" && it.category /= "other_bases")
+                    catalogByQuality
 
             else
                 List.filter (\it -> it.category == ui.shopCategoryFilter) catalogByQuality
@@ -412,6 +420,13 @@ viewShopBody ui session isHolding isShopDropHovered =
             , ( "armor", "Armor" )
             , ( "jewelry_charms", "Jewelry & Charms" )
             ]
+
+        visibleCategoryPills =
+            if isWhiteQualityTab then
+                List.filter (\( cKey, _ ) -> cKey /= "jewelry_charms") categoryPills
+
+            else
+                categoryPills
     in
     div [ class "shop-interactive-body" ]
         [ div [ class "shop-quality-tabs" ]
@@ -446,6 +461,16 @@ viewShopBody ui session isHolding isShopDropHovered =
                         , onClick (SelectShopCategory "consumables")
                         ]
                         [ text "Consumables" ]
+                   , button
+                        [ classList
+                            [ ( "shop-tab-btn", True )
+                            , ( "active", isOtherBasesTab )
+                            ]
+                        , attribute "data-testid" "shop-tab-other-bases"
+                        , title "In-game rule exception bases (Normal Jewelry & Charms)"
+                        , onClick (SelectShopCategory "other_bases")
+                        ]
+                        [ text "Other Bases" ]
                    ]
             )
         , div [ class "shop-controls-bar" ]
@@ -463,7 +488,7 @@ viewShopBody ui session isHolding isShopDropHovered =
                                 ]
                                 [ text cLabel ]
                         )
-                        categoryPills
+                        visibleCategoryPills
                     )
 
               else

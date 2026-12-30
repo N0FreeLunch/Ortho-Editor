@@ -646,6 +646,10 @@ setShopQualityTab tab ui =
                 /= "runes_gems"
                 && ui.shopCategoryFilter
                 /= "consumables"
+                && ui.shopCategoryFilter
+                /= "other_bases"
+                && ui.shopCategoryFilter
+                /= "jewelry_charms"
     in
     if keepPage then
         { ui | shopQualityTab = tab }
@@ -658,7 +662,7 @@ setShopCategoryFilter : String -> UiState -> UiState
 setShopCategoryFilter cat ui =
     let
         nextTab =
-            if cat == "runes_gems" || cat == "consumables" then
+            if cat == "runes_gems" || cat == "consumables" || cat == "other_bases" then
                 QualityNormal
 
             else
