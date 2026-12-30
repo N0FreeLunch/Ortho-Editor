@@ -299,10 +299,11 @@ impl<'a> ItemEditor<'a> {
         name: Option<&str>,
     ) -> Result<(), &'static str> {
         if let Some(item) = item {
-            let equipment = crate::data::repository::legacy_item_template(item.code.trim())
-                .is_some_and(|template| {
-                    template.is_weapon || (template.is_armor && template.has_durability)
-                });
+            let equipment =
+                crate::data::repository::DataRepository::get_item_template(item.code.trim())
+                    .is_some_and(|template| {
+                        template.is_weapon || (template.is_armor && template.has_durability)
+                    });
             if !crate::engine::is_explicit_v105(item)
                 || !equipment
                 || item.header.is_compact

@@ -125,7 +125,7 @@ pub fn read_d2r_v3_compact_tail<R: BitRead>(
     }
     let policy = d2r_v3_compact_tail_version_policy(save_version);
     let is_quest = policy.retains_auxiliary
-        && crate::data::repository::legacy_item_template(code.trim())
+        && crate::data::repository::DataRepository::get_item_template(code.trim())
             .is_some_and(|template| template.has_quest_difficulty);
     let mut auxiliary = D2rV3AuxiliaryData {
         save_version,
@@ -177,8 +177,10 @@ pub fn read_d2r_v3_compact_tail<R: BitRead>(
     }
     let present = match policy.stash_presence {
         Presence::Absent => false,
-        Presence::TemplateStackable => crate::data::repository::legacy_item_template(code)
-            .is_some_and(|template| template.is_stackable),
+        Presence::TemplateStackable => {
+            crate::data::repository::DataRepository::get_item_template(code.trim())
+                .is_some_and(|template| template.is_stackable)
+        }
         Presence::ExplicitBit => cursor.read_bit()?,
     };
     if present {
@@ -440,7 +442,7 @@ pub(in crate::domain::item) fn read_d2r_v3_extended_payload<R: BitRead>(
     }
 
     let template =
-        crate::data::repository::legacy_item_template(trimmed_code).ok_or_else(|| {
+        crate::data::repository::DataRepository::get_item_template(trimmed_code).ok_or_else(|| {
             cursor.fail(ParsingError::UnexpectedValue {
                 field: "D2R v3 item template".to_string(),
                 value: trimmed_code.to_string(),

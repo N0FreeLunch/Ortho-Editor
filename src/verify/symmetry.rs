@@ -243,7 +243,6 @@ fn compare_v3_source_item(
     bytes: &[u8],
     label: String,
 ) -> ItemDiff {
-    use crate::data::repository::legacy_item_template as item_template;
     let mut diff = ItemDiff {
         label,
         code: item.code.trim().to_string(),
@@ -287,7 +286,7 @@ fn compare_v3_source_item(
         let mut typed = item.clone();
         clear_v3_replay_fields(&mut typed);
         // Source-owned V3 alignment is a typed field, not the item replay cache.
-        let template = item_template(typed.code.trim());
+        let template = crate::data::repository::DataRepository::get_item_template(typed.code.trim());
         let deferred_stored_host = typed.header.is_runeword
             || !typed.socketed_items.is_empty()
             || typed

@@ -9624,7 +9624,8 @@ fn shop_build_base_item(
         item.id = Some(0x12345678);
         item.header.id = Some(0x12345678);
         item.unique_id = unique_id.or(set_id);
-        let template = crate::data::repository::legacy_item_template(code.trim());
+        let template = crate::data::repository::DataRepository::get_item_template(code.trim())
+            .or_else(|| crate::data::repository::legacy_item_template(code.trim()));
         if template.is_some_and(|t| t.is_armor) {
             item.defense = Some(100);
             item.body.defense = Some(100);

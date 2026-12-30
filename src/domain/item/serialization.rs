@@ -2776,8 +2776,6 @@ pub fn is_v105_summary_code(code: &str) -> bool {
     crate::domain::forensic::v105::axioms::is_v105_summary_code(code)
 }
 
-pub use crate::data::repository::legacy_item_template as item_template;
-
 pub fn scan_socket_children(
     bytes: &[u8],
     bit_pos: u64,
@@ -2992,8 +2990,9 @@ impl Item {
             .as_ref()
             .ok_or_else(|| invalid("Missing explicit D2R v3 compact quest provenance"))?;
         let header = &self.header;
-        let template = item_template(self.body.code.trim())
-            .ok_or_else(|| invalid("Missing compact item template"))?;
+        let template =
+            crate::data::repository::DataRepository::get_item_template(self.body.code.trim())
+                .ok_or_else(|| invalid("Missing compact item template"))?;
         let is_quest = template.has_quest_difficulty;
         if auxiliary.save_version != 0x69
             || header.save_is_alpha
@@ -3194,8 +3193,9 @@ impl Item {
         if !self.header.is_socketed {
             return Err(invalid("Socket host requires the original socketed flag"));
         }
-        let template = item_template(self.body.code.trim())
-            .ok_or_else(|| invalid("Missing socket host template"))?;
+        let template =
+            crate::data::repository::DataRepository::get_item_template(self.body.code.trim())
+                .ok_or_else(|| invalid("Missing socket host template"))?;
         let layout = if template.is_weapon && !template.is_armor {
             D2rV3StoredLayout::SocketWeapon
         } else if template.is_armor && template.has_durability {
@@ -3264,7 +3264,7 @@ impl Item {
         let supported_kind = match layout {
             D2rV3StoredLayout::StoredMisc => {
                 let code = self.body.code.trim();
-                let template = item_template(code);
+                let template = crate::data::repository::DataRepository::get_item_template(code);
                 let supported_quality = match code {
                     "key" | "tbk" | "ibk" | "box" | "ice" => quality == ItemQuality::Normal,
                     "vip" => quality == ItemQuality::Unique,
@@ -3296,7 +3296,7 @@ impl Item {
                     )
             }
             D2rV3StoredLayout::StoredArmor | D2rV3StoredLayout::SocketArmor => {
-                item_template(self.body.code.trim())
+                crate::data::repository::DataRepository::get_item_template(self.body.code.trim())
                     .is_some_and(|template| template.is_armor && template.has_durability)
                     && matches!(
                         quality,
@@ -3334,10 +3334,12 @@ impl Item {
             }
             D2rV3StoredLayout::Weapon
             | D2rV3StoredLayout::StoredWeapon
-            | D2rV3StoredLayout::SocketWeapon => item_template(self.body.code.trim())
-                .is_some_and(|template| template.is_weapon && !template.is_armor),
+            | D2rV3StoredLayout::SocketWeapon => {
+                crate::data::repository::DataRepository::get_item_template(self.body.code.trim())
+                    .is_some_and(|template| template.is_weapon && !template.is_armor)
+            }
             D2rV3StoredLayout::Armor | D2rV3StoredLayout::EmptySocketArmor => {
-                item_template(self.body.code.trim())
+                crate::data::repository::DataRepository::get_item_template(self.body.code.trim())
                     .is_some_and(|template| template.is_armor && template.has_durability)
                     && if empty_socket_armor {
                         quality == ItemQuality::Normal
@@ -6208,7 +6210,7 @@ mod v3_stored_armor_codec_tests {
                 let stream=crate::domain::item::stream::PlayerItemStream::read(&bytes,&HuffmanTree::new()).unwrap();
                 assert_eq!(stream.dialect,crate::domain::item::stream::ItemStreamDialect::D2rV3);
                 for (index,item) in stream.items.into_iter().enumerate(){
-                    if !item.is_compact && item_template(item.code.trim()).is_some_and(|template|template.is_armor){result.push((file,index,bytes.clone(),item));}
+                    if !item.is_compact && crate::data::repository::DataRepository::get_item_template(item.code.trim()).is_some_and(|template|template.is_armor){result.push((file,index,bytes.clone(),item));}
                 }
             }
             assert_eq!(result.len(),27);result
@@ -6796,7 +6798,7 @@ mod v3_stored_property_owner_tests {
             .3
     }
     fn weapon(item: &Item) -> bool {
-        item_template(item.code.trim())
+        crate::data::repository::DataRepository::get_item_template(item.code.trim())
             .is_some_and(|template| template.is_weapon && !template.is_armor)
     }
     fn candidate(item: &Item) -> bool {
@@ -8057,7 +8059,7 @@ mod v3_socket_composite_codec_tests {
             assert_eq!(&spliced, bytes);
             if item.socketed_items.is_empty() {
                 empty += 1;
-                let old = if item_template(item.code.trim()).unwrap().is_weapon {
+                let old = if crate::data::repository::DataRepository::get_item_template(item.code.trim()).unwrap().is_weapon {
                     model.to_bits_d2r_v3_stored_weapon(&HuffmanTree::new())
                 } else {
                     model.to_bits_d2r_v3_stored_armor(&HuffmanTree::new())
@@ -8413,7 +8415,7 @@ mod v3_socket_composite_codec_tests {
         {
             let model = typed(item);
             let h = HuffmanTree::new();
-            let result = if item_template(item.code.trim()).unwrap().is_weapon {
+            let result = if crate::data::repository::DataRepository::get_item_template(item.code.trim()).unwrap().is_weapon {
                 model.to_bits_d2r_v3_stored_weapon(&h)
             } else {
                 model.to_bits_d2r_v3_stored_armor(&h)
@@ -8451,7 +8453,7 @@ mod v3_personalized_equipment_codec_tests {
         let huffman = HuffmanTree::new();
         if item.header.is_socketed {
             item.to_bits_d2r_v3_socket_host(&huffman)
-        } else if item_template(item.code.trim()).unwrap().is_weapon {
+        } else if crate::data::repository::DataRepository::get_item_template(item.code.trim()).unwrap().is_weapon {
             item.to_bits_d2r_v3_stored_weapon(&huffman)
         } else {
             item.to_bits_d2r_v3_stored_armor(&huffman)
@@ -8646,7 +8648,7 @@ mod v3_misc_quest_leaf_codec_tests {
                 let item=&stream.items[index];
                 assert_eq!(item.code.trim(),code);
                 assert_eq!(item.range.end-item.range.start,width);
-                assert!(item_template(code).unwrap().has_quest_difficulty);
+                assert!(crate::data::repository::DataRepository::get_item_template(code).unwrap().has_quest_difficulty);
                 assert!(!item.is_compact);
                 assert_eq!(item.body.d2r_v3_auxiliary.as_ref().unwrap().quest_difficulty,None);
                 (bytes,stream.items,index)

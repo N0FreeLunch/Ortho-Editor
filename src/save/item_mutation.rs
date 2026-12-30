@@ -149,7 +149,8 @@ fn batch_socket_target(item: &Item, requested: Option<u8>) -> Option<u8> {
     if item.sockets.unwrap_or(0) != 0 || item.header.is_runeword || item.header.is_compact {
         return None;
     }
-    let template = crate::data::repository::legacy_item_template(item.code.trim())?;
+    let template = crate::data::repository::DataRepository::get_item_template(item.code.trim())
+        .or_else(|| crate::data::repository::legacy_item_template(item.code.trim()))?;
     if !(template.is_weapon || (template.is_armor && template.has_durability)) {
         return None;
     }

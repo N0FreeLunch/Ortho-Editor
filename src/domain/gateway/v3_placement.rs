@@ -22,7 +22,7 @@ fn grid(container: ItemContainer) -> Result<InventoryGrid, &'static str> {
 }
 
 fn size(item: &Item) -> Result<ItemSize, &'static str> {
-    let template = crate::data::repository::legacy_item_template(item.code())
+    let template = crate::data::repository::DataRepository::get_item_template(item.code().trim())
         .ok_or("Unknown V3 item footprint")?;
     ItemSize::new(template.width, template.height)
 }

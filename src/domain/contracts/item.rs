@@ -444,8 +444,10 @@ impl ItemBoundaryValidator {
         {
             errors.entry("item.personalization".to_string()).or_default().push(violation);
         }
-        let template = current_item
-            .and_then(|item| crate::data::repository::legacy_item_template(item.code.trim()));
+        let template = current_item.and_then(|item| {
+            crate::data::repository::DataRepository::get_item_template(item.code.trim())
+                .or_else(|| crate::data::repository::legacy_item_template(item.code.trim()))
+        });
         let is_compact_item = current_item.is_some_and(|item| item.header.is_compact);
         let ethereal_transition = current_item.is_some_and(|item| {
             crate::domain::item::ethereal::v3_transition_target(item, dto.is_ethereal).is_some()
