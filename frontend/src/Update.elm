@@ -45,6 +45,12 @@ type alias KeyShortcutPayload =
     ShortcutPolicy.KeyShortcutPayload
 
 
+type alias SharedStashSaveResultPayload =
+    { ok : Bool
+    , error : Maybe String
+    }
+
+
 type alias Model =
     { session : Maybe SessionView
     , ui : UiState
@@ -122,7 +128,13 @@ type Msg
     | AdjustSharedAdvancedQty String Int
     | SetSharedTabGoldExact Int Int
     | ClickSaveSharedStash
+    | ClickSaveAsSharedStash
     | ClickUnloadSharedStash
+    | ConfirmSharedStashSaveAndContinue
+    | ConfirmSharedStashSaveAsAndContinue
+    | ConfirmSharedStashDiscardAndContinue
+    | CancelSharedStashUnsavedConfirm
+    | ReceiveSharedStashSaveResult SharedStashSaveResultPayload
     | ToggleCombatLab
     | SelectSkillTreeTab String
     | HoverSkill (Maybe Int)
@@ -215,6 +227,7 @@ type OutMsg
     | RequestSharedStashLoadPath String
     | RequestSharedStashBrowse (Maybe String)
     | RequestSharedStashSave
+    | RequestSharedStashSaveAs (Maybe String)
 
 
 init : Model
@@ -564,9 +577,15 @@ update msg model =
                         )
 
         OpenSharedStashConnectModal maybeTab ->
-            ( { model | ui = UiState.openSharedStashModal maybeTab model.ui }
-            , RequestSharedStashProbe
-            )
+            if isSharedStashDirty model.session then
+                ( { model | ui = UiState.openSharedStashUnsavedConfirm (UiState.PendingSwitchSharedStash maybeTab) model.ui }
+                , NoOut
+                )
+
+            else
+                ( { model | ui = UiState.openSharedStashModal maybeTab model.ui }
+                , RequestSharedStashProbe
+                )
 
         CloseSharedStashConnectModal ->
             ( { model | ui = UiState.closeSharedStashModal model.ui }, NoOut )
@@ -623,10 +642,78 @@ update msg model =
         ClickSaveSharedStash ->
             ( model, RequestSharedStashSave )
 
-        ClickUnloadSharedStash ->
-            ( { model | ui = UiState.setStashTab UiState.PersonalStash model.ui }
-            , EmitIntent Protocol.UnloadSharedStash
+        ClickSaveAsSharedStash ->
+            ( model
+            , RequestSharedStashSaveAs (model.ui.sharedStashModal.probe |> Maybe.andThen .saveDir)
             )
+
+        ClickUnloadSharedStash ->
+            ( { model | ui = UiState.openSharedStashUnsavedConfirm UiState.PendingUnloadSharedStash model.ui }
+            , NoOut
+            )
+
+        ConfirmSharedStashSaveAndContinue ->
+            ( { model
+                | ui =
+                    model.ui
+                        |> UiState.setSharedStashPendingAfterSave model.ui.sharedStashUnsavedConfirm
+                        |> UiState.closeSharedStashUnsavedConfirm
+              }
+            , RequestSharedStashSave
+            )
+
+        ConfirmSharedStashSaveAsAndContinue ->
+            ( { model
+                | ui =
+                    model.ui
+                        |> UiState.setSharedStashPendingAfterSave model.ui.sharedStashUnsavedConfirm
+                        |> UiState.closeSharedStashUnsavedConfirm
+              }
+            , RequestSharedStashSaveAs (model.ui.sharedStashModal.probe |> Maybe.andThen .saveDir)
+            )
+
+        ConfirmSharedStashDiscardAndContinue ->
+            case model.ui.sharedStashUnsavedConfirm of
+                Just action ->
+                    executeSharedStashPendingAction action model
+
+                Nothing ->
+                    ( model, NoOut )
+
+        CancelSharedStashUnsavedConfirm ->
+            ( { model
+                | ui =
+                    model.ui
+                        |> UiState.closeSharedStashUnsavedConfirm
+                        |> UiState.clearSharedStashPendingAfterSave
+              }
+            , NoOut
+            )
+
+        ReceiveSharedStashSaveResult res ->
+            if res.ok then
+                case model.ui.sharedStashPendingAfterSave of
+                    Just action ->
+                        executeSharedStashPendingAction action model
+
+                    Nothing ->
+                        ( { model | ui = UiState.clearSharedStashPendingAfterSave model.ui }, NoOut )
+
+            else
+                let
+                    nextUi =
+                        model.ui
+                            |> UiState.clearSharedStashPendingAfterSave
+                            |> (\u ->
+                                    case res.error of
+                                        Just err ->
+                                            UiState.setStatusBanner (Just ("Shared stash save failed: " ++ err)) u
+
+                                        Nothing ->
+                                            u
+                               )
+                in
+                ( { model | ui = nextUi }, NoOut )
 
         ToggleCombatLab ->
             ( { model | ui = UiState.toggleCombatLab model.ui }, NoOut )
@@ -1330,11 +1417,51 @@ update msg model =
             ( { model | ui = UiState.closeDeleteConfirm model.ui }, NoOut )
 
         HandleKeyShortcut payload ->
-            let
-                ( nextUi, maybeIntent ) =
-                    ShortcutPolicy.handleKeyShortcut payload model.session model.ui
-            in
-            ( { model | ui = nextUi }, maybeIntentToOutMsg maybeIntent )
+            case ShortcutPolicy.decideShortcut payload model.session model.ui of
+                ShortcutPolicy.SaveSharedStashUnsavedConfirm ->
+                    update ConfirmSharedStashSaveAndContinue model
+
+                ShortcutPolicy.SaveAsSharedStashUnsavedConfirm ->
+                    update ConfirmSharedStashSaveAsAndContinue model
+
+                ShortcutPolicy.DiscardSharedStashUnsavedConfirm ->
+                    update ConfirmSharedStashDiscardAndContinue model
+
+                _ ->
+                    let
+                        ( nextUi, maybeIntent ) =
+                            ShortcutPolicy.handleKeyShortcut payload model.session model.ui
+                    in
+                    ( { model | ui = nextUi }, maybeIntentToOutMsg maybeIntent )
+
+
+
+isSharedStashDirty : Maybe SessionView -> Bool
+isSharedStashDirty maybeSession =
+    maybeSession
+        |> Maybe.andThen .sharedStash
+        |> Maybe.map .dirty
+        |> Maybe.withDefault False
+
+
+executeSharedStashPendingAction : UiState.SharedStashPendingAction -> Model -> ( Model, OutMsg )
+executeSharedStashPendingAction action model =
+    let
+        clearedUi =
+            model.ui
+                |> UiState.closeSharedStashUnsavedConfirm
+                |> UiState.clearSharedStashPendingAfterSave
+    in
+    case action of
+        UiState.PendingUnloadSharedStash ->
+            ( { model | ui = UiState.setStashTab UiState.PersonalStash clearedUi }
+            , EmitIntent Protocol.UnloadSharedStash
+            )
+
+        UiState.PendingSwitchSharedStash pendingTab ->
+            ( { model | ui = UiState.openSharedStashModal pendingTab clearedUi }
+            , RequestSharedStashProbe
+            )
 
 
 

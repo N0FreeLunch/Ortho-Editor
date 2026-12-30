@@ -7633,4 +7633,140 @@ suite =
                             |> Query.has [ Selector.text "Unsaved changes" ]
                     ]
                     ()
+        , test "Dirty shared stash prompts Save/Save As/Discard/Cancel before unload or switch and header Save As works" <|
+            \_ ->
+                let
+                    baseModel =
+                        loadedModel
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+
+                    makeSharedModel isDirty =
+                        let
+                            dirtyStr =
+                                if isDirty then
+                                    "true"
+
+                                else
+                                    "false"
+
+                            sharedSessionJson =
+                                sampleSessionJson
+                                    |> String.replace
+                                        "\"shared_stash\": null"
+                                        ("\"shared_stash\": { \"source_label\": \"ModernSharedStashSoftCoreV2.d2i\", \"source_path\": \"C:\\\\Saves\\\\ModernSharedStashSoftCoreV2.d2i\", \"is_standard_location\": true, \"non_standard_warning\": null, \"dirty\": " ++ dirtyStr ++ ", \"total_gold\": 500, \"normal_tabs\": [{ \"page_index\": 0, \"label\": \"Shared 1\", \"gold\": 500, \"items\": [] }], \"advanced_slots\": [], \"chronicle_summary\": null }")
+                        in
+                        case Json.Decode.decodeString Json.Decode.value sharedSessionJson of
+                            Ok val ->
+                                Update.update (ReceiveSessionEnvelope val) baseModel
+                                    |> Tuple.first
+                                    |> Update.update (SelectStashTab (State.UiState.SharedStash 1))
+                                    |> Tuple.first
+
+                            Err _ ->
+                                baseModel
+
+                    dirtyModel =
+                        makeSharedModel True
+
+                    cleanModel =
+                        makeSharedModel False
+
+                    ( cleanUnloadModel, cleanUnloadOut ) =
+                        Update.update ClickUnloadSharedStash cleanModel
+
+                    ( _, cleanDiscardOut ) =
+                        Update.update ConfirmSharedStashDiscardAndContinue cleanUnloadModel
+
+                    ( promptModel, promptOut ) =
+                        Update.update ClickUnloadSharedStash dirtyModel
+
+                    ( escModel, escOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "Escape", code = "Escape", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            promptModel
+
+                    ( savePendingModel, savePendingOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "s", code = "KeyS", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            promptModel
+
+                    ( afterSaveOkModel, afterSaveOkOut ) =
+                        Update.update (ReceiveSharedStashSaveResult { ok = True, error = Nothing }) savePendingModel
+
+                    ( _, afterSaveFailOut ) =
+                        Update.update (ReceiveSharedStashSaveResult { ok = False, error = Just "disk full" }) savePendingModel
+
+                    ( afterSaveFailModel, _ ) =
+                        Update.update (ReceiveSharedStashSaveResult { ok = False, error = Just "disk full" }) savePendingModel
+
+                    ( _, saveAsShortcutOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "a", code = "KeyA", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            promptModel
+
+                    ( afterDiscardModel, afterDiscardOut ) =
+                        Update.update
+                            (HandleKeyShortcut { key = "d", code = "KeyD", ctrlKey = False, altKey = False, metaKey = False, isInput = False })
+                            promptModel
+
+                    ( switchPromptModel, switchPromptOut ) =
+                        Update.update (OpenSharedStashConnectModal Nothing) dirtyModel
+
+                    ( afterSwitchDiscardModel, afterSwitchDiscardOut ) =
+                        Update.update ConfirmSharedStashDiscardAndContinue switchPromptModel
+                in
+                Expect.all
+                    [ \_ ->
+                        Expect.equal NoOut cleanUnloadOut
+                    , \_ ->
+                        Expect.equal (Just State.UiState.PendingUnloadSharedStash) cleanUnloadModel.ui.sharedStashUnsavedConfirm
+                    , \_ ->
+                        Expect.equal (EmitIntent Protocol.UnloadSharedStash) cleanDiscardOut
+                    , \_ ->
+                        Expect.equal NoOut promptOut
+                    , \_ ->
+                        Workspace.view promptModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "shared-stash-unsaved-modal" ]
+                            |> Query.has
+                                [ testId "shared-unsaved-save"
+                                , testId "shared-unsaved-save-as"
+                                , testId "shared-unsaved-discard"
+                                , testId "shared-unsaved-cancel"
+                                ]
+                    , \_ ->
+                        Expect.equal Nothing escModel.ui.sharedStashUnsavedConfirm
+                    , \_ ->
+                        Expect.equal NoOut escOut
+                    , \_ ->
+                        Expect.equal RequestSharedStashSave savePendingOut
+                    , \_ ->
+                        Expect.equal (EmitIntent Protocol.UnloadSharedStash) afterSaveOkOut
+                    , \_ ->
+                        Expect.equal Nothing afterSaveOkModel.ui.sharedStashPendingAfterSave
+                    , \_ ->
+                        Expect.equal NoOut afterSaveFailOut
+                    , \_ ->
+                        Expect.equal (Just "Shared stash save failed: disk full") afterSaveFailModel.ui.statusBanner
+                    , \_ ->
+                        Expect.equal (RequestSharedStashSaveAs Nothing) saveAsShortcutOut
+                    , \_ ->
+                        Expect.equal (EmitIntent Protocol.UnloadSharedStash) afterDiscardOut
+                    , \_ ->
+                        Expect.equal Nothing afterDiscardModel.ui.sharedStashUnsavedConfirm
+                    , \_ ->
+                        Expect.equal NoOut switchPromptOut
+                    , \_ ->
+                        Expect.equal RequestSharedStashProbe afterSwitchDiscardOut
+                    , \_ ->
+                        Expect.equal True afterSwitchDiscardModel.ui.sharedStashModal.isOpen
+                    , \_ ->
+                        Workspace.view dirtyModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "shared-stash-save-as-btn" ]
+                            |> Event.simulate Event.click
+                            |> Event.expect ClickSaveAsSharedStash
+                    ]
+                    ()
         ]

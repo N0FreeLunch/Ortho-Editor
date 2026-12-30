@@ -63,6 +63,10 @@ type ShortcutDecision
     | DismissUniquePicker
     | DismissSkillDropdown
     | DismissForgeModal
+    | DismissSharedStashUnsavedConfirm
+    | SaveSharedStashUnsavedConfirm
+    | SaveAsSharedStashUnsavedConfirm
+    | DiscardSharedStashUnsavedConfirm
     | DismissSharedStashModal
     | DismissDeleteConfirm
     | DismissItemMenu
@@ -224,6 +228,9 @@ decideShortcut payload maybeSession ui =
             else
                 DismissForgeModal
 
+        else if ui.sharedStashUnsavedConfirm /= Nothing then
+            DismissSharedStashUnsavedConfirm
+
         else if ui.sharedStashModal.isOpen then
             DismissSharedStashModal
 
@@ -245,6 +252,19 @@ decideShortcut payload maybeSession ui =
 
         else if lowerKey == "d" then
             DiscardForgeCloseConfirm
+
+        else
+            IgnoreShortcut
+
+    else if ui.sharedStashUnsavedConfirm /= Nothing && not payload.ctrlKey && not payload.altKey && not payload.metaKey then
+        if lowerKey == "s" then
+            SaveSharedStashUnsavedConfirm
+
+        else if lowerKey == "a" then
+            SaveAsSharedStashUnsavedConfirm
+
+        else if lowerKey == "d" then
+            DiscardSharedStashUnsavedConfirm
 
         else
             IgnoreShortcut
@@ -457,6 +477,18 @@ applyShortcutDecision maybeSession ui decision =
             ( UiState.closeItemEditorModal ui
             , Just Protocol.DiscardItemForgeDraft
             )
+
+        DismissSharedStashUnsavedConfirm ->
+            ( UiState.closeSharedStashUnsavedConfirm ui, Nothing )
+
+        SaveSharedStashUnsavedConfirm ->
+            ( ui, Nothing )
+
+        SaveAsSharedStashUnsavedConfirm ->
+            ( ui, Nothing )
+
+        DiscardSharedStashUnsavedConfirm ->
+            ( ui, Nothing )
 
         DismissSharedStashModal ->
             ( UiState.closeSharedStashModal ui, Nothing )

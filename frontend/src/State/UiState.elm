@@ -5,13 +5,18 @@ module State.UiState exposing
     , ModalNotice
     , QuickMoveOrigin
     , SharedStashModalState
+    , SharedStashPendingAction(..)
     , SharedStashProbeInfo
     , StashTab(..)
     , ThemeMode(..)
     , Toast
     , UiState
+    , clearSharedStashPendingAfterSave
     , closeSharedStashModal
+    , closeSharedStashUnsavedConfirm
     , openSharedStashModal
+    , openSharedStashUnsavedConfirm
+    , setSharedStashPendingAfterSave
     , setSharedStashProbe
     , setSharedPageIndex
     , toggleZone1Cube
@@ -152,6 +157,11 @@ type alias SharedStashProbeInfo =
     }
 
 
+type SharedStashPendingAction
+    = PendingUnloadSharedStash
+    | PendingSwitchSharedStash (Maybe StashTab)
+
+
 type alias SharedStashModalState =
     { isOpen : Bool
     , isProbing : Bool
@@ -202,6 +212,8 @@ type alias UiState =
     , mercNameDropdownOpen : Bool
     , languageMode : DisplayLanguageMode
     , sharedStashModal : SharedStashModalState
+    , sharedStashUnsavedConfirm : Maybe SharedStashPendingAction
+    , sharedStashPendingAfterSave : Maybe SharedStashPendingAction
     , sharedPageIndex : Int
     , zone1CubeOpen : Bool
     }
@@ -240,6 +252,8 @@ init =
         , pendingTab = Nothing
         , probe = Nothing
         }
+    , sharedStashUnsavedConfirm = Nothing
+    , sharedStashPendingAfterSave = Nothing
     , sharedPageIndex = 1
     , zone1CubeOpen = True
     }
@@ -560,6 +574,26 @@ closeSharedStashModal ui =
         | sharedStashModal =
             { modal | isOpen = False, isProbing = False }
     }
+
+
+openSharedStashUnsavedConfirm : SharedStashPendingAction -> UiState -> UiState
+openSharedStashUnsavedConfirm pending ui =
+    { ui | sharedStashUnsavedConfirm = Just pending }
+
+
+closeSharedStashUnsavedConfirm : UiState -> UiState
+closeSharedStashUnsavedConfirm ui =
+    { ui | sharedStashUnsavedConfirm = Nothing }
+
+
+setSharedStashPendingAfterSave : Maybe SharedStashPendingAction -> UiState -> UiState
+setSharedStashPendingAfterSave pending ui =
+    { ui | sharedStashPendingAfterSave = pending }
+
+
+clearSharedStashPendingAfterSave : UiState -> UiState
+clearSharedStashPendingAfterSave ui =
+    { ui | sharedStashPendingAfterSave = Nothing }
 
 
 setSharedStashProbe : SharedStashProbeInfo -> UiState -> UiState

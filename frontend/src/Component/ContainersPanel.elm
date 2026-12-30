@@ -310,6 +310,7 @@ viewSharedStashStatusBar stash =
             , div [ class "shared-stash-file-actions" ]
                 [ button [ class "btn-ghost btn-xs", onClick (OpenSharedStashConnectModal Nothing) ] [ text "Switch .d2i" ]
                 , button [ class "btn-ghost btn-xs", disabled (not stash.dirty), onClick ClickSaveSharedStash ] [ text "Save .d2i" ]
+                , button [ class "btn-ghost btn-xs", attribute "data-testid" "shared-stash-save-as-btn", onClick ClickSaveAsSharedStash ] [ text "Save As..." ]
                 , button [ class "btn-ghost btn-xs", onClick ClickUnloadSharedStash ] [ text "Unload" ]
                 ]
             ]

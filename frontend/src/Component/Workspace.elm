@@ -85,6 +85,7 @@ view model =
             Nothing ->
                 text ""
         , viewSharedStashConnectModal model.ui model.session
+        , viewSharedStashUnsavedConfirmModal model.ui model.session
         ]
 
 
@@ -490,3 +491,104 @@ viewSharedStashConnectModal ui maybeSession =
                     ]
                 ]
             ]
+
+
+viewSharedStashUnsavedConfirmModal : UiState -> Maybe SessionView -> Html Msg
+viewSharedStashUnsavedConfirmModal ui maybeSession =
+    case ui.sharedStashUnsavedConfirm of
+        Nothing ->
+            text ""
+
+        Just pendingAction ->
+            let
+                stashLabel =
+                    maybeSession
+                        |> Maybe.andThen .sharedStash
+                        |> Maybe.map .sourceLabel
+                        |> Maybe.withDefault "shared_stash.d2i"
+
+                isDirty =
+                    maybeSession
+                        |> Maybe.andThen .sharedStash
+                        |> Maybe.map .dirty
+                        |> Maybe.withDefault False
+
+                actionLabel =
+                    case pendingAction of
+                        State.UiState.PendingUnloadSharedStash ->
+                            "unloading"
+
+                        State.UiState.PendingSwitchSharedStash _ ->
+                            "switching away from"
+
+                modalTitle =
+                    if isDirty then
+                        "Unsaved Shared Stash Changes"
+
+                    else
+                        "Unload Shared Stash"
+
+                modalBody =
+                    if isDirty then
+                        "Shared stash '"
+                            ++ stashLabel
+                            ++ "' has unsaved changes. How would you like to save before "
+                            ++ actionLabel
+                            ++ "?"
+
+                    else
+                        "Unload shared stash '"
+                            ++ stashLabel
+                            ++ "'? You can save a copy first or unload now."
+
+                discardBtnLabel =
+                    if isDirty then
+                        "Don't Save (D)"
+
+                    else
+                        "Unload (D)"
+            in
+            div
+                [ class "shared-stash-modal-backdrop"
+                , attribute "data-testid" "shared-stash-unsaved-modal"
+                , onClick CancelSharedStashUnsavedConfirm
+                ]
+                [ div
+                    [ class "shared-stash-modal-card"
+                    , stopPropagationOn "click" (Decode.succeed ( NoOp, True ))
+                    ]
+                    [ div [ class "panel-header" ]
+                        [ div [ class "panel-title" ] [ text modalTitle ]
+                        , button [ class "btn-ghost btn-xs", onClick CancelSharedStashUnsavedConfirm ] [ text "✕" ]
+                        ]
+                    , div [ class "shared-stash-modal-body" ]
+                        [ p [] [ text modalBody ]
+                        ]
+                    , div [ class "shared-stash-modal-actions" ]
+                        [ button
+                            [ class "btn-ghost"
+                            , attribute "data-testid" "shared-unsaved-cancel"
+                            , onClick CancelSharedStashUnsavedConfirm
+                            ]
+                            [ text "Cancel (Esc)" ]
+                        , button
+                            [ class "btn-danger-ghost"
+                            , attribute "data-testid" "shared-unsaved-discard"
+                            , onClick ConfirmSharedStashDiscardAndContinue
+                            ]
+                            [ text discardBtnLabel ]
+                        , button
+                            [ class "btn-ghost"
+                            , attribute "data-testid" "shared-unsaved-save-as"
+                            , onClick ConfirmSharedStashSaveAsAndContinue
+                            ]
+                            [ text "Save As... (A)" ]
+                        , button
+                            [ class "btn-accent"
+                            , attribute "data-testid" "shared-unsaved-save"
+                            , onClick ConfirmSharedStashSaveAndContinue
+                            ]
+                            [ text "Save (S)" ]
+                        ]
+                    ]
+                ]

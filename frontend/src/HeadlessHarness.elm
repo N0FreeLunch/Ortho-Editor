@@ -114,6 +114,9 @@ outMsgToCmd outMsg =
         RequestSharedStashSave ->
             Cmd.none
 
+        RequestSharedStashSaveAs _ ->
+            Cmd.none
+
 
 commandDecoder : Json.Decode.Decoder Msg
 commandDecoder =

@@ -815,16 +815,90 @@
 
       if (app.ports && app.ports.requestSharedStashSave) {
         app.ports.requestSharedStashSave.subscribe(() => {
-          if (!hostApi.saveSharedStash) return;
+          const notifySaveResult = (ok, error) => {
+            if (app.ports && app.ports.receiveSharedStashSaveResult) {
+              app.ports.receiveSharedStashSaveResult.send({
+                ok: Boolean(ok),
+                error: error ? String(error) : null,
+              });
+            }
+          };
+          if (!hostApi.saveSharedStash) {
+            notifySaveResult(false, "Shared stash save is not supported on this host.");
+            return;
+          }
           hostApi
             .saveSharedStash(null)
             .then((res) => {
-              if (res && res.ok && hostApi.getSession) {
-                return hostApi.getSession().then((env) => deliverEnvelope(env));
+              if (res && res.ok) {
+                if (hostApi.getSession) {
+                  return hostApi.getSession().then((env) => {
+                    deliverEnvelope(env);
+                    notifySaveResult(true, null);
+                  });
+                }
+                notifySaveResult(true, null);
+                return null;
               }
+              notifySaveResult(false, (res && res.error) || "Shared stash save failed.");
               return null;
             })
-            .catch((err) => console.error("Failed to save shared stash:", err));
+            .catch((err) => {
+              console.error("Failed to save shared stash:", err);
+              notifySaveResult(false, err);
+            });
+        });
+      }
+
+      if (app.ports && app.ports.requestSharedStashSaveAs) {
+        app.ports.requestSharedStashSaveAs.subscribe((initialDir) => {
+          const notifySaveResult = (ok, error) => {
+            if (app.ports && app.ports.receiveSharedStashSaveResult) {
+              app.ports.receiveSharedStashSaveResult.send({
+                ok: Boolean(ok),
+                error: error ? String(error) : null,
+              });
+            }
+          };
+          if (!hostApi.saveSharedStash) {
+            notifySaveResult(false, "Shared stash save is not supported on this host.");
+            return;
+          }
+          let handled = false;
+          openPathBrowser({
+            mode: "save-as",
+            ext: "d2i",
+            title: "Save Shared Stash As (.d2i)",
+            initialDir: initialDir || readStorage(STORAGE_KEYS.primaryDir),
+            defaultName: "ModernSharedStashSoftCoreV2.d2i",
+            onCancel: () => {
+              if (!handled) {
+                handled = true;
+                notifySaveResult(false, null);
+              }
+            },
+            onSelectPath: async (targetPath) => {
+              handled = true;
+              try {
+                const res = await hostApi.saveSharedStash(targetPath);
+                if (res && res.ok) {
+                  if (hostApi.getSession) {
+                    const env = await hostApi.getSession();
+                    deliverEnvelope(env);
+                  }
+                  notifySaveResult(true, null);
+                } else {
+                  notifySaveResult(false, (res && res.error) || "Shared stash save failed.");
+                }
+              } catch (err) {
+                console.error("Failed to save shared stash as:", err);
+                notifySaveResult(false, err);
+              }
+            },
+          }).catch((err) => {
+            console.error("Failed to open shared stash save-as browser:", err);
+            notifySaveResult(false, err);
+          });
         });
       }
 
@@ -944,9 +1018,14 @@
         if (browserConfirmClose) browserConfirmClose.hidden = true;
       }
 
-      function closePathBrowser() {
+      function closePathBrowser(cancelled) {
         closeBrowserCloseConfirm();
         if (browserModal) browserModal.hidden = true;
+        if (cancelled !== false && typeof browserState.onCancel === "function") {
+          const cb = browserState.onCancel;
+          browserState.onCancel = null;
+          cb();
+        }
       }
 
       async function navigatePathBrowser(dir) {
@@ -1018,6 +1097,7 @@
           defaultDir: null,
           onSelectPath: opts.onSelectPath || null,
           onSelectDir: opts.onSelectDir || null,
+          onCancel: opts.onCancel || null,
         };
         if (browserTitle) {
           browserTitle.textContent =
@@ -1096,10 +1176,11 @@
           } else if (browserState.mode === "save-as" && browserState.onSelectPath && browserState.dir) {
             let name = ((browserFilename && browserFilename.value) || "").trim();
             if (!name) return;
-            if (!name.toLowerCase().endsWith(".d2s")) name += ".d2s";
+            const targetExt = "." + (browserState.ext || "d2s").toLowerCase();
+            if (!name.toLowerCase().endsWith(targetExt)) name += targetExt;
             const sep = browserState.dir.includes("\\") ? "\\" : "/";
             const fullPath = browserState.dir.replace(/[\\/]+$/, "") + sep + name;
-            closePathBrowser();
+            closePathBrowser(false);
             await browserState.onSelectPath(fullPath);
           }
         });

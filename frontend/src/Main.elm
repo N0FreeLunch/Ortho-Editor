@@ -21,6 +21,7 @@ main =
                 Sub.batch
                     [ Ports.receiveSessionEnvelope ReceiveSessionEnvelope
                     , Ports.receiveSharedStashProbe ReceiveSharedStashProbe
+                    , Ports.receiveSharedStashSaveResult ReceiveSharedStashSaveResult
                     , Ports.receiveKeyShortcut HandleKeyShortcut
                     , Ports.receiveMarqueeMove (\p -> MoveMarquee p.x p.y p.candidateIds)
                     , Ports.receiveMarqueeUp (\_ -> CommitMarquee (ProgressionState.difficulty model.ui.progression))
@@ -78,6 +79,9 @@ outMsgToCmd outMsg =
 
         RequestSharedStashSave ->
             Ports.requestSharedStashSave ()
+
+        RequestSharedStashSaveAs maybeDir ->
+            Ports.requestSharedStashSaveAs maybeDir
 
 
 view : Model -> Html Msg

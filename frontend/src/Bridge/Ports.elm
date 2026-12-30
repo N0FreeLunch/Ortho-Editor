@@ -2,6 +2,7 @@ port module Bridge.Ports exposing
     ( KeyShortcutPayload
     , MarqueeMovePayload
     , SharedStashProbePayload
+    , SharedStashSaveResultPayload
     , emitHarnessSnapshot
     , receiveHarnessCommand
     , receiveKeyShortcut
@@ -10,10 +11,12 @@ port module Bridge.Ports exposing
     , receiveMarqueeUp
     , receiveSessionEnvelope
     , receiveSharedStashProbe
+    , receiveSharedStashSaveResult
     , requestSharedStashBrowse
     , requestSharedStashLoadPath
     , requestSharedStashProbe
     , requestSharedStashSave
+    , requestSharedStashSaveAs
     , sendIntent
     )
 
@@ -44,6 +47,12 @@ type alias SharedStashProbePayload =
     , expectedFilename : String
     , expectedPath : Maybe String
     , exists : Bool
+    }
+
+
+type alias SharedStashSaveResultPayload =
+    { ok : Bool
+    , error : Maybe String
     }
 
 
@@ -110,3 +119,13 @@ port requestSharedStashBrowse : Maybe String -> Cmd msg
 {-| Requests the host to save the loaded `.d2i` shared stash back to disk.
 -}
 port requestSharedStashSave : () -> Cmd msg
+
+
+{-| Requests the host to open a Save As `.d2i` path browser starting at an optional directory.
+-}
+port requestSharedStashSaveAs : Maybe String -> Cmd msg
+
+
+{-| Receives the outcome of a host `.d2i` Save or Save As operation.
+-}
+port receiveSharedStashSaveResult : (SharedStashSaveResultPayload -> msg) -> Sub msg

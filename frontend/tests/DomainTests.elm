@@ -201,6 +201,37 @@ shortcutPolicyTests =
                 , ShortcutPolicy.hotkeyTarget MercReplaced "r"
                 ]
                     |> Expect.equal [ Just Stash, Just Inventory, Nothing, Just Inventory ]
+        , test "shared stash unsaved confirm takes Escape precedence over connect modal and captures S/A/D" <|
+            \_ ->
+                let
+                    key k c =
+                        { key = k, code = c, ctrlKey = False, altKey = False, metaKey = False, isInput = False }
+
+                    esc =
+                        key "Escape" "Escape"
+
+                    layeredUi =
+                        UiState.init
+                            |> UiState.openSharedStashModal Nothing
+                            |> UiState.openSharedStashUnsavedConfirm UiState.PendingUnloadSharedStash
+
+                    afterFirstEsc =
+                        ShortcutPolicy.handleKeyShortcut esc Nothing layeredUi
+                            |> Tuple.first
+                in
+                [ ShortcutPolicy.decideShortcut esc Nothing layeredUi
+                , ShortcutPolicy.decideShortcut esc Nothing afterFirstEsc
+                , ShortcutPolicy.decideShortcut (key "s" "KeyS") Nothing layeredUi
+                , ShortcutPolicy.decideShortcut (key "a" "KeyA") Nothing layeredUi
+                , ShortcutPolicy.decideShortcut (key "d" "KeyD") Nothing layeredUi
+                ]
+                    |> Expect.equal
+                        [ DismissSharedStashUnsavedConfirm
+                        , DismissSharedStashModal
+                        , SaveSharedStashUnsavedConfirm
+                        , SaveAsSharedStashUnsavedConfirm
+                        , DiscardSharedStashUnsavedConfirm
+                        ]
         ]
 
 
