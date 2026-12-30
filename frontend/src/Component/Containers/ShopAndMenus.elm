@@ -389,7 +389,11 @@ viewShopBody ui session isHolding isShopDropHovered =
             session.shopGrid
 
         pages =
-            packShopEntries grid.width grid.height displayEntries
+            if isRunesGemsTab then
+                packRunesAndGems grid.width grid.height displayEntries
+
+            else
+                packShopEntries grid.width grid.height displayEntries
 
         totalPages =
             max 1 (List.length pages)
@@ -670,6 +674,139 @@ type alias PlacedShopTile =
 packShopEntries : Int -> Int -> List ShopEntry -> List (List PlacedShopTile)
 packShopEntries gridW gridH items =
     packShopPagesStep gridW gridH items [] []
+
+
+entryCode : ShopEntry -> String
+entryCode entry =
+    case entry of
+        CatalogEntry c ->
+            c.code
+
+        RolledEntry r ->
+            r.code
+
+
+isRuneEntry : ShopEntry -> Bool
+isRuneEntry entry =
+    let
+        code =
+            String.trim (entryCode entry)
+    in
+    String.startsWith "r" code
+        && String.length code
+        == 3
+        && (String.dropLeft 1 code |> String.toInt |> (/=) Nothing)
+
+
+gemFamilyOf : ShopEntry -> String
+gemFamilyOf entry =
+    let
+        code =
+            String.trim (entryCode entry)
+    in
+    if String.startsWith "sk" code then
+        "skull"
+
+    else if String.startsWith "g" code && String.length code == 3 then
+        String.right 1 code
+
+    else
+        code
+
+
+packRunesAndGems : Int -> Int -> List ShopEntry -> List (List PlacedShopTile)
+packRunesAndGems gridW gridH entries =
+    let
+        ( runes, gems ) =
+            List.partition isRuneEntry entries
+
+        runeRows =
+            chunkBy gridW runes
+
+        gemRows =
+            groupAdjacentBy gemFamilyOf gems
+                |> List.concatMap (chunkBy gridW)
+
+        placePage rows =
+            rows
+                |> List.indexedMap
+                    (\y row ->
+                        List.indexedMap
+                            (\x item -> { item = item, x = x, y = y })
+                            row
+                    )
+                |> List.concat
+
+        runePages =
+            if List.isEmpty runeRows then
+                []
+
+            else
+                chunkBy gridH runeRows |> List.map placePage
+
+        gemPages =
+            if List.isEmpty gemRows then
+                []
+
+            else
+                chunkBy gridH gemRows |> List.map placePage
+
+        allPages =
+            runePages ++ gemPages
+    in
+    if List.isEmpty allPages then
+        [ [] ]
+
+    else
+        allPages
+
+
+chunkBy : Int -> List a -> List (List a)
+chunkBy size list =
+    let
+        safeSize =
+            max 1 size
+    in
+    if List.isEmpty list then
+        []
+
+    else
+        List.take safeSize list :: chunkBy safeSize (List.drop safeSize list)
+
+
+groupAdjacentBy : (a -> comparable) -> List a -> List (List a)
+groupAdjacentBy keyFn list =
+    case list of
+        [] ->
+            []
+
+        first :: rest ->
+            let
+                k =
+                    keyFn first
+
+                ( same, remaining ) =
+                    takeWhile (\item -> keyFn item == k) rest
+            in
+            (first :: same) :: groupAdjacentBy keyFn remaining
+
+
+takeWhile : (a -> Bool) -> List a -> ( List a, List a )
+takeWhile pred list =
+    case list of
+        [] ->
+            ( [], [] )
+
+        x :: xs ->
+            if pred x then
+                let
+                    ( matched, rest ) =
+                        takeWhile pred xs
+                in
+                ( x :: matched, rest )
+
+            else
+                ( [], list )
 
 
 packShopPagesStep : Int -> Int -> List ShopEntry -> List PlacedShopTile -> List (List PlacedShopTile) -> List (List PlacedShopTile)

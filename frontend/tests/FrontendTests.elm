@@ -3988,6 +3988,103 @@ suite =
                         Expect.equal "all" magicJewelryToNormal.ui.shopCategoryFilter
                     ]
                     ()
+        , test "View A Shop paginates Runes & Gems into Runes (Page 1), 6 Gem families (Page 2), and Skulls (Page 3)" <|
+            \_ ->
+                let
+                    makeEntry code nameEn =
+                        { catalogId = "base:" ++ code
+                        , code = code
+                        , nameEn = nameEn
+                        , nameKo = nameEn
+                        , quality = QualityNormal
+                        , category = "runes_gems"
+                        , width = 1
+                        , height = 1
+                        , imageUrl = Nothing
+                        , summary = "Normal · " ++ code
+                        , properties = []
+                        , propertiesKo = []
+                        }
+
+                    runeEntries =
+                        List.range 1 33
+                            |> List.map
+                                (\n ->
+                                    let
+                                        code =
+                                            "r" ++ String.padLeft 2 '0' (String.fromInt n)
+                                    in
+                                    makeEntry code code
+                                )
+
+                    gemEntries =
+                        [ "v", "b", "g", "r", "y", "w" ]
+                            |> List.concatMap
+                                (\suffix ->
+                                    [ "c", "f", "s", "l", "p" ]
+                                        |> List.map (\grade -> makeEntry ("g" ++ grade ++ suffix) ("g" ++ grade ++ suffix))
+                                )
+
+                    skullEntries =
+                        [ "skc", "skf", "sku", "skl", "skz" ]
+                            |> List.map (\code -> makeEntry code code)
+
+                    runesGemsCatalog =
+                        runeEntries ++ gemEntries ++ skullEntries
+
+                    baseRunesGemsModel =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s -> { s | shopCatalog = runesGemsCatalog })
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (SelectShopCategory "runes_gems")
+                            |> Tuple.first
+
+                    page2Model =
+                        baseRunesGemsModel
+                            |> Update.update (ChangeShopPage 1)
+                            |> Tuple.first
+
+                    page3Model =
+                        baseRunesGemsModel
+                            |> Update.update (ChangeShopPage 2)
+                            |> Tuple.first
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view baseRunesGemsModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shop-page-indicator" ] >> Query.has [ Selector.text "Page 1 / 3 (68 items)" ]
+                                , Query.find [ testId "shop-item-base:r01" ] >> Query.has [ Selector.text "r01" ]
+                                , Query.find [ testId "shop-item-base:r33" ] >> Query.has [ Selector.text "r33" ]
+                                , Query.findAll [ testId "shop-item-base:gcv" ] >> Query.count (Expect.equal 0)
+                                ]
+                    , \_ ->
+                        Workspace.view page2Model
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shop-page-indicator" ] >> Query.has [ Selector.text "Page 2 / 3 (68 items)" ]
+                                , Query.find [ testId "shop-item-base:gcv" ] >> Query.has [ Selector.text "gcv" ]
+                                , Query.find [ testId "shop-item-base:gpw" ] >> Query.has [ Selector.text "gpw" ]
+                                , Query.findAll [ testId "shop-item-base:r01" ] >> Query.count (Expect.equal 0)
+                                , Query.findAll [ testId "shop-item-base:skc" ] >> Query.count (Expect.equal 0)
+                                ]
+                    , \_ ->
+                        Workspace.view page3Model
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "shop-page-indicator" ] >> Query.has [ Selector.text "Page 3 / 3 (68 items)" ]
+                                , Query.find [ testId "shop-item-base:skc" ] >> Query.has [ Selector.text "skc" ]
+                                , Query.find [ testId "shop-item-base:skz" ] >> Query.has [ Selector.text "skz" ]
+                                , Query.findAll [ testId "shop-item-base:gcv" ] >> Query.count (Expect.equal 0)
+                                ]
+                    ]
+                    ()
         , test "ForgeModal renders V3 Identified, Sockets/Runes, Unidentified notice, SingleSkill 107, and SkillCharges 204 controls" <|
             \_ ->
                 let
