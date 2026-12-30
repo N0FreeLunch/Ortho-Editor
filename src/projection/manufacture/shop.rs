@@ -1,6 +1,7 @@
 //! Static catalog construction and seeded shop offers.
 
 use std::collections::HashSet;
+use std::sync::OnceLock;
 
 use super::{
     ManufactureItemSpec, ManufactureKind, ManufactureRollPolicy, ManufactureStaffmodView,
@@ -15,8 +16,8 @@ use crate::data::intrinsics::{AUTO_MAGIC_SOURCES, ITEM_INTRINSIC_SOURCES};
 use crate::data::runeword_construction::RUNEWORD_CREATION_TEMPLATES;
 use crate::data::skills::SKILLS;
 use crate::data::unique_construction::UNIQUE_CREATION_TEMPLATES;
-use crate::domain::item::affix_catalog::is_affix_eligible_for;
-use crate::domain::item::{Item, type_hierarchy};
+use crate::domain::item::affix_catalog::{is_affix_eligible_for, rare_names};
+use crate::domain::item::{Item, ItemQuality, type_hierarchy};
 use crate::engine::formatter::format_item;
 use crate::inventory::get_item_size;
 use crate::localization::get_loc;
@@ -682,19 +683,28 @@ fn sort_runes_gems_catalog_entries(out: &mut [ShopCatalogItemView]) {
     }
 }
 
+pub(crate) fn splitmix64(mut z: u64) -> u64 {
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
 struct ShopRng(u64);
 
 impl ShopRng {
     fn new(seed: u64) -> Self {
-        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+        // Mix caller seeds so linearly stepped seeds do not coalesce with the internal Weyl step.
+        let mixed = splitmix64(seed);
+        Self(if mixed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            mixed
+        })
     }
 
     fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+        splitmix64(self.0)
     }
 
     fn gen_range(&mut self, lo: usize, hi_inclusive: usize) -> usize {
@@ -901,6 +911,32 @@ fn rolled_spec(
     shop_spec(code, kind, roll, ilvl, staffmods)
 }
 
+fn rare_name_id_pools() -> &'static (Vec<u8>, Vec<u8>) {
+    static POOLS: OnceLock<(Vec<u8>, Vec<u8>)> = OnceLock::new();
+    POOLS.get_or_init(|| {
+        let mut prefixes = Vec::new();
+        let mut suffixes = Vec::new();
+        for row in rare_names() {
+            let Ok(id) = u8::try_from(row.id) else {
+                continue;
+            };
+            if row.is_prefix {
+                prefixes.push(id);
+            } else {
+                suffixes.push(id);
+            }
+        }
+        (prefixes, suffixes)
+    })
+}
+
+fn roll_rare_name_pair(rng: &mut ShopRng) -> Option<[u8; 2]> {
+    let (prefixes, suffixes) = rare_name_id_pools();
+    let &prefix = rng.pick(prefixes)?;
+    let &suffix = rng.pick(suffixes)?;
+    Some([prefix, suffix])
+}
+
 fn push_rolled_offer(
     offers: &mut Vec<(ShopRolledOfferView, Item)>,
     rng: &mut ShopRng,
@@ -911,10 +947,19 @@ fn push_rolled_offer(
 ) {
     let offer_idx = offers.len();
     let item_seed = (rng.next_u64() as u32) ^ (offer_idx as u32).wrapping_mul(0x9E37_79B9);
-    let Ok(item) = manufacture_rolled_shop_item(&mut spec, item_seed, automagic_candidates)
+    let Ok(mut item) = manufacture_rolled_shop_item(&mut spec, item_seed, automagic_candidates)
     else {
         return;
     };
+    if matches!(
+        item.header.quality,
+        Some(ItemQuality::Rare) | Some(ItemQuality::Crafted)
+    ) {
+        if let Some([prefix, suffix]) = roll_rare_name_pair(rng) {
+            item.rare_name_1 = Some(prefix);
+            item.rare_name_2 = Some(suffix);
+        }
+    }
     let Some(display) = shop_item_display(&item, ilvl as u8) else {
         return;
     };
@@ -1397,5 +1442,100 @@ mod tests {
 
         let expected_refs: Vec<&str> = expected.iter().map(String::as_str).collect();
         assert_eq!(runes_gems, expected_refs);
+    }
+
+    #[test]
+    fn linear_reroll_seeds_do_not_coalesce_rare_offers() {
+        let mut all_sigs = HashSet::new();
+        let mut prev_sigs: Option<HashSet<(String, i32, [Option<u16>; 6])>> = None;
+        let mut total_offers = 0usize;
+
+        for counter in 2u64..=6 {
+            let seed = 0x2026_1126_0000_u64
+                .wrapping_add(counter.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let offers =
+                roll_shop_offers_for_quality(seed, 70, 90, ItemQualityKind::QualityRare);
+            assert_eq!(offers.len(), 10, "expected 10 rare offers for counter {counter}");
+
+            let round_sigs: HashSet<(String, i32, [Option<u16>; 6])> = offers
+                .iter()
+                .map(|(offer, item)| {
+                    (offer.code.clone(), offer.item_level, item.rare_affixes)
+                })
+                .collect();
+
+            if let Some(prev) = &prev_sigs {
+                let overlap = round_sigs.intersection(prev).count();
+                assert!(
+                    overlap <= 1,
+                    "linearly stepped seeds coalesced at counter {counter}: {overlap} identical offers"
+                );
+            }
+            for sig in &round_sigs {
+                all_sigs.insert(sig.clone());
+            }
+            total_offers += offers.len();
+            prev_sigs = Some(round_sigs);
+        }
+
+        assert!(
+            all_sigs.len() >= total_offers - 2,
+            "expected high uniqueness across 5 rounds, got {} unique out of {}",
+            all_sigs.len(),
+            total_offers
+        );
+    }
+
+    #[test]
+    fn rolled_rare_and_crafted_shop_offers_have_diverse_valid_rare_names() {
+        use crate::domain::item::HuffmanTree;
+        use crate::domain::item::affix_catalog::lookup_rare_name;
+
+        let huffman = HuffmanTree::new();
+        for quality in [ItemQualityKind::QualityRare, ItemQualityKind::QualityCrafted] {
+            let mut id_pairs = HashSet::new();
+            let mut display_names = HashSet::new();
+            let mut checked = 0usize;
+
+            for seed in [101u64, 202, 303] {
+                let offers = roll_shop_offers_for_quality(seed, 70, 90, quality);
+                assert!(!offers.is_empty(), "expected offers for {quality:?}");
+                for (offer, item) in offers {
+                    let n1 = item.rare_name_1.expect("rolled item must have rare_name_1");
+                    let n2 = item.rare_name_2.expect("rolled item must have rare_name_2");
+                    assert!(
+                        lookup_rare_name(usize::from(n1)).is_some_and(|row| row.is_prefix),
+                        "rare_name_1 {n1} must be a valid prefix ID"
+                    );
+                    assert!(
+                        lookup_rare_name(usize::from(n2)).is_some_and(|row| !row.is_prefix),
+                        "rare_name_2 {n2} must be a valid suffix ID"
+                    );
+                    let bits = item
+                        .to_bits_d2r_v3(&huffman)
+                        .unwrap_or_else(|e| panic!("v3 serialize failed for {quality:?}: {e}"));
+                    assert!(!bits.is_empty());
+
+                    id_pairs.insert((n1, n2));
+                    display_names.insert(offer.name_en.clone());
+                    checked += 1;
+                }
+            }
+
+            assert!(
+                id_pairs.len() >= 10,
+                "expected diverse rare name ID pairs for {quality:?}, got {} out of {checked}",
+                id_pairs.len()
+            );
+            assert!(
+                display_names.len() >= 10,
+                "expected diverse display names for {quality:?}, got {} out of {checked}",
+                display_names.len()
+            );
+            assert!(
+                !(display_names.len() == 1 && display_names.contains("Shadow Crest")),
+                "{quality:?} offers remained stuck on Shadow Crest"
+            );
+        }
     }
 }

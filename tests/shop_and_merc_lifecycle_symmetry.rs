@@ -877,3 +877,59 @@ fn merc_act_switch_blocks_replaced_staging_collision_and_keeps_same_act_noop_his
         .expect("write witness save");
     }
 }
+
+#[test]
+fn consecutive_rare_shop_rerolls_do_not_coalesce_and_randomize_names() {
+    let bytes = fixture_bytes(AMAZON_SCROLLS);
+    let mut session = EditorSession::from_bytes(&bytes, "amazon_10_scrolls.d2s")
+        .expect("open amazon fixture");
+
+    let mut distinct_names = BTreeSet::new();
+    let mut prev_sigs: Option<BTreeSet<(String, i32, String, Vec<String>)>> = None;
+
+    for round in 1..=4 {
+        let env = apply(
+            &mut session,
+            UiIntent::RerollShop {
+                ilvl_min: 70,
+                ilvl_max: 90,
+                quality: Some(ItemQualityKind::QualityRare),
+            },
+        );
+        let view = env.session.expect("session view after rare reroll");
+        let rares: Vec<_> = view
+            .shop_rolled_items
+            .iter()
+            .filter(|o| o.quality == ItemQualityKind::QualityRare)
+            .collect();
+        assert_eq!(rares.len(), 10, "expected 10 rare offers on round {round}");
+
+        let round_sigs: BTreeSet<(String, i32, String, Vec<String>)> = rares
+            .iter()
+            .map(|o| {
+                distinct_names.insert(o.name_en.clone());
+                (
+                    o.code.clone(),
+                    o.item_level,
+                    o.summary.clone(),
+                    o.properties.clone(),
+                )
+            })
+            .collect();
+
+        if let Some(prev) = &prev_sigs {
+            let overlap = round_sigs.intersection(prev).count();
+            assert!(
+                overlap <= 1,
+                "rare shop reroll round {round} coalesced with previous round: {overlap} identical offers"
+            );
+        }
+        prev_sigs = Some(round_sigs);
+    }
+
+    assert!(
+        distinct_names.len() >= 15,
+        "expected diverse rare display names across 40 rerolled offers, got {} ({distinct_names:?})",
+        distinct_names.len()
+    );
+}

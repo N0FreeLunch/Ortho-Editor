@@ -8246,8 +8246,12 @@ impl EditorSession {
 
     fn next_reroll_seed(&mut self) -> u64 {
         self.shop_reroll_counter = self.shop_reroll_counter.wrapping_add(1);
-        0x2026_1126_0000_u64
-            .wrapping_add(self.shop_reroll_counter.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        // Apply SplitMix64 mixing so consecutive reroll seeds do not coalesce inside ShopRng.
+        let mut z = 0x2026_1126_0000_u64
+            .wrapping_add(self.shop_reroll_counter.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
     }
 
     fn spawn_prefetch_for_quality(&mut self, quality: ItemQualityKind, min_lvl: i32, max_lvl: i32) {
