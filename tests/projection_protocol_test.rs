@@ -949,6 +949,112 @@ fn shop_catalog_includes_all_runes_gems_and_consumables() {
 }
 
 #[test]
+fn shop_catalog_includes_other_bases_and_excludes_white_jewelry_charms() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+    let bytes = fs::read(&path).expect("read TESTDRUID fixture");
+    let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+        .expect("parse fixture");
+    let initial = session.project();
+    let initial_count = initial.items.len();
+
+    let expected_codes = ["rin", "amu", "cm1", "cm2", "cm3", "jew"];
+    for code in expected_codes {
+        let cid = format!("base:{code}");
+        let entry = initial
+            .shop_catalog
+            .iter()
+            .find(|c| c.catalog_id == cid)
+            .unwrap_or_else(|| panic!("missing other_bases catalog entry {cid}"));
+        assert_eq!(entry.quality, ItemQualityKind::QualityNormal);
+        assert_eq!(
+            entry.category, "other_bases",
+            "non-drop base {code} must be routed to other_bases"
+        );
+    }
+
+    for entry in &initial.shop_catalog {
+        if matches!(
+            entry.quality,
+            ItemQualityKind::QualityLow
+                | ItemQualityKind::QualityNormal
+                | ItemQualityKind::QualitySuperior
+        ) {
+            assert_ne!(
+                entry.category, "jewelry_charms",
+                "white quality entry {} must not use jewelry_charms category",
+                entry.catalog_id
+            );
+        }
+    }
+
+    let other_bases_footprints: Vec<ShopTileFootprint> = initial
+        .shop_catalog
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.quality == ItemQualityKind::QualityNormal && c.category == "other_bases")
+        .map(|(index, c)| ShopTileFootprint {
+            index,
+            width: c.width,
+            height: c.height,
+        })
+        .collect();
+    assert_eq!(other_bases_footprints.len(), expected_codes.len());
+    let pages = initial
+        .shop_grid
+        .pack_pages(&other_bases_footprints)
+        .expect("pack other_bases pages");
+    initial
+        .shop_grid
+        .validate_placed_pages(&pages)
+        .expect("other_bases pages must stay inside 10x6 grid without overlaps");
+
+    let initial_normal_code_count = |code: &str| {
+        initial
+            .items
+            .iter()
+            .filter(|it| it.code.trim() == code && it.quality == ItemQualityKind::QualityNormal)
+            .count()
+    };
+    let expected_counts: Vec<(&str, usize)> = expected_codes
+        .iter()
+        .map(|&code| (code, initial_normal_code_count(code) + 1))
+        .collect();
+
+    for code in expected_codes {
+        let cid = format!("base:{code}");
+        let res = session.apply_intent(UiIntent::SpawnShopItem {
+            catalog_id: cid.clone(),
+            target_container: ShopSpawnTarget::SpawnAuto,
+        });
+        assert!(
+            res.ok,
+            "failed to spawn {cid}: {}",
+            res.rejection.map(|r| r.message).unwrap_or_default()
+        );
+    }
+
+    let exported = session
+        .to_save_bytes()
+        .expect("export save with spawned other_bases items");
+    let reloaded =
+        EditorSession::from_bytes(&exported, "shop_other_bases.d2s").expect("reload exported save");
+    let reloaded_view = reloaded.project();
+    assert_eq!(reloaded_view.items.len(), initial_count + expected_codes.len());
+    for (code, expected_count) in expected_counts {
+        let actual_count = reloaded_view
+            .items
+            .iter()
+            .filter(|it| it.code.trim() == code && it.quality == ItemQualityKind::QualityNormal)
+            .count();
+        assert_eq!(
+            actual_count, expected_count,
+            "reloaded save missing Normal other_bases item {code}"
+        );
+    }
+}
+
+#[test]
 fn cycle_15_revision_increments_and_intent_omits_static_shop_catalog() {
     fn assert_catalogs_omitted(view: &d2r_core::projection::SessionView) {
         assert!(view.shop_catalog.is_empty());

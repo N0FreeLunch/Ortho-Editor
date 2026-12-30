@@ -430,7 +430,13 @@ fn shop_item_display(item: &Item, display_level: u8) -> Option<ShopItemDisplay> 
     } else {
         ItemQualityKind::from_item(item.header.quality, item.header.is_runeword)
     };
-    let category = shop_category_for_code(&code).to_string();
+    let base_category = shop_category_for_code(&code);
+    let category = if quality == ItemQualityKind::QualityNormal && base_category == "jewelry_charms" {
+        "other_bases"
+    } else {
+        base_category
+    }
+    .to_string();
     Some(ShopItemDisplay {
         code,
         name_en: en.name,
@@ -519,6 +525,17 @@ pub fn build_verified_shop_catalog() -> Vec<ShopCatalogItemView> {
                     format!("base:{code}"),
                     None,
                     format!("Normal · {code}"),
+                );
+            } else if types
+                .iter()
+                .any(|t| matches!(*t, "ring" | "amul" | "char" | "jewl"))
+            {
+                try_push_shop_entry(
+                    &mut out,
+                    &mut seen_catalog_ids,
+                    format!("base:{code}"),
+                    None,
+                    format!("Other Base · {code}"),
                 );
             }
             continue;
@@ -1195,5 +1212,108 @@ mod tests {
             item.properties.iter().any(|p| p.stat_id == policy::STAFFMOD_STAT_ID),
             "orb should retain rolled staffmods alongside automagic"
         );
+    }
+
+    #[test]
+    fn other_bases_catalog_contains_normal_jewelry_and_charms_with_d2s_roundtrip() {
+        use crate::projection::{EditorSession, ShopSpawnTarget, UiIntent};
+        use std::fs;
+        use std::path::Path;
+
+        let expected_codes = ["rin", "amu", "cm1", "cm2", "cm3", "jew"];
+        for code in expected_codes {
+            let cid = format!("base:{code}");
+            if let Err(rej) = build_v3_shop_item_by_id(&cid) {
+                panic!("build_v3_shop_item_by_id({cid}) failed: {rej:?}");
+            }
+        }
+
+        let catalog = build_verified_shop_catalog();
+        let other_bases: Vec<&ShopCatalogItemView> = catalog
+            .iter()
+            .filter(|c| c.category == "other_bases")
+            .collect();
+        for code in expected_codes {
+            let cid = format!("base:{code}");
+            let entry = other_bases
+                .iter()
+                .find(|c| c.catalog_id == cid)
+                .unwrap_or_else(|| panic!("missing other_bases catalog entry {cid}"));
+            assert_eq!(entry.quality, ItemQualityKind::QualityNormal);
+            assert!(!entry.name_en.trim().is_empty(), "{cid} missing name_en");
+            assert!(!entry.name_ko.trim().is_empty(), "{cid} missing name_ko");
+        }
+        assert_eq!(
+            other_bases.len(),
+            expected_codes.len(),
+            "unexpected other_bases entries: {:?}",
+            other_bases.iter().map(|c| &c.catalog_id).collect::<Vec<_>>()
+        );
+
+        for entry in &catalog {
+            if matches!(
+                entry.quality,
+                ItemQualityKind::QualityLow
+                    | ItemQualityKind::QualityNormal
+                    | ItemQualityKind::QualitySuperior
+            ) {
+                assert_ne!(
+                    entry.category, "jewelry_charms",
+                    "white quality entry {} must not use jewelry_charms category",
+                    entry.catalog_id
+                );
+            }
+        }
+
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Quest3_AnyaRescued.d2s");
+        let bytes = fs::read(&path).expect("read TESTDRUID fixture");
+        let mut session = EditorSession::from_bytes(&bytes, "TESTDRUID_Quest3_AnyaRescued.d2s")
+            .expect("parse fixture");
+        let initial = session.project();
+        let initial_counts: Vec<(&str, usize)> = expected_codes
+            .iter()
+            .map(|&code| {
+                let count = initial
+                    .items
+                    .iter()
+                    .filter(|it| it.code.trim() == code && it.quality == ItemQualityKind::QualityNormal)
+                    .count();
+                (code, count)
+            })
+            .collect();
+
+        for code in expected_codes {
+            let cid = format!("base:{code}");
+            let res = session.apply_intent(UiIntent::SpawnShopItem {
+                catalog_id: cid.clone(),
+                target_container: ShopSpawnTarget::SpawnAuto,
+            });
+            assert!(
+                res.ok,
+                "failed to spawn {cid}: {}",
+                res.rejection.map(|r| r.message).unwrap_or_default()
+            );
+        }
+
+        let exported = session
+            .to_save_bytes()
+            .expect("export save with spawned other_bases items");
+        let reloaded = EditorSession::from_bytes(&exported, "shop_other_bases.d2s")
+            .expect("reload exported save");
+        let reloaded_view = reloaded.project();
+        assert_eq!(reloaded_view.items.len(), initial.items.len() + expected_codes.len());
+        for (code, before_count) in initial_counts {
+            let after_count = reloaded_view
+                .items
+                .iter()
+                .filter(|it| it.code.trim() == code && it.quality == ItemQualityKind::QualityNormal)
+                .count();
+            assert_eq!(
+                after_count,
+                before_count + 1,
+                "reloaded save missing Normal other_bases item {code}"
+            );
+        }
     }
 }
