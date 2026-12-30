@@ -625,7 +625,61 @@ pub fn build_verified_shop_catalog() -> Vec<ShopCatalogItemView> {
         }
     }
 
+    sort_runes_gems_catalog_entries(&mut out);
+
     out
+}
+
+fn runes_gems_sort_key(code: &str) -> (u8, u8, u8, String) {
+    let trimmed = code.trim();
+    let template = crate::data::DataRepository::get_item_template(trimmed);
+    let item_type = template.and_then(|t| t.item_type);
+    if item_type == Some("rune") {
+        let rune_num = trimmed
+            .strip_prefix('r')
+            .and_then(|n| n.parse::<u8>().ok())
+            .unwrap_or(u8::MAX);
+        return (0, rune_num, 0, trimmed.to_string());
+    }
+
+    let family_rank = match item_type {
+        Some("gema") => 0,
+        Some("gems") => 1,
+        Some("geme") => 2,
+        Some("gemr") => 3,
+        Some("gemt") => 4,
+        Some("gemd") => 5,
+        Some("gemz") => 6,
+        _ => 7,
+    };
+    let grade_rank = match template.and_then(|t| t.item_type2) {
+        Some("gem0") => 0,
+        Some("gem1") => 1,
+        Some("gem2") => 2,
+        Some("gem3") => 3,
+        Some("gem4") => 4,
+        _ => 5,
+    };
+    (1, family_rank, grade_rank, trimmed.to_string())
+}
+
+fn sort_runes_gems_catalog_entries(out: &mut [ShopCatalogItemView]) {
+    let indices: Vec<usize> = out
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, entry)| (entry.category == "runes_gems").then_some(idx))
+        .collect();
+    if indices.len() <= 1 {
+        return;
+    }
+    let mut sorted: Vec<ShopCatalogItemView> = indices
+        .iter()
+        .map(|&idx| out[idx].clone())
+        .collect();
+    sorted.sort_by_key(|entry| runes_gems_sort_key(&entry.code));
+    for (idx, entry) in indices.into_iter().zip(sorted) {
+        out[idx] = entry;
+    }
 }
 
 struct ShopRng(u64);
@@ -1315,5 +1369,33 @@ mod tests {
                 "reloaded save missing Normal other_bases item {code}"
             );
         }
+    }
+
+    #[test]
+    fn runes_gems_catalog_is_sorted_by_rune_number_then_gem_family_and_grade() {
+        let catalog = build_verified_shop_catalog();
+        let runes_gems: Vec<&str> = catalog
+            .iter()
+            .filter(|c| c.category == "runes_gems")
+            .map(|c| c.code.as_str())
+            .collect();
+
+        let mut expected: Vec<String> = (1..=33).map(|n| format!("r{n:02}")).collect();
+        for suffix in ['v', 'b', 'g', 'r', 'y', 'w'] {
+            for grade in ['c', 'f', 's', 'l', 'p'] {
+                let code = if suffix == 'v' && grade == 'l' {
+                    "gzv".to_string()
+                } else {
+                    format!("g{grade}{suffix}")
+                };
+                expected.push(code);
+            }
+        }
+        for code in ["skc", "skf", "sku", "skl", "skz"] {
+            expected.push(code.to_string());
+        }
+
+        let expected_refs: Vec<&str> = expected.iter().map(String::as_str).collect();
+        assert_eq!(runes_gems, expected_refs);
     }
 }
