@@ -683,129 +683,70 @@ impl InventoryGrid {
     /// 1. 10x10 Grid Containment: All stash items must fit inside 10 columns x 10 rows (x + w <= 10, y + h <= 10).
     /// 2. 2D Mutual Exclusivity: No two stash items may overlap in any of the 100 cells (u128 bitmask).
     pub fn validate_stash_integrity(items: &[Item]) -> Result<(), ContainerIntegrityError> {
-        let mut occupied_mask: u128 = 0;
-        let mut cell_occupant: [Option<&str>; 100] = [None; 100];
-
-        for item in items {
-            let it = ItemPlacement::new(item);
-            if it.should_skip() {
-                continue;
-            }
-
-            if it.is_stash() {
-                let (w, h) = it.size();
-                let it_code = it.code();
-
-                if it.x() + w > 10 || it.y() + h > 10 {
-                    return Err(ContainerIntegrityError::OutOfBounds {
-                        container: ContainerKind::Stash,
-                        item_code: it_code.to_string(),
-                        x: it.x(),
-                        y: it.y(),
-                        w,
-                        h,
-                    });
-                }
-
-                let mut item_mask = 0u128;
-                for r in it.y()..(it.y() + h) {
-                    for c in it.x()..(it.x() + w) {
-                        let bit = (r as usize) * 10 + (c as usize);
-                        item_mask |= 1u128 << bit;
-                    }
-                }
-
-                if occupied_mask & item_mask != 0 {
-                    for r in it.y()..(it.y() + h) {
-                        for c in it.x()..(it.x() + w) {
-                            let bit = (r as usize) * 10 + (c as usize);
-                            if (occupied_mask & (1u128 << bit)) != 0 {
-                                if let Some(existing_code) = cell_occupant[bit] {
-                                    return Err(ContainerIntegrityError::Collision {
-                                        container: ContainerKind::Stash,
-                                        item_a: existing_code.to_string(),
-                                        item_b: it_code.to_string(),
-                                        x: c,
-                                        y: r,
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-
-                occupied_mask |= item_mask;
-                for r in it.y()..(it.y() + h) {
-                    for c in it.x()..(it.x() + w) {
-                        cell_occupant[(r as usize) * 10 + (c as usize)] = Some(it_code);
-                    }
-                }
-            }
-        }
-
-        Ok(())
+        Self::validate_storage_grid::<u128, 10>(items, ContainerKind::Stash, |it| it.is_stash())
     }
 
     /// Enforces Player Inventory physical invariants across items placed in inventory (`page == 0 && location == 0`):
     /// 1. 10x4 Grid Containment: All inventory items must fit inside 10 columns x 4 rows (x + w <= 10, y + h <= 4).
     /// 2. 2D Mutual Exclusivity: No two inventory items may overlap in any of the 40 cells (u64 bitmask).
     pub fn validate_inventory_integrity(items: &[Item]) -> Result<(), ContainerIntegrityError> {
-        let mut occupied_mask: u64 = 0;
-        let mut cell_occupant: [Option<&str>; 40] = [None; 40];
+        Self::validate_storage_grid::<u64, 4>(items, ContainerKind::Inventory, |it| it.is_inventory())
+    }
+
+    fn validate_storage_grid<Mask, const ROWS: usize>(
+        items: &[Item],
+        container: ContainerKind,
+        belongs: impl Fn(&ItemPlacement<'_>) -> bool,
+    ) -> Result<(), ContainerIntegrityError>
+    where
+        Mask: Copy
+            + From<u8>
+            + PartialEq
+            + std::ops::Shl<usize, Output = Mask>
+            + std::ops::BitOrAssign
+            + std::ops::BitAnd<Output = Mask>,
+    {
+        let mut occupied = Mask::from(0);
+        let mut occupants: [[Option<&str>; 10]; ROWS] = [[None; 10]; ROWS];
 
         for item in items {
             let it = ItemPlacement::new(item);
-            if it.should_skip() {
+            if it.should_skip() || !belongs(&it) {
                 continue;
             }
 
-            if it.is_inventory() {
-                let (w, h) = it.size();
-                let it_code = it.code();
+            let (x, y) = (it.x(), it.y());
+            let (w, h) = it.size();
+            let code = it.code();
+            if x + w > 10 || y + h > ROWS as u8 {
+                return Err(ContainerIntegrityError::OutOfBounds {
+                    container,
+                    item_code: code.to_string(),
+                    x,
+                    y,
+                    w,
+                    h,
+                });
+            }
 
-                if it.x() + w > 10 || it.y() + h > 4 {
-                    return Err(ContainerIntegrityError::OutOfBounds {
-                        container: ContainerKind::Inventory,
-                        item_code: it_code.to_string(),
-                        x: it.x(),
-                        y: it.y(),
-                        w,
-                        h,
-                    });
-                }
-
-                let mut item_mask = 0u64;
-                for r in it.y()..(it.y() + h) {
-                    for c in it.x()..(it.x() + w) {
-                        let bit = (r as usize) * 10 + (c as usize);
-                        item_mask |= 1u64 << bit;
-                    }
-                }
-
-                if occupied_mask & item_mask != 0 {
-                    for r in it.y()..(it.y() + h) {
-                        for c in it.x()..(it.x() + w) {
-                            let bit = (r as usize) * 10 + (c as usize);
-                            if (occupied_mask & (1u64 << bit)) != 0 {
-                                if let Some(existing_code) = cell_occupant[bit] {
-                                    return Err(ContainerIntegrityError::Collision {
-                                        container: ContainerKind::Inventory,
-                                        item_a: existing_code.to_string(),
-                                        item_b: it_code.to_string(),
-                                        x: c,
-                                        y: r,
-                                    });
-                                }
-                            }
+            // Scan in row-major order so the first conflicting cell determines the error.
+            for row in y..y + h {
+                for col in x..x + w {
+                    let cell = &mut occupants[row as usize][col as usize];
+                    let bit = Mask::from(1) << (row as usize * 10 + col as usize);
+                    if occupied & bit != Mask::from(0) {
+                        if let Some(existing) = *cell {
+                            return Err(ContainerIntegrityError::Collision {
+                                container,
+                                item_a: existing.to_string(),
+                                item_b: code.to_string(),
+                                x: col,
+                                y: row,
+                            });
                         }
                     }
-                }
-
-                occupied_mask |= item_mask;
-                for r in it.y()..(it.y() + h) {
-                    for c in it.x()..(it.x() + w) {
-                        cell_occupant[(r as usize) * 10 + (c as usize)] = Some(it_code);
-                    }
+                    occupied |= bit;
+                    *cell = Some(code);
                 }
             }
         }
