@@ -343,7 +343,7 @@ fn handle(mut stream: TcpStream, observe: bool) -> std::io::Result<()> {
         ("POST", "/api/elm/shared-stash/save-path") => {
             let payload: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             let explicit_path = payload.get("path").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-            let guard = elm_host_store()
+            let mut guard = elm_host_store()
                 .lock()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
             let target_path = explicit_path
@@ -353,7 +353,10 @@ fn handle(mut stream: TcpStream, observe: bool) -> std::io::Result<()> {
             };
             match guard.session.to_shared_stash_bytes() {
                 Ok(bytes) => match fs::write(Path::new(&dest), &bytes) {
-                    Ok(()) => json_reply(&mut stream, 200, &json!({"ok": true, "path": dest, "byte_len": bytes.len()})),
+                    Ok(()) => {
+                        guard.session.mark_shared_stash_saved(Some(dest.clone()));
+                        json_reply(&mut stream, 200, &json!({"ok": true, "path": dest, "byte_len": bytes.len()}))
+                    }
                     Err(error) => json_reply(&mut stream, 500, &json!({"ok": false, "error": error.to_string()})),
                 },
                 Err(error) => json_reply(&mut stream, 422, &json!({"ok": false, "error": error})),

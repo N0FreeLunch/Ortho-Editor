@@ -5994,8 +5994,8 @@ impl EditorSession {
         self.mutate_forge_item(item_index, |item| {
             ensure_item_editable(item, item_index, only_quantity)?;
 
-        use crate::domain::item::ethereal::{PhysicalFieldEdits, is_v3_transition, resolve_v3_transition};
-        let transition = is_ethereal.filter(|_| !is_alpha_dialect && is_v3_transition(item, is_ethereal));
+        use crate::domain::item::ethereal::{PhysicalFieldEdits, resolve_v3_transition, v3_transition_target};
+        let transition = v3_transition_target(item, is_ethereal.filter(|_| !is_alpha_dialect));
         let (defense, current_durability, max_durability) = if let Some(enabled) = transition {
             let field = |value: Option<i32>, name: &str| {
                 value.map(u32::try_from).transpose().map_err(|_| {
@@ -11424,6 +11424,42 @@ mod tests {
         assert_eq!(
             reparsed.to_bytes_semantic(&huffman).expect("idempotent reserialize"),
             bytes
+        );
+    }
+
+    #[test]
+    fn shared_stash_mark_saved_clears_dirty_and_updates_source() {
+        let mut session = load_test_session();
+        let stash_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "tests/fixtures/savegames/gameplay/shared_stash/ModernSharedStashSoftCoreV2.d2i",
+        );
+        let stash_bytes = std::fs::read(&stash_path).expect("read shared stash fixture");
+        session
+            .load_shared_stash_bytes(
+                &stash_bytes,
+                "ModernSharedStashSoftCoreV2.d2i",
+                Some(stash_path.to_string_lossy().into_owned()),
+            )
+            .expect("load shared stash");
+
+        // Mutate shared stash so dirty becomes true.
+        let env = session.apply_intent(UiIntent::SetSharedStashGold {
+            page_index: 0,
+            gold: 12345,
+        });
+        assert!(env.ok);
+        assert!(session.project().shared_stash.unwrap().dirty);
+
+        let rev_before = session.project().revision;
+        session.mark_shared_stash_saved(Some("C:\\Saves\\CustomSharedStash.d2i".to_string()));
+        let after = session.project();
+        assert!(after.revision > rev_before);
+        let view = after.shared_stash.expect("shared stash view");
+        assert!(!view.dirty);
+        assert_eq!(view.source_label, "CustomSharedStash.d2i");
+        assert_eq!(
+            view.source_path.as_deref(),
+            Some("C:\\Saves\\CustomSharedStash.d2i")
         );
     }
 }

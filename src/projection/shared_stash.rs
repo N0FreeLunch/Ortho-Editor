@@ -18,6 +18,18 @@ impl EditorSession {
         self.shared_stash_path.as_deref()
     }
 
+    /// Marks the currently loaded shared stash as saved and optionally updates its disk path/label.
+    pub fn mark_shared_stash_saved(&mut self, saved_path: Option<String>) {
+        self.shared_stash_dirty = false;
+        if let Some(path) = saved_path.filter(|p| !p.trim().is_empty()) {
+            if let Some(name) = Path::new(&path).file_name().and_then(|n| n.to_str()) {
+                self.shared_stash_label = Some(name.to_string());
+            }
+            self.shared_stash_path = Some(path);
+        }
+        self.revision += 1;
+    }
+
     /// Loads a `.d2i` shared stash buffer into this session without disturbing the `.d2s` save.
     pub fn load_shared_stash_bytes(
         &mut self,
