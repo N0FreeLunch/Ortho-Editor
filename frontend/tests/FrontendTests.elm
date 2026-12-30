@@ -4092,6 +4092,151 @@ suite =
                                 ]
                     ]
                     ()
+        , test "ForgeModal affix apply-effects toggle renders With/Without Options labels, tooltips, and inline hints in EN and KO" <|
+            \_ ->
+                let
+                    affixCatalogSample =
+                        [ { id = 740
+                          , isPrefix = False
+                          , name = "of Readiness"
+                          , nameKo = "재빠른"
+                          , rare = True
+                          , group = 0
+                          , sourceVersion = Nothing
+                          , level = 5
+                          , levelReq = 3
+                          , includeTypes = [ "armo" ]
+                          , excludeTypes = []
+                          , summary = "swing1 10"
+                          , statIds = [ 93 ]
+                          }
+                        ]
+
+                    baseAffixModal =
+                        { loadedModel
+                            | session =
+                                Maybe.map
+                                    (\s ->
+                                        { s
+                                            | affixCatalog = affixCatalogSample
+                                            , items =
+                                                List.map
+                                                    (\it ->
+                                                        if it.index == 0 then
+                                                            { it
+                                                                | quality = QualityMagic
+                                                                , itemTypes = [ "helm", "armo" ]
+                                                                , affixSlots =
+                                                                    [ { slotIndex = 0, isPrefix = True, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                                                    , { slotIndex = 1, isPrefix = False, affixId = Nothing, affixName = Nothing, affixNameKo = Nothing, missingOptions = False }
+                                                                    ]
+                                                            }
+
+                                                        else
+                                                            it
+                                                    )
+                                                    s.items
+                                        }
+                                    )
+                                    loadedModel.session
+                        }
+                            |> Update.update (SwitchView ViewA)
+                            |> Tuple.first
+                            |> Update.update (OpenItemEditorModal 0)
+                            |> Tuple.first
+
+                    enOffModel =
+                        baseAffixModal
+                            |> Update.update ToggleItemEditorAffixApplyEffects
+                            |> Tuple.first
+
+                    enOffOpenedModel =
+                        enOffModel
+                            |> Update.update (ToggleItemEditorSkillDropdown "modal-affix-slot-1")
+                            |> Tuple.first
+
+                    koOnModel =
+                        baseAffixModal
+                            |> Update.update (SetLanguageMode (LangLocaleOnly LocaleKo))
+                            |> Tuple.first
+
+                    koOffModel =
+                        koOnModel
+                            |> Update.update ToggleItemEditorAffixApplyEffects
+                            |> Tuple.first
+
+                    enOnHint =
+                        "Adds or replaces the affix's item options when selecting a prefix/suffix."
+
+                    enOffHint =
+                        "Sets only the affix ID without changing existing item options."
+
+                    koOnHint =
+                        "접두/접미사 선택 시 해당 접사의 옵션도 아이템에 함께 추가·교체합니다."
+
+                    koOffHint =
+                        "기존 옵션은 그대로 두고 접사 ID(슬롯·출처)만 연결합니다."
+                in
+                Expect.all
+                    [ \_ ->
+                        Workspace.view baseAffixModal
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-apply-effects" ]
+                                    >> Query.has
+                                        [ Selector.text "☑ With Options"
+                                        , Selector.class "is-active"
+                                        , Selector.attribute (Html.Attributes.title enOnHint)
+                                        ]
+                                , Query.find [ testId "modal-affix-apply-effects-hint" ]
+                                    >> Query.has [ Selector.text enOnHint ]
+                                ]
+                    , \_ ->
+                        Workspace.view enOffModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-apply-effects" ]
+                                    >> Query.has
+                                        [ Selector.text "☐ Without Options"
+                                        , Selector.attribute (Html.Attributes.title enOffHint)
+                                        ]
+                                , Query.find [ testId "modal-affix-apply-effects" ]
+                                    >> Query.hasNot [ Selector.class "is-active" ]
+                                , Query.find [ testId "modal-affix-apply-effects-hint" ]
+                                    >> Query.has [ Selector.text enOffHint ]
+                                ]
+                    , \_ ->
+                        Workspace.view enOffOpenedModel
+                            |> Query.fromHtml
+                            |> Query.find [ testId "modal-affix-slot-1-opt-740" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (SetItemAffixSlot 0 1 (Just 740) False)
+                    , \_ ->
+                        Workspace.view koOnModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-apply-effects" ]
+                                    >> Query.has
+                                        [ Selector.text "☑ 옵션 포함"
+                                        , Selector.attribute (Html.Attributes.title koOnHint)
+                                        ]
+                                , Query.find [ testId "modal-affix-apply-effects-hint" ]
+                                    >> Query.has [ Selector.text koOnHint ]
+                                ]
+                    , \_ ->
+                        Workspace.view koOffModel
+                            |> Query.fromHtml
+                            |> Expect.all
+                                [ Query.find [ testId "modal-affix-apply-effects" ]
+                                    >> Query.has
+                                        [ Selector.text "☐ 옵션 미적용"
+                                        , Selector.attribute (Html.Attributes.title koOffHint)
+                                        ]
+                                , Query.find [ testId "modal-affix-apply-effects-hint" ]
+                                    >> Query.has [ Selector.text koOffHint ]
+                                ]
+                    ]
+                    ()
         , test "ForgeModal renders draft Undo/Redo buttons wired to canUndo/canRedo and emits ClickUndo/ClickRedo" <|
             \_ ->
                 let

@@ -436,6 +436,16 @@ viewAffixSlotsEditor ui affixCatalog item =
                             []
                        )
                 )
+
+        applyEffects =
+            ForgeState.affixApplyEffects ui.forge
+
+        applyModeHintKey =
+            if applyEffects then
+                I18n.UiForgeApplyOptionsHint
+
+            else
+                I18n.UiForgeWithoutOptionsHint
     in
     div [ class "affix-editor-section", attribute "data-testid" "modal-affix-editor" ]
         ([ div [ class "item-editor-col-title" ]
@@ -456,12 +466,13 @@ viewAffixSlotsEditor ui affixCatalog item =
                 ]
             , button
                 [ type_ "button"
-                , class "mini-btn"
+                , classList [ ( "mini-btn", True ), ( "is-active", applyEffects ) ]
                 , attribute "data-testid" "modal-affix-apply-effects"
+                , title (I18n.uiStr ui.languageMode applyModeHintKey)
                 , onClick ToggleItemEditorAffixApplyEffects
                 ]
                 [ I18n.uiHtml ui.languageMode
-                    (if ForgeState.affixApplyEffects ui.forge then
+                    (if applyEffects then
                         I18n.UiForgeApplyStats
 
                      else
@@ -469,6 +480,11 @@ viewAffixSlotsEditor ui affixCatalog item =
                     )
                 ]
             ]
+         , div
+            [ class "meta-line affix-apply-mode-hint"
+            , attribute "data-testid" "modal-affix-apply-effects-hint"
+            ]
+            [ I18n.uiHtml ui.languageMode applyModeHintKey ]
          ]
             ++ List.map renderSlot item.affixSlots
         )

@@ -187,6 +187,8 @@ type UiKey
     | UiForgeAffixSection
     | UiForgeApplyStats
     | UiForgeIdOnly
+    | UiForgeApplyOptionsHint
+    | UiForgeWithoutOptionsHint
     | UiForgeAffixLegitBtn
     | UiForgeAffixFreeBtn
     | UiForgeAttachAffixBtn
@@ -888,10 +890,16 @@ uiEntry uiKey =
             { key = "ui.forge.affixSection", en = "Prefixes & Suffixes", ko = Just "접두사 & 접미사" }
 
         UiForgeApplyStats ->
-            { key = "ui.forge.applyStats", en = "☑ Apply stats", ko = Just "☑ 옵션 적용" }
+            { key = "ui.forge.applyStats", en = "☑ With Options", ko = Just "☑ 옵션 포함" }
 
         UiForgeIdOnly ->
-            { key = "ui.forge.idOnly", en = "☐ ID only", ko = Just "☐ ID만 적용" }
+            { key = "ui.forge.idOnly", en = "☐ Without Options", ko = Just "☐ 옵션 미적용" }
+
+        UiForgeApplyOptionsHint ->
+            { key = "ui.forge.applyOptionsHint", en = "Adds or replaces the affix's item options when selecting a prefix/suffix.", ko = Just "접두/접미사 선택 시 해당 접사의 옵션도 아이템에 함께 추가·교체합니다." }
+
+        UiForgeWithoutOptionsHint ->
+            { key = "ui.forge.withoutOptionsHint", en = "Sets only the affix ID without changing existing item options.", ko = Just "기존 옵션은 그대로 두고 접사 ID(슬롯·출처)만 연결합니다." }
 
         UiForgeAffixLegitBtn ->
             { key = "ui.forge.affixLegitBtn", en = "🔒 Legit (aLvl)", ko = Just "🔒 정품 (aLvl)" }
