@@ -44,6 +44,7 @@ use crate::domain::item::builder::ItemBuilder;
 use crate::domain::item::entity::ItemBitRange;
 use crate::domain::item::image::{ItemImageCatalog, ItemImageKey, resolve_item_image};
 use crate::domain::item::stream::{ItemContainer, PlayerItemStream};
+use crate::domain::stash::SharedStash;
 use crate::domain::stats::entity::ItemProperty;
 use crate::verify::alpha_inventory_routing::is_belt_consumable;
 use crate::domain::progression::Progression;
@@ -462,12 +463,25 @@ pub enum ForgeItemTarget {
     SharedStash { page_idx: usize, item_idx: usize },
 }
 
+// History and cloned sessions share untouched pages. Detach before a mutable access.
+fn loaded_stash_mut(
+    stash: &mut Option<Arc<SharedStash>>,
+) -> Result<&mut SharedStash, ActionRejection> {
+    stash.as_mut().map(Arc::make_mut).ok_or_else(|| {
+        ActionRejection::new(
+            RejectionCode::RejectionUnknown,
+            "no_shared_stash",
+            "No shared stash is currently loaded.",
+        )
+    })
+}
+
 fn shared_stash_item_mut(
-    stash: &mut crate::domain::stash::SharedStash,
+    stash: &mut Arc<SharedStash>,
     page_idx: usize,
     item_idx: usize,
 ) -> Option<&mut Item> {
-    let page = stash.pages.get_mut(page_idx)?;
+    let page = Arc::make_mut(stash).pages.get_mut(page_idx)?;
     match &mut page.body {
         crate::domain::stash::SharedStashPageBody::Items { items, .. } => items.get_mut(item_idx),
         _ => None,
@@ -1537,7 +1551,7 @@ pub struct EditorSession {
     is_expansion: bool,
     is_hardcore: bool,
     save_source_path: Option<String>,
-    shared_stash: Option<crate::domain::stash::SharedStash>,
+    shared_stash: Option<Arc<SharedStash>>,
     shared_stash_label: Option<String>,
     shared_stash_path: Option<String>,
     shared_stash_dirty: bool,
@@ -1653,7 +1667,7 @@ struct SessionSnapshot {
     has_char_edits: bool,
     has_item_edits: bool,
     selected_move_item_index: Option<i32>,
-    shared_stash: Option<crate::domain::stash::SharedStash>,
+    shared_stash: Option<Arc<SharedStash>>,
     shared_stash_dirty: bool,
 }
 
@@ -2321,9 +2335,9 @@ impl EditorSession {
         source_path: Option<String>,
     ) -> Result<(), String> {
         let huffman = HuffmanTree::new();
-        let stash = crate::domain::stash::SharedStash::from_bytes(bytes, &huffman)
+        let stash = SharedStash::from_bytes(bytes, &huffman)
             .map_err(|e| format!("Failed to parse shared stash: {}", e.error))?;
-        self.shared_stash = Some(stash);
+        self.shared_stash = Some(Arc::new(stash));
         self.shared_stash_label = Some(label.into());
         self.shared_stash_path = source_path;
         self.shared_stash_dirty = false;
@@ -4727,13 +4741,7 @@ impl EditorSession {
             )
         })?;
         let clamped_gold = u32::try_from(gold.clamp(0, 12_500_000)).unwrap_or(0);
-        let stash = self.shared_stash.as_mut().ok_or_else(|| {
-            ActionRejection::new(
-                RejectionCode::RejectionUnknown,
-                "no_shared_stash",
-                "No shared stash is currently loaded.",
-            )
-        })?;
+        let stash = loaded_stash_mut(&mut self.shared_stash)?;
         stash.set_tab_gold(idx, clamped_gold).map_err(|msg| {
             ActionRejection::new(RejectionCode::RejectionInvalidPlacement, "shared_gold_failed", msg)
         })?;
@@ -4753,13 +4761,7 @@ impl EditorSession {
                 format!("Stack quantity {quantity} must be between 0 and 99."),
             ));
         }
-        let stash = self.shared_stash.as_mut().ok_or_else(|| {
-            ActionRejection::new(
-                RejectionCode::RejectionUnknown,
-                "no_shared_stash",
-                "No shared stash is currently loaded.",
-            )
-        })?;
+        let stash = loaded_stash_mut(&mut self.shared_stash)?;
         stash
             .set_advanced_stack_quantity(code, quantity as u8)
             .map_err(|msg| {
@@ -4794,13 +4796,7 @@ impl EditorSession {
                 "Shared stash move coordinates must be non-negative.",
             ));
         };
-        let stash = self.shared_stash.as_mut().ok_or_else(|| {
-            ActionRejection::new(
-                RejectionCode::RejectionUnknown,
-                "no_shared_stash",
-                "No shared stash is currently loaded.",
-            )
-        })?;
+        let stash = loaded_stash_mut(&mut self.shared_stash)?;
         stash
             .move_item_between_tabs(fp, idx, tp, Some((dx, dy)))
             .map_err(|msg| {
@@ -4889,13 +4885,7 @@ impl EditorSession {
             .with_recovery(SuggestedRecovery::SuggestUndo));
         }
         if let Some((src_page, src_idx)) = decode_shared_stash_item_index(item_index) {
-            let stash = self.shared_stash.as_mut().ok_or_else(|| {
-                ActionRejection::new(
-                    RejectionCode::RejectionUnknown,
-                    "no_shared_stash",
-                    "No shared stash is currently loaded.",
-                )
-            })?;
+            let stash = loaded_stash_mut(&mut self.shared_stash)?;
             let exists = stash
                 .tab_items(src_page)
                 .and_then(|items| items.get(src_idx))
@@ -7727,13 +7717,7 @@ impl EditorSession {
                 .with_recovery(SuggestedRecovery::SuggestUndo));
             }
             let maybe_disp = self.validate_shared_stash_target(item_index, dst_page, x, y)?;
-            let stash = self.shared_stash.as_mut().ok_or_else(|| {
-                ActionRejection::new(
-                    RejectionCode::RejectionUnknown,
-                    "no_shared_stash",
-                    "No shared stash is currently loaded.",
-                )
-            })?;
+            let stash = loaded_stash_mut(&mut self.shared_stash)?;
             let src_item = stash.remove_item(src_page, src_idx).map_err(|msg| {
                 ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
@@ -7798,13 +7782,7 @@ impl EditorSession {
             }
             let maybe_disp = self.validate_shared_stash_target(item_index, dst_page, x, y)?;
             let src_item = self.player_items_with_container[idx].0.clone();
-            let stash = self.shared_stash.as_mut().ok_or_else(|| {
-                ActionRejection::new(
-                    RejectionCode::RejectionUnknown,
-                    "no_shared_stash",
-                    "No shared stash is currently loaded.",
-                )
-            })?;
+            let stash = loaded_stash_mut(&mut self.shared_stash)?;
             let displaced_item = if let Some(disp_idx) = maybe_disp {
                 Some(stash.remove_item(dst_page, disp_idx).map_err(|msg| {
                     ActionRejection::new(
@@ -7878,13 +7856,7 @@ impl EditorSession {
                     .with_recovery(SuggestedRecovery::SuggestUndo));
                 }
             }
-            let stash = self.shared_stash.as_mut().ok_or_else(|| {
-                ActionRejection::new(
-                    RejectionCode::RejectionUnknown,
-                    "no_shared_stash",
-                    "No shared stash is currently loaded.",
-                )
-            })?;
+            let stash = loaded_stash_mut(&mut self.shared_stash)?;
             let mut src_item = stash.remove_item(src_page, src_idx).map_err(|msg| {
                 ActionRejection::new(
                     RejectionCode::RejectionInvalidPlacement,
@@ -8281,13 +8253,7 @@ impl EditorSession {
             } else {
                 BTreeSet::new()
             };
-            let stash = self.shared_stash.as_mut().ok_or_else(|| {
-                ActionRejection::new(
-                    RejectionCode::RejectionUnknown,
-                    "no_shared_stash",
-                    "No shared stash is currently loaded.",
-                )
-            })?;
+            let stash = loaded_stash_mut(&mut self.shared_stash)?;
             let mut cloned_item = stash
                 .tab_items(src_page)
                 .and_then(|items| items.get(src_idx))
@@ -10449,6 +10415,41 @@ mod tests {
         assert_eq!(session.to_save_bytes().unwrap(), saved);
     }
 
+    #[d2r_macros::settled_contract_test]
+    fn stash_snapshots_share_storage_until_the_first_write() {
+        let mut session = load_test_session();
+        let name = "ModernSharedStashSoftCoreV2.d2i";
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/savegames/gameplay/shared_stash")
+            .join(name);
+        session
+            .load_shared_stash_bytes(&std::fs::read(path).unwrap(), name, None)
+            .unwrap();
+        let snapshot = session.capture_snapshot();
+        let original = snapshot.shared_stash.as_ref().unwrap();
+        let fork = session.clone();
+        let same_storage = |state: &EditorSession| {
+            Arc::ptr_eq(original, state.shared_stash.as_ref().unwrap())
+        };
+        assert!(same_storage(&session));
+        assert!(same_storage(&fork));
+        let before = fork.to_shared_stash_bytes().unwrap();
+        let edit = UiIntent::SetSharedStashGold {
+            page_index: 0,
+            gold: 123_456,
+        };
+        assert!(session.apply_intent(edit).ok);
+        assert!(!same_storage(&session));
+        let after = session.to_shared_stash_bytes().unwrap();
+        assert_ne!(before, after);
+        assert_eq!(fork.to_shared_stash_bytes().unwrap(), before);
+        assert!(session.apply_intent(UiIntent::Undo).ok);
+        assert!(same_storage(&session));
+        assert_eq!(session.to_shared_stash_bytes().unwrap(), before);
+        assert!(session.apply_intent(UiIntent::Redo).ok);
+        assert_eq!(session.to_shared_stash_bytes().unwrap(), after);
+    }
+
     #[test]
     fn snapshot_queue_evicts_oldest_fifo_when_capacity_reached() {
         let session = load_test_session();
@@ -11442,9 +11443,7 @@ mod tests {
         {
             let mut filler = sample_item.clone();
             filler.code = "rin ".to_string();
-            session
-                .shared_stash
-                .as_mut()
+            loaded_stash_mut(&mut session.shared_stash)
                 .unwrap()
                 .insert_item(0, filler, Some((fx, fy)))
                 .unwrap();
