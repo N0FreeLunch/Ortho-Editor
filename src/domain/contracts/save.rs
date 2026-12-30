@@ -23,11 +23,9 @@ use super::skill::{
 };
 use super::validation::{FieldViolation, ValidationErrorResponse};
 use schemars::JsonSchema;
-use crate::domain::character::skills::parse_skill_section;
-use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
 use crate::domain::header::axiom::try_read_save_class;
-use crate::save::map_core_sections;
+use crate::save::{map_core_sections, parse_attribute_section, parse_skill_section};
 
 /// Root wire DTO representing an integrated save mutation request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
@@ -102,19 +100,14 @@ impl SaveMutationValidator {
         let is_alpha = version == 105;
         let char_class = try_read_save_class(save_bytes).unwrap_or_default();
 
-        let attrs = AttributeSection::parse(save_bytes, map.gf_pos, map.if_pos).ok();
+        let attrs = parse_attribute_section(save_bytes, &map).ok();
         let current_skill_points = attrs
             .as_ref()
             .and_then(|a| a.actual_value(5, is_alpha))
             .map(|v| v.max(0) as u8)
             .unwrap_or(0);
 
-        let skills_section = parse_skill_section(
-            save_bytes,
-            map.if_pos,
-            map.jm_positions.first().copied(),
-        )
-        .ok();
+        let skills_section = parse_skill_section(save_bytes, &map).ok();
 
         // 1. Character Boundary Validation
         let validated_character = if let Some(ref char_dto) = dto.character {

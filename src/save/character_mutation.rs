@@ -4,16 +4,15 @@
 use std::io;
 
 use crate::domain::header::axiom::{CHAR_LEVEL_OFFSET, CHAR_NAME_LEN, CHAR_NAME_OFFSET, read_save_version};
-use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
 
 use super::header_writer::write_nul_padded_field;
 use super::status_assembler::StatusEdits;
-use super::{finalize_save_bytes, map_core_sections};
+use super::{finalize_save_bytes, map_core_sections, parse_attribute_section};
 
 pub fn patch_level(bytes: &[u8], new_level: u8, huffman: &HuffmanTree) -> io::Result<Vec<u8>> {
     let map = map_core_sections(bytes)?;
-    let mut attrs = AttributeSection::parse(bytes, map.gf_pos, map.if_pos)?;
+    let mut attrs = parse_attribute_section(bytes, &map)?;
 
     // Update level in gf section (stat_id=12, save_add=0, bit_width=7)
     attrs.set_raw(12, new_level as u32);
@@ -39,7 +38,7 @@ pub fn try_apply_character_mutation(
 ) -> Result<Vec<u8>, crate::domain::contracts::ContractError> {
     let map = map_core_sections(bytes)
         .map_err(|e| crate::domain::contracts::ContractError::ValidationFailed(format!("Failed to map sections: {}", e)))?;
-    let mut attrs = AttributeSection::parse(bytes, map.gf_pos, map.if_pos)
+    let mut attrs = parse_attribute_section(bytes, &map)
         .map_err(|e| crate::domain::contracts::ContractError::ValidationFailed(format!("Failed to parse attributes: {}", e)))?;
     let version = read_save_version(bytes);
     let is_alpha = version == 105;

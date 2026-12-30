@@ -6,11 +6,10 @@ use std::io;
 
 use crate::domain::contracts::{DifficultyLevel, SkillBoundaryValidator};
 use crate::domain::header::axiom::{read_save_version, try_read_save_class};
-use crate::domain::stats::AttributeSection;
 use crate::item::HuffmanTree;
 
 use super::status_assembler::StatusEdits;
-use super::{finalize_save_bytes, map_core_sections};
+use super::{finalize_save_bytes, map_core_sections, parse_attribute_section, parse_skill_section};
 
 /// Result of attempting to apply a waypoint mutation.
 /// Either the modified save bytes or a structured domain ProgressionContractError.
@@ -104,16 +103,11 @@ pub fn try_apply_skill_mutation(
     let char_class = try_read_save_class(bytes).unwrap_or_default();
     let base_skill_id = crate::domain::contracts::class_base_skill_id(char_class).unwrap_or(0);
 
-    let mut attrs = AttributeSection::parse(bytes, map.gf_pos, map.if_pos).map_err(|e| {
+    let mut attrs = parse_attribute_section(bytes, &map).map_err(|e| {
         crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to parse attributes: {}", e))
     })?;
 
-    let mut skills_section = crate::domain::character::skills::parse_skill_section(
-        bytes,
-        map.if_pos,
-        map.jm_positions.first().copied(),
-    )
-    .map_err(|e| {
+    let mut skills_section = parse_skill_section(bytes, &map).map_err(|e| {
         crate::domain::contracts::SkillContractError::ValidationFailed(format!("Failed to parse skills: {}", e))
     })?;
 

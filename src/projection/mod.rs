@@ -33,7 +33,7 @@ use self::manufacture::{
     compute_item_max_sockets, sync_item_legacy_mirrors,
 };
 use crate::data::item_specs::{DEFAULT_BELT_ROWS, get_equipped_belt_rows};
-use crate::domain::character::skills::{SKILL_SECTION_LEN, SkillSection, parse_skill_section};
+use crate::domain::character::skills::{SKILL_SECTION_LEN, SkillSection};
 use crate::domain::contracts::NumericOp;
 use crate::domain::contracts::character::{
     CharacterMutationContract, CharacterWireDto, LevelValue, StashGoldValue, StatPointValue,
@@ -60,7 +60,9 @@ use crate::localization::get_loc;
 use crate::engine::mercenary_items::{collect_mercenary_items, mercenary_item_slot};
 use crate::inventory::get_item_size;
 use crate::item::{HuffmanTree, Item, ItemQuality};
-use crate::save::{AttributeSection, Save, class_name, map_core_sections};
+use crate::save::{
+    AttributeSection, Save, class_name, map_core_sections, parse_attribute_section, parse_skill_section,
+};
 
 /// Compute `(min_logical, max_logical, save_add)` for a stat ID from `STAT_COSTS`.
 /// Returns `None` for unknown stats, `save_bits == 0`, or the `511` terminator.
@@ -1679,13 +1681,13 @@ impl EditorSession {
         let alpha = save.header.version == 105;
         let huffman = HuffmanTree::new();
 
-        let attributes = AttributeSection::parse(bytes, map.gf_pos, map.if_pos)
+        let attributes = parse_attribute_section(bytes, &map)
             .map_err(|e| e.to_string())?;
         let get_stat = |id: u32| attributes.actual_value(id, alpha).unwrap_or(0);
         let char_level = get_stat(12).clamp(1, 99) as u8;
         let experience = attributes.raw_value(13).unwrap_or(0);
 
-        let skill_section = parse_skill_section(bytes, map.if_pos, map.jm_positions.first().copied())
+        let skill_section = parse_skill_section(bytes, &map)
             .unwrap_or(SkillSection([0u8; SKILL_SECTION_LEN]));
 
         let is_expansion = crate::domain::header::axiom::is_expansion_save(bytes);

@@ -105,6 +105,13 @@ pub enum ItemSlotClass {
     Unknown,
 }
 
+pub(crate) fn parse_attribute_section(
+    bytes: &[u8],
+    map: &SaveSectionMap,
+) -> io::Result<AttributeSection> {
+    AttributeSection::parse(bytes, map.gf_pos, map.if_pos)
+}
+
 pub fn parse_skill_section(bytes: &[u8], map: &SaveSectionMap) -> io::Result<SkillSection> {
     crate::domain::character::skills::parse_skill_section(bytes, map.if_pos, map.jm_positions.first().cloned())
 }
