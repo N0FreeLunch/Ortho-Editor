@@ -61,18 +61,26 @@ pub struct SkillLevel {
     pub level: u8,
 }
 
-pub fn parse_skill_section(bytes: &[u8], if_pos: usize, jm0: Option<usize>) -> io::Result<SkillSection> {
-    let payload = skill_payload_range(if_pos, jm0);
-    let start = payload.start;
-    let end = payload.end;
-
-    if end > bytes.len() {
+pub(crate) fn checked_skill_payload_range(
+    bytes: &[u8],
+    if_pos: usize,
+    limit: Option<usize>,
+) -> io::Result<std::ops::Range<usize>> {
+    let payload = skill_payload_range(if_pos, limit);
+    if payload.end > bytes.len() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "skill section truncated",
         ));
     }
-    
+    Ok(payload)
+}
+
+pub fn parse_skill_section(bytes: &[u8], if_pos: usize, jm0: Option<usize>) -> io::Result<SkillSection> {
+    let payload = checked_skill_payload_range(bytes, if_pos, jm0)?;
+    let start = payload.start;
+    let end = payload.end;
+
     // If shorter than 30 bytes, pad with zeros for the internal model
     if end - start < SKILL_SECTION_LEN {
         let mut data = [0u8; SKILL_SECTION_LEN];

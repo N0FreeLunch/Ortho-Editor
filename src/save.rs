@@ -121,13 +121,8 @@ pub fn patch_skill_section(
     map: &SaveSectionMap,
     skills: &SkillSection,
 ) -> io::Result<Vec<u8>> {
-    let payload = skill_payload_range(map.if_pos, None);
-    if payload.end > bytes.len() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "skill section truncated",
-        ));
-    }
+    let payload =
+        crate::domain::character::skills::checked_skill_payload_range(bytes, map.if_pos, None)?;
 
     let mut rebuilt = bytes.to_vec();
     rebuilt[payload].copy_from_slice(skills.as_slice());
