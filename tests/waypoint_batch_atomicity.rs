@@ -223,17 +223,17 @@ fn rejected_batch_preserves_an_existing_redo_and_empty_request_policy() {
                 assert_eq!(session.to_save_bytes().unwrap(), bytes);
             }
 
+            apply(&mut session, batch(difficulty, vec![], true));
+            assert_model_same(&before, &session.project());
+            assert_eq!(session.to_save_bytes().unwrap(), bytes);
             apply(&mut session, UiIntent::Redo);
             assert_eq!(session.to_save_bytes().unwrap(), changed);
 
             let mut empty = load_session(&bytes);
+            let initial_empty = empty.project();
+            assert!(!initial_empty.dirty && !initial_empty.can_undo && !initial_empty.can_redo);
             apply(&mut empty, batch(difficulty, vec![], true));
-            assert_eq!(empty.to_save_bytes().unwrap(), bytes);
-            assert!(!empty.project().dirty && empty.project().can_undo);
-            apply(&mut empty, UiIntent::Undo);
-            assert_eq!(empty.to_save_bytes().unwrap(), bytes);
-            assert!(!empty.project().can_undo);
-            apply(&mut empty, UiIntent::Redo);
+            assert_model_same(&initial_empty, &empty.project());
             assert_eq!(empty.to_save_bytes().unwrap(), bytes);
         }
         assert_eq!(input(name), bytes);
@@ -258,11 +258,20 @@ fn valid_duplicate_batches_change_only_selected_bits_and_restore_exactly() {
                 apply(&mut session, batch(difficulty, indices.clone(), desired));
                 let changed = session.to_save_bytes().unwrap();
                 assert_valid_frame(&bytes, &changed, diff, &indices, desired);
-                apply(&mut session, UiIntent::Undo);
-                assert_eq!(session.to_save_bytes().unwrap(), bytes);
-                assert!(!session.project().can_undo);
-                apply(&mut session, UiIntent::Redo);
-                assert_eq!(session.to_save_bytes().unwrap(), changed);
+                let already_set = indices
+                    .iter()
+                    .all(|index| active(&before, diff).contains(index) == desired);
+                if already_set {
+                    assert_eq!(changed, bytes);
+                    assert_model_same(&before, &session.project());
+                } else {
+                    assert_ne!(changed, bytes);
+                    apply(&mut session, UiIntent::Undo);
+                    assert_eq!(session.to_save_bytes().unwrap(), bytes);
+                    assert!(!session.project().can_undo);
+                    apply(&mut session, UiIntent::Redo);
+                    assert_eq!(session.to_save_bytes().unwrap(), changed);
+                }
                 for restored in [false, true] {
                     let bits = [1, 2, 3]
                         .into_iter()
