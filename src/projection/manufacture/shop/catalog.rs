@@ -536,7 +536,7 @@ pub fn build_verified_shop_catalog() -> Vec<ShopCatalogItemView> {
     out
 }
 
-fn runes_gems_sort_key(code: &str) -> (u8, u8, u8, String) {
+fn runes_gems_sort_key(code: &str) -> (u8, u8, u8, &str) {
     let trimmed = code.trim();
     let template = crate::data::DataRepository::get_item_template(trimmed);
     let item_type = template.and_then(|t| t.item_type);
@@ -545,7 +545,7 @@ fn runes_gems_sort_key(code: &str) -> (u8, u8, u8, String) {
             .strip_prefix('r')
             .and_then(|n| n.parse::<u8>().ok())
             .unwrap_or(u8::MAX);
-        return (0, rune_num, 0, trimmed.to_string());
+        return (0, rune_num, 0, trimmed);
     }
 
     let family_rank = match item_type {
@@ -566,7 +566,7 @@ fn runes_gems_sort_key(code: &str) -> (u8, u8, u8, String) {
         Some("gem4") => 4,
         _ => 5,
     };
-    (1, family_rank, grade_rank, trimmed.to_string())
+    (1, family_rank, grade_rank, trimmed)
 }
 
 fn sort_runes_gems_catalog_entries(out: &mut [ShopCatalogItemView]) {
@@ -578,12 +578,18 @@ fn sort_runes_gems_catalog_entries(out: &mut [ShopCatalogItemView]) {
     if indices.len() <= 1 {
         return;
     }
-    let mut sorted: Vec<ShopCatalogItemView> = indices
-        .iter()
-        .map(|&idx| out[idx].clone())
-        .collect();
-    sorted.sort_by_key(|entry| runes_gems_sort_key(&entry.code));
-    for (idx, entry) in indices.into_iter().zip(sorted) {
-        out[idx] = entry;
+    let mut order: Vec<_> = (0..indices.len()).collect();
+    order.sort_by_cached_key(|&i| runes_gems_sort_key(&out[indices[i]].code));
+
+    // Each destination points to its source. Follow each cycle once, leaving other categories fixed.
+    for start in 0..order.len() {
+        let mut current = start;
+        while order[current] != start {
+            let next = order[current];
+            out.swap(indices[current], indices[next]);
+            order[current] = current;
+            current = next;
+        }
+        order[current] = current;
     }
 }
