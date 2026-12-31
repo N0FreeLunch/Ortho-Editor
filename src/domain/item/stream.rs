@@ -207,7 +207,7 @@ impl ItemStreamDialect {
         if self == Self::D2rV3 {
             result.container = match item.mode {
                 1 => {
-                    result.equipment_slot = body_slot(item.location);
+                    result.equipment_slot = equipment_slot_label(item.location);
                     if result.equipment_slot.is_some() {
                         ItemContainer::Equipment
                     } else {
@@ -257,10 +257,10 @@ impl ItemStreamDialect {
                         1 => Some("Weapon1"),
                         2 => Some("Weapon2"),
                         3 => Some("Head"),
-                        other => body_slot(other),
+                        other => equipment_slot_label(other),
                     }
                 } else {
-                    body_slot(item.x)
+                    equipment_slot_label(item.x)
                 };
             }
         }
@@ -271,18 +271,21 @@ impl ItemStreamDialect {
     }
 }
 
-fn body_slot(position: u8) -> Option<&'static str> {
+/// Maps a D2R equipment body position (`1..=12`) to its canonical slot label.
+pub fn equipment_slot_label(position: u8) -> Option<&'static str> {
     match position {
         1 => Some("Head"),
         2 => Some("Amulet"),
         3 => Some("Armor"),
-        4 | 11 => Some("Weapon1"),
-        5 | 12 => Some("Weapon2"),
+        4 => Some("Weapon1"),
+        5 => Some("Weapon2"),
         6 => Some("Ring1"),
         7 => Some("Ring2"),
         8 => Some("Belt"),
         9 => Some("Boots"),
         10 => Some("Gloves"),
+        11 => Some("Weapon1Swap"),
+        12 => Some("Weapon2Swap"),
         _ => None,
     }
 }
@@ -366,6 +369,18 @@ mod tests {
         item.x = 0;
         let placed = ItemStreamDialect::D2rV3.placement(&item);
         assert_eq!(placed.equipment_slot, Some("Ring1"));
+
+        for (location, expected_slot) in [
+            (4, "Weapon1"),
+            (5, "Weapon2"),
+            (11, "Weapon1Swap"),
+            (12, "Weapon2Swap"),
+        ] {
+            item.location = location;
+            let placed = ItemStreamDialect::D2rV3.placement(&item);
+            assert_eq!(placed.container, ItemContainer::Equipment);
+            assert_eq!(placed.equipment_slot, Some(expected_slot));
+        }
         item.mode = 2;
         item.x = 9;
         assert_eq!(
