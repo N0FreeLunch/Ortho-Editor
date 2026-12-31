@@ -6793,3 +6793,118 @@ fn noop_item_forge_base_and_property_edits_preserve_history_draft_and_raw_bits_s
         baseline_bytes
     );
 }
+
+#[test]
+fn weapon_swap_slots_11_12_roundtrip_and_parse_distinct_labels() {
+    use d2r_core::domain::item::HuffmanTree;
+    use d2r_core::domain::item::stream::{ItemContainer, ItemStreamDialect, PlayerItemStream};
+
+    let bytes = fixture_bytes(
+        "tests/fixtures/savegames/gameplay/normal/act5/TESTDRUID_Start_NightmareEntered.d2s",
+    );
+    let mut session =
+        EditorSession::from_bytes(&bytes, "TESTDRUID_Start_NightmareEntered.d2s")
+            .expect("parse fixture");
+    let initial = session.project();
+    assert_eq!(initial.active_weapon_set, 1);
+
+    let weapon1 = initial
+        .items
+        .iter()
+        .find(|it| {
+            it.container == ContainerKind::Equipment && it.slot_label.as_deref() == Some("Weapon1")
+        })
+        .expect("find equipped Weapon1")
+        .clone();
+    let weapon2 = initial
+        .items
+        .iter()
+        .find(|it| {
+            it.container == ContainerKind::Equipment && it.slot_label.as_deref() == Some("Weapon2")
+        })
+        .expect("find equipped Weapon2")
+        .clone();
+
+    let move_w1 = session.apply_intent(UiIntent::MoveItem {
+        item_index: weapon1.index,
+        target_container: ContainerKind::Equipment,
+        x: 11,
+        y: 0,
+    });
+    assert!(move_w1.ok, "Move Weapon1 to Weapon1Swap failed: {:?}", move_w1.rejection);
+
+    let move_w2 = session.apply_intent(UiIntent::MoveItem {
+        item_index: weapon2.index,
+        target_container: ContainerKind::Equipment,
+        x: 12,
+        y: 0,
+    });
+    assert!(move_w2.ok, "Move Weapon2 to Weapon2Swap failed: {:?}", move_w2.rejection);
+
+    let mut exported = session.to_save_bytes().expect("export save with swap weapons");
+
+    // Verify raw D2R v3 stream placement keeps swap slots distinct.
+    let stream =
+        PlayerItemStream::read(&exported, &HuffmanTree::new()).expect("re-parse exported stream");
+    assert_eq!(stream.dialect, ItemStreamDialect::D2rV3);
+
+    let stream_w1_swap = stream
+        .items
+        .iter()
+        .find(|it| it.location == 11)
+        .expect("find location 11 item in re-parsed stream");
+    assert_eq!(stream_w1_swap.code.trim(), weapon1.code.trim());
+    let placed_w1_swap = stream.placement(stream_w1_swap);
+    assert_eq!(placed_w1_swap.container, ItemContainer::Equipment);
+    assert_eq!(placed_w1_swap.equipment_slot, Some("Weapon1Swap"));
+
+    let stream_w2_swap = stream
+        .items
+        .iter()
+        .find(|it| it.location == 12)
+        .expect("find location 12 item in re-parsed stream");
+    assert_eq!(stream_w2_swap.code.trim(), weapon2.code.trim());
+    let placed_w2_swap = stream.placement(stream_w2_swap);
+    assert_eq!(placed_w2_swap.container, ItemContainer::Equipment);
+    assert_eq!(placed_w2_swap.equipment_slot, Some("Weapon2Swap"));
+
+    // Verify EditorSession projection preserves Weapon1Swap / Weapon2Swap labels.
+    let reloaded = EditorSession::from_bytes(&exported, "reloaded-swap.d2s")
+        .expect("reload session with swap weapons");
+    let reloaded_view = reloaded.project();
+    assert_eq!(reloaded_view.active_weapon_set, 1);
+
+    let w1_swap_cards: Vec<_> = reloaded_view
+        .items
+        .iter()
+        .filter(|it| {
+            it.container == ContainerKind::Equipment
+                && it.slot_label.as_deref() == Some("Weapon1Swap")
+        })
+        .collect();
+    let w2_swap_cards: Vec<_> = reloaded_view
+        .items
+        .iter()
+        .filter(|it| {
+            it.container == ContainerKind::Equipment
+                && it.slot_label.as_deref() == Some("Weapon2Swap")
+        })
+        .collect();
+    assert_eq!(w1_swap_cards.len(), 1);
+    assert_eq!(w2_swap_cards.len(), 1);
+    assert_eq!(w1_swap_cards[0].code.trim(), weapon1.code.trim());
+    assert_eq!(w2_swap_cards[0].code.trim(), weapon2.code.trim());
+    assert!(
+        !reloaded_view.items.iter().any(|it| {
+            it.container == ContainerKind::Equipment
+                && matches!(it.slot_label.as_deref(), Some("Weapon1") | Some("Weapon2"))
+        }),
+        "Swap weapons must not collapse into Weapon1/Weapon2"
+    );
+
+    // Verify active_weapon header value initializes active_weapon_set to 2.
+    exported[16..20].copy_from_slice(&1u32.to_le_bytes());
+    let reloaded_set2 = EditorSession::from_bytes(&exported, "reloaded-swap-set2.d2s")
+        .expect("reload session with active_weapon=1");
+    assert_eq!(reloaded_set2.project().active_weapon_set, 2);
+}

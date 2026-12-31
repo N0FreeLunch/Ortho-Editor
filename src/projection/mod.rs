@@ -1846,7 +1846,7 @@ impl EditorSession {
             dismissed_merc: None,
             skill_section,
             has_skill_edits: false,
-            active_weapon_set: 1,
+            active_weapon_set: if save.header.active_weapon != 0 { 2 } else { 1 },
             char_edits: CharacterMutationContract::default(),
             has_char_edits: false,
             has_item_edits: false,
@@ -8714,21 +8714,9 @@ fn belt_rows_for_code(code: &str) -> i32 {
 }
 
 fn equipment_slot_label(body_loc: i32) -> Option<&'static str> {
-    match body_loc {
-        1 => Some("Head"),
-        2 => Some("Amulet"),
-        3 => Some("Armor"),
-        4 => Some("Weapon1"),
-        5 => Some("Weapon2"),
-        6 => Some("Ring1"),
-        7 => Some("Ring2"),
-        WAIST_SLOT => Some("Belt"),
-        9 => Some("Boots"),
-        10 => Some("Gloves"),
-        11 => Some("Weapon1Swap"),
-        12 => Some("Weapon2Swap"),
-        _ => None,
-    }
+    u8::try_from(body_loc)
+        .ok()
+        .and_then(crate::domain::item::stream::equipment_slot_label)
 }
 
 fn item_fits_equipment_slot(item_code: &str, body_loc: i32) -> bool {
