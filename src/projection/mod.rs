@@ -2864,6 +2864,31 @@ impl EditorSession {
             .all(|q| Self::quest_set_completed_is_noop(q, completed))
     }
 
+    fn first_invalid_waypoint_bit(&self, diff: usize, bits: &[i32]) -> Option<(i32, usize)> {
+        let cap_bits = crate::domain::progression::waypoint::VersionalWaypointAxiom::resolve(
+            self.is_expansion,
+        )
+        .total_waypoints;
+        let max_bits = self.waypoints_by_diff[diff].waypoints().len().min(cap_bits);
+        bits.iter()
+            .copied()
+            .find(|&bit| bit < 0 || (bit as usize) >= max_bits)
+            .map(|bit| (bit, max_bits))
+    }
+
+    fn validate_waypoint_bits(&self, diff: usize, bits: &[i32]) -> Result<(), ActionRejection> {
+        if let Some((bit, max_bits)) = self.first_invalid_waypoint_bit(diff, bits) {
+            return Err(ActionRejection::new(
+                RejectionCode::RejectionStatOutOfRange,
+                "waypoint_bit_out_of_range",
+                format!("Waypoint bit {bit} is outside 0..{max_bits}"),
+            )
+            .with_target(format!("wp_{diff}_{bit}"))
+            .with_recovery(SuggestedRecovery::SuggestAdjustValue));
+        }
+        Ok(())
+    }
+
     fn is_noop_set_waypoints_batch(
         &self,
         difficulty: DifficultyMode,
@@ -2874,15 +2899,7 @@ impl EditorSession {
             return true;
         }
         let diff = difficulty.as_index() as usize;
-        let cap_bits = crate::domain::progression::waypoint::VersionalWaypointAxiom::resolve(
-            self.is_expansion,
-        )
-        .total_waypoints;
-        let max_bits = self.waypoints_by_diff[diff].waypoints().len().min(cap_bits);
-        if bits
-            .iter()
-            .any(|&bit| bit < 0 || (bit as usize) >= max_bits)
-        {
+        if self.first_invalid_waypoint_bit(diff, bits).is_some() {
             return false;
         }
         let wps = self.waypoints_by_diff[diff].waypoints();
@@ -3969,20 +3986,7 @@ impl EditorSession {
             }
             UiIntent::ToggleWaypoint { difficulty, bit } => {
                 let diff = difficulty.as_index() as usize;
-                let cap_bits = crate::domain::progression::waypoint::VersionalWaypointAxiom::resolve(
-                    self.is_expansion,
-                )
-                .total_waypoints;
-                let max_bits = self.waypoints_by_diff[diff].waypoints().len().min(cap_bits) as i32;
-                if bit < 0 || bit >= max_bits {
-                    return Err(ActionRejection::new(
-                        RejectionCode::RejectionStatOutOfRange,
-                        "waypoint_bit_out_of_range",
-                        format!("Waypoint bit {bit} is outside 0..{max_bits}"),
-                    )
-                    .with_target(format!("wp_{diff}_{bit}"))
-                    .with_recovery(SuggestedRecovery::SuggestAdjustValue));
-                }
+                self.validate_waypoint_bits(diff, &[bit])?;
                 let mut candidate = self.waypoints_by_diff.clone();
                 let wp = &mut candidate[diff].waypoints_mut()[bit as usize];
                 let next = !wp.is_active();
@@ -4001,35 +4005,15 @@ impl EditorSession {
                     return Ok(());
                 }
                 let diff = difficulty.as_index() as usize;
-                let cap_bits = crate::domain::progression::waypoint::VersionalWaypointAxiom::resolve(
-                    self.is_expansion,
-                )
-                .total_waypoints;
-                let max_bits = self.waypoints_by_diff[diff].waypoints().len().min(cap_bits);
-                let touched = !bits.is_empty();
-                if let Some(bit) = bits
-                    .iter()
-                    .copied()
-                    .find(|&bit| bit < 0 || (bit as usize) >= max_bits)
-                {
-                    return Err(ActionRejection::new(
-                        RejectionCode::RejectionStatOutOfRange,
-                        "waypoint_bit_out_of_range",
-                        format!("Waypoint bit {bit} is outside 0..{max_bits}"),
-                    )
-                    .with_target(format!("wp_{diff}_{bit}"))
-                    .with_recovery(SuggestedRecovery::SuggestAdjustValue));
-                }
+                self.validate_waypoint_bits(diff, &bits)?;
                 let mut candidate = self.waypoints_by_diff.clone();
                 let wps = candidate[diff].waypoints_mut();
                 for bit in bits {
                     wps[bit as usize].set_active(active);
                 }
-                if touched {
-                    self.validate_waypoint_candidate(&candidate)?;
-                    self.waypoints_by_diff = candidate;
-                    self.dirty = true;
-                }
+                self.validate_waypoint_candidate(&candidate)?;
+                self.waypoints_by_diff = candidate;
+                self.dirty = true;
                 Ok(())
             }
             UiIntent::SetAllDiffWaypoints { active } => {
