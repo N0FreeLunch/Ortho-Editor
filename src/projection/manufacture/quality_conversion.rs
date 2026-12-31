@@ -319,26 +319,7 @@ pub fn convert_item_to_unique(
                 .iter()
                 .find(|u| u.id == uid_u32)
             {
-                let mut props: Vec<ItemProperty> = u_entry
-                    .stats
-                    .iter()
-                    .filter_map(|sr| {
-                        let sc = crate::data::stat_costs::STAT_COSTS
-                            .iter()
-                            .find(|s| s.id == sr.stat_id)?;
-                        let raw_val = if sr.max >= sr.min { sr.min } else { sr.max };
-                        let effective_val =
-                            if sc.save_param_bits == 0 && raw_val == 0 && sr.param > 0 {
-                                sr.param as i32
-                            } else {
-                                raw_val
-                            };
-                        let effective_param = if sc.save_param_bits == 0 { 0 } else { sr.param };
-                        projection::shop_make_property(sr.stat_id, effective_val, effective_param)
-                    })
-                    .collect();
-                props.sort_by_key(|p| p.stat_id);
-                props.push(property_terminator());
+                let props = super::minimum_fallback_properties(u_entry.stats);
                 make_base_builder()?
                     .quality(ItemQuality::Unique)
                     .unique_or_set_id(Some(uid))

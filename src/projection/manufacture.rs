@@ -72,6 +72,28 @@ use super::{
     shop_is_compact_code, stat_value_bounds,
 };
 
+fn minimum_fallback_properties(stats: &[crate::data::item_specs::ItemStatRange]) -> Vec<ItemProperty> {
+    let mut list: Vec<ItemProperty> = stats
+        .iter()
+        .filter_map(|sr| {
+            let sc = crate::data::stat_costs::STAT_COSTS
+                .iter()
+                .find(|s| s.id == sr.stat_id)?;
+            let raw_val = sr.min.min(sr.max);
+            let effective_val = if sc.save_param_bits == 0 && raw_val == 0 && sr.param > 0 {
+                sr.param as i32
+            } else {
+                raw_val
+            };
+            let effective_param = if sc.save_param_bits == 0 { 0 } else { sr.param };
+            super::shop_make_property(sr.stat_id, effective_val, effective_param)
+        })
+        .collect();
+    list.sort_by_key(|p| p.stat_id);
+    list.push(property_terminator());
+    list
+}
+
 /// Deterministic roll selection when generating item properties from source templates.
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Elm, ElmEncode, ElmDecode,

@@ -4,11 +4,11 @@ use super::v3_plain_base;
 use crate::data::affix_creation_policy as policy;
 use crate::data::generated::layout_policy::D2rV3ItemHeaderFlags;
 use crate::data::runeword_construction::{RUNEWORD_CREATION_TEMPLATES, RunewordCreationTemplate};
-use crate::domain::item::builder::{AffixRoll, property_terminator};
+use crate::domain::item::builder::AffixRoll;
 use crate::domain::item::runeword::creation_host_matches;
 use crate::domain::item::{Item, ItemQuality, socket_policy, type_hierarchy};
 use crate::domain::stats::ItemProperty;
-use crate::projection::{ActionRejection, RejectionCode, RunewordCatalogEntryView, shop_make_property};
+use crate::projection::{ActionRejection, RejectionCode, RunewordCatalogEntryView};
 
 fn resolve_runeword_names(source_id: u32) -> (String, String) {
     if let Some(rw) = crate::data::runewords::RUNEWORDS
@@ -200,26 +200,7 @@ fn existing_host_runeword_properties(
             )
             .with_target("runeword")
         })?;
-    let mut list: Vec<ItemProperty> = rw_spec
-        .stats
-        .iter()
-        .filter_map(|sr| {
-            let sc = crate::data::stat_costs::STAT_COSTS
-                .iter()
-                .find(|s| s.id == sr.stat_id)?;
-            let raw_val = sr.min.min(sr.max);
-            let effective_val = if sc.save_param_bits == 0 && raw_val == 0 && sr.param > 0 {
-                sr.param as i32
-            } else {
-                raw_val
-            };
-            let effective_param = if sc.save_param_bits == 0 { 0 } else { sr.param };
-            shop_make_property(sr.stat_id, effective_val, effective_param)
-        })
-        .collect();
-    list.sort_by_key(|p| p.stat_id);
-    list.push(property_terminator());
-    Ok(list)
+    Ok(super::minimum_fallback_properties(rw_spec.stats))
 }
 
 pub(crate) fn apply_runeword_effects_to_existing_host(
