@@ -6902,9 +6902,71 @@ fn weapon_swap_slots_11_12_roundtrip_and_parse_distinct_labels() {
         "Swap weapons must not collapse into Weapon1/Weapon2"
     );
 
-    // Verify active_weapon header value initializes active_weapon_set to 2.
+    // Verify active_weapon=1 maps physical inactive slots 11/12 to logical Set I
+    // and maps logical Set II moves (x=11) back to physical active-hand slot 4.
     exported[16..20].copy_from_slice(&1u32.to_le_bytes());
-    let reloaded_set2 = EditorSession::from_bytes(&exported, "reloaded-swap-set2.d2s")
+    let mut reloaded_set2 = EditorSession::from_bytes(&exported, "reloaded-swap-set2.d2s")
         .expect("reload session with active_weapon=1");
-    assert_eq!(reloaded_set2.project().active_weapon_set, 2);
+    let set2_view = reloaded_set2.project();
+    assert_eq!(set2_view.active_weapon_set, 2);
+
+    let logical_w1 = set2_view
+        .items
+        .iter()
+        .find(|it| {
+            it.container == ContainerKind::Equipment && it.slot_label.as_deref() == Some("Weapon1")
+        })
+        .expect("physical loc 11 should project as logical Weapon1 when active_weapon=1")
+        .clone();
+    let logical_w2 = set2_view
+        .items
+        .iter()
+        .find(|it| {
+            it.container == ContainerKind::Equipment && it.slot_label.as_deref() == Some("Weapon2")
+        })
+        .expect("physical loc 12 should project as logical Weapon2 when active_weapon=1")
+        .clone();
+    assert_eq!(logical_w1.code.trim(), weapon1.code.trim());
+    assert_eq!(logical_w2.code.trim(), weapon2.code.trim());
+
+    let move_to_active_set2 = reloaded_set2.apply_intent(UiIntent::MoveItem {
+        item_index: logical_w1.index,
+        target_container: ContainerKind::Equipment,
+        x: 11,
+        y: 0,
+    });
+    assert!(
+        move_to_active_set2.ok,
+        "Move logical Weapon1 to logical Weapon1Swap failed: {:?}",
+        move_to_active_set2.rejection
+    );
+
+    let exported_active_set2 = reloaded_set2
+        .to_save_bytes()
+        .expect("export save after moving to logical Weapon1Swap on active_weapon=1 save");
+    let stream_active_set2 = PlayerItemStream::read(&exported_active_set2, &HuffmanTree::new())
+        .expect("re-parse exported active_weapon=1 stream");
+    let phys_active_item = stream_active_set2
+        .items
+        .iter()
+        .find(|it| it.code.trim() == weapon1.code.trim() && it.mode == 1)
+        .expect("find moved weapon in re-parsed stream");
+    assert_eq!(
+        phys_active_item.location, 4,
+        "Logical Weapon1Swap on an active_weapon=1 save must serialize to physical active-hand slot 4"
+    );
+
+    let reloaded_again =
+        EditorSession::from_bytes(&exported_active_set2, "reloaded-swap-set2-again.d2s")
+            .expect("reload session after logical Weapon1Swap move");
+    let reloaded_again_view = reloaded_again.project();
+    assert_eq!(reloaded_again_view.active_weapon_set, 2);
+    assert!(
+        reloaded_again_view.items.iter().any(|it| {
+            it.container == ContainerKind::Equipment
+                && it.slot_label.as_deref() == Some("Weapon1Swap")
+                && it.code.trim() == weapon1.code.trim()
+        }),
+        "Reloaded active_weapon=1 session must display physical slot 4 item as logical Weapon1Swap"
+    );
 }

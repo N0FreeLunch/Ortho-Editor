@@ -1578,6 +1578,7 @@ pub struct EditorSession {
     dismissed_merc: Option<(MercenaryState, i32, i32)>,
     skill_section: SkillSection,
     has_skill_edits: bool,
+    source_weapon_swap_active: bool,
     active_weapon_set: i32,
     char_edits: CharacterMutationContract,
     has_char_edits: bool,
@@ -1726,6 +1727,7 @@ impl EditorSession {
         }
         .to_string();
 
+        let source_weapon_swap_active = save.header.active_weapon != 0;
         let set_members = equipped_set_member_ids(
             stream
                 .items
@@ -1745,10 +1747,12 @@ impl EditorSession {
             let container_kind = ContainerKind::from_item_container(placement.container);
             let resolved_slot_label = placement
                 .equipment_slot
-                .map(str::to_string)
+                .map(|label| swap_weapon_slot_label(label, source_weapon_swap_active).to_string())
                 .or_else(|| {
                     if placement.container == ItemContainer::Equipment {
-                        equipment_slot_label(i32::from(item.location)).map(str::to_string)
+                        let logical_loc =
+                            swap_weapon_body_loc(item.location, source_weapon_swap_active);
+                        equipment_slot_label(i32::from(logical_loc)).map(str::to_string)
                     } else {
                         None
                     }
@@ -1846,7 +1850,8 @@ impl EditorSession {
             dismissed_merc: None,
             skill_section,
             has_skill_edits: false,
-            active_weapon_set: if save.header.active_weapon != 0 { 2 } else { 1 },
+            source_weapon_swap_active,
+            active_weapon_set: if source_weapon_swap_active { 2 } else { 1 },
             char_edits: CharacterMutationContract::default(),
             has_char_edits: false,
             has_item_edits: false,
@@ -4806,7 +4811,10 @@ impl EditorSession {
                     self.item_cards.get(*index).is_some_and(|card| {
                         card.container == ContainerKind::Equipment
                             && if self.item_dialect == "d2r-v3" {
-                                match item.location {
+                                match swap_weapon_body_loc(
+                                    item.location,
+                                    self.source_weapon_swap_active,
+                                ) {
                                     4 | 5 => self.active_weapon_set == 1,
                                     11 | 12 => self.active_weapon_set == 2,
                                     _ => true,
@@ -7452,17 +7460,21 @@ impl EditorSession {
                     x,
                     y,
                 ),
-                ItemContainer::Equipment => (
-                    if v3 { x as u8 } else { 0 },
-                    0u8,
-                    0u8,
-                    x as u8,
-                    1u8,
-                    v3.then_some(0),
-                    equipment_slot_label(x).map(str::to_string),
-                    0,
-                    0,
-                ),
+                ItemContainer::Equipment => {
+                    let physical_loc =
+                        swap_weapon_body_loc(x as u8, self.source_weapon_swap_active);
+                    (
+                        if v3 { physical_loc } else { 0 },
+                        0u8,
+                        0u8,
+                        physical_loc,
+                        1u8,
+                        v3.then_some(0),
+                        equipment_slot_label(x).map(str::to_string),
+                        0,
+                        0,
+                    )
+                }
                 ItemContainer::Unknown => (x as u8, y as u8, 0u8, 0u8, 0u8, None, None, x, y),
             }
         }
@@ -8717,6 +8729,36 @@ fn equipment_slot_label(body_loc: i32) -> Option<&'static str> {
     u8::try_from(body_loc)
         .ok()
         .and_then(crate::domain::item::stream::equipment_slot_label)
+}
+
+/// Maps between physical save locations (where 4/5 is always the active hand)
+/// and logical Set I/II weapon slots when `active_weapon` (`0x10`) is non-zero.
+fn swap_weapon_body_loc(body_loc: u8, swapped: bool) -> u8 {
+    if !swapped {
+        return body_loc;
+    }
+    match body_loc {
+        4 => 11,
+        5 => 12,
+        11 => 4,
+        12 => 5,
+        other => other,
+    }
+}
+
+/// Maps between physical equipment slot labels and logical Set I/II UI labels
+/// when `active_weapon` (`0x10`) is non-zero.
+fn swap_weapon_slot_label(label: &str, swapped: bool) -> &str {
+    if !swapped {
+        return label;
+    }
+    match label {
+        "Weapon1" => "Weapon1Swap",
+        "Weapon2" => "Weapon2Swap",
+        "Weapon1Swap" => "Weapon1",
+        "Weapon2Swap" => "Weapon2",
+        other => other,
+    }
 }
 
 fn item_fits_equipment_slot(item_code: &str, body_loc: i32) -> bool {
